@@ -536,6 +536,25 @@ test('an insulated wire crosses a bare bus in both directions without a short', 
   assert(liveTicks(side, [5], 40) > 0, 'while the bare bus still carries its own pulse');
 });
 
+test('a live wire now and then lights a fuel at its side, if air reaches it', () => {
+  // Battery, a metal wire along the floor, wood on top of the wire.
+  const open = (sealed: boolean) => {
+    const W = 12, w = new World(W, 4);
+    for (let x = 0; x < W; x++) w.set(3 * W + x, M.rock);
+    w.set(2 * W, M.battery);
+    for (let x = 1; x < W; x++) w.set(2 * W + x, M.metal);
+    for (let x = 3; x < 9; x++) w.set(1 * W + x, M.wood);
+    if (sealed) for (let x = 0; x < W; x++) { w.set(x, M.rock); if (x < 3 || x >= 9) w.set(W + x, M.rock); }
+    let lit = -1;
+    for (let n = 0; n < 400 && lit < 0; n++) { w.step(); if (count(w, M.wood) < 6) lit = n; }
+    return lit;
+  };
+  const at = open(false);
+  assert.ok(at > 5, `not on the first pulse (${at})`);
+  assert.ok(at >= 0, 'the wire set the wood alight in the end');
+  assert.equal(open(true), -1, 'sealed off from the air the wood only warms');
+});
+
 test('a battery and a wire detonate a charge and light a tube of noble gas at a distance', () => {
   const w = new World(5, 1);
   w.set(0, M.battery);

@@ -47,6 +47,23 @@ function kindles(w       , i        , t        , ignition        , ownOxidiser =
   return t > ignition && (ownOxidiser || t > 1200 || aired(w, i));
 }
 
+// A fresh pulse can light a fuel at its side: TPT runs the fire rule for a
+// spark, Flammable/1000 a frame over its four frames. Insulator is spared,
+// as in TPT, and so is coal, which TPT never lists as flammable.
+const PULSE_LIGHTS = Float32Array.from(materials, (_, k) =>
+  k === M.wood || k === M.oil || k === M.plant || k === M.vine || k === M.sponge ? .08 :
+  k === M.sawdust || k === M.dust ? .04 : k === M.meltedWax ? .02 : 0);
+export function pulseLights(w       , i        ) {
+  for (let side = 0; side < 4; side++) {
+    const j = w.neighbour(i, side);
+    if (j < 0) continue;
+    const chance = PULSE_LIGHTS[w.kind[j]];
+    // A soaked sponge does not burn; every fuel needs air at its side.
+    if (!chance || w.kind[j] === M.sponge && w.content[j] || !aired(w, j)) continue;
+    if (w.random() < chance) w.ignite(j);
+  }
+}
+
 function change(w       , i        , to          ) {
   w.changeType(i, to, w.temp[i]);
 }
