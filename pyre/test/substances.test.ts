@@ -40,24 +40,52 @@ test('clay consumes water, stiffens under a water column and fires into brick an
 });
 
 test('wax stores latent heat, pays it back on partial cooling and freezes after melting', () => {
+  // TPT's WAX melts at 46 °C and its melt sets at 45 °C.
   const w = new World(1, 1);
-  w.set(0, M.wax, 62);
-  w.air.heat[0] = 55;
+  w.set(0, M.wax, 53);
+  w.air.heat[0] = 46;
   w.step();
   assert.equal(w.kind[0], M.wax);
-  assert.equal(w.temp[0], 55);
+  assert.equal(w.temp[0], 46);
   assert(w.latent[0] > 6 && w.latent[0] < 8);
-  w.temp[0] = 52;
+  w.temp[0] = 43;
   w.step();
-  assert.equal(w.temp[0], 55);
+  assert.equal(w.temp[0], 46);
   assert(w.latent[0] > 3 && w.latent[0] < 5);
-  w.temp[0] = 82;
+  w.temp[0] = 73;
   w.step();
   assert.equal(w.kind[0], M.meltedWax);
   w.temp[0] = 10;
   w.step();
   assert.equal(w.kind[0], M.wax);
   assert(w.temp[0] > 10);
+});
+
+test('molten wax in the open waits for 400 °C before it catches', () => {
+  // The air and the floor share the heat, so nothing cools the melt.
+  const hot = (t: number) => {
+    const w = new World(5, 4);
+    for (let x = 0; x < 5; x++) w.set(3 * 5 + x, M.rock, t);
+    w.set(2 * 5 + 2, M.meltedWax, t);
+    w.air.heat.fill(t);
+    w.step();
+    return w.kind.includes(M.fire);
+  };
+  assert.equal(hot(380), false, 'at 380 °C it only steams');
+  assert.equal(hot(430), true, 'past 400 °C it burns');
+});
+
+test('a pool of liquid oxygen goes up in one front at the touch of a flame', () => {
+  // TPT's LO2 (Flammable 5000) burns at once; it does not wait to boil.
+  const W = 10, H = 10, w = new World(W, H);
+  for (let x = 0; x < W; x++) w.set((H - 1) * W + x, M.wall);
+  for (let x = 2; x < 8; x++) w.set((H - 2) * W + x, M.liquidOxygen);
+  w.set((H - 3) * W + 5, M.fire);
+  w.life[(H - 3) * W + 5] = 100;
+  let fire = 0;
+  for (let n = 0; n < 12; n++) { w.step(); fire = Math.max(fire, count(w, M.fire)); }
+  assert.equal(count(w, M.liquidOxygen), 0, 'the whole pool burned');
+  assert.ok(fire >= 4, `as a flash of flame (${fire} cells at once)`);
 });
 
 test('cryogenic nitrogen has three phases and vaporization creates pressure', () => {
