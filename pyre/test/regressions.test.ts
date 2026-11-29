@@ -292,7 +292,7 @@ test('a pulse ionises the whole noble gas tube, not just the first cell', { todo
   assert.ok(far, 'the far end of the tube glowed');
 });
 
-test('a firework spark lights what it hits', { todo: 'descriptions' }, () => {
+test('a firework spark lights what it hits', () => {
   const w = chamber(4, 3);
   w.set(5, M.coal);
   w.set(6, M.spark, 900);
@@ -311,4 +311,48 @@ test('a drop flying up through the sieve never drags a grain down with it', () =
   advance(w, 3);
   const grain = w.kind.indexOf(M.sand);
   assert.ok(grain >= 0 && grain < 3 * W, `the grain stayed above the mesh (row ${(grain / W) | 0})`);
+});
+
+// ---- One ignition rule for every fuel ----------------------------------------
+
+const lit = (w: World, i: number, fuel: Material) => w.kind[i] !== fuel || w.life[i] > 0 || w.content[i] > 0;
+// The fuel at (1, 1) of a 3×3 box of chamber wall: no air at all.
+function sealedHot(fuel: Material, temp: number) {
+  const w = new World(3, 3);
+  for (let i = 0; i < 9; i++) if (i !== 4) w.set(i, M.wall);
+  w.set(4, fuel, temp);
+  w.step();
+  return w;
+}
+
+test('heat alone lights a fuel only with air at its side', () => {
+  for (const [fuel, temp] of [[M.oil, 300], [M.sawdust, 300], [M.plant, 300], [M.sponge, 400],
+    [M.meltedWax, 500], [M.dust, 300], [M.lithium, 300], [M.seed, 300]] as const) {
+    assert.ok(!lit(sealedHot(fuel, temp), 4, fuel), `${materials[fuel].name} sealed at ${temp} °C waits`);
+    const open = new World(5, 4);
+    for (let x = 0; x < 5; x++) open.set(3 * 5 + x, M.wall);
+    open.set(2 * 5 + 2, fuel, temp);
+    open.step();
+    assert.ok(!open.kind.includes(fuel) || open.kind.includes(M.fire), `${materials[fuel].name} in open air at ${temp} °C burns`);
+  }
+  assert.equal(sealedHot(M.wood, 500).kind[4], M.coal, 'sealed hot wood chars');
+});
+
+test('fuels that carry their own oxidiser go up even sealed', () => {
+  for (const [fuel, temp] of [[M.gunpowder, 400], [M.fusePowder, 400], [M.firework, 500], [M.magnesium, 700]] as const)
+    assert.ok(lit(sealedHot(fuel, temp), 4, fuel), `${materials[fuel].name} sealed at ${temp} °C lit`);
+});
+
+test('a flame, lava or a spark at its side lights every fuel', () => {
+  for (const flame of [M.fire, M.lava, M.spark] as const) {
+    for (const fuel of [M.wood, M.oil, M.coal, M.sawdust, M.gunpowder, M.magnesium, M.hydrogen] as const) {
+      const w = new World(4, 3);
+      for (let i = 0; i < 12; i++) if (i !== 5 && i !== 6) w.set(i, M.wall);
+      w.set(5, fuel, 20);
+      w.set(6, flame, flame === M.lava ? 1500 : undefined);
+      if (flame !== M.lava) w.life[6] = 100;
+      w.step();
+      assert.ok(lit(w, 5, fuel), `${materials[fuel].name} next to ${materials[flame].name} caught`);
+    }
+  }
 });
