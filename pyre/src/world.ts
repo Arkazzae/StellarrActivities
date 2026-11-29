@@ -25,7 +25,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 9;
+export const SIM_REVISION = 11;
 export interface Emitter { x: number; y: number; material: Material; every: number }
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -161,7 +161,11 @@ export class World {
    * gravity, looping edges, out-of-range numbers) keep the current value.
    */
   configure(next: Partial<SimSettings>) {
+    const wasFrozen = this.settings.air === 'frozen';
     const s = this.settings = normalizeSettings(next, this.settings);
+    // Thawing starts from the frozen state; heat the brush banked into the
+    // frozen air must not burst into pressure all at once.
+    if (wasFrozen && s.air !== 'frozen') this.air.thermalFlux.fill(0);
     this.weightless = s.gravity === 'off';
     this.voidEdges = s.edges === 'void';
     this.air.ambient = s.ambient;
@@ -976,22 +980,25 @@ export class World {
     this.setCluster(i, M.gravPump, state, j => { this.gravity.pumpCount += this.content[j] ? -1 : 1; });
   }
 
-  private clusterBusy(i: number, material: Material) {
-    // Is any cell of the surface-connected cluster mid-pulse? Only asked on
-    // the rare tick a gate calls, so a plain walk over the cluster is fine.
-    const w = this.width, kind = this.kind, stack = this.fillQueue, seen = this.fillSeen;
-    const serial = ++this.fillGeneration;
-    let top = 0;
-    stack[top++] = i; seen[i] = serial;
-    while (top > 0) {
-      const c = stack[--top];
-      if (this.chargeUntil[c] > this.tick) return true;
-      const x = c % w;
-      for (const n of [x > 0 ? c - 1 : -1, x + 1 < w ? c + 1 : -1, c - w, c + w]) {
-        if (n >= 0 && n < kind.length && kind[n] === material && seen[n] !== serial) { seen[n] = serial; stack[top++] = n; }
+  // The gate of a sensor: like clusterGate, but a silicon cell whose charge
+  // is the echo of this sensor's own pulse does not count. The sensor feeds
+  // the silicon beside it (it fired at T, the silicon took the pulse at T+1),
+  // so a silicon charged exactly one tick after a sensor cell touching it
+  // fired is carrying that sensor's own output back.
+  private sensorGate(i: number, sensor: Material) {
+    for (let side = 0; side < 4; side++) {
+      const j = this.neighbour(i, side);
+      if (j < 0) continue;
+      const k = this.kind[j];
+      if ((k !== M.pSilicon && k !== M.nSilicon) || !this.sendsPower(j, sensor)) continue;
+      let echo = false;
+      for (let s2 = 0; s2 < 4 && !echo; s2++) {
+        const c = this.neighbour(j, s2);
+        echo = c >= 0 && this.kind[c] === sensor && this.chargeUntil[c] === this.chargeUntil[j] - 1;
       }
+      if (!echo) return k === M.nSilicon ? 0 : 1;
     }
-    return false;
+    return -1;
   }
 
   // The doped-silicon gate commands the whole cluster: 1 when krzem P calls
@@ -1338,11 +1345,11 @@ export class World {
       // One-way sources like the photocell: they feed the insulated line but
       // never take working current back; only the doped-silicon gate retrims
       // them. content 0 watches for samples above the setpoint, 1 below it:
-      // krzem P selects above, krzem N below, for the whole sensor cluster.
-      // While the cluster is sending its own pulse the gate is deaf, so the
-      // echo of that pulse through the silicon it feeds never retrims it.
-      const gate = this.clusterGate(i);
-      if (gate >= 0 && !this.clusterBusy(i, type)) this.setCluster(i, type, gate === 1 ? 0 : 1);
+      // krzem P selects above, krzem N below, for the whole sensor cluster;
+      // the echo of the sensor's own pulse through the silicon it feeds
+      // never retrims it.
+      const gate = this.sensorGate(i, type);
+      if (gate >= 0) this.setCluster(i, type, gate === 1 ? 0 : 1);
       const threshold = type === M.tempSensor ? t : (t - 20) * .05;
       const above = this.content[i] === 0;
       let fire = false;
@@ -1476,6 +1483,7 @@ export class World {
       }
     }
     const { width: w, height: h, kind, temp } = this;
+    const frozen = airMode === 'frozen';
     let surface = -1, surfaces = 0;
     const balance = this.tick % 2 === 0;
     for (let y = 0; y < h; y++) {
@@ -1525,10 +1533,14 @@ export class World {
           // a brushed lava flow runs for seconds instead of crusting at once.
           const flux = (temp[i] - this.air.heat[a]) * this.conductivityAt(i) * (kind[i] === M.lava ? .02 : .075);
           temp[i] -= flux / this.capacityAt(i);
-          // One Air block averages AIR_CELL * AIR_CELL = 16 cell fluxes.
-          this.air.heat[a] = clampTemperature(this.air.heat[a] + flux / (AIR_CELL * AIR_CELL));
-          // Book the same physical gain for the isochoric pressure term.
-          this.air.thermalFlux[a] += flux / (AIR_CELL * AIR_CELL);
+          // Frozen air is a fixed bath: it neither warms nor banks the heat
+          // it would turn into pressure the moment it thaws.
+          if (!frozen) {
+            // One Air block averages AIR_CELL * AIR_CELL = 16 cell fluxes.
+            this.air.heat[a] = clampTemperature(this.air.heat[a] + flux / (AIR_CELL * AIR_CELL));
+            // Book the same physical gain for the isochoric pressure term.
+            this.air.thermalFlux[a] += flux / (AIR_CELL * AIR_CELL);
+          }
         }
       }
       this.balanceLiquidRow(y);

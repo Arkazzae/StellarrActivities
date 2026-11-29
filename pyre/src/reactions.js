@@ -302,6 +302,11 @@ function addWater(w       , i        , amount        , temperature        ) {
 const absorb       = (w, i, t, p) => {
   const stored = w.content[i],
     limit = poreLimit(w.kind[i]);
+  // A dry sponge or humus catches from a flame at its side at any heat.
+  if (!stored && w.kind[i] !== M.gel && kindles(w, i, t, w.kind[i] === M.sponge ? 265 : 320)) {
+    w.ignite(i);
+    return;
+  }
   if (t > 101 || Math.abs(p) > 1.5) {
     if (stored) {
       let hole = find(w, i, M.empty);
@@ -321,7 +326,7 @@ const absorb       = (w, i, t, p) => {
         }
         w.set(hole, vapour ? M.steam : M.water, t);
       }
-    } else if (w.kind[i] !== M.gel && kindles(w, i, t, w.kind[i] === M.sponge ? 265 : 320)) w.ignite(i);
+    }
     return;
   }
   const first = (w.tick + w.shade[i]) & 3;
