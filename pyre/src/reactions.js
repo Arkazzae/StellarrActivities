@@ -697,16 +697,39 @@ rules[M.cement] = (w, i) => {
 };
 // Lithium splits the water beside it into hydrogen and heats up; past 180 °C
 // it catches fire, and the fresh hydrogen goes up with it.
-rules[M.lithium] = (w, i, t) => {
-  if (kindles(w, i, t, 180)) { w.ignite(i); return; }
-  const water = find(w, i, M.water, M.distilled);
-  const j = water >= 0 ? water : find(w, i, M.brine);
-  if (j < 0 || w.random() > .2) return;
-  w.changeType(j, M.hydrogen, Math.max(w.temp[j], 60));
-  // Each drop it splits warms it a little: it fizzes a few times before
-  // the heat that builds up sets it alight.
-  w.temp[i] = clampTemperature(t + 120);
-  vent(w, i, .4);
+const wet = (w       , i        ) => {
+  for (let side = 0; side < 4; side++) {
+    const j = w.neighbour(i, side);
+    if (j >= 0 && waterLike.has(w.kind[j])) return true;
+  }
+  return false;
+};
+rules[M.lithium] = (w, i, t, p) => {
+  // Hot lithium takes its oxygen from the water it splits, as in TPT.
+  if (kindles(w, i, t, 180, wet(w, i))) { w.ignite(i); return; }
+  // Dry and sealed away from air it melts instead (TPT LITH → LAVA at
+  // 180.5 °C).
+  if (phaseChange(w, i, M.lava, meltingPoint(M.lithium, p), 6, 1)) {
+    if (w.kind[i] === M.lava) w.meltProduct[i] = M.lithium;
+    return;
+  }
+  // Like TPT's LITH it works on every drop at its sides at once; each one
+  // it splits warms it, so it fizzes a few times, faster than the water can
+  // cool it, before the heat that builds up sets it alight. Ten drops coat
+  // the lump in hydroxide and it stops reacting (TPT's hydrogenation factor).
+  let split = false;
+  for (let side = 0; side < 4 && w.content[i] < 10; side++) {
+    const j = w.neighbour(i, side);
+    if (j < 0 || !waterLike.has(w.kind[j]) || w.random() > .5) continue;
+    w.changeType(j, M.hydrogen, Math.max(w.temp[j], 60));
+    w.content[i]++;
+    w.temp[i] = clampTemperature(w.temp[i] + 60);
+    vent(w, i, .4);
+    split = true;
+  }
+  // Heated past its ignition point by the splitting itself, it lights on
+  // the spot (TPT: above 440 K while it splits water).
+  if (split && w.temp[i] > 180) w.ignite(i);
 };
 // Magnesium: once lit it burns in place at about 2800 °C for 4 s, throwing
 // white light in three directions and lighting what is next to it; water
