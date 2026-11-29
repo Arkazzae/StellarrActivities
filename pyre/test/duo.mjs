@@ -263,10 +263,12 @@ async function main() {
     await waitFor(() => c.evaluate(MENU_OPEN), 'menu in C');
     await waitFor(() => c.evaluate(JOIN_RUNNING), 'join button in C');
     await waitFor(() => c.evaluate(LINKED), 'linked mode in C');
+    // Presence reaches the three windows at different moments: wait until
+    // every one of them has seen the third player, not just A.
     await waitFor(async () => {
-      const l = await a.evaluate(LINKED);
-      return l.neighbours[0] !== l.neighbours[1];
-    }, 'ring of three in A');
+      const all = await Promise.all([a.evaluate(LINKED), b.evaluate(LINKED), c.evaluate(LINKED)]);
+      return all.every(l => l && l.neighbours[0] && l.neighbours[1] && l.neighbours[0] !== l.neighbours[1]);
+    }, 'ring of three in every window');
     const infos = await Promise.all([a.evaluate(LINKED), b.evaluate(LINKED), c.evaluate(LINKED)]);
     const ids = infos.map(i => i.me).sort();
     assert.equal(new Set(ids).size, 3, 'three distinct players');
