@@ -35,6 +35,37 @@ export interface Traveller {
   side: 0 | 1; y: number; kind: number; temp: number; shade: number; life: number;
   meltProduct: number; content: number; fall: number; drift: number; latent: number; decor: number;
 }
+/**
+ * Every per-cell array of World and the paths that must carry it. A new
+ * field goes here first; test/schema.test.ts checks each path honours it.
+ * - moves: swap() carries it with the particle (else it belongs to the cell)
+ * - travels: a linked passage carries it in a Traveller
+ * - saved: a snapshot carries it
+ */
+export const CELL_SCHEMA = {
+  kind: { moves: true, travels: true, saved: true },
+  temp: { moves: true, travels: true, saved: true },
+  shade: { moves: true, travels: true, saved: true },
+  life: { moves: true, travels: true, saved: true },
+  fall: { moves: true, travels: true, saved: true },
+  drift: { moves: true, travels: true, saved: true },
+  // Sub-cell travel starts afresh at the far side of a passage.
+  residual: { moves: true, travels: false, saved: true },
+  residualY: { moves: true, travels: false, saved: true },
+  meltProduct: { moves: true, travels: true, saved: true },
+  // A tick of this chamber's clock; linked chambers run their own clocks.
+  chargeUntil: { moves: true, travels: false, saved: true },
+  content: { moves: true, travels: true, saved: true },
+  latent: { moves: true, travels: true, saved: true },
+  decor: { moves: true, travels: true, saved: true },
+  // Belong to the cell, not the particle in it.
+  columnLoad: { moves: false, travels: false, saved: true },
+  previousPressure: { moves: false, travels: false, saved: true },
+  updated: { moves: false, travels: false, saved: true },
+} as const;
+/** Per-cell scratch buffers: no state, never saved or moved. */
+export const CELL_SCRATCH = ['fillQueue', 'fillSeen', 'pushQueue', 'pushPrev'] as const;
+
 /** A note written on the board; it never touches the physics. */
 export interface Label { id: number; x: number; y: number; text: string; size: 0 | 1 | 2 }
 

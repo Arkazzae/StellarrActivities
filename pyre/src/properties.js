@@ -100,6 +100,11 @@ export function meltingPoint(k          , pressure        ) {
 }
 
 export const FIRE_IONIZATION = celsius(2773);
+// What a cell's meltProduct holds. For nearly every material it is a
+// material id (the solid a melt sets into, the water a frost came from, the
+// fuel of a flame, the gas plasma came from, the feed a dispenser latched),
+// which snapshots remap between builds. These keep a port side instead.
+export const meltProductIsSide = new Set        ([M.piston]);
 // Latent heat of the water cycle, in Pyre's heat units: melting, boiling,
 // and the two together for frost that skips the liquid.
 export const WATER_MELT = 6;

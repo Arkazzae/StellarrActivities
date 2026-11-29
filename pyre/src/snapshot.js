@@ -12,6 +12,7 @@
 import { clampTemperature } from './temperature.js';
 import { M, materials,               } from './materials.js';
 import { MAX_RAYS, filterBands } from './optics.js';
+import { meltProductIsSide } from './properties.js';
 import { DEFAULT_SETTINGS, normalizeSettings } from './settings.js';
 import { World,                } from './world.js';
 
@@ -260,7 +261,7 @@ export function unpackWorld(bytes            , target        )        {
     if (!identity) {
       kind[i] = k;
       // A piston keeps its push direction in meltProduct, not a material.
-      if (meltProduct[i] && k !== M.piston) meltProduct[i] = remap[meltProduct[i]] === 255 ? 0 : remap[meltProduct[i]];
+      if (meltProduct[i] && !meltProductIsSide.has(k)) meltProduct[i] = remap[meltProduct[i]] === 255 ? 0 : remap[meltProduct[i]];
     }
     if (k) {
       count++;
@@ -519,7 +520,7 @@ export function pasteRegion(world       , bytes            , x        , y       
       for (const [name] of CELL_FIELDS) (world[name]         )[i] = (fields.get(name)         )[n];
       world.kind[i] = k;
       const melt = world.meltProduct[i];
-      if (k === M.piston) {
+      if (meltProductIsSide.has(k)) {
         if (melt) world.meltProduct[i] = turnSide(melt - 1) + 1;
       } else if (melt) world.meltProduct[i] = remap[melt] === 255 ? 0 : remap[melt];
       [world.drift[i], world.fall[i]] = turnVector(drift[n], fall[n]);
