@@ -419,3 +419,16 @@ test('the electrolysis chamber keeps every grain of salt, dissolved or not', () 
   advance(w, 400);
   assert.equal(salt(), before);
 });
+
+test('a heavy grain splashing into water throws the surface up on both sides', () => {
+  for (const gap of [4, 1]) { // a hit in free flight, and landing right on the surface
+    const W = 9, H = 12, w = new World(W, H);
+    for (let x = 0; x < W; x++) { w.set((H - 1) * W + x, M.wall); for (let y = 8; y < H - 1; y++) w.set(y * W + x, M.water); }
+    const grain = (8 - gap) * W + 4;
+    w.set(grain, M.gravel);
+    w.fall[grain] = 5;
+    w.step();
+    const thrown = [3, 5].filter(x => w.fall[8 * W + x] < -1 || w.fall[7 * W + x] < -1);
+    assert.equal(thrown.length, 2, `gap ${gap}: both neighbours of the impact were thrown up`);
+  }
+});

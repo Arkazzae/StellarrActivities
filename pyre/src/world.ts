@@ -25,7 +25,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 13;
+export const SIM_REVISION = 14;
 export interface Emitter { x: number; y: number; material: Material; every: number }
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -497,6 +497,29 @@ export class World {
     return false;
   }
 
+  // Does particle i, falling at `speed`, splash into a liquid of kind `hit`?
+  // A gel surface never splashes: nothing displaces it, not even itself.
+  private splashes(i: number, hit: number, speed: number) {
+    return phase[this.kind[i]] !== 'gas' && phase[hit] === 'liquid' && !noDisplace.has(hit) &&
+      this.fall[i] > .5 && speed > 1.85;
+  }
+
+  // A heavy drop or grain slamming into the liquid at `hit` throws the
+  // exposed surface cells on either side up and outwards, in proportion to
+  // its speed, and keeps only a little of its own fall.
+  private splash(i: number, hit: number, speed: number) {
+    const w = this.width, hx = hit % w;
+    for (let side = -1; side <= 1; side += 2) {
+      if (hx + side < 0 || hx + side >= w) continue;
+      const surface = hit + side;
+      if (phase[this.kind[surface]] === 'liquid' && surface >= w && !this.kind[surface - w]) {
+        this.fall[surface] = clampSpeed(-speed * .58);
+        this.drift[surface] = clampSpeed(this.drift[surface] + side * speed * .26);
+      }
+    }
+    this.fall[i] = .2;
+  }
+
   private move(i: number, x: number, y: number) {
     const type = this.kind[i];
     const state = phase[type];
@@ -618,17 +641,8 @@ export class World {
         const speed = Math.sqrt(this.drift[i] * this.drift[i] + this.fall[i] * this.fall[i]);
         const loose = phase[other] === 'powder' || phase[other] === 'liquid';
         let absorbed = false;
-        if (movingY && !gas && this.fall[i] > .5 && speed > 1.85 && phase[other] === 'liquid' && !noDisplace.has(other)) {
-          // Splash: throw the exposed surface cells on either side upward.
-          for (const side of [-1, 1]) {
-            if (nx + side < 0 || nx + side >= w) continue;
-            const surface = next + side;
-            if (phase[this.kind[surface]] === 'liquid' && !this.kind[surface - w]) {
-              this.fall[surface] = clampSpeed(-speed * .58);
-              this.drift[surface] = clampSpeed(this.drift[surface] + side * speed * .26);
-            }
-          }
-          this.fall[i] = .2;
+        if (movingY && this.splashes(i, other, speed)) {
+          this.splash(i, next, speed);
           absorbed = true;
         } else {
           // Inelastic hit: a loose grain or drop takes a fraction of the momentum.
@@ -676,20 +690,13 @@ export class World {
       const below = i + dy * w;
       const belowKind = this.kind[below];
       // Landing straight on a liquid surface (no free-flight step this tick)
-      // still splashes: throw the exposed surface cells on either side up.
-      // A gel surface never splashes — nothing displaces it, not even itself.
-      if (dy === 1 && !gas && belowKind && phase[belowKind] === 'liquid' && !noDisplace.has(belowKind) &&
-          this.fall[i] > .5 && this.drift[i] * this.drift[i] + this.fall[i] * this.fall[i] > 1.85 * 1.85) {
-        for (const side of [-1, 1]) {
-          if (x + side < 0 || x + side >= w) continue;
-          const surface = below + side;
-          if (phase[this.kind[surface]] === 'liquid' && !this.kind[surface - w]) {
-            this.fall[surface] = clampSpeed(-this.fall[i] * .58);
-            this.drift[surface] = clampSpeed(this.drift[surface] + side * this.fall[i] * .26);
-          }
+      // splashes just like a hit in flight.
+      if (dy === 1 && belowKind) {
+        const speed = Math.sqrt(this.drift[i] * this.drift[i] + this.fall[i] * this.fall[i]);
+        if (this.splashes(i, belowKind, speed)) {
+          this.splash(i, below, speed);
+          this.residualY[i] = 0;
         }
-        this.fall[i] = .2;
-        this.residualY[i] = 0;
       }
       // Resting on mesh, a fluid keeps sinking (or a bubble keeps rising)
       // straight through the grate into the space below.
