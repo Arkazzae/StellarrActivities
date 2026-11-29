@@ -25,7 +25,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 3;
+export const SIM_REVISION = 4;
                                                                                     
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -889,10 +889,28 @@ export class World {
     this.setCluster(i, M.gravPump, state, j => { this.gravity.pumpCount += this.content[j] ? -1 : 1; });
   }
 
-  // The doped-silicon gate commands the whole cluster: a pulse from krzem P
-  // drives it on / into the above-threshold mode (1), one from krzem N off /
-  // into the sub-threshold mode (0). Bare metal or insulated wire passing
-  // beside it is ignored on purpose. -1 = nobody is calling this tick.
+          clusterBusy(i        , material          ) {
+    // Is any cell of the surface-connected cluster mid-pulse? Only asked on
+    // the rare tick a gate calls, so a plain walk over the cluster is fine.
+    const w = this.width, kind = this.kind, stack = this.fillQueue, seen = this.fillSeen;
+    const serial = ++this.fillGeneration;
+    let top = 0;
+    stack[top++] = i; seen[i] = serial;
+    while (top > 0) {
+      const c = stack[--top];
+      if (this.chargeUntil[c] > this.tick) return true;
+      const x = c % w;
+      for (const n of [x > 0 ? c - 1 : -1, x + 1 < w ? c + 1 : -1, c - w, c + w]) {
+        if (n >= 0 && n < kind.length && kind[n] === material && seen[n] !== serial) { seen[n] = serial; stack[top++] = n; }
+      }
+    }
+    return false;
+  }
+
+  // The doped-silicon gate commands the whole cluster: 1 when krzem P calls
+  // (on, or a sensor's above-threshold mode), 0 when krzem N does (off, or
+  // below-threshold). Bare metal or insulated wire passing beside it is
+  // ignored on purpose. -1 = nobody is calling this tick.
           clusterGate(i        ) {
     for (let side = 0; side < 4; side++) {
       const j = this.neighbour(i, side);
@@ -1231,9 +1249,12 @@ export class World {
     } else if (type === M.tempSensor || type === M.pressureSensor) {
       // One-way sources like the photocell: they feed the insulated line but
       // never take working current back; only the doped-silicon gate retrims
-      // them. content 0 watches for samples above the setpoint, 1 below it.
+      // them. content 0 watches for samples above the setpoint, 1 below it:
+      // krzem P selects above, krzem N below, for the whole sensor cluster.
+      // While the cluster is sending its own pulse the gate is deaf, so the
+      // echo of that pulse through the silicon it feeds never retrims it.
       const gate = this.clusterGate(i);
-      if (gate >= 0) this.content[i] = gate;
+      if (gate >= 0 && !this.clusterBusy(i, type)) this.setCluster(i, type, gate === 1 ? 0 : 1);
       const threshold = type === M.tempSensor ? t : (t - 20) * .05;
       const above = this.content[i] === 0;
       let fire = false;
