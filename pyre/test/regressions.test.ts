@@ -435,3 +435,17 @@ test('water under a sieve dissolves the salt grain resting on it, which never fa
   assert.equal(count(w, M.brine), 1, 'into the water under the mesh');
   assert.ok(w.kind.slice(0, 2 * W).every(k => k === M.empty), 'nothing is left above the sieve');
 });
+
+test('a pump or drain works each air block once per step, however many of its cells touch it', () => {
+  // One drain cell, or a row of four, along the top of the same air block.
+  const vented = (cells: number) => {
+    const W = 32, H = 32, w = new World(W, H);
+    for (let x = 0; x < W; x++) w.set(19 * W + x, M.wall);   // a floor under the block
+    for (let n = 0; n < cells; n++) w.set(15 * W + 12 + n, M.drain);
+    w.air.pressure.fill(6);
+    w.step();
+    return w.air.pressure[w.air.map[17 * W + 13]];
+  };
+  const one = vented(1), four = vented(4);
+  assert.ok(Math.abs(four / one - 1) < .06, `four cells ${four.toFixed(3)} vs one ${one.toFixed(3)}`);
+});
