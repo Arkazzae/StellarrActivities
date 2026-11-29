@@ -273,6 +273,21 @@ test('a spark goes out a step after it hits something and does not bake what it 
   assert.equal(count(w, M.spark), 0, 'the spark is gone');
 });
 
+// That a flame lights yeast and dead yeast: regressions, 'lights every fuel'.
+test('yeast dies beside dead yeast, and dead yeast bakes to dust', () => {
+  const heap = new World(12, 6);
+  floor(heap);
+  for (let y = 2; y < 5; y++) for (let x = 2; x < 10; x++) heap.set(y * 12 + x, M.yeast);
+  heap.set(4 * 12 + 2, M.deadYeast);
+  advance(heap, 300);
+  assert.equal(count(heap, M.yeast), 0, 'the death spreads through a cold heap');
+  const oven = new World(3, 3);
+  for (let i = 0; i < 9; i++) oven.set(i, M.rock, 260);
+  oven.set(4, M.deadYeast, 260);
+  oven.step();
+  assert.equal(oven.kind[4], M.dust, 'above 200 °C dead yeast is just dust');
+});
+
 test('yeast grows into warm water and dies when hot', () => {
   const w = new World(10, 10);
   floor(w);

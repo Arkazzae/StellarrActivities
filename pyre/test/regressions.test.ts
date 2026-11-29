@@ -346,7 +346,8 @@ test('fuels that carry their own oxidiser go up even sealed', () => {
 
 test('a flame, lava or a spark at its side lights every fuel (lava smelts coal instead)', () => {
   for (const flame of [M.fire, M.lava, M.spark] as const) {
-    for (const fuel of [M.wood, M.oil, M.coal, M.sawdust, M.gunpowder, M.magnesium, M.hydrogen, M.sponge, M.plant] as const) {
+    for (const fuel of [M.wood, M.oil, M.coal, M.sawdust, M.gunpowder, M.magnesium, M.hydrogen, M.sponge, M.plant,
+      M.yeast, M.deadYeast] as const) {
       // Molten rock smelts carbon instead of lighting it (guards: coal).
       if (flame === M.lava && fuel === M.coal) continue;
       const w = new World(4, 3);

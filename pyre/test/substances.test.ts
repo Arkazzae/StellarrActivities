@@ -599,6 +599,18 @@ test('a live wire now and then lights a fuel at its side, if air reaches it', ()
   assert.equal(open(true), -1, 'sealed off from the air the wood only warms');
 });
 
+test('insulator burns, but slowly, in a flame', () => {
+  const W = 22, w = new World(W, 4);
+  for (let x = 0; x < W; x++) w.set(3 * W + x, M.rock);
+  for (let x = 1; x < W - 1; x++) w.set(2 * W + x, M.insulator);
+  const feed = () => { for (let x = 1; x < W - 1; x++) if (w.kind[W + x] !== M.fire) { w.set(W + x, M.fire); w.life[W + x] = 100; } };
+  for (let n = 0; n < 10; n++) { feed(); w.step(); }
+  const early = 20 - count(w, M.insulator);
+  assert.ok(early >= 1 && early < 10, `under a sheet of flame only a few cells caught in 10 steps (${early} of 20)`);
+  for (let n = 0; n < 290; n++) { feed(); w.step(); }
+  assert.ok(count(w, M.insulator) <= 5, `in the end most of it burned (${count(w, M.insulator)} left)`);
+});
+
 test('a battery and a wire detonate a charge and light a tube of noble gas at a distance', () => {
   const w = new World(5, 1);
   w.set(0, M.battery);
