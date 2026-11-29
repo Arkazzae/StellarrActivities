@@ -1,8 +1,8 @@
 import { brushTemperature, celsius, clampTemperature } from './temperature.ts';
 import { LiquidLevels } from './level.ts';
-import { Light } from './optics.ts';
+import { Light, filterBands } from './optics.ts';
 import { phaseChange, reactSubstance, burnHydrogen, deflagrate } from './reactions.ts';
-import { FIRE_IONIZATION, LATENT_CHARGING, LATENT_IDLE, WATER_SUBLIME, canLink, capacity, conducts, fireproof, liquidMobility, melting, meltingPoint, noDisplace, noPowderDisplace, porous, sparkable, waterLike } from './properties.ts';
+import { FIRE_IONIZATION, LATENT_CHARGING, LATENT_IDLE, WATER_SUBLIME, canLink, heatInert, capacity, conducts, fireproof, liquidMobility, melting, meltingPoint, noDisplace, noPowderDisplace, porous, sparkable, waterLike } from './properties.ts';
 import { Air, AIR_CELL } from './air.ts';
 import { Gravity } from './gravity.ts';
 import { M, materials, type BrushShape, type Material, type Tool } from './materials.ts';
@@ -25,7 +25,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 1;
+export const SIM_REVISION = 2;
 export interface Emitter { x: number; y: number; material: Material; every: number }
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -243,6 +243,8 @@ export class World {
     if (type === M.cloner || type === M.drain) this.content[i] = 1;
     // Freezing powder carries enough cold for about eight cells of water.
     if (type === M.freezePowder) this.content[i] = 8;
+    // A filter latches the band of the temperature it was made at.
+    if (type === M.filter) this.content[i] = filterBands(this.temp[i]);
     this.latent[i] = 0;
     this.previousPressure[i] = this.air.pressure[this.air.map[i]];
     this.updated[i] = this.tick;
@@ -789,7 +791,9 @@ export class World {
         c = j;
       }
     }
-    this.temp[i] = clampTemperature(this.temp[i] + (this.kind[i] === M.heater ? 150 : .7));
+    // Joule heat: the heater turns the pulse into heat, a wire warms a little;
+    // an instrument shell's temperature is its setpoint and stays put.
+    if (!heatInert[this.kind[i]]) this.temp[i] = clampTemperature(this.temp[i] + (this.kind[i] === M.heater ? 150 : .7));
   }
 
   // A closed switch passes a working pulse on; an open one only listens to the
@@ -1340,7 +1344,7 @@ export class World {
     if (airMode === 'no-velocity' || airMode === 'off') { this.air.u.fill(0); this.air.v.fill(0); }
     // Zero-G cages and the screened pump field refresh before kinematics.
     this.gravity.step(this.kind, this.content, this.temp);
-    this.light.step(this.kind, this.temp, this.shade);
+    this.light.step(this.kind, this.temp, this.shade, this.content);
     // A photocell turns the light that reached it into one fresh pulse, exactly
     // like a battery: it feeds the line but never takes current back from it.
     if (this.light.absorbed) {
@@ -1541,6 +1545,8 @@ export class World {
       case 'heat':
       case 'cool':
         if (kind) this.temp[i] = brushTemperature(this.temp[i], (tool === 'heat' ? 25 : -18) * strength);
+        // Heating or cooling a filter on purpose retunes its band.
+        if (kind === M.filter) this.content[i] = filterBands(this.temp[i]);
         return;
       case 'spark':
         this.spark(i);

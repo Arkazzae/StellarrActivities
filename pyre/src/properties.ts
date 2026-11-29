@@ -12,6 +12,10 @@ const conductors = new Set<number>([M.metal, M.heater, M.brine, M.iron, M.rust, 
   M.wire, M.photocell, M.forceEmitter, M.tempSensor, M.pressureSensor]);
 // Materials an electric pulse lights up even though they are not conductors.
 export const sparkable = new Set<number>([M.nobleGas, M.hydrogen, M.gunpowder, M.thermite]);
+// Instrument shells and laboratory walls (conduct 0): their housing
+// temperature is a setpoint, so no reaction, beam, spark or pulse may change
+// it. Only the heat/cool brush and the inspector retrim them, on purpose.
+export const heatInert = Uint8Array.from(materials, m => m.conduct === 0 ? 1 : 0);
 // Bare conductors: an insulated line never trades current with them, so two
 // parallel buses can touch without shorting.
 const bareWires = new Set<number>([M.metal, M.iron, M.rust, M.filings, M.gold, M.tungsten, M.tungstenGrit,

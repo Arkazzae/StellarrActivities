@@ -1,6 +1,6 @@
 import { celsius, clampTemperature } from './temperature.ts';
 import { M, materials, type Material } from './materials.ts';
-import { BRINE_FREEZING, FIRE_IONIZATION, LATENT_CHARGING, LATENT_IDLE, WATER_BOIL, WATER_MELT, WATER_SUBLIME, capacity, meltingPoint, poreLimit, porous } from './properties.ts';
+import { BRINE_FREEZING, FIRE_IONIZATION, LATENT_CHARGING, LATENT_IDLE, heatInert, WATER_BOIL, WATER_MELT, WATER_SUBLIME, capacity, meltingPoint, poreLimit, porous } from './properties.ts';
 import type { World } from './world.ts';
 
 // Additional substances use the same particle storage, heat, air and clock as
@@ -527,11 +527,10 @@ rules[M.thermite] = (w, i, t) => {
   vent(w, i, 0.8);
   for (let side = 0; side < 4; side++) {
     const j = w.neighbour(i, side);
-    // The laboratory wall and the gravity shield take no heat from the burn
-    // — not even the spark.
-    if (j < 0 || w.kind[j] === M.wall || w.kind[j] === M.gravWall) continue;
+    if (j < 0) continue;
     if (w.kind[j]) {
-      w.temp[j] = clampTemperature(w.temp[j] + 340);
+      // Walls and instrument shells take no heat from the burn.
+      if (!heatInert[w.kind[j]]) w.temp[j] = clampTemperature(w.temp[j] + 340);
       continue;
     }
     // A ballistic spark into the empty neighbour.
@@ -659,7 +658,7 @@ rules[M.spark] = (w, i) => {
     const j = w.neighbour(i, side);
     if (j < 0) continue;
     const k = w.kind[j];
-    if (!k || k === M.spark || k === M.fire || k === M.wall) continue;
+    if (!k || k === M.spark || k === M.fire || heatInert[k]) continue;
     if (w.temp[j] < 600) w.temp[j] = 600;
   }
 };
