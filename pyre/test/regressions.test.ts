@@ -425,3 +425,13 @@ test('thawing frozen air does not burst into pressure', () => {
   w.step();
   for (const p of w.air.pressure) assert.ok(Math.abs(p) < .3, `first step after the thaw: ${p.toFixed(2)}`);
 });
+
+test('water under a sieve dissolves the salt grain resting on it, which never falls through', () => {
+  const W = 3, H = 5, w = new World(W, H);
+  for (let x = 0; x < W; x++) { w.set(2 * W + x, M.grate); w.set(4 * W + x, M.wall); w.set(3 * W + x, M.water); }
+  w.set(1 * W + 1, M.salt);
+  advance(w, 5);
+  assert.equal(count(w, M.salt), 0, 'the grain dissolved');
+  assert.equal(count(w, M.brine), 1, 'into the water under the mesh');
+  assert.ok(w.kind.slice(0, 2 * W).every(k => k === M.empty), 'nothing is left above the sieve');
+});

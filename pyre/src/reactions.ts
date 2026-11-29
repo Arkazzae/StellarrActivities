@@ -172,7 +172,16 @@ const salted: Rule = (w, i, t, p) => {
     }
     if (type === M.brine && !w.kind[j]) { hole = j; break; }
   }
-  if (type !== M.brine) return;
+  if (type === M.salt) {
+    // A grain resting on a sieve is wetted through the open mesh by the
+    // water just under it: the salt dissolves, the grain never falls through.
+    const mesh = i + W, wet = i + 2 * W;
+    if (wet < w.kind.length && w.kind[mesh] === M.grate && (w.kind[wet] === M.water || w.kind[wet] === M.distilled)) {
+      w.changeType(wet, M.brine, (t + w.temp[wet]) / 2);
+      w.set(i, M.empty);
+    }
+    return;
+  }
   // Boiling deep in the pot: the vapour bubble lifts the brine above it. In
   // a vessel full to the lid there is no room for vapour at all, so the
   // brine presses on the walls instead, which lifts its boiling point.
