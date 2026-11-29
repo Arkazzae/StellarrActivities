@@ -13,6 +13,13 @@ export class Air {
   readonly u: Float32Array;
   readonly v: Float32Array;
   readonly solid: Uint8Array;
+  // Face occlusion masks: each face of the MAC grid carries two bits per
+  // transverse row of cells — one per side of the face line — set while a
+  // solid particle sits in that side's cell. A row is blocked when either
+  // side has one; a wall running along the face blocks every row, so air
+  // and heat cross that face not at all: a one-cell-thick wall is airtight.
+  readonly maskU: Uint8Array; // vertical faces, rows × (cols + 1)
+  readonly maskV: Uint8Array; // horizontal faces, (rows + 1) × cols
   readonly map: Int32Array;
   readonly heat: Float64Array;
   // Physical heat booked into a block since the last step(): particle exchange
@@ -40,6 +47,8 @@ export class Air {
     this.u = new Float32Array(count);
     this.v = new Float32Array(count);
     this.solid = new Uint8Array(count);
+    this.maskU = new Uint8Array((this.cols + 1) * this.rows);
+    this.maskV = new Uint8Array(this.cols * (this.rows + 1));
     this.heat = new Float64Array(count).fill(20);
     this.heatDelta = new Float32Array(count);
     this.thermalFlux = new Float32Array(count);
@@ -58,10 +67,31 @@ export class Air {
     return { pressure, heat };
   }
 
+  /** World's set/shift paths flag one cell side of one face row as covered. */
+  blockU(face: number, row: number, side: number, on: boolean) {
+    if (on) this.maskU[face] |= 1 << (row * 2 | side);
+    else this.maskU[face] &= ~(1 << (row * 2 | side));
+  }
+
+  blockV(face: number, col: number, side: number, on: boolean) {
+    if (on) this.maskV[face] |= 1 << (col * 2 | side);
+    else this.maskV[face] &= ~(1 << (col * 2 | side));
+  }
+
+  /** How many of the face's four rows a wall covers. */
+  private static covered(mask: number) {
+    return (mask & 3 ? 1 : 0) + (mask & 12 ? 1 : 0) + (mask & 48 ? 1 : 0) + (mask & 192 ? 1 : 0);
+  }
+
+  /** A fully covered face: nothing, not even a pressure shock, crosses it. */
+  sealedU(face: number) { const m = this.maskU[face]; return !!(m & 3 && m & 12 && m & 48 && m & 192); }
+
+  sealedV(face: number) { const m = this.maskV[face]; return !!(m & 3 && m & 12 && m & 48 && m & 192); }
+
   // A face towards a neighbour's ghost block: the same momentum rule as an
   // inner face, heat flowing one way only (the neighbour books its own half).
-  private ghostFace(i: number, y: number, ghost: EdgeAir, flow: number, outward: number) {
-    const openness = 1 - Math.min(1, this.solid[i] / 12);
+  private ghostFace(i: number, y: number, ghost: EdgeAir, flow: number, outward: number, mask: number) {
+    const openness = Math.min(1 - Math.min(1, this.solid[i] / 12), 1 - Air.covered(mask) / 4);
     const next = Math.max(-4, Math.min(4, (.971 * flow + .30 * outward * (this.pressure[i] - (ghost.pressure[y] || 0))) * openness));
     const a = this.heat[i] - this.ambient, b = (Number.isFinite(ghost.heat[y]) ? ghost.heat[y] : this.ambient) - this.ambient;
     const fraction = Math.min(.18, Math.max(-.18, next * outward * .16));
@@ -74,13 +104,15 @@ export class Air {
     this.u.fill(0);
     this.v.fill(0);
     this.solid.fill(0);
+    this.maskU.fill(0);
+    this.maskV.fill(0);
     this.heat.fill(this.ambient);
     this.heatDelta.fill(0);
     this.thermalFlux.fill(0);
   }
 
-  private face(i: number, j: number, velocity: Float32Array, vertical: boolean) {
-    const openness = 1 - Math.min(1, Math.max(this.solid[i], this.solid[j]) / 12);
+  private face(i: number, j: number, velocity: Float32Array, vertical: boolean, mask: number) {
+    const openness = Math.min(1 - Math.min(1, Math.max(this.solid[i], this.solid[j]) / 12), 1 - Air.covered(mask) / 4);
     const a = this.heat[i] - this.ambient, b = this.heat[j] - this.ambient;
     const lift = vertical ? Math.max(-.16, Math.min(.08, -(a + b) * .00032)) : 0;
     const flow = (.971 * velocity[i] + .30 * (this.pressure[i] - this.pressure[j]) + lift) * openness;
@@ -99,14 +131,15 @@ export class Air {
     for (let y = 0; y < rows; y++) {
       for (let x = 0; x < cols; x++) {
         const i = y * cols + x;
-        if (x + 1 < cols) this.face(i, i + 1, u, false);
-        else if (this.ghostRight) u[i] = this.ghostFace(i, y, this.ghostRight, u[i], 1);
+        const faceU = y * (cols + 1) + x;
+        if (x + 1 < cols) this.face(i, i + 1, u, false, this.maskU[faceU + 1]);
+        else if (this.ghostRight) u[i] = this.ghostFace(i, y, this.ghostRight, u[i], 1, this.maskU[y * (cols + 1) + cols]);
         else u[i] = 0;
         if (x === 0 && this.ghostLeft) {
           if (this.inflowLeft.length !== rows) this.inflowLeft = new Float32Array(rows);
-          this.inflowLeft[y] = this.ghostFace(i, y, this.ghostLeft, this.inflowLeft[y], -1);
+          this.inflowLeft[y] = this.ghostFace(i, y, this.ghostLeft, this.inflowLeft[y], -1, this.maskU[y * (cols + 1)]);
         }
-        if (y + 1 < rows) this.face(i, i + cols, v, true);
+        if (y + 1 < rows) this.face(i, i + cols, v, true, this.maskV[(y + 1) * cols + x]);
         else v[i] = 0;
       }
     }

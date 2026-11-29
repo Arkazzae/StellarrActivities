@@ -63,7 +63,7 @@ export const paletteGroups                                           = [
 export const materials               = [
   { name: 'Powietrze', phase: 'empty', density: 0, conduct: 0, temperature: 20, colors: ['#141722'], info: '' },
   { name: 'Piasek', phase: 'powder', density: 9, conduct: .08, temperature: 20, colors: ['#ab7136','#d79c49','#f1ba65','#ffe397'], info: 'Opada i usypuje stoki. Ziarna toną w wodzie i oleju, a z żwirem układają się warstwami.' },
-  { name: 'Żwir', phase: 'powder', density: 9, conduct: .12, temperature: 20, colors: ['#595967','#807c89','#a8a0aa','#c4bac0'], info: 'Ciężkie ziarna wypierają ciecze i lżejsze proszki. Z piaskiem tworzy warstwy.' },
+  { name: 'Żwir', phase: 'powder', density: 10, conduct: .12, temperature: 20, colors: ['#595967','#807c89','#a8a0aa','#c4bac0'], info: 'Ciężkie ziarna wypierają ciecze i lżejsze proszki. Z piaskiem tworzy warstwy.' },
   { name: 'Sól', phase: 'powder', density: 8, conduct: .1, temperature: 20, colors: ['#949ab1','#bfc6d7','#e0e5ec','#f7f7f2'], info: 'Rozpuszcza się w wodzie. Po odparowaniu solanki odzyskasz sól.' },
   { name: 'Woda', phase: 'liquid', density: 4, conduct: .20, temperature: 20, colors: ['#124d95','#1964ad','#278ad1','#78cffa'], info: 'Rozlewa się, przenosi ciepło i paruje. Olej unosi się na jej powierzchni.' },
   { name: 'Olej', phase: 'liquid', density: 3, conduct: .06, temperature: 20, colors: ['#5f6936','#878d46','#b0ac60','#d9cd82'], info: 'Lżejszy od wody. Wysoka temperatura może go zapalić.' },
@@ -101,7 +101,7 @@ export const materials               = [
     colors: ['#8e722f', '#a7893e', '#c1a14d', '#f5d478'], info: 'Wchłania wodę, odsącza sól, przekazuje wilgoć sąsiadom. Ściskanie uwalnia wodę, ogrzewanie parę.' },
   { name: 'Żel', phase: 'liquid', density: 4.6, conduct: 0.09, temperature: 20,
     colors: ['#475f7c', '#5c7894', '#7191ad', '#afc6d5'], info: 'Suchy płynie wolno. Nasiąknięty szybciej się rozpływa i lepiej przewodzi ciepło. Nic go nie wypiera — ziarna i ciecze zostają na powierzchni.' },
-  { name: 'CO₂', phase: 'gas', density: 0.82, conduct: 0.09, temperature: 20,
+  { name: 'CO₂', phase: 'gas', density: 1.5, conduct: 0.09, temperature: 20,
     colors: ['#575d66', '#6e777e', '#859197', '#a7b6b9'], info: 'Chłodny gaz opada, gasi ogień i rozpuszcza się w wodzie.' },
   { name: 'Suchy lód', phase: 'solid', density: 8, conduct: 0.15, temperature: -92,
     colors: ['#94a9b3', '#aabec8', '#c1d4dd', '#e9f2f2'], info: 'Podczas sublimacji pobiera ciepło i uwalnia ciężki gaz.' },
