@@ -752,15 +752,18 @@ rules[M.firework] = (w, i, t) => {
   w.fall[i] = -5;
   w.drift[i] = w.random() - .5;
 };
-// A spark heats whatever it touches to 600 °C, which lights anything that
-// burns by its own rule.
+// A spark is a flying ember (TPT EMBR): it lights a fuel it touches like any
+// flame, and goes out a step after it hits anything that is not a gas, so
+// every neighbour still sees it once.
+const settles = Uint8Array.from(materials, (m, k) => k && k !== M.spark && m.phase !== 'gas' ? 1 : 0);
 rules[M.spark] = (w, i) => {
-  for (let side = 0; side < 4; side++) {
-    const j = w.neighbour(i, side);
-    if (j < 0) continue;
-    const k = w.kind[j];
-    if (!k || k === M.spark || k === M.fire || heatInert[k]) continue;
-    if (w.temp[j] < 600) w.temp[j] = 600;
+  if (w.life[i] <= 1) return;
+  const W = w.width, x = i % W, y = (i - x) / W, H = w.height;
+  for (let dy = -1; dy <= 1; dy++) {
+    if (y + dy < 0 || y + dy >= H) continue;
+    for (let dx = -1; dx <= 1; dx++) {
+      if ((dx || dy) && x + dx >= 0 && x + dx < W && settles[w.kind[i + dy * W + dx]]) { w.life[i] = 1; return; }
+    }
   }
 };
 // Yeast grows into neighbouring water between 30 and 45 °C and dies above 60.
