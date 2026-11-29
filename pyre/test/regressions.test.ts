@@ -258,7 +258,7 @@ test('frozen air never runs past the pressure limit', () => {
 
 // ---- Tools -----------------------------------------------------------------
 
-test('lava poured into air with the bucket arrives at lava heat', { todo: 'tools' }, () => {
+test('lava poured into air with the bucket arrives at lava heat', () => {
   const w = new World(10, 10);
   w.fill(5, 5, M.lava);
   assert.equal(w.temp[55], materials[M.lava].temperature);
@@ -268,7 +268,7 @@ test('lava poured into air with the bucket arrives at lava heat', { todo: 'tools
 
 // ---- What the descriptions promise ------------------------------------------
 
-test('burning magnesium lights a nearby photocell', { todo: 'descriptions' }, () => {
+test('burning magnesium lights a nearby photocell', () => {
   const W = 9, w = chamber(W, W);
   w.set(4 * W + 4, M.magnesium, 900);
   for (const [x, y] of [[1, 4], [7, 4], [4, 1], [4, 7], [1, 1], [7, 7]]) w.set(y * W + x, M.photocell);
@@ -280,7 +280,7 @@ test('burning magnesium lights a nearby photocell', { todo: 'descriptions' }, ()
   assert.ok(lit);
 });
 
-test('a pulse ionises the whole noble gas tube, not just the first cell', { todo: 'descriptions' }, () => {
+test('a pulse ionises the whole noble gas tube, not just the first cell', () => {
   const W = 13, H = 3, w = new World(W, H);
   for (let x = 0; x < W; x++) { w.set(x, M.glass); w.set(2 * W + x, M.glass); }
   w.set(W, M.metal);

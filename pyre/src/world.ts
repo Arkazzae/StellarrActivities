@@ -25,7 +25,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 8;
+export const SIM_REVISION = 9;
 export interface Emitter { x: number; y: number; material: Material; every: number }
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -820,8 +820,13 @@ export class World {
       this.changeType(i, M.plasma, Math.max(this.temp[i], celsius(3500)));
       this.life[i] = 50 + this.random() * 150;
       this.meltProduct[i] = M.nobleGas;
+      // The discharge runs on: the fresh plasma relays the pulse to the gas
+      // beside it on the next tick, so the whole tube lights, not one cell.
+      this.chargeUntil[i] = this.tick + PULSE_CYCLE;
+      // A gentle pop per ionised cell: a discharge front up to two cells wide
+      // stays under the glass's shock threshold, so a neon tube survives it.
       const a = this.air.map[i];
-      this.air.push(a, 1);
+      this.air.push(a, .2);
       return;
     }
     // Hydrogen is not a passive conductor, so its combustion must be handled
@@ -893,8 +898,10 @@ export class World {
     if (src === M.battery) return this.tick % PULSE_CYCLE === 0;
     if (src === M.switch) return this.content[j] === 1 && this.chargeUntil[j] - this.tick === PULSE_CYCLE - 1;
     const delay = src === M.brine ? 3 : 1;
+    // Ionised noble gas carries the discharge on to the gas beside it.
+    const live = conducts(src, this.temp[j]) || (src === M.plasma && this.meltProduct[j] === M.nobleGas && receiver === M.nobleGas);
     // A pulse can only propagate on a later tick, regardless of scan order.
-    return conducts(src, this.temp[j]) && this.chargeUntil[j] - this.tick === PULSE_CYCLE - delay;
+    return live && this.chargeUntil[j] - this.tick === PULSE_CYCLE - delay;
   }
 
   // Insulated wiring hops over a one-cell wall of bare metal or insulator: the
@@ -1598,7 +1605,9 @@ export class World {
     seen[start] = serial;
     while (read < write) {
       const i = queue[read++];
-      this.set(i, material, this.temp[i]);
+      // Replacing one material with another keeps each cell's temperature;
+      // pouring into vacuum brings the material at its own temperature.
+      this.set(i, material, target ? this.temp[i] : materials[material].temperature);
       const x = i % w;
       if (x > 0 && kind[i - 1] === target && seen[i - 1] !== serial) {
         seen[i - 1] = serial; queue[write++] = i - 1;
