@@ -27,6 +27,26 @@ function findIn(w: World, i: number, kinds: ReadonlySet<number>) {
   return -1;
 }
 
+// ---- Ignition -----------------------------------------------------------
+// One rule for every fuel. A flame, plasma, lava or a spark at its side
+// always lights it. Heat alone lights it only with air at its side (an
+// empty cell, oxygen or a flame), or past 1200 °C; a fuel that carries its
+// own oxidiser (gunpowder, fuse powder, fireworks, magnesium) needs no air.
+const FLAMES = new Set<number>([M.fire, M.plasma, M.lava, M.spark]);
+const AIR = new Set<number>([M.empty, M.oxygen, M.liquidOxygen, M.fire, M.plasma, M.spark]);
+const touchesFlame = (w: World, i: number) => findIn(w, i, FLAMES) >= 0;
+function aired(w: World, i: number) {
+  for (let side = 0; side < 4; side++) {
+    const j = w.neighbour(i, side);
+    if (j >= 0 && AIR.has(w.kind[j])) return true;
+  }
+  return false;
+}
+function kindles(w: World, i: number, t: number, ignition: number, ownOxidiser = false) {
+  if (touchesFlame(w, i)) return true;
+  return t > ignition && (ownOxidiser || t > 1200 || aired(w, i));
+}
+
 function change(w: World, i: number, to: Material) {
   w.changeType(i, to, w.temp[i]);
 }
@@ -103,22 +123,14 @@ rules[M.lava] = (w, i, _t, p) => {
 rules[M.battery] = (w, i, t) => {
   if (t >= celsius(2273)) w.changeType(i, M.plasma, t);
 };
+// Hot wood sealed inside a beam or form, with no air to burn in, pyrolyses
+// into charcoal instead.
 rules[M.wood] = (w, i, t) => {
-  if (t <= 245) return;
-  // Flame needs an oxidiser or extreme heat at its side. Hot wood sealed
-  // inside a beam or form pyrolyses into charcoal instead.
-  let exposed = t > 1200;
-  for (let side = 0; side < 4 && !exposed; side++) {
-    const j = w.neighbour(i, side);
-    if (j < 0) continue;
-    const k = w.kind[j];
-    exposed = !k || k === M.oxygen || k === M.fire || k === M.plasma;
-  }
-  if (exposed) w.ignite(i);
+  if (kindles(w, i, t, 245)) w.ignite(i);
   else if (t > 380) w.changeType(i, M.coal, t);
 };
 rules[M.oil] = (w, i, t) => {
-  if (t > 180) w.ignite(i);
+  if (kindles(w, i, t, 180)) w.ignite(i);
 };
 rules[M.fire] = (w, i, t) => {
   if (t >= FIRE_IONIZATION) {
@@ -176,11 +188,11 @@ rules[M.wax] = (w, i) => {
   phaseChange(w, i, M.meltedWax, 55, 20, 1);
 };
 rules[M.meltedWax] = (w, i, t) => {
-  if (t > 360) w.ignite(i);
+  if (kindles(w, i, t, 360)) w.ignite(i);
   else phaseChange(w, i, M.wax, 45, 20, -1);
 };
 rules[M.sawdust] = (w, i, t) => {
-  if (t > 210) w.ignite(i);
+  if (kindles(w, i, t, 210)) w.ignite(i);
 };
 rules[M.solidNitrogen] = (w, i) => {
   phaseChange(w, i, M.liquidNitrogen, -210, 10, 1);
@@ -284,7 +296,7 @@ const absorb: Rule = (w, i, t, p) => {
         }
         w.set(hole, vapour ? M.steam : M.water, t);
       }
-    } else if (t > 265 && w.kind[i] === M.sponge || t > 320 && w.kind[i] === M.soil) w.ignite(i);
+    } else if (w.kind[i] !== M.gel && kindles(w, i, t, w.kind[i] === M.sponge ? 265 : 320)) w.ignite(i);
     return;
   }
   const first = (w.tick + w.shade[i]) & 3;
@@ -411,7 +423,7 @@ rules[M.quartz] = rules[M.quartzDust] = crystal;
 // humus — and open air overhead for the sprout. A sponge or soil bed holding
 // stored water (content > 0) sprouts the seed without a free droplet nearby.
 rules[M.seed] = (w, i, t) => {
-  if (t > 245) {
+  if (kindles(w, i, t, 245)) {
     w.ignite(i);
     return;
   }
@@ -432,7 +444,7 @@ rules[M.seed] = (w, i, t) => {
 // sandbox time: content counts the thirsty ticks and the parched stem
 // lignifies into wood — which is also how a trimmed hedge turns into fuel.
 rules[M.plant] = (w, i, t) => {
-  if (t > 245) {
+  if (kindles(w, i, t, 245)) {
     w.ignite(i);
     return;
   }
@@ -452,7 +464,7 @@ rules[M.plant] = (w, i, t) => {
 // Vine climbs its wooden trellis one cell at a time (PT's VINE) and drinks
 // water the way a plant does; like a plant it trades CO₂ for oxygen.
 rules[M.vine] = (w, i, t) => {
-  if (t > 245) {
+  if (kindles(w, i, t, 245)) {
     w.ignite(i);
     return;
   }
@@ -514,7 +526,7 @@ export function burnHydrogen(w: World, i: number) {
   }
 }
 rules[M.hydrogen] = (w, i, t) => {
-  if (t > 560 || find(w, i, M.fire, M.plasma) >= 0 || find(w, i, M.lava) >= 0) burnHydrogen(w, i);
+  if (kindles(w, i, t, 560)) burnHydrogen(w, i);
 };
 
 // Deflagration: mostly flash fire, a quarter hot smoke, plus a sharp pulse
@@ -524,7 +536,7 @@ export function deflagrate(w: World, i: number) {
   vent(w, i, 2.6);
 }
 rules[M.gunpowder] = (w, i, t) => {
-  if (t > 320 || find(w, i, M.fire, M.plasma) >= 0 || find(w, i, M.lava) >= 0) deflagrate(w, i);
+  if (kindles(w, i, t, 320, true)) deflagrate(w, i);
 };
 
 // Aluminothermy carries its own oxygen, so it runs even fully submerged:
@@ -561,7 +573,7 @@ const coal: Rule = (w, i, t, p) => {
     }
   }
   if (!w.life[i]) {
-    if (find(w, i, M.fire, M.plasma) >= 0) w.life[i] = 99;
+    if (touchesFlame(w, i)) w.life[i] = 99;
   } else if (w.life[i] % 8 === 0) {
     const gap = find(w, i, M.empty);
     if (gap >= 0) w.set(gap, M.fire, Math.max(t, materials[M.fire].temperature));
@@ -571,8 +583,6 @@ rules[M.coal] = rules[M.crushedCoal] = coal;
 
 // ---- Powders after The Powder Toy (DUST, CNCT, LITH, ANAR, URAN, FSEP,
 // FIRW, YEST, FRZZ) plus magnesium and ash, built on Pyre's own mechanisms.
-const hot = (w: World, i: number, t: number, ignition: number) =>
-  t > ignition || find(w, i, M.fire, M.plasma) >= 0 || find(w, i, M.lava) >= 0;
 function openSides(w: World, i: number) {
   let open = 0;
   for (let side = 0; side < 4; side++) {
@@ -585,7 +595,7 @@ function openSides(w: World, i: number) {
 // Dust: a grain in a cloud (three open sides) flashes like gunpowder, only
 // softer; dust lying in a heap just burns.
 rules[M.dust] = (w, i, t) => {
-  if (!hot(w, i, t, 180)) return;
+  if (!kindles(w, i, t, 180)) return;
   if (openSides(w, i) >= 3) {
     w.changeType(i, M.fire, Math.max(t, 1250));
     vent(w, i, 1.2);
@@ -604,12 +614,14 @@ rules[M.cement] = (w, i) => {
 // Lithium splits the water beside it into hydrogen and heats up; past 180 °C
 // it catches fire, and the fresh hydrogen goes up with it.
 rules[M.lithium] = (w, i, t) => {
-  if (t > 180) { w.ignite(i); return; }
+  if (kindles(w, i, t, 180)) { w.ignite(i); return; }
   const water = find(w, i, M.water, M.distilled);
   const j = water >= 0 ? water : find(w, i, M.brine);
   if (j < 0 || w.random() > .2) return;
   w.changeType(j, M.hydrogen, Math.max(w.temp[j], 60));
-  w.temp[i] = clampTemperature(t + 300);
+  // Each drop it splits warms it a little: it fizzes a few times before
+  // the heat that builds up sets it alight.
+  w.temp[i] = clampTemperature(t + 120);
   vent(w, i, .4);
 };
 // Magnesium: once lit it burns in place at about 2800 °C for 4 s, throwing
@@ -618,7 +630,7 @@ rules[M.lithium] = (w, i, t) => {
 const RAYS: [number, number][] = [[1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1], [0, 1], [1, 1]];
 rules[M.magnesium] = (w, i, t) => {
   if (!w.content[i]) {
-    if (!hot(w, i, t, 650)) return;
+    if (!kindles(w, i, t, 650, true)) return;
     w.content[i] = 1;
     w.life[i] = 160;
   }
@@ -649,14 +661,14 @@ rules[M.uranium] = (w, i, t) => {
 };
 // Fuse powder smoulders for 12 steps (World.age passes it on, then smokes).
 rules[M.fusePowder] = (w, i, t) => {
-  if (w.life[i] || !hot(w, i, t, 300)) return;
+  if (w.life[i] || !kindles(w, i, t, 300, true)) return;
   w.life[i] = 12;
   w.content[i] = 1;
   w.temp[i] = Math.max(t, 450);
 };
 // A lit firework shoots up for 20 steps, then World.age bursts it.
 rules[M.firework] = (w, i, t) => {
-  if (w.content[i] || !hot(w, i, t, 400)) return;
+  if (w.content[i] || !kindles(w, i, t, 400, true)) return;
   w.content[i] = 1;
   w.life[i] = 20;
   w.fall[i] = -5;

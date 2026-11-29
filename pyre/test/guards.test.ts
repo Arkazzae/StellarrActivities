@@ -153,8 +153,12 @@ test('sawdust heated in open air catches fire', () => {
   assert.equal(count(w, M.fire), 1);
 });
 
-test('hydrogen goes up from heat alone, from a flame and from lava', () => {
-  for (const [neighbour, temp] of [[M.wall, 700], [M.fire, 20], [M.lava, 20]] as const) {
+test('hydrogen goes up from heat in open air, from a flame and from lava', () => {
+  const open = new World(5, 5);
+  open.set(12, M.hydrogen, 700);
+  open.step();
+  assert.equal(count(open, M.hydrogen), 0, 'hot hydrogen in open air burned');
+  for (const [neighbour, temp] of [[M.fire, 20], [M.lava, 20]] as const) {
     // A sealed two-cell pocket: neither neighbour can drift away first.
     const w = chamber(4, 3);
     w.set(5, M.hydrogen, temp);

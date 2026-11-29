@@ -61,14 +61,16 @@ test('lithium floats, splits water into hydrogen, heats up and catches fire', ()
   floor(w);
   for (let x = 0; x < 12; x++) for (let y = 6; y < 11; y++) w.set(y * 12 + x, M.water);
   w.set(5 * 12 + 6, M.lithium);
-  let hydrogen = false, fire = false;
-  for (let n = 0; n < 200 && !(hydrogen && fire); n++) {
+  // It fizzes several times (each split warms it) before the heat that
+  // builds up, once its own hydrogen blanket thins out, sets it alight.
+  let hydrogen = 0, burned = false;
+  for (let n = 0; n < 400 && !burned; n++) {
     w.step();
-    hydrogen ||= w.kind.includes(M.hydrogen);
-    fire ||= w.kind.includes(M.fire) || w.kind.includes(M.steam);
+    hydrogen = Math.max(hydrogen, w.kind.filter(k => k === M.hydrogen).length);
+    burned = !w.kind.includes(M.lithium);
   }
-  assert.ok(hydrogen, 'water next to lithium became hydrogen');
-  assert.ok(fire, 'the heated lithium went up in flames');
+  assert.ok(hydrogen >= 3, `water next to lithium became hydrogen, again and again (${hydrogen})`);
+  assert.ok(burned, 'the heated lithium went up in flames');
 });
 
 test('magnesium burns white-hot, throws light, does not mind water and leaves ash', () => {
