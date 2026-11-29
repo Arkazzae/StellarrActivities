@@ -72,9 +72,10 @@ async function settle(net: ReturnType<typeof network>, host: Lockstep) {
   for (let n = 0; n < 400; n++) {
     await run(net, 1);
     const all = [...net.peers.values()];
-    if (all.every(p => !p.waiting && p.next === host.next) && host.backlog === 0) {
+    // A guest may still be inflating a snapshot that will replace its world.
+    if (all.every(p => !p.waiting && !p.busy && p.next === host.next) && host.backlog === 0) {
       await run(net, 10);
-      if (all.every(p => p.next === host.next)) return;
+      if (all.every(p => !p.busy && p.next === host.next)) return;
     }
   }
 }

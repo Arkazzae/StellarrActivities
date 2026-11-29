@@ -409,6 +409,11 @@ export class Lockstep {
     }
   }
 
+  /** A snapshot is inflating or waiting to (for tests and status). */
+  get busy() {
+    return this.loading || this.queuedLoad !== null;
+  }
+
   /** Messages still waiting for the rate budget (for tests and status). */
   get backlog() {
     return this.outbox.length;
