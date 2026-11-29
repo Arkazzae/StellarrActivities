@@ -122,6 +122,10 @@ export function packWorld(world: World): Uint8Array<ArrayBuffer> {
   if (world.decor.some(v => v !== 0)) {
     sections.push({ tag: 'DECO', size: cells * 4, write: (raw, _, at) => raw.set(bytesOf(world.decor, cells * 4), at) });
   }
+  // Which side each charge came in through (only while something is charged).
+  if (world.pulseFrom.some(v => v !== 0)) {
+    sections.push({ tag: 'PULS', size: cells, write: (raw, _, at) => raw.set(world.pulseFrom, at) });
+  }
   if (world.labels.length) {
     const labels = new TextEncoder().encode(JSON.stringify(world.labels));
     sections.push({ tag: 'LABL', size: labels.length, write: (raw, _, at) => raw.set(labels, at) });
@@ -287,6 +291,10 @@ export function unpackWorld(bytes: Uint8Array, target?: World): World {
   if (deco && deco.length !== cells * 4) throw new Error('OSYP: corrupt decoration layer');
   if (deco) bytesOf(world.decor, cells * 4).set(deco);
   else world.decor.fill(0);
+  const puls = sections.get('PULS');
+  if (puls && puls.length !== cells) throw new Error('OSYP: corrupt pulse layer');
+  if (puls) world.pulseFrom.set(puls);
+  else world.pulseFrom.fill(0);
   world.labels = [];
   const labl = sections.get('LABL');
   if (labl) {
@@ -531,6 +539,8 @@ export function pasteRegion(world: World, bytes: Uint8Array, x: number, y: numbe
         steps[i] = rel ? Math.max(0, world.tick + rel) : 0;
       }
       world.decor[i] = decor[n];
+      // Stamps carry no pulse direction; a pasted charge counts as self-made.
+      world.pulseFrom[i] = 0;
       // A filter from a stamp made before bands were latched takes the band
       // of the temperature it was saved at.
       if (k === M.filter && !world.content[i]) world.content[i] = filterBands(world.temp[i]);

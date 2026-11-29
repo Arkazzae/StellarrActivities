@@ -449,3 +449,31 @@ test('a pump or drain works each air block once per step, however many of its ce
   const one = vented(1), four = vented(4);
   assert.ok(Math.abs(four / one - 1) < .06, `four cells ${four.toFixed(3)} vs one ${one.toFixed(3)}`);
 });
+
+// A below-mode sensor at 100 °C among 20 °C cells keeps firing into the
+// pSilicon gate beside it, so the gate silicon is always busy with the
+// sensor's own pulse; a real gate pulse must still get through.
+function firingSensorWithGate(phase: number) {
+  const W = 6, w = new World(W, 3);
+  w.set(W + 2, M.tempSensor, 100); w.content[W + 2] = 1;
+  w.set(W + 3, M.metal); w.set(W + 1, M.pSilicon);
+  advance(w, 30 + phase);
+  return w;
+}
+
+test('a battery behind the gate retrims a firing sensor, whatever the phase', () => {
+  for (let phase = 0; phase < 18; phase++) {
+    const w = firingSensorWithGate(phase);
+    w.set(6, M.battery); // above the silicon
+    advance(w, 60);
+    assert.equal(w.content[8], 0, `phase ${phase}: switched to above mode`);
+  }
+});
+
+test('a hand spark on the gate retrims a firing sensor, whatever the phase', () => {
+  for (let phase = 0; phase < 18; phase++) {
+    const w = firingSensorWithGate(phase);
+    for (let n = 0; n < 20; n++) { w.brush(1, 1, 0, 'spark', M.empty); w.step(); }
+    assert.equal(w.content[8], 0, `phase ${phase}: switched to above mode`);
+  }
+});
