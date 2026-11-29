@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../src/world.ts';
-import { M, materials, paletteGroups } from '../src/materials.ts';
+import { M, materials, paletteGroups, type Material } from '../src/materials.ts';
 import { MIN_TEMPERATURE, MAX_TEMPERATURE } from '../src/temperature.ts';
 import { loadScene, scenes } from '../src/scenes.ts';
 import { packWorld, unpackWorld, encodeWorld, decodeWorld } from '../src/snapshot.ts';
@@ -296,7 +296,7 @@ test('a square brush fills its bounding box where a circle trims the corners', (
 
 test("Pascal's head crosses a submerged filter grate in a horizontal pipe", () => {
   const W = 21, H = 40;
-  const build = (divider: number) => {
+  const build = (divider: Material) => {
     const w = new World(W, H);
     const at = (x: number, y: number) => y * W + x;
     for (let x = 0; x < W; x++) w.set(at(x, H - 1), M.rock);
@@ -319,7 +319,7 @@ test("Pascal's head crosses a submerged filter grate in a horizontal pipe", () =
 });
 
 test('a submerged grate passes the hydrostatic column straight down too', () => {
-  const build = (mid: number) => {
+  const build = (mid: Material) => {
     const w = new World(1, 10);
     for (let y = 0; y < 10; y++) w.set(y, M.water);
     w.set(4, mid);
