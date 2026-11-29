@@ -368,9 +368,15 @@ test('gunpowder deflagration hurls the sand grain over the lid on a ballistic ar
   const W = 27, H = 24;
   const w = new World(W, H);
   for (let y = 22; y < H; y++) for (let x = 0; x < W; x++) w.set(y * W + x, M.rock);
-  // Charge packed into one air block, capped by a one-row glass-free lid,
-  // with the grain resting on the lid inside the block row right above it.
-  for (let x = 12; x <= 15; x++) w.set(16 * W + x, M.rock);
+  // A cannon: the charge fills one airtight air block — barrel wall, partition
+  // and hearth run along the MAC face lines — capped by a one-row lid laid one
+  // cell short of the corner. The grain rides that lid. With nowhere else to
+  // go, the deflagration vents up past the grain and around the partition,
+  // kicking it up and off to the side.
+  for (let y = 12; y <= 20; y++) w.set(11 + y * W, M.rock);
+  for (let y = 17; y <= 20; y++) w.set(16 + y * W, M.rock);
+  for (let x = 13; x <= 15; x++) w.set(16 * W + x, M.rock);
+  for (let x = 12; x <= 15; x++) w.set(20 * W + x, M.rock);
   for (let y = 17; y <= 19; y++) for (let x = 12; x <= 14; x++) w.set(y * W + x, M.gunpowder);
   w.set(15 * W + 14, M.sand);
   w.brush(13, 19, 0, 'spark', M.sand);

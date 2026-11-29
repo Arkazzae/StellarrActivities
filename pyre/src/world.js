@@ -174,13 +174,46 @@ export class World {
   get rngState() { return this.seed; }
   set rngState(value        ) { this.seed = (value | 0) || 1; }
 
+  // Face occlusion follows the face line, not the block tally: the MAC grid's
+  // face lines run between particle columns 3 and 0 of neighbouring blocks,
+  // so only columns 0 and 3 (and rows 0 and 3 for the horizontal faces)
+  // flank a face. A cell on a face line blocks its row; a wall drawn along
+  // the face blocks every row and seals it airtight, while solids packed
+  // deep inside a block keep shading faces the old, averaged way.
+          airBlock(x        , y        , on         ) {
+    const air = this.air;
+    const bx = (x / AIR_CELL) | 0, by = (y / AIR_CELL) | 0;
+    const ox = x - bx * AIR_CELL, oy = y - by * AIR_CELL;
+    if (ox === 0) air.blockU(by * (air.cols + 1) + bx, y & 3, 1, on);
+    else if (ox === AIR_CELL - 1) air.blockU(by * (air.cols + 1) + bx + 1, y & 3, 0, on);
+    if (oy === 0) air.blockV(by * air.cols + bx, x & 3, 1, on);
+    else if (oy === AIR_CELL - 1) air.blockV((by + 1) * air.cols + bx, x & 3, 0, on);
+  }
+
+  /** Rebuild both face masks from the grid: for paths that wrote kind[]
+   * in bulk (snapshot loads, stamp pastes, scene loads). */
+  rebuildAirSeals() {
+    this.air.maskU.fill(0);
+    this.air.maskV.fill(0);
+    const w = this.width;
+    for (let i = 0, n = this.kind.length; i < n; i++) {
+      const k = this.kind[i];
+      if (phase[k] === 'solid' && k !== M.grate) this.airBlock(i % w, (i / w) | 0, true);
+    }
+  }
+
   set(i        , type          , temp = materials[type].temperature, tone         ) {
     const old = this.kind[i];
     const block = this.air.map[i];
     // A grate mesh is open work: wind and pressure waves cross it freely, so
-    // it never shades the Air block, even though it is a solid on the grid.
-    if (phase[old] === 'solid' && old !== M.grate) this.air.solid[block]--;
-    if (phase[type] === 'solid' && type !== M.grate) this.air.solid[block]++;
+    // it never shades the Air block nor its faces, even though it is a solid
+    // on the grid.
+    const sealedOld = phase[old] === 'solid' && old !== M.grate;
+    const sealedNew = phase[type] === 'solid' && type !== M.grate;
+    if (sealedOld !== sealedNew) {
+      this.air.solid[block] += sealedNew ? 1 : -1;
+      this.airBlock(i % this.width, (i / this.width) | 0, sealedNew);
+    }
     // Keep the gravity field's bookkeeping in step with every stroke.
     if (old === M.gravWall) { this.gravity.wallCount--; this.gravity.shieldDirty = true; }
     else if (old === M.gravPump && this.content[i]) this.gravity.pumpCount--;
@@ -364,15 +397,18 @@ export class World {
     // feel the gust through their inner face too.
     const windX = .5 * (this.air.u[a] + (ax > 0 ? this.air.u[a - 1] : this.air.u[a]));
     const windY = .5 * (this.air.v[a] + (ay > 0 ? this.air.v[a - cols] : this.air.v[a]));
-    // A neighbour block packed with solids (solid >= 12) is a wall: reflect
-    // this block's own pressure instead of reading through, so a shock wave
-    // never leaks into the sealed chamber behind it. A face only transmits
-    // when both blocks are open, exactly like the openness factor in Air.face.
+    // A neighbour block packed with solids (solid >= 12), or a face sealed by
+    // a wall running along it, is a wall: reflect this block's own pressure
+    // instead of reading through, so a shock wave never leaks into the sealed
+    // chamber behind it. A face only transmits when both blocks are open and
+    // the face line itself is clear — exactly like the openness in Air.face.
     const open = solid[a] < 12;
-    const left = open && ax > 0 && solid[a - 1] < 12 ? pressure[a - 1] : pressure[a];
-    const right = open && ax + 1 < cols && solid[a + 1] < 12 ? pressure[a + 1] : pressure[a];
-    const up = open && ay > 0 && solid[a - cols] < 12 ? pressure[a - cols] : pressure[a];
-    const down = open && ay + 1 < rows && solid[a + cols] < 12 ? pressure[a + cols] : pressure[a];
+    const faceU = ay * (cols + 1) + ax;
+    const faceV = ay * cols + ax;
+    const left = open && ax > 0 && solid[a - 1] < 12 && !this.air.sealedU(faceU) ? pressure[a - 1] : pressure[a];
+    const right = open && ax + 1 < cols && solid[a + 1] < 12 && !this.air.sealedU(faceU + 1) ? pressure[a + 1] : pressure[a];
+    const up = open && ay > 0 && solid[a - cols] < 12 && !this.air.sealedV(faceV) ? pressure[a - cols] : pressure[a];
+    const down = open && ay + 1 < rows && solid[a + cols] < 12 && !this.air.sealedV(faceV + cols) ? pressure[a + cols] : pressure[a];
     // -∇p kicks every free particle against the gradient, lighter first.
     const kick = .45 / Math.max(.5, density[type]);
     const gradX = (right - left) * .5 * kick;
@@ -394,9 +430,11 @@ export class World {
       windX * (gas ? .38 : exposed ? .13 : .025) - gradX + fieldX);
     if (gas) {
       const submerged = y > 0 && phase[this.kind[i - w]] === 'liquid';
-      const sinkingGas = type === M.co2 && this.temp[i] < this.air.heat[a] + 65 && !submerged;
-      // Hydrogen is the lightest gas of all and shoots up much faster.
-      const buoyancy = weightless ? 0 : type === M.hydrogen ? -1.15 : sinkingGas ? .58 : -.65;
+      // Ideal gas: warm gas is lighter than the same gas cold, so the density
+      // table alone steers the sky — hydrogen shoots up fastest, fog hangs
+      // low, and CO₂ pools on the floor until a fire lifts it.
+      const light = density[type] * 273 / Math.max(40, this.temp[i] + 273);
+      const buoyancy = weightless ? 0 : submerged ? -.65 : Math.max(-1.15, Math.min(1.15, 1.25 * (light - 1)));
       this.fall[i] = clampSpeed(windY + buoyancy - gradY + fieldY);
     } else if (mobile) {
       const lift = exposed ? windY * .52 / Math.max(1, density[type]) : 0;
@@ -850,6 +888,10 @@ export class World {
     this.swap(from, to);
     this.air.solid[a] += displaced - moving;
     this.air.solid[b] += moving - displaced;
+    if (moving !== displaced) {
+      this.airBlock(from % this.width, (from / this.width) | 0, displaced === 1);
+      this.airBlock(to % this.width, (to / this.width) | 0, moving === 1);
+    }
   }
 
   // The piston is a fixed actuator: its ram grows out of the port face that
@@ -992,7 +1034,35 @@ export class World {
     return true;
   }
 
+  /** Vapour that leaves through a hole instead of transforming the cell
+   * itself (boiling brine): the escaping drop pays its boiling debt.
+   * Sensible heat above `threshold` piles up in `latent` until it covers the
+   * cost; only then does this return true and the caller may place steam. */
+  ventLatent(i        , threshold        , cost        ) {
+    const excess = this.temp[i] - threshold;
+    const stored = this.latent[i];
+    if (stored < 0 || (excess <= 0 && !stored)) return false;
+    const energy = stored + excess * this.capacityAt(i);
+    if (energy <= 0) {
+      // Cooling reversed a half-paid debt: hand the saved heat back.
+      this.latent[i] = 0;
+      this.temp[i] = clampTemperature(threshold + energy / this.capacityAt(i));
+      return false;
+    }
+    if (energy < cost) {
+      this.latent[i] = energy;
+      this.temp[i] = threshold;
+      return false;
+    }
+    this.latent[i] = 0;
+    this.temp[i] = clampTemperature(threshold + (energy - cost) / this.capacityAt(i));
+    return true;
+  }
+
   disperseRime(i        , life = 60 + Math.floor(this.random() * 60)) {
+    // Sublimating frost pays for its own vapour: rime and fog differ by the
+    // full melting + boiling debt, so the cell chills as the crystal scatters.
+    this.temp[i] = clampTemperature(this.temp[i] - 18 / this.capacityAt(i));
     this.waterPhase(i, M.fog);
     this.life[i] = life;
   }
@@ -1221,14 +1291,17 @@ export class World {
         // leaves through real contact. So the cloud clings until it touches a
         // cold surface or droplet, and deep cold finally rains it out. Unlike
         // fire it drives no updraft of its own — just buoyancy and the wind.
-        if (t < -5) this.waterPhase(i, M.rime);
-        else if (t < boiling - 6) {
+        // Falling out of the cloud pays the vapour back: frost takes the full
+        // 18 units of latent heat, a rain drop the boiling 12.
+        if (t < -5) {
+          if (this.waterLatent(i, M.rime, 0, 18, -1)) break;
+        } else if (t < boiling - 6) {
           let rain = t < 45 || this.air.heat[a] < 10;
           if (!rain) for (let side = 0; side < 4; side++) {
             const j = this.neighbour(i, side);
             if (j >= 0 && this.kind[j] && phase[this.kind[j]] !== 'gas' && this.temp[j] < boiling - 6) { rain = true; break; }
           }
-          if (rain) this.waterPhase(i, M.water);
+          if (rain) this.waterLatent(i, M.water, boiling, 12, -1);
         }
         break;
       }
@@ -1282,7 +1355,8 @@ export class World {
       case M.brine: {
         if (type === M.brine) {
           if (this.waterLatent(i, M.ice, BRINE_FREEZING, 6, -1)) break;
-          if (t < boiling + 3) break;
+          // No early boiling gate: ventLatent below is the single threshold,
+          // so heat spent charging is never stranded by a cooling tick.
         }
         const offsets = [x > 0 ? -1 : 0, x + 1 < this.width ? 1 : 0,
           y > 0 ? -this.width : 0, y + 1 < this.height ? this.width : 0];
@@ -1297,8 +1371,11 @@ export class World {
             break;
           }
           if (type === M.brine && !this.kind[j]) {
+            // The escaping vapour pays its boiling debt out of the cell's own
+            // sensible heat; the salt is left behind chilled.
+            if (!this.ventLatent(i, boiling + 3, 12)) break;
             this.set(j, M.steam, t);
-            this.set(i, M.salt, t);
+            this.set(i, M.salt, this.temp[i]);
             this.air.pressure[a] += .6;
             break;
           }
@@ -1668,8 +1745,22 @@ export class World {
     return this.arrivals.length;
   }
 
+  /** Travelers in flight that never reached a cell: snapshots carry them,
+   * so a resynced guest and the host keep walking one and the same world. */
+  get pendingArrivals()                       { return this.arrivals; }
+
+  /** Snapshot apply: the saved queues replace whatever was in flight here. */
+  restoreArrivals(arrivals             , outbox             ) {
+    this.arrivals.length = 0;
+    this.outbox.length = 0;
+    this.inject(arrivals);
+    for (const t of outbox) this.outbox.push(t);
+  }
+
   // Each arrival takes the first free cell at its edge near its row, at most
-  // two cells in; the rest wait for the next step.
+  // two cells in; the rest wait for the next step. A cell behind the edge is
+  // only reachable while the border cell of that row lies open — arrivals
+  // never teleport through a wall the neighbour pushed them against.
           land() {
     if (!this.arrivals.length) return;
     const w = this.width, left              = [];
@@ -1683,6 +1774,11 @@ export class World {
           if (y < 0 || y >= this.height) continue;
           const i = y * w + x;
           if (this.kind[i]) continue;
+          let open = true;
+          for (let c = 0; c <= d; c++) {
+            if (this.kind[y * w + (t.side === 0 ? c : w - 1 - c)]) { open = false; break; }
+          }
+          if (!open) continue;
           this.set(i, t.kind            , clampTemperature(t.temp), t.shade & 255);
           this.life[i] = t.life;
           this.meltProduct[i] = t.meltProduct;
