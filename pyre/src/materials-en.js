@@ -64,7 +64,7 @@ export const EN                                         = [
   ['P-type silicon', 'Passes a pulse into N-type silicon. Remains P-type after melting and cooling.'],
   ['Platinum', 'Catalyses smoke into CO₂. Hotter works faster. Melts at 1768 °C.'],
   ['Noble gas', 'A pulse ionises the gas. When the discharge dies the plasma falls back to noble gas.'],
-  ['Coal', 'Glows on contact with flame. Crushes under pressure. Reacts with lava and molten iron.'],
+  ['Coal', 'Glows from a flame, a spark or above 700 °C with air, and throws fire around. Crushes under pressure. In lava and molten iron it does not burn but smelts.'],
   ['Crushed coal', 'Loose carbon. From lava it yields silicon, from molten iron — metal.'],
   ['Hydrogen', 'The lightest gas — it shoots upward. With oxygen it forms oxyhydrogen, which explodes into steam on a spark.'],
   ['Gunpowder', 'A granular explosive. A spark, a flame or 320 °C sets off a violent deflagration.'],
