@@ -25,7 +25,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 2;
+export const SIM_REVISION = 3;
 export interface Emitter { x: number; y: number; material: Material; every: number }
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -123,6 +123,7 @@ export class World {
     this.updated = new Uint32Array(size);
     this.air = new Air(width, height);
     this.gravity = new Gravity(width, height);
+    this.air.shield = this.gravity.shielded;
     this.blockedLeft = new Uint8Array(height);
     this.blockedRight = new Uint8Array(height);
   }
@@ -163,6 +164,7 @@ export class World {
     this.weightless = s.gravity === 'off';
     this.voidEdges = s.edges === 'void';
     this.air.ambient = s.ambient;
+    this.air.buoyancy = this.weightless ? 0 : 1;
     this.air.openEdges = this.voidEdges;
     return s;
   }
@@ -258,6 +260,11 @@ export class World {
    */
   changeType(i: number, type: Material, temp: number) {
     this.set(i, type, temp);
+  }
+
+  /** No weight here: gravity is off, or the cell sits in a sealed cage. */
+  weightlessAt(i: number) {
+    return this.weightless || this.gravity.zeroG[i] === 1;
   }
 
   neighbour(i: number, side: number) {
@@ -1339,6 +1346,8 @@ export class World {
     }
     // Air modes: "frozen" keeps the last state, the others hold parts at zero.
     const airMode = this.settings.air;
+    // The air reads the cage mask (no convection without weight).
+    this.gravity.refreshShield(this.kind);
     if (airMode !== 'frozen') this.air.step();
     if (airMode === 'no-pressure' || airMode === 'off') this.air.pressure.fill(0);
     if (airMode === 'no-velocity' || airMode === 'off') { this.air.u.fill(0); this.air.v.fill(0); }

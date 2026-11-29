@@ -31,6 +31,13 @@ export class Air {
   /** Open chamber edges: the border blocks vent pressure and heat outside. */
   openEdges = false;
   /**
+   * Hot air rises only under gravity: 0 in a weightless chamber. A block
+   * the gravity shield marks as inside a sealed cage (zone 2) is weightless
+   * too, so warm air there does not convect.
+   */
+  buoyancy = 1;
+  shield                    = null;
+  /**
    * Linked chambers: the neighbour's edge column of pressure and heat (one
    * value per block row) beyond each side, so a pressure wave and warm air
    * cross the passage.
@@ -114,7 +121,8 @@ export class Air {
           face(i        , j        , velocity              , vertical         , mask        ) {
     const openness = Math.min(1 - Math.min(1, Math.max(this.solid[i], this.solid[j]) / 12), 1 - Air.covered(mask) / 4);
     const a = this.heat[i] - this.ambient, b = this.heat[j] - this.ambient;
-    const lift = vertical ? Math.max(-.16, Math.min(.08, -(a + b) * .00032)) : 0;
+    const calm = !this.buoyancy || (this.shield !== null && ((this.shield[i] & 3) === 2 || (this.shield[j] & 3) === 2));
+    const lift = vertical && !calm ? Math.max(-.16, Math.min(.08, -(a + b) * .00032)) : 0;
     const flow = (.971 * velocity[i] + .30 * (this.pressure[i] - this.pressure[j]) + lift) * openness;
     velocity[i] = flow;
     // Donor-cell advection of temperature relative to the ambient baseline.
