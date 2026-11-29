@@ -87,6 +87,12 @@ A reaction-GIF party game for 3 to 8 players in a voice channel. English and Pol
 
 ---
 
+## [Pyre](pyre/): Falling-sand matter lab
+
+Nearly a hundred materials — sand, water, lava, gases, fire, smoke — pile up, pour, melt, freeze, burn and conduct in one chamber while air carries pressure, wind and shock waves and light refracts through glass and filters. Draw together on one shared board in a voice channel, or keep your own chamber linked to a neighbour's so explosions throw particles and pressure waves across the shared edge. English or Polish, light or dark theme.
+
+---
+
 ## [Kings Reigns](kings-reigns/)
 
 One of the king’s four advisors is a traitor. Vote on decrees, keep the kingdom standing and decide whom to put on trial. The repository includes the Polish game’s source and instructions for running it locally.

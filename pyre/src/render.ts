@@ -1,0 +1,461 @@
+import { heatIndex } from './temperature.ts';
+import { M, materials, type Material, type View } from './materials.ts';
+import { filterBands } from './optics.ts';
+import { meltingPoint, porous, waterLike } from './properties.ts';
+import { World } from './world.ts';
+
+type RGB = [number, number, number];
+function rgb(s: string): RGB {
+  const n = parseInt(s.slice(1), 16);
+  return [n >> 16, n >> 8 & 255, n & 255];
+}
+function packed(r: number, g: number, b: number) {
+  return (255 << 24) | ((b | 0) << 16) | ((g | 0) << 8) | (r | 0);
+}
+function gradient(colors: string[], size: number) {
+  const points = colors.map(rgb);
+  return Uint32Array.from({ length: size }, (_, i) => {
+    const t = i * (points.length - 1) / (size - 1);
+    const a = points[Math.floor(t)], b = points[Math.ceil(t)], f = t % 1;
+    return packed(a[0] + (b[0]-a[0])*f, a[1]+(b[1]-a[1])*f, a[2]+(b[2]-a[2])*f);
+  });
+}
+const palettes = materials.map(m => gradient([...m.colors], 256));
+export const heatColors = ['#719df9','#4ac6d1','#40525a','#a98750','#ed7540','#ffca5b','#fff6ca'];
+const heat = gradient(heatColors, 256);
+const incandescent = gradient(['#6c4944','#a04f3a','#ec8b50','#ffe0a4','#fff0da'], 256);
+const tungstenGlow = meltingPoint(M.tungsten, 0) - 1500;
+const pressure = gradient(['#6596de','#263c5e','#15171e','#794942','#fac68a'], 256);
+// 'gravity' view ramps: violet for an attractive well (hot pump), cyan for a
+// repulsive barrier (cold pump).
+const gravityWell = gradient(['#101321','#3c2b66','#6f4bb8','#c9a6ff'], 256);
+const gravityHill = gradient(['#101321','#17414f','#2a93aa','#a5f2ff'], 256);
+// Speed of a particle, 0 to 4+ cells per step, and the time it has left.
+export const speedColors = ['#15171e', '#1f4f6b', '#2ea7c4', '#a8ecf2', '#ffffff'];
+export const lifeColors = ['#fff6ca', '#e3a83a', '#8a4b2a', '#2a1a14', '#15171e'];
+const speedRamp = gradient(speedColors, 256);
+const lifeRamp = gradient(lifeColors, 256);
+/** Steps of life that read as "just born" in the lifetime view. */
+export const LIFE_SPAN = 240;
+const lightRGB = [0, packed(113,164,255), packed(143,238,148), packed(158,242,239),
+  packed(255,120,101), packed(252,158,238), packed(252,229,160), packed(255,248,217)];
+export const bounded = (v: number, max: number) => Math.max(0, Math.min(max, v | 0));
+
+// A molten particle glows in the colour of the alloy it will freeze into,
+// so a gold pour reads gold and an iron pour reads white-hot steel, while
+// plain magma (0 / rock) keeps the classic volcanic ramp.
+const moltenTint = new Array<Uint32Array | undefined>(materials.length);
+function alloy(product: Material[], palette: string[]) {
+  const ramp = gradient(palette, 256);
+  for (const k of product) moltenTint[k] = ramp;
+}
+alloy([M.gold], ['#7c4f10', '#c98f22', '#ffc95c', '#fff1b4']);
+alloy([M.iron, M.metal], ['#414c5c', '#7e8d9e', '#c3d0da', '#f6fafc']);
+alloy([M.glass, M.ceramic], ['#8a4634', '#d97a45', '#ffb169', '#ffe9c4']);
+alloy([M.quartz], ['#4c3d68', '#8a6cae', '#c9a8ec', '#f6e9ff']);
+alloy([M.tungsten, M.platinum, M.silicon], ['#6e5f1e', '#bda94a', '#f0e08e', '#fffceb']);
+
+// Coarse radiance grid: one bloom cell covers 4x4 pixels, blurred with a
+// separable 3x3 box and added back bilinearly. Every buffer is preallocated
+// in the constructor, so a lit frame allocates nothing.
+const BLOOM = 4;
+export class Renderer {
+  private readonly ctx: CanvasRenderingContext2D;
+  private readonly frame: ImageData;
+  private readonly pixels: Uint32Array;
+  private readonly gw: number;
+  private readonly gh: number;
+  private readonly glowR: Float32Array;
+  private readonly glowG: Float32Array;
+  private readonly glowB: Float32Array;
+  private readonly blurR: Float32Array;
+  private readonly blurG: Float32Array;
+  private readonly blurB: Float32Array;
+  private readonly mixX0: Int32Array;
+  private readonly mixX1: Int32Array;
+  private readonly mixXF: Float32Array;
+  private readonly mixY0: Int32Array;
+  private readonly mixY1: Int32Array;
+  private readonly mixYF: Float32Array;
+  private lit = false;
+
+  constructor(canvas: HTMLCanvasElement, w: number, h: number) {
+    canvas.width = w; canvas.height = h;
+    this.ctx = canvas.getContext('2d', { alpha: false })!;
+    this.frame = this.ctx.createImageData(w, h);
+    this.pixels = new Uint32Array(this.frame.data.buffer);
+    this.gw = Math.ceil(w / BLOOM);
+    this.gh = Math.ceil(h / BLOOM);
+    const coarse = this.gw * this.gh;
+    this.glowR = new Float32Array(coarse);
+    this.glowG = new Float32Array(coarse);
+    this.glowB = new Float32Array(coarse);
+    this.blurR = new Float32Array(coarse);
+    this.blurG = new Float32Array(coarse);
+    this.blurB = new Float32Array(coarse);
+    // Precomputed bilinear taps: coarse cell centres are 4 px apart, so the
+    // weight tables depend only on the pixel position, never on the content.
+    [this.mixX0, this.mixX1, this.mixXF] = Renderer.axisWeights(w, this.gw);
+    [this.mixY0, this.mixY1, this.mixYF] = Renderer.axisWeights(h, this.gh);
+  }
+
+  private static axisWeights(size: number, cells: number): [Int32Array, Int32Array, Float32Array] {
+    const low = new Int32Array(size), high = new Int32Array(size), mix = new Float32Array(size);
+    for (let p = 0; p < size; p++) {
+      const g = (p + .5) / BLOOM - .5;
+      const a = Math.max(0, Math.min(cells - 1, Math.floor(g)));
+      low[p] = a;
+      high[p] = Math.min(cells - 1, a + 1);
+      mix[p] = g >= a && a < cells - 1 ? Math.min(1, g - a) : 0;
+    }
+    return [low, high, mix];
+  }
+
+  // One 4x4 bloom block caps at 1.0: a full block of fire or lava saturates
+  // the cell at ~0.6..1.0, a lone ray or spark reads as a soft ~0.15..0.3.
+  private emit(x: number, y: number, r: number, g: number, b: number) {
+    const c = ((y >> 2) * this.gw) + (x >> 2);
+    this.glowR[c] = Math.min(1, this.glowR[c] + r);
+    this.glowG[c] = Math.min(1, this.glowG[c] + g);
+    this.glowB[c] = Math.min(1, this.glowB[c] + b);
+    this.lit = true;
+  }
+
+  // Separable 3x3 box blur with clamped edges: gh*gw cells, a fraction of a
+  // millisecond even on the largest grids.
+  private blur(src: Float32Array, tmp: Float32Array) {
+    const { gw, gh } = this;
+    for (let y = 0; y < gh; y++) {
+      const row = y * gw;
+      for (let x = 0; x < gw; x++) {
+        const l = x > 0 ? src[row + x - 1] : src[row];
+        const r = x + 1 < gw ? src[row + x + 1] : src[row + gw - 1];
+        tmp[row + x] = (l + src[row + x] + r) / 3;
+      }
+    }
+    for (let y = 0; y < gh; y++) {
+      const row = y * gw;
+      const up = y > 0 ? row - gw : row;
+      const down = y + 1 < gh ? row + gw : row;
+      for (let x = 0; x < gw; x++) src[row + x] = (tmp[up + x] + tmp[row + x] + tmp[down + x]) / 3;
+    }
+  }
+
+  private bloom(w: number, h: number) {
+    if (!this.lit) return;
+    this.lit = false;
+    const { gw, glowR, glowG, glowB, blurR, blurG, blurB, mixX0, mixX1, mixXF, mixY0, mixY1, mixYF } = this;
+    // Two separable passes spread the halo wider and dissolve any tile edge.
+    this.blur(glowR, blurR); this.blur(glowR, blurR);
+    this.blur(glowG, blurG); this.blur(glowG, blurG);
+    this.blur(glowB, blurB); this.blur(glowB, blurB);
+    const pixels = this.pixels;
+    for (let y = 0; y < h; y++) {
+      const ya = mixY0[y] * gw, yb = mixY1[y] * gw;
+      const fy = mixYF[y], ify = 1 - fy;
+      for (let x = 0, i = y * w; x < w; x++, i++) {
+        const xa = mixX0[x], xb = mixX1[x], fx = mixXF[x];
+        const r = (glowR[ya + xa] + (glowR[ya + xb] - glowR[ya + xa]) * fx) * ify +
+          (glowR[yb + xa] + (glowR[yb + xb] - glowR[yb + xa]) * fx) * fy;
+        if (r <= 0 && glowG[ya + xa] === 0 && glowB[ya + xa] === 0) continue;
+        const g = (glowG[ya + xa] + (glowG[ya + xb] - glowG[ya + xa]) * fx) * ify +
+          (glowG[yb + xa] + (glowG[yb + xb] - glowG[yb + xa]) * fx) * fy;
+        const b = (glowB[ya + xa] + (glowB[ya + xb] - glowB[ya + xa]) * fx) * ify +
+          (glowB[yb + xa] + (glowB[yb + xb] - glowB[yb + xa]) * fx) * fy;
+        // Screen blend, not additive: dark rock and sky drink in the coloured
+        // halo, while an already-hot lava core keeps its convective waves
+        // instead of blowing out to flat lemon white.
+        const c = pixels[i];
+        const cr = c & 255, cg = c >>> 8 & 255, cb = c >>> 16 & 255;
+        pixels[i] = (0xff000000 |
+          ((cb + Math.min(1, b * .55) * (255 - cb)) << 16) |
+          ((cg + Math.min(1, g * .55) * (255 - cg)) << 8) |
+          (cr + Math.min(1, r * .55) * (255 - cr))) >>> 0;
+      }
+    }
+    glowR.fill(0);
+    glowG.fill(0);
+    glowB.fill(0);
+  }
+
+  /** Show the decoration layer (a viewer preference). */
+  showDecor = true;
+  draw(world: World, view: View) {
+    const { kind, width: w, height: h, shade, temp, tick, air } = world;
+    this.pixels.fill(packed(17,18,20));
+    for (let y = 0; y < h; y++) {
+      for (let x = 0, i = y * w; x < w; x++, i++) {
+        const k = kind[i], tone = shade[i];
+        if (view === 'pressure') {
+          const p = world.pressureAt(i);
+          if (Math.abs(p) > .015 || k) {
+            const value = bounded(128 + Math.sign(p) * Math.sqrt(Math.abs(p)) * 78, 255);
+            this.pixels[i] = k ? palettes[k][tone >> 2] : pressure[value];
+            if (k && Math.abs(p) > .05) this.pixels[i] = pressure[value];
+          }
+          continue;
+        }
+        if (view === 'heat') {
+          this.pixels[i] = heat[heatIndex(k ? temp[i] : air.heat[air.map[i]])];
+          continue;
+        }
+        if (view === 'velocity') {
+          if (k) {
+            const vx = world.drift[i], vy = world.fall[i];
+            this.pixels[i] = speedRamp[bounded(Math.sqrt(vx * vx + vy * vy) * 64, 255)];
+          }
+          continue;
+        }
+        if (view === 'life') {
+          if (!k) continue;
+          const left = world.life[i];
+          if (left > 0) this.pixels[i] = lifeRamp[bounded((1 - left / LIFE_SPAN) * 255, 255)];
+          else {
+            // No lifetime: a neutral grey from the material's own tone.
+            const c = palettes[k][tone >> 2], g = ((c & 255) + (c >>> 8 & 255) + (c >>> 16 & 255)) / 3 * .55;
+            this.pixels[i] = packed(g, g, g + 4);
+          }
+          continue;
+        }
+        if (view === 'gravity') {
+          // The coarse potential reads as violet wells and cyan barriers; a
+          // weightless chamber glows faintly indigo and solids keep a dark,
+          // readable silhouette (the shield itself in bright indigo steel).
+          const b = air.map[i];
+          const p = world.gravity.potential[b];
+          if (!k) {
+            const value = bounded(Math.abs(p) * 2.4, 255);
+            if (value > 6) this.pixels[i] = (p > 0 ? gravityWell : gravityHill)[value];
+            else if (world.gravity.zeroG[i]) this.pixels[i] = packed(26, 30, 58);
+          } else if (k === M.gravWall) this.pixels[i] = packed(70, 80, 122);
+          else this.pixels[i] = palettes[k][bounded(tone * .4 + 30, 255)];
+          continue;
+        }
+        const band = world.light.bands[i];
+        if (band) {
+          const c = lightRGB[band];
+          this.emit(x, y, (c & 255) * .0009, (c >>> 8 & 255) * .0009, (c >>> 16 & 255) * .0009);
+          this.pixels[i] = c;
+          continue;
+        }
+        if (!k) continue;
+        if (world.chargeUntil[i] - tick > 11) {
+          this.emit(x, y, .09, .085, .04);
+          this.pixels[i] = packed(251, 234, 133);
+          continue;
+        }
+        const surface = y === 0 || !kind[i - w];
+        let level = tone;
+        if (k === M.filter) {
+          const band = filterBands(temp[i]);
+          this.pixels[i] = band === 1 ? packed(80,106,152) : band === 2 ? packed(76,124,85) : packed(155,86,76);
+          continue;
+        } else if (k === M.switch) {
+          // Read the contact at a glance: dim lacquer when open, green when the
+          // line is closed.
+          if (world.content[i]) {
+            const glow = 118 + (tone >> 2);
+            this.pixels[i] = packed(bounded(glow * .48, 255), bounded(glow, 255), bounded(glow * .58, 255));
+          } else this.pixels[i] = palettes[k][bounded(tone * .42, 255)];
+          continue;
+        } else if (k === M.grate) {
+          // Woven mesh: the checker of cell parities reads as open eyes.
+          level = ((x ^ y) & 1) ? 198 + (tone >> 4) : 72 + (tone >> 4);
+        } else if (k === M.gravWall) {
+          // Machined indigo steel: a faint diagonal facet grid on the shield.
+          level = ((x + y) & 3) === 0 ? 196 + (tone >> 4) : 88 + (tone >> 4);
+        } else if (k === M.gravPump) {
+          // A live stabiliser glows by the sign of its temperature: violet-
+          // amber while attracting, cyan-azure while repelling.
+          if (world.content[i] && temp[i] >= 2) {
+            this.emit(x, y, .10, .052, .115);
+            this.pixels[i] = palettes[k][bounded(214 + (tone >> 4), 255)];
+            continue;
+          } else if (world.content[i] && temp[i] <= -2) {
+            this.emit(x, y, .02, .095, .14);
+            this.pixels[i] = palettes[k][bounded(214 + (tone >> 4), 255)];
+            continue;
+          }
+          level = tone * .55;
+        } else if (k === M.pump) {
+          // A running pump breathes: warm amber while it compresses, cool
+          // cyan while it pulls a vacuum, lit steel when it just holds zero.
+          if (world.content[i]) {
+            if (temp[i] > 20) this.emit(x, y, .045, .018, .005);
+            else if (temp[i] < 20) this.emit(x, y, .006, .026, .045);
+            level = 198 + (tone >> 4);
+          } else level = tone * .5;
+        } else if (k === M.forceEmitter) {
+          // The housing colour reads the beam sign: amber repels, cyan pulls.
+          if (temp[i] >= 0) {
+            this.emit(x, y, .04, .02, .005);
+            level = 150 + (tone >> 4);
+          } else {
+            this.emit(x, y, .005, .03, .05);
+            level = 150 + (tone >> 4);
+          }
+        } else if (k === M.cloner) {
+          // A loaded, open hopper shines in the colour of what it dispenses.
+          const product = world.meltProduct[i];
+          if (world.content[i] && product) {
+            this.pixels[i] = palettes[product][bounded(150 + (tone >> 3), 255)];
+            continue;
+          }
+          level = world.content[i] ? 170 + (tone >> 4) : tone * .5;
+        } else if (k === M.drain) {
+          // An open drain reads as a sunken dark mouth; shut, it levels out.
+          if (world.content[i]) {
+            level = ((x ^ y) & 1) ? 26 + (tone >> 5) : 58 + (tone >> 5);
+            if (y > 0 && kind[i - w]) this.emit(x, y, .004, .012, .018);
+          } else level = 96 + (tone >> 4);
+        } else if (k === M.fusePowder && world.content[i]) {
+          // A smouldering fuse glows ember-orange while its count runs.
+          this.emit(x, y, .05, .02, .004);
+          this.pixels[i] = packed(255, 150 + (tone >> 2), 70);
+          continue;
+        } else if (k === M.magnesium && world.content[i]) {
+          // Burning magnesium: blinding white with a strong halo.
+          this.emit(x, y, .16, .16, .15);
+          this.pixels[i] = packed(255, 255, 248);
+          continue;
+        } else if (k === M.firework && world.content[i]) {
+          this.emit(x, y, .06, .03, .04);
+          this.pixels[i] = packed(255, 200, 210);
+          continue;
+        } else if (k === M.spark) {
+          const c = palettes[k][tone];
+          this.emit(x, y, (c & 255) * .0004, (c >>> 8 & 255) * .0004, (c >>> 16 & 255) * .0004);
+          this.pixels[i] = c;
+          continue;
+        } else if (k === M.piston) {
+          // The housing reads at a glance: dark seated ram, lit steel face
+          // while the piston drives its beam out.
+          if (world.content[i]) {
+            this.emit(x, y, .008, .011, .016);
+            level = 204 + (tone >> 4);
+          } else level = tone * .55;
+        } else if (k === M.frame) {
+          // Milled girder: bright rivet bands across the beam read as ticks.
+          level = ((x + y) & 1) ? 178 + (tone >> 4) : 76 + (tone >> 4);
+        } else if (porous(k)) {
+          level = tone * .65 + 73 - world.content[i] * 6;
+        } else if (waterLike.has(k) || k === M.oil) {
+          level = surface ? 221 + (tone >> 3) : 62 + (tone >> 3) + 36 * Math.sin(y * .34 + Math.sin(x * .044 + tick * .022));
+        } else if ((k === M.tungsten || k === M.tungstenGrit) && temp[i] > tungstenGlow) {
+          const c = incandescent[bounded((temp[i] - tungstenGlow) * 255 / 1500, 255)];
+          this.emit(x, y, (c & 255) * .00033, (c >>> 8 & 255) * .00021, (c >>> 16 & 255) * .0001);
+          this.pixels[i] = c;
+          continue;
+        } else if ((k === M.coal || k === M.crushedCoal) && world.life[i]) {
+          const c = incandescent[36 + ((tone + tick) & 63)];
+          this.emit(x, y, (c & 255) * .00033, (c >>> 8 & 255) * .00021, (c >>> 16 & 255) * .0001);
+          this.pixels[i] = c;
+          continue;
+        } else if (k === M.lava) {
+          level = surface ? 243 : 128 + 57 * Math.sin(x * .11 + y * .29 + tick * .031) + (tone >> 3);
+          // Molten alloys shine with their own radiance, plain magma with the
+          // classic ember orange.
+          const tint = moltenTint[world.meltProduct[i]];
+          if (tint) {
+            const c = tint[bounded(level, 255)];
+            this.emit(x, y, (c & 255) * .00022, (c >>> 8 & 255) * .00018, (c >>> 16 & 255) * .00015);
+            this.pixels[i] = c;
+            continue;
+          }
+          this.emit(x, y, .06, .022, .006);
+        } else if (k === M.rock) {
+          level = surface ? 206 + (tone >> 3) : tone * .82;
+          if (temp[i] > 280) {
+            this.pixels[i] = palettes[M.lava][bounded((temp[i] - 280) * .35 + (tone >> 3), 255)];
+            continue;
+          }
+        } else if (k === M.sand && surface) {
+          level = 211 + (tone >> 3);
+        } else if (k === M.fire || k === M.plasma) {
+          level = (tone + tick * 7) % 256;
+          if (k === M.fire) this.emit(x, y, .11, .042, .008);
+          else this.emit(x, y, .09, .065, .12);
+        }
+        this.pixels[i] = palettes[k][bounded(level, 255)];
+      }
+    }
+    // Decoration sits on top of the matter view only, blended by its alpha.
+    if (view === 'matter' && this.showDecor) {
+      const decor = world.decor, pixels = this.pixels;
+      for (let i = 0, n = decor.length; i < n; i++) {
+        const d = decor[i];
+        if (!d || !kind[i]) continue;
+        const a = (d >>> 24) / 255, b = 1 - a, p = pixels[i];
+        pixels[i] = packed((p & 255) * b + (d & 255) * a, (p >>> 8 & 255) * b + (d >>> 8 & 255) * a, (p >>> 16 & 255) * b + (d >>> 16 & 255) * a);
+      }
+    }
+    this.bloom(w, h);
+    this.ctx.putImageData(this.frame, 0, 0);
+    if (view === 'flow') {
+      const ctx = this.ctx;
+      ctx.beginPath();
+      ctx.strokeStyle = '#98d9e6';
+      ctx.lineWidth = .65;
+      for (let y = 1; y < air.rows; y += 2) {
+        for (let x = 1; x < air.cols; x += 2) {
+          const a = y * air.cols + x;
+          const vx = (air.u[a] + air.u[a - 1]) * .5;
+          const vy = (air.v[a] + air.v[a - air.cols]) * .5;
+          const speed = Math.sqrt(vx * vx + vy * vy);
+          if (speed < .018) continue;
+          const scale = Math.min(7 / speed, 5);
+          const dx = vx * scale, dy = vy * scale;
+          const ex = x * 4 + 2 + dx, ey = y * 4 + 2 + dy;
+          ctx.moveTo(x * 4 + 2, y * 4 + 2);
+          ctx.lineTo(ex, ey);
+          ctx.lineTo(ex - dx * .38 + dy * .25, ey - dy * .38 - dx * .25);
+        }
+      }
+      ctx.stroke();
+    }
+    if (view === 'velocity') {
+      // An arrow every 8 cells for what is moving; brighter means faster.
+      const ctx = this.ctx;
+      ctx.lineWidth = .7;
+      for (let y = 4; y < h; y += 8) {
+        for (let x = 4; x < w; x += 8) {
+          const i = y * w + x;
+          if (!kind[i]) continue;
+          const vx = world.drift[i], vy = world.fall[i], speed = Math.sqrt(vx * vx + vy * vy);
+          if (speed < .15) continue;
+          const len = Math.min(6, 2 + speed * 1.5), dx = vx / speed * len, dy = vy / speed * len;
+          const ex = x + .5 + dx, ey = y + .5 + dy;
+          ctx.strokeStyle = `rgba(255,255,255,${Math.min(1, .35 + speed * .2).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.moveTo(x + .5, y + .5);
+          ctx.lineTo(ex, ey);
+          ctx.lineTo(ex - dx * .38 + dy * .25, ey - dy * .38 - dx * .25);
+          ctx.stroke();
+        }
+      }
+    }
+    if (view === 'gravity') {
+      const g = world.gravity;
+      const ctx = this.ctx;
+      ctx.beginPath();
+      ctx.strokeStyle = '#c3aefc';
+      ctx.lineWidth = .65;
+      for (let y = 1; y < g.rows; y += 2) {
+        for (let x = 1; x < g.cols; x += 2) {
+          const b = y * g.cols + x;
+          const vx = (g.gx[b] + g.gx[b - 1]) * .5;
+          const vy = (g.gy[b] + g.gy[b - g.cols]) * .5;
+          const speed = Math.sqrt(vx * vx + vy * vy);
+          if (speed < .02) continue;
+          const scale = Math.min(9 / speed, 6);
+          const dx = vx * scale, dy = vy * scale;
+          const ex = x * 4 + 2 + dx, ey = y * 4 + 2 + dy;
+          ctx.moveTo(x * 4 + 2, y * 4 + 2);
+          ctx.lineTo(ex, ey);
+          ctx.lineTo(ex - dx * .38 + dy * .25, ey - dy * .38 - dx * .25);
+        }
+      }
+      ctx.stroke();
+    }
+  }
+}

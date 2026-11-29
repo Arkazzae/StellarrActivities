@@ -1,0 +1,615 @@
+import { celsius, clampTemperature } from './temperature.js';
+import { M, materials,               } from './materials.js';
+import { FIRE_IONIZATION, capacity, meltingPoint, poreLimit, porous } from './properties.js';
+                                        
+
+// Additional substances use the same particle storage, heat, air and clock as
+// the basic materials. Every contact lookup is bounded by the world edges.
+                                                                
+const rules                                  = {};
+
+function find(w       , i        , a        , b = -1) {
+  const first = (w.tick + w.shade[i]) & 3;
+  for (let n = 0; n < 4; n++) {
+    const j = w.neighbour(i, (first + n) & 3);
+    if (j >= 0 && (w.kind[j] === a || w.kind[j] === b)) return j;
+  }
+  return -1;
+}
+
+function change(w       , i        , to          ) {
+  w.set(i, to, w.temp[i]);
+}
+
+function vent(w       , i        , impulse        ) {
+  const a = w.air.map[i];
+  w.air.pressure[a] = Math.min(12, Math.max(-12, w.air.pressure[a] + impulse));
+}
+
+// Sensible heat above/below the phase boundary pays for the transition. If
+// heating reverses partway through, return the stored latent heat first.
+export function phaseChange(
+  w       ,
+  i        ,
+  to          ,
+  threshold        ,
+  cost        ,
+  sign        ,
+  impulse = 0,
+) {
+  const k = w.kind[i],
+    excess = (w.temp[i] - threshold) * sign;
+  const stored = w.latent[i] * sign;
+  if (stored < 0 || (excess <= 0 && !stored)) return false;
+  const energy = stored + excess * capacity[k];
+  if (energy <= 0) {
+    w.latent[i] = 0;
+    w.temp[i] = clampTemperature(threshold + (sign * energy) / capacity[k]);
+    return false;
+  }
+  if (energy < cost) {
+    w.latent[i] = energy * sign;
+    w.temp[i] = threshold;
+  } else {
+    w.set(i, to, threshold + (sign * (energy - cost)) / capacity[to]);
+    if (impulse) vent(w, i, impulse);
+  }
+  return true;
+}
+
+rules[M.wax] = (w, i) => {
+  phaseChange(w, i, M.meltedWax, 55, 20, 1);
+};
+rules[M.meltedWax] = (w, i, t) => {
+  if (t > 360) w.ignite(i);
+  else phaseChange(w, i, M.wax, 45, 20, -1);
+};
+rules[M.sawdust] = (w, i, t) => {
+  if (t > 210) w.ignite(i);
+};
+rules[M.solidNitrogen] = (w, i) => {
+  phaseChange(w, i, M.liquidNitrogen, -210, 10, 1);
+};
+rules[M.liquidNitrogen] = (w, i, t, p) => {
+  if (!phaseChange(w, i, M.solidNitrogen, -210, 10, -1)) phaseChange(w, i, M.nitrogen, -196 + p, 38, 1, 0.38);
+};
+rules[M.nitrogen] = (w, i, t, p) => {
+  phaseChange(w, i, M.liquidNitrogen, -196 + p, 38, -1, -0.32);
+};
+rules[M.liquidOxygen] = (w, i, t, p) => {
+  phaseChange(w, i, M.oxygen, -183 + p, 35, 1, 0.35);
+};
+rules[M.oxygen] = (w, i, t, p) => {
+  if (phaseChange(w, i, M.liquidOxygen, -183 + p, 35, -1, -0.3)) return;
+  const flame = find(w, i, M.fire);
+  if (flame >= 0) {
+    w.life[flame] = Math.min(200, w.life[flame] + 8);
+    w.ignite(i);
+  }
+};
+rules[M.dryIce] = (w, i, t, p) => {
+  phaseChange(w, i, M.co2, -78.5 + p, 52, 1, 0.45);
+};
+rules[M.co2] = (w, i, t, p) => {
+  if (phaseChange(w, i, M.dryIce, -78.5 + p, 52, -1, -0.4)) return;
+  const fire = find(w, i, M.fire);
+  if (fire >= 0) {
+    w.set(fire, M.smoke, Math.min(90, w.temp[fire]));
+    return;
+  }
+  if (t > 65 || w.random() >= (p > 0.4 ? 0.42 : 0.055)) return;
+  const water = find(w, i, M.water, M.distilled);
+  if (water >= 0) {
+    w.set(water, M.soda, (w.temp[water] * capacity[M.water] + t) / (capacity[M.water] + 1));
+    w.set(i, M.empty);
+    vent(w, i, -0.1);
+  }
+};
+rules[M.soda] = (w, i, t, p) => {
+  if (t < -1) {
+    w.waterPhase(i, M.ice);
+    return;
+  }
+  if (p > 2 || (t < 65 && p > -0.35 && w.random() > 0.001)) return;
+  const j = find(w, i, M.empty);
+  if (j >= 0) {
+    w.set(j, M.co2, t);
+    w.set(i, M.water, t);
+    vent(w, i, 0.22);
+  }
+};
+rules[M.distilled] = (w, i, _t, p) => {
+  if (w.waterLatent(i, M.ice, 0, 6, -1)) return;
+  if (w.waterLatent(i, M.steam, 100 + 1.5 * p, 12, 1, 0.6)) return;
+};
+rules[M.clay] = (w, i, t, p) => {
+  const j = find(w, i, M.water, M.distilled);
+  if (j >= 0) {
+    w.set(i, p > 0.65 ? M.pressedPaste : M.paste, (t + w.temp[j] * 2.4) / 3.4);
+    w.set(j, M.empty);
+  }
+};
+const paste       = (w, i, t, p) => {
+  if (t > 470) {
+    const j = find(w, i, M.empty);
+    if (j >= 0) {
+      w.set(j, M.steam, t - 35);
+      w.set(i, M.brick, t - 35);
+      vent(w, i, 0.35);
+    }
+  } else if (w.kind[i] === M.paste && p > 0.65) change(w, i, M.pressedPaste);
+  else if (w.kind[i] === M.pressedPaste && p < 0.32) change(w, i, M.paste);
+};
+rules[M.paste] = rules[M.pressedPaste] = paste;
+rules[M.brick] = (w, i, t, p) => {
+  if (p > 4.5) change(w, i, M.gravel);
+};
+rules[M.ceramic] = (w, i, t, p) => {
+  if (p < -3.2) change(w, i, M.clay);
+};
+
+function addWater(w       , i        , amount        , temperature        ) {
+  const current = w.capacityAt(i),
+    incoming = amount * capacity[M.water];
+  w.temp[i] += (temperature - w.temp[i]) * (incoming / (current + incoming));
+  w.content[i] += amount;
+}
+
+const absorb       = (w, i, t, p) => {
+  const stored = w.content[i],
+    limit = poreLimit(w.kind[i]);
+  if (t > 101 || Math.abs(p) > 1.5) {
+    if (stored) {
+      const hole = find(w, i, M.empty);
+      if (hole >= 0) {
+        const vapour = t > 101;
+        w.content[i]--;
+        if (vapour) {
+          w.temp[i] -= 28 / w.capacityAt(i);
+          vent(w, i, 0.25);
+        }
+        w.set(hole, vapour ? M.steam : M.water, t);
+      }
+    } else if (t > 265 && w.kind[i] === M.sponge || t > 320 && w.kind[i] === M.soil) w.ignite(i);
+    return;
+  }
+  const first = (w.tick + w.shade[i]) & 3;
+  for (let n = 0; n < 4; n++) {
+    const j = w.neighbour(i, (first + n) & 3);
+    if (j < 0) continue;
+    const k = w.kind[j];
+    if (porous(k)) {
+      const amount = Math.floor((stored - w.content[j]) / 2);
+      const flow = Math.min(amount, poreLimit(k) - w.content[j]);
+      if (flow > 0) {
+        w.content[i] -= flow;
+        addWater(w, j, flow, t);
+        return;
+      }
+    } else if (stored < limit) {
+      let residue          ;
+      switch (k) {
+        case M.water:
+        case M.distilled:
+          residue = M.empty;
+          break;
+        case M.brine:
+          residue = M.salt;
+          break;
+        case M.soda:
+          residue = M.co2;
+          break;
+        case M.paste:
+          residue = M.clay;
+          break;
+        default:
+          continue;
+      }
+      addWater(w, i, 1, w.temp[j]);
+      change(w, j, residue);
+      return;
+    }
+  }
+};
+rules[M.sponge] = rules[M.gel] = absorb;
+// Damp humus besides drinks like a sponge, and freezes: the frost presses an
+// ice crystal out of the pores and pays back a little latent heat. Thawed,
+// the soil simply drinks the melt back. Dry humus over 320 °C smoulders away
+// in the absorb branch above; roasted past 983 °C it fuses into gravel.
+rules[M.soil] = (w, i, t, p) => {
+  absorb(w, i, t, p);
+  if (w.temp[i] < -1 && w.kind[i] === M.soil && w.content[i]) {
+    const hole = find(w, i, M.empty);
+    if (hole >= 0) {
+      w.content[i]--;
+      w.temp[i] += 6 / w.capacityAt(i);
+      w.set(hole, M.ice, w.temp[i]);
+    }
+  }
+};
+
+rules[M.snow] = (w, i, t) => {
+  const j = find(w, i, M.salt);
+  if (j >= 0 && t > -20) {
+    w.set(i, M.brine, (t + w.temp[j]) / 2);
+    w.set(j, M.empty);
+  } else if (t > 0.5) change(w, i, M.water);
+};
+rules[M.fog] = (w, i, t) => {
+  if (t >= 100) {
+    w.waterPhase(i, M.steam);
+    return;
+  }
+  if (w.life[i]) return;
+  for (let side = 0; side < 4; side++) {
+    const j = w.neighbour(i, side);
+    if (j >= 0 && materials[w.kind[j]].phase === 'solid' && w.temp[j] < -2 && w.random() < 0.28) {
+      w.waterPhase(i, M.rime, Math.min(-1, t));
+      return;
+    }
+  }
+};
+rules[M.rime] = (w, i, t) => {
+  if (t > 5) {
+    w.waterPhase(i, M.water);
+    return;
+  }
+  for (let side = 0; side < 4; side++) {
+    const j = w.neighbour(i, side);
+    if (j < 0) continue;
+    if (w.chargeUntil[j] > w.tick + 11) {
+      w.disperseRime(i);
+      return;
+    }
+    if (w.kind[j] === M.fog && w.life[j] > 0) {
+      w.disperseRime(i, w.life[j]);
+      return;
+    }
+  }
+};
+rules[M.iron] = (w, i) => {
+  const saline = find(w, i, M.brine, M.salt) >= 0;
+  if (w.random() < (saline ? 0.032 : 0.002) && (saline || find(w, i, M.water, M.oxygen) >= 0))
+    change(w, i, M.rust);
+};
+rules[M.rust] = (w, i, t, p) => {
+  if (find(w, i, M.gold) >= 0) change(w, i, M.iron);
+  else if (p > 1.6) change(w, i, M.filings);
+};
+const crystal       = (w, i, t) => {
+  if (!w.content[i]) {
+    const feed = find(w, i, M.brine);
+    if (feed < 0 || w.random() > 0.12) return;
+    change(w, feed, M.water);
+    w.content[i] = 1;
+  }
+  const tip = find(w, i, M.empty);
+  if (tip >= 0) {
+    w.content[i]--;
+    w.set(tip, M.quartz, t, w.shade[i]);
+    if (w.kind[i] === M.quartzDust) change(w, i, M.quartz);
+  }
+};
+rules[M.quartz] = rules[M.quartzDust] = crystal;
+// Like PT's SEED, the grain demands its bed under its feet — sand, sponge or
+// humus — and open air overhead for the sprout. A sponge or soil bed holding
+// stored water (content > 0) sprouts the seed without a free droplet nearby.
+rules[M.seed] = (w, i, t) => {
+  if (t > 245) {
+    w.ignite(i);
+    return;
+  }
+  if (t < 5 || t > 55) return;
+  const y = (i / w.width) | 0;
+  if (y > 0 && w.kind[i - w.width]) return;
+  const below = i + w.width;
+  if (y + 1 >= w.height) return;
+  const sub = w.kind[below];
+  if (sub !== M.sand && sub !== M.sponge && sub !== M.soil) return;
+  const water = find(w, i, M.water, M.distilled);
+  if (water >= 0) {
+    change(w, i, M.plant);
+    change(w, water, M.plant);
+  } else if (w.content[below] > 0) change(w, i, M.plant);
+};
+// A plant cut off from water and CO₂ dries out in about six seconds of
+// sandbox time: content counts the thirsty ticks and the parched stem
+// lignifies into wood — which is also how a trimmed hedge turns into fuel.
+rules[M.plant] = (w, i, t) => {
+  if (t > 245) {
+    w.ignite(i);
+    return;
+  }
+  if (t < 5 || t > 55) return;
+  const gas = find(w, i, M.co2, M.smoke);
+  const water = find(w, i, M.water, M.distilled);
+  if (gas < 0 && water < 0) {
+    if (w.content[i] >= 240) change(w, i, M.wood);
+    else w.content[i]++;
+    return;
+  }
+  w.content[i] = 0;
+  if (w.random() > 0.055) return;
+  if (gas >= 0) change(w, gas, M.oxygen);
+  else change(w, water, M.plant);
+};
+// Vine climbs its wooden trellis one cell at a time (PT's VINE) and drinks
+// water the way a plant does; like a plant it trades CO₂ for oxygen.
+rules[M.vine] = (w, i, t) => {
+  if (t > 245) {
+    w.ignite(i);
+    return;
+  }
+  if (t < 5 || t > 55 || w.random() > 0.055) return;
+  const gas = find(w, i, M.co2, M.smoke);
+  if (gas >= 0) {
+    change(w, gas, M.oxygen);
+    return;
+  }
+  const water = find(w, i, M.water, M.distilled);
+  if (water >= 0) {
+    change(w, water, M.vine);
+    return;
+  }
+  for (let side = 0; side < 4; side++) {
+    const cell = w.neighbour(i, side);
+    if (cell < 0 || w.kind[cell]) continue;
+    for (let n = 0; n < 4; n++) {
+      const touching = w.neighbour(cell, n);
+      if (touching >= 0 && w.kind[touching] === M.wood) {
+        change(w, cell, M.vine);
+        return;
+      }
+    }
+  }
+};
+// Compost: ash or dead yeast settling onto wet sand turns into humus.
+const toSoil = (w       , i        , t        ) => {
+  if (t < 5 || t > 55 || w.random() > 0.02) return;
+  if (find(w, i, M.sand) < 0) return;
+  if (find(w, i, M.water, M.distilled) < 0) return;
+  change(w, i, M.soil);
+};
+rules[M.deadYeast] = rules[M.ash] = toSoil;
+
+rules[M.plasma] = (w, i, t) => {
+  if (t < FIRE_IONIZATION - 100 && w.meltProduct[i] !== M.nobleGas) w.changeFlamePhase(i, M.fire);
+  else vent(w, i, .03);
+};
+
+rules[M.platinum] = (w, i, t) => {
+  const smoke = find(w, i, M.smoke);
+  if (smoke < 0) return;
+  const activity = Math.min(1, (t + 273.15) / 1773.15);
+  if (w.random() < activity * activity) change(w, smoke, M.co2);
+};
+
+// H2 + oxidiser: the Knallgas reaction consumes the oxygen and leaves
+// superheated steam behind. Without an oxidiser the hydrogen just burns.
+export function burnHydrogen(w       , i        ) {
+  const oxidiser = find(w, i, M.oxygen, M.liquidOxygen);
+  if (oxidiser >= 0) {
+    w.set(oxidiser, M.empty);
+    w.set(i, M.steam, Math.max(w.temp[i], 1450));
+    vent(w, i, 3.2);
+  } else {
+    w.set(i, M.fire, Math.max(w.temp[i], 1100));
+    vent(w, i, 1.4);
+  }
+}
+rules[M.hydrogen] = (w, i, t) => {
+  if (t > 560 || find(w, i, M.fire, M.plasma) >= 0 || find(w, i, M.lava) >= 0) burnHydrogen(w, i);
+};
+
+// Deflagration: mostly flash fire, a quarter hot smoke, plus a sharp pulse
+// that hurls the neighbouring grains along ballistic arcs.
+export function deflagrate(w       , i        ) {
+  w.set(i, w.random() < 0.75 ? M.fire : M.smoke, Math.max(w.temp[i], 1250));
+  vent(w, i, 2.6);
+}
+rules[M.gunpowder] = (w, i, t) => {
+  if (t > 320 || find(w, i, M.fire, M.plasma) >= 0 || find(w, i, M.lava) >= 0) deflagrate(w, i);
+};
+
+// Aluminothermy carries its own oxygen, so it runs even fully submerged:
+// the cell becomes molten iron and scatters sparks and heat outward.
+rules[M.thermite] = (w, i, t) => {
+  const plasma = find(w, i, M.plasma);
+  const lava = find(w, i, M.lava);
+  if (t <= 850 && plasma < 0 && !(lava >= 0 && w.temp[lava] > 900)) return;
+  w.set(i, M.lava, Math.max(t, 2450));
+  w.meltProduct[i] = M.iron;
+  vent(w, i, 0.8);
+  for (let side = 0; side < 4; side++) {
+    const j = w.neighbour(i, side);
+    // The laboratory wall and the gravity shield take no heat from the burn
+    // — not even the spark.
+    if (j < 0 || w.kind[j] === M.wall || w.kind[j] === M.gravWall) continue;
+    if (w.kind[j]) {
+      w.temp[j] = clampTemperature(w.temp[j] + 340);
+      continue;
+    }
+    // A ballistic spark into the empty neighbour.
+    w.set(j, M.fire, Math.max(w.temp[j], 1800));
+    w.fall[j] -= 2.4;
+    w.drift[j] += w.random() * 3.2 - 1.6;
+  }
+};
+
+const coal       = (w, i, t, p) => {
+  if (w.kind[i] === M.coal) {
+    if (!w.content[i] && p > 4.3) w.content[i] = 40;
+    if (w.content[i] && --w.content[i] === 0) {
+      const remaining = w.life[i];
+      change(w, i, M.crushedCoal);
+      w.life[i] = remaining;
+    }
+  }
+  if (!w.life[i]) {
+    if (find(w, i, M.fire, M.plasma) >= 0) w.life[i] = 99;
+  } else if (w.life[i] % 8 === 0) {
+    const gap = find(w, i, M.empty);
+    if (gap >= 0) w.set(gap, M.fire, Math.max(t, materials[M.fire].temperature));
+  }
+};
+rules[M.coal] = rules[M.crushedCoal] = coal;
+
+// ---- Powders after The Powder Toy (DUST, CNCT, LITH, ANAR, URAN, FSEP,
+// FIRW, YEST, FRZZ) plus magnesium and ash, built on Pyre's own mechanisms.
+const hot = (w       , i        , t        , ignition        ) =>
+  t > ignition || find(w, i, M.fire, M.plasma) >= 0 || find(w, i, M.lava) >= 0;
+function openSides(w       , i        ) {
+  let open = 0;
+  for (let side = 0; side < 4; side++) {
+    const j = w.neighbour(i, side);
+    if (j >= 0 && !w.kind[j]) open++;
+  }
+  return open;
+}
+
+// Dust: a grain in a cloud (three open sides) flashes like gunpowder, only
+// softer; dust lying in a heap just burns.
+rules[M.dust] = (w, i, t) => {
+  if (!hot(w, i, t, 180)) return;
+  if (openSides(w, i) >= 3) {
+    w.set(i, M.fire, Math.max(t, 1250));
+    vent(w, i, 1.2);
+  } else w.ignite(i);
+};
+// Cement takes up a neighbouring drop of water and sets about 5 s later (the
+// life clock runs in World.age and turns it into concrete).
+rules[M.cement] = (w, i) => {
+  if (w.life[i]) return;
+  const water = find(w, i, M.water, M.distilled);
+  if (water < 0) return;
+  w.set(water, M.empty);
+  w.content[i] = 1;
+  w.life[i] = 200;
+};
+// Lithium splits the water beside it into hydrogen and heats up; past 180 °C
+// it catches fire, and the fresh hydrogen goes up with it.
+rules[M.lithium] = (w, i, t) => {
+  if (t > 180) { w.ignite(i); return; }
+  const water = find(w, i, M.water, M.distilled);
+  const j = water >= 0 ? water : find(w, i, M.brine);
+  if (j < 0 || w.random() > .2) return;
+  w.set(j, M.hydrogen, Math.max(w.temp[j], 60));
+  w.temp[i] = clampTemperature(t + 300);
+  vent(w, i, .4);
+};
+// Magnesium: once lit it burns in place at about 2800 °C for 4 s, throwing
+// white light in three directions and lighting what is next to it; water
+// does not put it out but turns to hydrogen. It leaves ash.
+const RAYS                     = [[1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1], [0, 1], [1, 1]];
+rules[M.magnesium] = (w, i, t) => {
+  if (!w.content[i]) {
+    if (!hot(w, i, t, 650)) return;
+    w.content[i] = 1;
+    w.life[i] = 160;
+  }
+  w.temp[i] = Math.max(t, 2800);
+  if (w.tick % 4 === 0) {
+    const x = i % w.width, y = (i - x) / w.width;
+    for (let n = 0; n < 3; n++) {
+      const [dx, dy] = RAYS[Math.floor(w.random() * RAYS.length)];
+      w.light.emit(x + .5, y + .5, dx, dy, 7);
+    }
+  }
+  const water = find(w, i, M.water, M.distilled);
+  if (water >= 0 && w.random() < .3) w.set(water, M.hydrogen, 400);
+  const gap = find(w, i, M.empty);
+  if (gap >= 0 && w.random() < .15) w.set(gap, M.fire, 1800);
+};
+// Antipowder: a flame next to it cools it by 200 °C and dies down to smoke.
+rules[M.antiPowder] = (w, i, t) => {
+  const fire = find(w, i, M.fire);
+  if (fire < 0) return;
+  w.temp[i] = clampTemperature(t - 200);
+  w.set(fire, M.smoke, Math.min(w.temp[fire], 200));
+};
+// Uranium warms in proportion to the positive air pressure on its block.
+rules[M.uranium] = (w, i, t) => {
+  const p = w.air.pressure[w.air.map[i]];
+  if (p > 0) w.temp[i] = clampTemperature(t + p * 1.5);
+};
+// Fuse powder smoulders for 12 steps (World.age passes it on, then smokes).
+rules[M.fusePowder] = (w, i, t) => {
+  if (w.life[i] || !hot(w, i, t, 300)) return;
+  w.life[i] = 12;
+  w.content[i] = 1;
+  w.temp[i] = Math.max(t, 450);
+};
+// A lit firework shoots up for 20 steps, then World.age bursts it.
+rules[M.firework] = (w, i, t) => {
+  if (w.content[i] || !hot(w, i, t, 400)) return;
+  w.content[i] = 1;
+  w.life[i] = 20;
+  w.fall[i] = -5;
+  w.drift[i] = w.random() - .5;
+};
+// A spark heats whatever it touches to 600 °C, which lights anything that
+// burns by its own rule.
+rules[M.spark] = (w, i) => {
+  for (let side = 0; side < 4; side++) {
+    const j = w.neighbour(i, side);
+    if (j < 0) continue;
+    const k = w.kind[j];
+    if (!k || k === M.spark || k === M.fire || k === M.wall) continue;
+    if (w.temp[j] < 600) w.temp[j] = 600;
+  }
+};
+// Yeast grows into neighbouring water between 30 and 45 °C and dies above 60.
+rules[M.yeast] = (w, i, t) => {
+  if (t > 60) { change(w, i, M.deadYeast); return; }
+  if (t < 30 || t > 45 || w.random() > .01) return;
+  const water = find(w, i, M.water, M.distilled);
+  if (water >= 0) w.set(water, M.yeast, w.temp[water]);
+};
+// Freezing powder turns neighbouring water or brine into −40 °C ice until its
+// cold (eight cells' worth) is spent; then it is just snow.
+rules[M.freezePowder] = (w, i) => {
+  const j = find(w, i, M.water, M.brine);
+  if (j < 0) return;
+  w.set(j, M.ice, -40);
+  if (--w.content[i] <= 0) change(w, i, M.snow);
+};
+
+export function reactMolten(w       , i        , product          , pressure        ) {
+  if (product === M.iron || product === M.gravel || product === M.empty) {
+    const carbon = find(w, i, M.coal, M.crushedCoal);
+    if (carbon >= 0 && w.random() < (product === M.iron ? 1 / 500 : 1 / 60)) {
+      w.meltProduct[i] = product === M.iron ? M.metal : M.silicon;
+      w.set(carbon, M.empty);
+    }
+    return;
+  }
+  if (product !== M.quartz && product !== M.silicon) return;
+  if (product === M.quartz && w.temp[i] < meltingPoint(M.ceramic, pressure) + 50) return;
+  for (let side = 0; side < 4; side++) {
+    const j = w.neighbour(i, side);
+    if (j < 0) continue;
+    if (product === M.silicon && w.kind[j] === M.oxygen) {
+      const mineral = Math.floor(w.random() * 3);
+      const silicate = w.temp[i] >= celsius(3 * 2573.15) ? M.quartzDust : M.clay;
+      w.meltProduct[i] = mineral === 0 ? M.sand : mineral === 1 ? silicate : M.gravel;
+      w.set(j, M.empty);
+      return;
+    }
+    if (w.kind[j] !== M.lava) continue;
+    if (product === M.quartz && w.meltProduct[j] === M.clay) {
+      w.meltProduct[i] = w.meltProduct[j] = M.ceramic;
+      w.latent[j] = 0;
+      return;
+    }
+    if (product === M.silicon && w.meltProduct[j] === M.metal) {
+      w.meltProduct[i] = M.nSilicon;
+      w.meltProduct[j] = M.pSilicon;
+      w.latent[j] = 0;
+      return;
+    }
+  }
+}
+
+export function reactSubstance(w       , i        , k          , t        , p        ) {
+  rules[k]?.(w, i, t, p);
+}

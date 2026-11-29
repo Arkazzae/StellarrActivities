@@ -1,0 +1,114 @@
+import { M, materials, type Material } from './materials.ts';
+import { celsius } from './temperature.ts';
+
+export const waterLike = new Set<number>([M.water, M.distilled, M.soda, M.brine]);
+// The two per-material displacement vetoes Powder Toy keeps in its can_move
+// table: no powder ever ploughs through a sawdust bed (SAWD), and nothing at
+// all displaces gel (GEL) — grains and liquids come to rest on its surface.
+export const noPowderDisplace = new Set<number>([M.sawdust]);
+export const noDisplace = new Set<number>([M.gel]);
+const conductors = new Set<number>([M.metal, M.heater, M.brine, M.iron, M.rust, M.filings, M.gold, M.lamp,
+  M.tungsten, M.tungstenGrit, M.platinum, M.silicon, M.pSilicon, M.nSilicon, M.nobleGas,
+  M.wire, M.photocell, M.forceEmitter, M.tempSensor, M.pressureSensor]);
+// Materials an electric pulse lights up even though they are not conductors.
+export const sparkable = new Set<number>([M.nobleGas, M.hydrogen, M.gunpowder, M.thermite]);
+// Bare conductors: an insulated line never trades current with them, so two
+// parallel buses can touch without shorting.
+const bareWires = new Set<number>([M.metal, M.iron, M.rust, M.filings, M.gold, M.tungsten, M.tungstenGrit,
+  M.platinum, M.brine, M.silicon]);
+// Everything an insulated wire is allowed to talk to.
+const insulatedPeers = new Set<number>([M.wire, M.battery, M.pSilicon, M.nSilicon, M.switch, M.photocell,
+  M.lamp, M.heater, M.ntc, M.ptc, M.forceEmitter, M.tempSensor, M.pressureSensor, M.pump, M.cloner, M.drain]);
+
+export function conducts(k: number, temperature: number) {
+  if (k === M.ntc) return temperature > 100;
+  if (k === M.ptc) return temperature < 100;
+  return conductors.has(k);
+}
+
+// Does a pulse cross the boundary between two touching materials? Only the
+// insulated line needs this extra veto; every other pair keeps the old rule.
+export function canLink(a: number, b: number) {
+  if (a !== M.wire && b !== M.wire) return true;
+  return !bareWires.has(a) && !bareWires.has(b) && insulatedPeers.has(a) && insulatedPeers.has(b);
+}
+
+export const capacity = Float32Array.from(materials, (_, k) => {
+  if (waterLike.has(k)) return 2.4;
+  // Steam is still water — it holds its heat like the liquid it came from.
+  if (k === M.steam) return 2.4;
+  if (k === M.metal || k === M.gold) return 0.8;
+  return 1;
+});
+
+// Gleba chłonie wodę jak gąbka — tyle że mniej: to luźna próchnica, nie gąbka.
+export const porous = (k: number) => k === M.sponge || k === M.gel || k === M.soil;
+export const poreLimit = (k: number) => (k === M.sponge ? 12 : k === M.soil ? 6 : 8);
+
+interface Melt {
+  at: number;
+  result: Material;
+}
+
+// The solid named in result is carried with a molten particle as it moves.
+const glass = { at: celsius(1973), result: M.glass };
+const quartz = { at: celsius(2573.15), result: M.quartz };
+const iron = { at: celsius(1687), result: M.iron };
+const tungsten = { at: celsius(3695), result: M.tungsten };
+export const melting: Partial<Record<Material, Melt>> = {
+  [M.sand]: glass, [M.glass]: glass, [M.shards]: glass,
+  [M.quartz]: quartz, [M.quartzDust]: quartz,
+  [M.iron]: iron, [M.filings]: iron, [M.rust]: iron,
+  [M.ceramic]: { at: celsius(2887.15), result: M.ceramic },
+  [M.clay]: { at: celsius(1256), result: M.clay },
+  [M.rock]: { at: celsius(1943.15), result: M.rock },
+  // Concrete melts like the rock it is made of and sets as rock.
+  [M.concrete]: { at: celsius(1943.15), result: M.rock },
+  [M.gravel]: { at: celsius(983), result: M.gravel },
+  // Roast the humus out of soil and what sets back is sterile gravel.
+  [M.soil]: { at: celsius(983), result: M.gravel },
+  [M.brick]: { at: celsius(1223), result: M.brick },
+  [M.gold]: { at: celsius(1337), result: M.gold },
+  [M.metal]: { at: celsius(1273), result: M.metal },
+  [M.salt]: { at: celsius(1173), result: M.salt },
+  [M.tungsten]: tungsten, [M.tungstenGrit]: tungsten,
+  [M.silicon]: { at: celsius(3538.15), result: M.silicon },
+  [M.pSilicon]: { at: celsius(1687), result: M.pSilicon },
+  [M.nSilicon]: { at: celsius(1687), result: M.nSilicon },
+  [M.platinum]: { at: celsius(2041.15), result: M.platinum },
+};
+
+// Laboratory constructions deliberately have no melting entry above: M.wall
+// never melts at any temperature and M.grate stays solid even under lava or
+// thermite heat, so the grate can filter hot brine, vapour or molten rock
+// while every grain is sieved out on top of it. The gravWall shield and the
+// gravPump stabiliser are laboratory hardware too: they survive plasma and
+// lava alike, so a pump can hold molten gold in mid-air. The engineering
+// components of Etap 6B — pressure pump, force emitter, both sensors, the
+// dispenser and the drain — are the same indestructible instrument steel, and
+// so are the Etap 7 actuator pair: the piston and the beam it drives.
+export const fireproof = new Set<Material>([M.wall, M.grate, M.gravWall, M.gravPump,
+  M.pump, M.forceEmitter, M.tempSensor, M.pressureSensor, M.cloner, M.drain, M.piston, M.frame]);
+
+export function meltingPoint(k: Material, pressure: number) {
+  const point = melting[k]?.at ?? celsius(973); // Lava painted directly has no source material.
+  return k === M.ceramic ? point + Math.max(0, pressure) * 10 : point;
+}
+
+export const FIRE_IONIZATION = celsius(2773);
+export const BRINE_FREEZING = celsius(252.05);
+
+export function liquidMobility(k: number, water: number) {
+  switch (k) {
+    case M.lava:
+      return 0.25;
+    case M.paste:
+      return 0.18;
+    case M.meltedWax:
+      return 0.53;
+    case M.gel:
+      return 0.1 + 0.09 * water;
+    default:
+      return 1;
+  }
+}

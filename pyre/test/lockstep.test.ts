@@ -1,0 +1,153 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { World } from '../src/world.ts';
+import { M } from '../src/materials.ts';
+import { loadScene } from '../src/scenes.ts';
+import { applyCommand, type Command } from '../src/session.ts';
+import { deflate, inflate, packWorld, unpackWorld } from '../src/snapshot.ts';
+import { Lockstep, chunkSnapshot, fnv1a, readChunk, type Json, type Transport } from '../src/lockstep.ts';
+
+// A seeded, lossy network: messages arrive after 1–6 ticks, some are lost,
+// some arrive twice, and order is not kept.
+function network(seed: number, loss: number) {
+  let s = seed;
+  const rand = () => ((s = Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x6d2b79f5 | 0) >>> 0) / 4294967296;
+  const peers = new Map<string, Lockstep>();
+  let queue: { at: number, to: string, kind: string, data: Json | Uint8Array, from: string }[] = [];
+  let now = 0;
+  const state = { loss };
+  const transport = (me: string): Transport => ({
+    me,
+    send(kind, data, to) {
+      for (const id of peers.keys()) {
+        if (id === me || (to !== undefined && to !== id)) continue;
+        if (rand() < state.loss) continue;
+        const copies = rand() < .05 ? 2 : 1;
+        for (let c = 0; c < copies; c++) queue.push({ at: now + 1 + Math.floor(rand() * 6), to: id, kind, data, from: me });
+      }
+      return true;
+    },
+  });
+  return {
+    state, peers, transport,
+    deliver() {
+      now++;
+      const due = queue.filter(m => m.at <= now);
+      queue = queue.filter(m => m.at > now);
+      due.sort(() => rand() - .5);
+      for (const m of due) peers.get(m.to)?.receive(m.kind, m.data, m.from);
+    },
+  };
+}
+
+function peer(net: ReturnType<typeof network>, id: string) {
+  const box = { world: new World(64, 40) };
+  const lock = new Lockstep(net.transport(id), {
+    apply: command => { box.world = applyCommand(box.world, command as unknown as Command); },
+    step: () => box.world.step(),
+    pack: () => deflate(packWorld(box.world)),
+    load: async bytes => { box.world = unpackWorld(await inflate(bytes), box.world); },
+    hash: () => fnv1a(packWorld(box.world)),
+  });
+  net.peers.set(id, lock);
+  return { lock, box };
+}
+
+const brush = (x: number, y: number, material: number): Json =>
+  ({ type: 'brush', x, y, radius: 3, tool: 'draw', erase: false, material, dx: 0, dy: 0, shape: 'circle' });
+
+async function run(net: ReturnType<typeof network>, ticks: number, each?: (t: number) => void) {
+  for (let t = 0; t < ticks; t++) {
+    each?.(t);
+    net.deliver();
+    for (const p of net.peers.values()) p.tick();
+    // Let snapshot inflate/deflate promises settle.
+    await new Promise(resolve => setImmediate(resolve));
+  }
+}
+
+async function settle(net: ReturnType<typeof network>, host: Lockstep) {
+  net.state.loss = 0;
+  host.setPaused(true);
+  for (let n = 0; n < 400; n++) {
+    await run(net, 1);
+    const all = [...net.peers.values()];
+    if (all.every(p => !p.waiting && p.next === host.next) && host.backlog === 0) {
+      await run(net, 10);
+      if (all.every(p => p.next === host.next)) return;
+    }
+  }
+}
+
+test('snapshot chunks survive the round trip and FNV hashes are stable', () => {
+  const bytes = new Uint8Array(130_000).map((_, i) => i * 7);
+  const chunks = chunkSnapshot(bytes, 9, 1234);
+  assert.equal(chunks.length, 3);
+  const parts = chunks.map(c => readChunk(c)!);
+  assert.deepEqual(parts.map(p => [p.id, p.index, p.count, p.seq]), [[9, 0, 3, 1234], [9, 1, 3, 1234], [9, 2, 3, 1234]]);
+  assert.ok(chunks.every(c => c.length <= 48 * 1024 + 20), 'every chunk fits a 64 KiB message');
+  assert.equal(fnv1a(new Uint8Array([1, 2, 3])), fnv1a(new Uint8Array([1, 2, 3])));
+  assert.notEqual(fnv1a(new Uint8Array([1, 2, 3])), fnv1a(new Uint8Array([1, 2, 4])));
+});
+
+test('three peers on a lossy network end bit-identical, edits from everyone included', async () => {
+  const net = network(7, .12);
+  const a = peer(net, 'a'), b = peer(net, 'b'), c = peer(net, 'c');
+  loadScene(a.box.world, 'density');
+  for (const p of [a, b, c]) p.lock.setHost('a');
+  await run(net, 260, t => {
+    if (t % 9 === 0) a.lock.submit(brush(10 + t % 40, 5, M.sand));
+    if (t % 11 === 0) b.lock.submit(brush(20 + t % 30, 8, M.metal));
+    if (t % 13 === 0) c.lock.submit(brush(30, 6 + t % 20, M.wood));
+  });
+  await settle(net, a.lock);
+  const host = packWorld(a.box.world);
+  assert.deepEqual(packWorld(b.box.world), host, 'guest b matches the host byte for byte');
+  assert.deepEqual(packWorld(c.box.world), host, 'guest c matches the host byte for byte');
+  assert.ok(a.box.world.count > 0);
+  // Edits from guests really landed (metal from b, wood from c).
+  const has = (k: number) => a.box.world.kind.includes(k);
+  assert.ok(has(M.metal) && has(M.wood) && has(M.sand));
+});
+
+test('a late joiner, a host handover and edits while paused all converge', async () => {
+  const net = network(21, .1);
+  const a = peer(net, 'a'), b = peer(net, 'b');
+  loadScene(a.box.world, 'cycle');
+  for (const p of [a, b]) p.lock.setHost('a');
+  await run(net, 120, t => { if (t % 7 === 0) b.lock.submit(brush(5 + t % 50, 3, M.sand)); });
+  // A third player joins mid-stroke.
+  const c = peer(net, 'c');
+  c.lock.setHost('a');
+  await run(net, 120, t => { if (t % 5 === 0) c.lock.submit(brush(40, 4 + t % 10, M.water)); });
+  // The host leaves; the platform promotes b, who re-anchors everyone.
+  net.peers.delete('a');
+  for (const p of [b, c]) p.lock.setHost('b');
+  await run(net, 150, t => { if (t % 6 === 0) c.lock.submit(brush(20, 10, M.oil)); });
+  // Paused: edits still travel, as frames that do not step.
+  c.lock.setPaused(true);
+  await run(net, 60);
+  const pausedAt = b.box.world.tick;
+  c.lock.submit(brush(30, 12, M.rock));
+  await run(net, 60);
+  assert.ok(b.lock.paused, 'a guest can pause the shared chamber');
+  assert.equal(b.lock.pausedBy, 'c', 'and everyone sees who paused');
+  assert.equal(b.box.world.tick, pausedAt, 'no step while paused');
+  await settle(net, b.lock);
+  assert.ok(b.box.world.kind.includes(M.rock), 'the paused edit landed');
+  assert.deepEqual(packWorld(c.box.world), packWorld(b.box.world), 'joiner and new host agree');
+  assert.equal(c.lock.paused, true);
+});
+
+test('a guest whose world drifted is put right by the hash check', async () => {
+  const net = network(3, 0);
+  const a = peer(net, 'a'), b = peer(net, 'b');
+  loadScene(a.box.world, 'section');
+  for (const p of [a, b]) p.lock.setHost('a');
+  await run(net, 60);
+  // Corrupt the guest behind the lockstep's back.
+  b.box.world.set(5, M.lava);
+  await run(net, 200);
+  await settle(net, a.lock);
+  assert.deepEqual(packWorld(b.box.world), packWorld(a.box.world));
+});
