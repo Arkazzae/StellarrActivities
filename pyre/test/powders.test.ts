@@ -201,14 +201,14 @@ test('burnt wood sometimes leaves ash', () => {
   assert.ok(ash > 0, 'some flames left ash instead of only smoke');
 });
 
-test('sand and gravel weigh the same, so the two grains stack as layers', () => {
+test('gravel is heavier than sand, so the two grains sort into layers', () => {
   const W = 12, H = 24;
   const onSand = new World(W, H);
   floor(onSand);
   for (let x = 0; x < W; x++) for (let y = 12; y < H - 1; y++) onSand.set(y * W + x, M.sand);
   onSand.set(6, M.gravel);
   advance(onSand, 120);
-  assert.equal(onSand.kind.indexOf(M.gravel), 11 * W + 6, 'the gravel grain rides on the sand bed');
+  assert.equal((onSand.kind.indexOf(M.gravel) / W) | 0, H - 2, 'the gravel grain sinks through the sand bed to the floor');
   const onGravel = new World(W, H);
   floor(onGravel);
   for (let x = 0; x < W; x++) for (let y = 12; y < H - 1; y++) onGravel.set(y * W + x, M.gravel);

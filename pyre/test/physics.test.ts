@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Air } from '../src/air.ts';
-import { World } from '../src/world.ts';
+import { World, type Traveller } from '../src/world.ts';
 import { MAX_TEMPERATURE } from '../src/temperature.ts';
 import { M, type Material } from '../src/materials.ts';
 import { loadScene } from '../src/scenes.ts';
@@ -96,6 +96,77 @@ test('dissolved salt crystallizes when brine boils', () => {
   w.step();
   assert.equal(count(w, M.salt), 1);
   assert.equal(count(w, M.steam), 1);
+});
+
+test('escaping vapour pays its latent heat: brine charges up before it vents', () => {
+  const w = new World(2, 1);
+  w.set(0, M.brine, 106);
+  w.step();
+  assert.equal(count(w, M.steam), 0, 'one superheated tick only saves up the boiling debt');
+  let vented = -1;
+  for (let n = 1; n < 12 && vented < 0; n++) {
+    const b = w.kind.indexOf(M.brine);
+    w.temp[b >= 0 ? b : 0] = 106; // keep the hotplate under the brine, wherever it sits
+    w.step();
+    if (count(w, M.steam)) vented = n;
+  }
+  assert(vented > 0, `the debt is paid off by tick ${vented}, then the vapour may leave`);
+  const hot = new World(2, 1);
+  hot.set(0, M.salt); hot.set(1, M.water);
+  advance(hot, 2);
+  hot.temp[hot.kind.indexOf(M.brine)] = 140;
+  hot.step();
+  assert(hot.temp[hot.kind.indexOf(M.salt)] < 138,
+    'at 140 the venting still cools the leftover salt by about the 12-unit debt');
+});
+
+test('condensing steam hands the boiling heat back to the drop', () => {
+  const w = new World(1, 1);
+  w.set(0, M.steam, 80);
+  w.air.heat[0] = 0; // freezing ambient air rains it out on the spot
+  w.step();
+  assert.equal(w.kind[0], M.water);
+  assert(w.temp[0] > 81, `the drop left hotter than the cloud it fell out of (got ${w.temp[0].toFixed(1)})`);
+});
+
+test('melting snow and thawing rime pay the melting debt like ice', () => {
+  const snow = new World(1, 1);
+  snow.set(0, M.snow, 12);
+  snow.step();
+  assert.equal(snow.kind[0], M.water);
+  assert(snow.temp[0] < 5, `meltwater is colder than the snow was (got ${snow.temp[0].toFixed(1)})`);
+  const frost = new World(1, 1);
+  frost.set(0, M.rime, 8);
+  frost.step();
+  assert.equal(frost.kind[0], M.water);
+  assert(frost.temp[0] < 3, `thawed rime pays 6 units of its sensible heat (got ${frost.temp[0].toFixed(1)})`);
+});
+
+test('a one-cell wall seals the pressure field airtight', () => {
+  const W = 21, H = 21;
+  const w = new World(W, H);
+  const x0 = 8, y0 = 4, x1 = 12, y1 = 8; // the walls sit on the MAC face lines
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++)
+    if (x === x0 || x === x1 || y === y0 || y === y1) w.set(y * W + x, M.wall);
+  const inner = w.air.map[6 * W + 10], outer = w.air.map[W + 1];
+  assert.notEqual(inner, outer);
+  w.air.pressure[inner] = 6;
+  advance(w, 10);
+  assert(w.air.pressure[inner] > 4.5, `the sealed box still holds its overpressure (${w.air.pressure[inner].toFixed(2)})`);
+  assert(Math.abs(w.air.pressure[outer]) < 0.3, 'none of it reached the room outside');
+});
+
+test('gases sort themselves by density: hydrogen climbs out of a CO₂ pool', () => {
+  const W = 10, H = 12;
+  const w = new World(W, H);
+  for (let y = 0; y < H; y++) { w.set(y * W, M.wall); w.set(y * W + W - 1, M.wall); }
+  for (let x = 0; x < W; x++) w.set((H - 1) * W + x, M.wall);
+  for (let y = 2; y < H - 1; y++) for (let x = 1; x < W - 1; x++) w.set(y * W + x, M.co2, 20);
+  for (let x = 2; x < 8; x++) w.set(9 * W + x, M.hydrogen, 20); // a lens buried deep
+  advance(w, 240);
+  let h2low = 0;
+  for (let y = 6; y < H; y++) for (let x = 0; x < W; x++) if (w.kind[y * W + x] === M.hydrogen) h2low++;
+  assert.equal(h2low, 0, 'every hydrogen grain finds its way to the ceiling through the heavier gas');
 });
 
 test('a closed air block isolates the pressure field', () => {
@@ -406,10 +477,10 @@ test('a pressure spike scatters grains radially but a sealed wall reflects the s
   const w = new World(W, H);
   for (let y = 21; y < 25; y++) for (let x = 0; x < W; x++) w.set(y * W + x, M.rock); // 4-row floor seal
   for (let y = 0; y <= 20; y++) for (const x of [4, 5, 6]) w.set(y * W + x, M.rock); // 3-wide wall
-  for (let x = 8; x <= 24; x++) { w.set(12 * W + x, M.rock); w.set(13 * W + x, M.rock); }
+  for (let x = 8; x <= 24; x++) if (x < 16 || x > 19) { w.set(12 * W + x, M.rock); w.set(13 * W + x, M.rock); } // airtight shelf, vented over the spike
   w.set(20 * W, M.sand); w.set(20 * W + 2, M.sand); // sealed chamber behind the wall
   for (let x = 8; x <= 24; x++) w.set(11 * W + x, M.sand);
-  w.air.pressure[3 * w.air.cols + 4] = 16; // shock under the shelf centre (dense sand 9 needs a harder slap)
+  w.air.pressure[3 * w.air.cols + 4] = 16; // shock under the vent (dense sand 9 needs a harder slap)
   w.air.pressure[5 * w.air.cols + 1] = 16; // spike buried inside the wall itself
   let lofted = false, leftmost = 8, rightmost = 24;
   for (let n = 0; n < 60; n++) {
@@ -632,4 +703,25 @@ test('a spawner shoves into a packed cell like PT, and anchored mouths stop it',
   advance(w2, 30);
   assert.equal(count(w2, M.lava), 0, 'solids and frames dam the shove, as in PT');
   assert.equal(w2.kind[5 + 5 * 20], M.metal, 'and the blocker stays put');
+});
+
+test('a snapshot carries the travelers waiting at the edge', () => {
+  const W = 9, H = 9;
+  const w = new World(W, H);
+  for (let y = 0; y < H; y++) if (y !== 6) w.set(y * W, M.glass);
+  const grain = (y: number): Traveller => ({ side: 0, y, kind: M.sand, temp: 20, shade: 7, life: 0,
+    meltProduct: 0, content: 0, fall: 0, drift: 0, latent: 0, decor: 0 });
+  w.inject([grain(2)]);
+  w.outbox.push(grain(3));
+  const copy = unpackWorld(packWorld(w));
+  assert.equal(copy.waiting, 1, 'the arrival riding a blocked row travels with the file');
+  assert.equal(copy.outbox.length, 1, 'and so does the overflow queued at the border');
+  w.set(2 * W, 0); // the blocked row opens at last
+  copy.set(2 * W, 0);
+  advance(w, 1);
+  advance(copy, 1);
+  assert.equal(w.kind.indexOf(M.sand), 2 * W, 'the traveler lands where it waited');
+  advance(w, 1);
+  advance(copy, 1);
+  assert.deepEqual(packWorld(w), packWorld(copy), 'a restored world and its twin keep agreeing step for step');
 });

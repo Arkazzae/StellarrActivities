@@ -13,13 +13,14 @@ import { clampTemperature } from './temperature.js';
 import { M, materials,               } from './materials.js';
 import { MAX_RAYS } from './optics.js';
 import { DEFAULT_SETTINGS, normalizeSettings } from './settings.js';
-import { World } from './world.js';
+import { World,                } from './world.js';
 
 const phase = materials.map(m => m.phase);
 const MAGIC = [0x4f, 0x53, 0x59, 0x50]; // 'OSYP'
 const VERSION = 2;
 const HEADER = 64;
 const EMITTER = 16;
+const TRAVELLER = 36;
 const MAX_CELLS = 16 * 1024 * 1024;
 // Header byte 5 holds flags; files written before it existed carry zero there.
 // AIR_MEMORY: previousPressure holds the air pressure alone. Older files stored
@@ -123,6 +124,35 @@ export function packWorld(world       )                          {
   if (world.labels.length) {
     const labels = new TextEncoder().encode(JSON.stringify(world.labels));
     sections.push({ tag: 'LABL', size: labels.length, write: (raw, _, at) => raw.set(labels, at) });
+  }
+  // Travelers in flight (waiting at a blocked edge or queued at the border)
+  // belong to the world's state: without them a resynced guest would land
+  // grains the host no longer has. The side byte's 8-bit marks the outbox.
+  const arrivals = world.pendingArrivals, outbox = world.outbox;
+  if (arrivals.length + outbox.length) {
+    sections.push({
+      tag: 'ARRI', size: (arrivals.length + outbox.length) * TRAVELLER, write(_, view, at) {
+        const stamp = (list                      , flag        ) => {
+          for (const p of list) {
+            view.setUint8(at, p.side | flag);
+            view.setFloat32(at + 1, p.y, true);
+            view.setUint8(at + 5, p.kind);
+            view.setFloat64(at + 6, p.temp, true);
+            view.setUint8(at + 14, p.shade);
+            view.setUint16(at + 15, p.life, true);
+            view.setUint8(at + 17, p.meltProduct);
+            view.setUint8(at + 18, p.content);
+            view.setFloat32(at + 19, p.fall, true);
+            view.setFloat32(at + 23, p.drift, true);
+            view.setFloat32(at + 27, p.latent, true);
+            view.setUint32(at + 31, p.decor, true);
+            at += TRAVELLER;
+          }
+        };
+        stamp(arrivals, 0);
+        stamp(outbox, 8);
+      },
+    });
   }
   const bytes = sections.reduce((sum, s) => sum + 8 + pad(s.size), HEADER);
   const buffer = new ArrayBuffer(bytes);
@@ -238,6 +268,7 @@ export function unpackWorld(bytes            , target        )        {
     }
     temp[i] = clampTemperature(temp[i]);
   }
+  world.rebuildAirSeals();
   if (!(view.getUint8(5) & AIR_MEMORY)) {
     const memory = world.previousPressure;
     for (let i = 0; i < cells; i++) memory[i] = world.air.pressure[world.air.map[i]];
@@ -259,6 +290,24 @@ export function unpackWorld(bytes            , target        )        {
     if (!Array.isArray(saved)) throw new Error('OSYP: corrupt labels');
     for (const label of saved) if (label && typeof label === 'object') world.writeLabel(label         );
   }
+  // In-flight travelers belong to the saved world; a queue the target still
+  // held from the life this snapshot replaces must not leak into the new one.
+  const queue = sections.get('ARRI');
+  const arrivals              = [], outbox              = [];
+  if (queue) {
+    const v = new DataView(queue.buffer, queue.byteOffset, queue.byteLength);
+    for (let off = 0; off + TRAVELLER <= queue.byteLength; off += TRAVELLER) {
+      const flags = v.getUint8(off);
+      const t            = {
+        side: (flags & 1)         , y: v.getFloat32(off + 1, true), kind: v.getUint8(off + 5),
+        temp: v.getFloat64(off + 6, true), shade: v.getUint8(off + 14), life: v.getUint16(off + 15, true),
+        meltProduct: v.getUint8(off + 17), content: v.getUint8(off + 18), fall: v.getFloat32(off + 19, true),
+        drift: v.getFloat32(off + 23, true), latent: v.getFloat32(off + 27, true), decor: v.getUint32(off + 31, true),
+      };
+      (flags & 8 ? outbox : arrivals).push(t);
+    }
+  }
+  world.restoreArrivals(arrivals, outbox);
 
   const sets = sections.get('SETS');
   world.settings = { ...DEFAULT_SETTINGS };
@@ -505,6 +554,7 @@ function recount(world       ) {
   }
   world.count = count;
   world.gravity.rebuild(world.kind, world.content);
+  world.rebuildAirSeals();
 }
 
 // The .osyp file format: the exact packWorld() payload deflated with the

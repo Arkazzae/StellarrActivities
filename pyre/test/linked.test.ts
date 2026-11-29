@@ -231,3 +231,17 @@ test('edges over a network: open after the first report, a wall while paused or 
   assert.equal(worlds.a.portals.left || worlds.a.portals.right, false);
   assert.equal(worlds.a.air.ghostLeft, null);
 });
+
+test('arrivals never tunnel behind a sealed edge column', () => {
+  const W = 9, H = 9;
+  const w = new World(W, H);
+  for (let y = 0; y < H; y++) if (y !== 6) w.set(y * W, M.glass);
+  w.set(6 * W, M.water); // the one open row plugged up since the edge report
+  w.portals = { left: true, right: false };
+  const grain: Traveller = { side: 0, y: 6, kind: M.sand, temp: 20, shade: 7, life: 0,
+    meltProduct: 0, content: 0, fall: 0, drift: 0, latent: 0, decor: 0 };
+  w.inject([grain]);
+  w.step();
+  assert.equal(w.waiting, 1, 'the arrival keeps waiting for the opening');
+  assert.equal(w.kind.indexOf(M.sand), -1, 'nothing teleported into the pocket behind the glass');
+});

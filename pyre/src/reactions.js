@@ -1,6 +1,6 @@
 import { celsius, clampTemperature } from './temperature.js';
 import { M, materials,               } from './materials.js';
-import { FIRE_IONIZATION, capacity, meltingPoint, poreLimit, porous } from './properties.js';
+import { BRINE_FREEZING, FIRE_IONIZATION, capacity, meltingPoint, poreLimit, porous } from './properties.js';
                                         
 
 // Additional substances use the same particle storage, heat, air and clock as
@@ -106,10 +106,7 @@ rules[M.co2] = (w, i, t, p) => {
   }
 };
 rules[M.soda] = (w, i, t, p) => {
-  if (t < -1) {
-    w.waterPhase(i, M.ice);
-    return;
-  }
+  if (w.waterLatent(i, M.ice, 0, 6, -1)) return;
   if (p > 2 || (t < 65 && p > -0.35 && w.random() > 0.001)) return;
   const j = find(w, i, M.empty);
   if (j >= 0) {
@@ -133,8 +130,9 @@ const paste       = (w, i, t, p) => {
   if (t > 470) {
     const j = find(w, i, M.empty);
     if (j >= 0) {
+      // The driven-off water pays its 12-unit boiling debt from the kiln heat.
       w.set(j, M.steam, t - 35);
-      w.set(i, M.brick, t - 35);
+      w.set(i, M.brick, t - 47);
       vent(w, i, 0.35);
     }
   } else if (w.kind[i] === M.paste && p > 0.65) change(w, i, M.pressedPaste);
@@ -165,7 +163,8 @@ const absorb       = (w, i, t, p) => {
         const vapour = t > 101;
         w.content[i]--;
         if (vapour) {
-          w.temp[i] -= 28 / w.capacityAt(i);
+          // The escaping vapour pays its 12-unit boiling debt off the sponge.
+          w.temp[i] -= 12 / w.capacityAt(i);
           vent(w, i, 0.25);
         }
         w.set(hole, vapour ? M.steam : M.water, t);
@@ -228,12 +227,15 @@ rules[M.soil] = (w, i, t, p) => {
   }
 };
 
-rules[M.snow] = (w, i, t) => {
+rules[M.snow] = (w, i) => {
+  // Snow melts like ice — out of its own sensible heat. Salt drags the
+  // threshold down to the brine point and is consumed once the debt is paid.
   const j = find(w, i, M.salt);
-  if (j >= 0 && t > -20) {
-    w.set(i, M.brine, (t + w.temp[j]) / 2);
-    w.set(j, M.empty);
-  } else if (t > 0.5) change(w, i, M.water);
+  if (j >= 0 && w.waterLatent(i, M.brine, BRINE_FREEZING, 6, 1)) {
+    if (w.kind[i] === M.brine) w.set(j, M.empty);
+    return;
+  }
+  w.waterLatent(i, M.water, 0, 6, 1);
 };
 rules[M.fog] = (w, i, t) => {
   if (t >= 100) {
@@ -244,16 +246,15 @@ rules[M.fog] = (w, i, t) => {
   for (let side = 0; side < 4; side++) {
     const j = w.neighbour(i, side);
     if (j >= 0 && materials[w.kind[j]].phase === 'solid' && w.temp[j] < -2 && w.random() < 0.28) {
-      w.waterPhase(i, M.rime, Math.min(-1, t));
+      // Deposition hands the full 18 units of vapour heat back as it frost forms.
+      w.waterLatent(i, M.rime, 0, 18, -1);
       return;
     }
   }
 };
-rules[M.rime] = (w, i, t) => {
-  if (t > 5) {
-    w.waterPhase(i, M.water);
-    return;
-  }
+rules[M.rime] = (w, i) => {
+  // Hoarfrost melts like ice, paying the melting debt.
+  if (w.waterLatent(i, M.water, 0, 6, 1)) return;
   for (let side = 0; side < 4; side++) {
     const j = w.neighbour(i, side);
     if (j < 0) continue;
