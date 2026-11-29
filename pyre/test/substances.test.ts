@@ -109,7 +109,7 @@ test('a connected porous bed exchanges water, leaves solute behind and releases 
   assert.equal(w.content[1], 1);
   for (let n = 0; n < 7; n++) {
     w.set(0, M.water);
-    for (let wait = 0; wait < 24 && w.kind[0] === M.water; wait++) w.step();
+    for (let wait = 0; wait < 24 && (w.kind[0] as number) === M.water; wait++) w.step();
     assert.equal(w.kind[0], M.empty);
   }
   advance(w, 20);
@@ -273,7 +273,7 @@ test('optics visits thin interfaces, bends rays in glass and reflects from metal
     light.emit(1.25, 1.2, 1, 0.68);
     const marks = new Set<number>();
     for (let n = 0; n < 15; n++) {
-      light.step(k, t, s);
+      light.step(k, t, s, new Uint8Array(k.length));
       for (let i = 0; i < k.length; i++) if (light.bands[i]) marks.add(i);
     }
     return Math.min(...[...marks].filter((i) => i % w === 21).map((i) => Math.floor(i / w)));
@@ -285,8 +285,8 @@ test('optics visits thin interfaces, bends rays in glass and reflects from metal
     s = new Uint8Array(8);
   k[5] = M.metal;
   light.emit(3.1, 0.5, 1, 0);
-  light.step(k, t, s);
-  light.step(k, t, s);
+  light.step(k, t, s, new Uint8Array(k.length));
+  light.step(k, t, s, new Uint8Array(k.length));
   assert(light.bands[0]);
   assert.equal(light.bands[6], 0);
 });
@@ -301,7 +301,7 @@ test('total internal reflection keeps a shallow ray inside its glass slab', () =
   light.emit(2.1, 5.35, 1, -.3);
   let reflected = false;
   for (let n = 0; n < 14; n++) {
-    light.step(kind, temp, shade);
+    light.step(kind, temp, shade, new Uint8Array(kind.length));
     assert(!light.bands.subarray(0, 4 * width).some(Boolean));
     reflected ||= light.bands.subarray(5 * width + 12, 6 * width).some(Boolean);
   }

@@ -93,7 +93,7 @@ test('the gravity trap holds its repellers and keeps the gold drop at its heart 
 test('warm air does not convect inside a weightless cage', () => {
   // A hot spot in a box: under gravity the air above it streams upwards;
   // inside a sealed gravWall cage it only expands, evenly up and down.
-  const netRise = (shell: Material, gravity: 'vertical' | 'off' = 'vertical') => {
+  const netRise = (shell: Material, gravity: 'down' | 'off' = 'down') => {
     const W = 40, H = 40, w = new World(W, H);
     w.configure({ gravity });
     for (let y = 4; y < 36; y++) for (let x = 4; x < 36; x++)

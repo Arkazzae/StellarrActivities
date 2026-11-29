@@ -40,7 +40,7 @@ test('pulse and absorbed light heat already-hot particles without resetting them
   const light = new Light(2, 1);
   const k = Uint8Array.of(M.empty, M.rock), temp = Float64Array.of(20, MAX_TEMPERATURE - .4);
   light.emit(.25, .5, 1, 0);
-  light.step(k, temp, new Uint8Array(2));
+  light.step(k, temp, new Uint8Array(2), new Uint8Array(2));
   assert.equal(temp[1], MAX_TEMPERATURE);
 });
 
