@@ -13,6 +13,7 @@ const phase = materials.map(m => m.phase);
 const density = materials.map(m => m.density);
 const conduct = materials.map(m => m.conduct);
 const PULSE_CYCLE = 18;
+const SENSORS = new Set<number>([M.tempSensor, M.pressureSensor]);
 // Fuels whose flame sometimes leaves ash behind instead of only smoke.
 const ASHES = new Set<number>([M.wood, M.sawdust, M.plant, M.vine, M.soil, M.coal, M.crushedCoal]);
 // Components the inspector can retrim (state and/or housing temperature).
@@ -25,7 +26,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 14;
+export const SIM_REVISION = 15;
 export interface Emitter { x: number; y: number; material: Material; every: number }
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -58,6 +59,8 @@ export const CELL_SCHEMA = {
   content: { moves: true, travels: true, saved: true },
   latent: { moves: true, travels: true, saved: true },
   decor: { moves: true, travels: true, saved: true },
+  // Tied to chargeUntil, so it never crosses a passage either.
+  pulseFrom: { moves: true, travels: false, saved: true },
   // Belong to the cell, not the particle in it.
   columnLoad: { moves: false, travels: false, saved: true },
   previousPressure: { moves: false, travels: false, saved: true },
@@ -91,6 +94,12 @@ export class World {
    * 0 = none). It travels with the particle and never touches the physics.
    */
   readonly decor: Uint32Array;
+  /**
+   * The side (0 top … 3 left, stored +1) the cell's current charge came in
+   * through; 0 for a pulse a source made itself or the brush gave it. A
+   * doped-silicon gate uses it to tell a sensor's own echo from a real call.
+   */
+  readonly pulseFrom: Uint8Array;
   labels: Label[] = [];
   // Preallocated stack for the surface-connected switch cluster, so painting
   // a thick contact with a big brush never allocates on the heap.
@@ -154,6 +163,7 @@ export class World {
     this.latent = new Float32Array(size);
     this.columnLoad = new Float32Array(size);
     this.decor = new Uint32Array(size);
+    this.pulseFrom = new Uint8Array(size);
     this.switchStack = new Int32Array(1024);
     this.fillQueue = new Int32Array(size);
     this.fillSeen = new Uint32Array(size);
@@ -185,6 +195,7 @@ export class World {
     this.latent.fill(0);
     this.columnLoad.fill(0);
     this.decor.fill(0);
+    this.pulseFrom.fill(0);
     this.labels = [];
     this.light.reset();
     this.previousPressure.fill(0);
@@ -286,6 +297,7 @@ export class World {
     this.drift[i] = this.residual[i] = this.residualY[i] = 0;
     this.meltProduct[i] = 0;
     this.chargeUntil[i] = 0;
+    this.pulseFrom[i] = 0;
     this.content[i] = 0;
     // The dispenser and the drain are laboratory fixtures: painted by hand
     // they work straight away, and only nSilicon ever shuts them down.
@@ -482,8 +494,9 @@ export class World {
     const content = this.content[i], latent = this.latent[i];
     this.content[i] = this.content[j]; this.content[j] = content;
     this.latent[i] = this.latent[j]; this.latent[j] = latent;
-    const decor = this.decor[i];
+    const decor = this.decor[i], from = this.pulseFrom[i];
     this.decor[i] = this.decor[j]; this.decor[j] = decor;
+    this.pulseFrom[i] = this.pulseFrom[j]; this.pulseFrom[j] = from;
     this.updated[i] = this.updated[j] = this.tick;
   }
 
@@ -892,8 +905,9 @@ export class World {
     }
     const live = conducts(this.kind[i], this.temp[i]) ||
       (this.kind[i] === M.switch && this.content[i] === 1);
-    if (!live || this.chargeUntil[i] > this.tick) return;
+    if (!live || (this.chargeUntil[i] > this.tick && !this.echoGivesWay(i, fromSide))) return;
     this.chargeUntil[i] = this.tick + PULSE_CYCLE;
+    this.pulseFrom[i] = fromSide + 1;
     // An accepted pulse is what drives the electrodes, never a rejected one.
     if (this.kind[i] === M.platinum || this.kind[i] === M.gold) this.electrolysis(i);
     if (this.kind[i] === M.lamp) {
@@ -1027,23 +1041,40 @@ export class World {
     this.setCluster(i, M.gravPump, state, j => { this.gravity.pumpCount += this.content[j] ? -1 : 1; });
   }
 
-  // The gate of a sensor: like clusterGate, but a silicon cell whose charge
-  // is the echo of this sensor's own pulse does not count. The sensor feeds
-  // the silicon beside it (it fired at T, the silicon took the pulse at T+1),
-  // so a silicon charged exactly one tick after a sensor cell touching it
-  // fired is carrying that sensor's own output back.
+  // Does doped silicon i hold the echo of a sensor's own pulse, i.e. is its
+  // charge one that came in from a sensor cell beside it?
+  private holdsEcho(i: number) {
+    const k = this.kind[i], from = this.pulseFrom[i];
+    if ((k !== M.pSilicon && k !== M.nSilicon) || !from || this.chargeUntil[i] <= this.tick) return false;
+    const j = this.neighbour(i, from - 1);
+    return j >= 0 && SENSORS.has(this.kind[j]);
+  }
+
+  // A pulse arriving through `side` (-1: the brush) may replace an echo the
+  // silicon holds, unless it is the sensor's next pulse again.
+  private echoGivesWay(i: number, side: number) {
+    if (!this.holdsEcho(i)) return false;
+    if (side < 0) return true;
+    const j = this.neighbour(i, side);
+    return j < 0 || !SENSORS.has(this.kind[j]);
+  }
+
+  // Does j power receiver type? While the receiver holds an echo, a sensor
+  // beside it does not count: that would only be the echo again.
+  private feeds(j: number, receiver: number, echo: boolean) {
+    return (!echo || !SENSORS.has(this.kind[j])) && this.sendsPower(j, receiver);
+  }
+
+  // The gate of a sensor: like clusterGate, but a silicon cell holding the
+  // echo of a sensor's own pulse (its charge came in from that sensor) does
+  // not count, so a thermostat's output never retrims it.
   private sensorGate(i: number, sensor: Material) {
     for (let side = 0; side < 4; side++) {
       const j = this.neighbour(i, side);
       if (j < 0) continue;
       const k = this.kind[j];
       if ((k !== M.pSilicon && k !== M.nSilicon) || !this.sendsPower(j, sensor)) continue;
-      let echo = false;
-      for (let s2 = 0; s2 < 4 && !echo; s2++) {
-        const c = this.neighbour(j, s2);
-        echo = c >= 0 && this.kind[c] === sensor && this.chargeUntil[c] === this.chargeUntil[j] - 1;
-      }
-      if (!echo) return k === M.nSilicon ? 0 : 1;
+      if (!this.holdsEcho(j)) return k === M.nSilicon ? 0 : 1;
     }
     return -1;
   }
@@ -1435,15 +1466,17 @@ export class World {
       this.drivePiston(i);
     } else if (type === M.frame) {
       // A rigid beam cell: it only ever travels when its piston drives it.
-    } else if (this.chargeUntil[i] <= this.tick &&
-        type !== M.photocell && (conducts(type, t) || sparkable.has(type))) {
+    } else if (type !== M.photocell && (conducts(type, t) || sparkable.has(type)) &&
+        (this.chargeUntil[i] <= this.tick || this.holdsEcho(i))) {
       // 0 top, 1 right, 2 bottom, 3 left: the wall the pulse came through.
+      // A silicon gate that only holds a sensor's echo takes any other call.
+      const echo = this.chargeUntil[i] > this.tick;
       let from = -1;
-      if (x > 0 && this.sendsPower(i - 1, type)) from = 3;
-      else if (x + 1 < w && this.sendsPower(i + 1, type)) from = 1;
-      else if (y > 0 && this.sendsPower(i - w, type)) from = 0;
-      else if (y + 1 < this.height && this.sendsPower(i + w, type)) from = 2;
-      else if (type === M.wire) from = this.bridge(i, x, y, type);
+      if (x > 0 && this.feeds(i - 1, type, echo)) from = 3;
+      else if (x + 1 < w && this.feeds(i + 1, type, echo)) from = 1;
+      else if (y > 0 && this.feeds(i - w, type, echo)) from = 0;
+      else if (y + 1 < this.height && this.feeds(i + w, type, echo)) from = 2;
+      else if (type === M.wire && !echo) from = this.bridge(i, x, y, type);
       if (from >= 0) {
         this.spark(i, from);
         if (this.kind[i] !== type) return;
