@@ -12,6 +12,7 @@
 import { clampTemperature } from './temperature.ts';
 import { M, materials, type Material } from './materials.ts';
 import { MAX_RAYS, filterBands } from './optics.ts';
+import { meltProductIsSide } from './properties.ts';
 import { DEFAULT_SETTINGS, normalizeSettings } from './settings.ts';
 import { World, type Traveller } from './world.ts';
 
@@ -260,7 +261,7 @@ export function unpackWorld(bytes: Uint8Array, target?: World): World {
     if (!identity) {
       kind[i] = k;
       // A piston keeps its push direction in meltProduct, not a material.
-      if (meltProduct[i] && k !== M.piston) meltProduct[i] = remap[meltProduct[i]] === 255 ? 0 : remap[meltProduct[i]];
+      if (meltProduct[i] && !meltProductIsSide.has(k)) meltProduct[i] = remap[meltProduct[i]] === 255 ? 0 : remap[meltProduct[i]];
     }
     if (k) {
       count++;
@@ -519,7 +520,7 @@ export function pasteRegion(world: World, bytes: Uint8Array, x: number, y: numbe
       for (const [name] of CELL_FIELDS) (world[name] as Bytes)[i] = (fields.get(name) as Bytes)[n];
       world.kind[i] = k;
       const melt = world.meltProduct[i];
-      if (k === M.piston) {
+      if (meltProductIsSide.has(k)) {
         if (melt) world.meltProduct[i] = turnSide(melt - 1) + 1;
       } else if (melt) world.meltProduct[i] = remap[melt] === 255 ? 0 : remap[melt];
       [world.drift[i], world.fall[i]] = turnVector(drift[n], fall[n]);
