@@ -220,7 +220,7 @@ export const materials               = [
   { name: 'Uran', phase: 'powder', density: 19, conduct: .3, temperature: 20,
     colors: ['#3f4a35', '#566447', '#6f7f5a', '#93a77a'], info: 'Bardzo ciężki. Ściśnięty powietrzem grzeje się tym mocniej, im wyższe ciśnienie w jego bloku.' },
   { name: 'Lont proszkowy', phase: 'powder', density: 5, conduct: .08, temperature: 20,
-    colors: ['#5a4630', '#74593c', '#8f6e4a', '#b38e63'], info: 'Od ognia żarzy się kilkanaście kroków, potem odpala sąsiedni lont i zostaje dymem: płomień idzie wolno i widocznie.' },
+    colors: ['#5a4630', '#74593c', '#8f6e4a', '#b38e63'], info: 'Od płomienia, impulsu z przewodu albo 300 °C żarzy się kilkanaście kroków, potem odpala sąsiedni lont, także przez jednokomórkową przerwę, i rozbłyska płomieniem, który zapala to, czego dotyka. Ogień idzie wolno i widocznie.' },
   { name: 'Fajerwerk', phase: 'powder', density: 6, conduct: .08, temperature: 20,
     colors: ['#7a3c4a', '#9c4d5e', '#c46a7a', '#e8a0ad'], info: 'Zapalony ogniem albo powyżej 400 °C wystrzeliwuje w górę i rozpryskuje się w kolorowe iskry.' },
   { name: 'Iskra', phase: 'gas', density: .1, conduct: .05, temperature: 900,

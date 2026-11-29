@@ -26,7 +26,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 20;
+export const SIM_REVISION = 21;
                                                                                     
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -917,6 +917,7 @@ export class World {
     // right here, before the conductor gate below.
     if (this.kind[i] === M.hydrogen) { this.kindle(i, KINDLE_HYDROGEN); return; }
     if (this.kind[i] === M.gunpowder) { this.kindle(i, KINDLE_DEFLAGRATE); return; }
+    if (this.kind[i] === M.fusePowder) { this.lightFuse(i); return; }
     if (this.kind[i] === M.thermite) {
       // Three electric pulses (3 * 320 °C) can lift thermite past its ignition
       // point, so the spark alone lights it.
@@ -1346,16 +1347,21 @@ export class World {
       case M.cement: this.changeType(i, M.concrete, this.temp[i]); break;
       case M.magnesium: this.changeType(i, M.ash, this.temp[i]); break;
       case M.fusePowder: {
-        // The glow runs on to every cold fuse next door, then turns to smoke.
+        // The glow runs on to every cold fuse next door and jumps a one-cell
+        // gap (TPT's FSEP reaches two cells), then the cell flares up, so the
+        // end of a fuse lights whatever it touches.
         for (let side = 0; side < 4; side++) {
           const j = this.neighbour(i, side);
-          if (j >= 0 && this.kind[j] === M.fusePowder && !this.life[j]) {
-            this.life[j] = 12;
-            this.content[j] = 1;
-            this.temp[j] = Math.max(this.temp[j], 450);
-          }
+          if (j < 0) continue;
+          if (this.kind[j] === M.fusePowder) { this.lightFuse(j); continue; }
+          if (this.kind[j]) continue;
+          const far = this.neighbour(j, side);
+          if (far >= 0 && this.kind[far] === M.fusePowder) this.lightFuse(far);
         }
-        this.changeType(i, M.smoke, 300);
+        // A short, cool flare: enough to light what it touches, too little to
+        // heat the room and blow the rest of the trail apart.
+        this.changeType(i, M.fire, Math.max(this.temp[i], 450));
+        this.life[i] = 10 + this.random() * 10;
         break;
       }
       case M.firework: this.burst(i); break;
@@ -2010,6 +2016,14 @@ export class World {
     const full = paused || this.arrivals.length > 300;
     for (let y = 0; y < this.height; y++) mask[y] = full || this.kind[y * this.width + x] ? 1 : 0;
     return mask;
+  }
+
+  /** Set a cold fuse cell glowing: it smoulders 12 steps, then passes it on. */
+  lightFuse(i        ) {
+    if (this.life[i]) return;
+    this.life[i] = 12;
+    this.content[i] = 1;
+    this.temp[i] = Math.max(this.temp[i], 450);
   }
 
   // A firework at the top of its flight bursts like TPT's FIRW: about thirty
