@@ -26,7 +26,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 22;
+export const SIM_REVISION = 23;
 export interface Emitter { x: number; y: number; material: Material; every: number }
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -702,6 +702,11 @@ export class World {
         }
         // Collision with a blocked cell.
         const speed = Math.sqrt(this.drift[i] * this.drift[i] + this.fall[i] * this.fall[i]);
+        // A grain or drop hurled faster than 5 cells a step shreds the wood it
+        // hits into sawdust (TPT: WOOD → SAWD). Pyre's speed limit lets a long
+        // fall reach that too, so only the sideways and upward part counts.
+        if (other === M.wood && !gas && this.drift[i] * this.drift[i] + Math.min(0, this.fall[i]) ** 2 > 25)
+          this.changeType(next, M.sawdust, this.temp[next]);
         const loose = phase[other] === 'powder' || phase[other] === 'liquid';
         let absorbed = false;
         if (movingY && this.splashes(i, other, speed)) {
