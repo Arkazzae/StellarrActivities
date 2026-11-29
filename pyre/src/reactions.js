@@ -52,6 +52,7 @@ function kindles(w       , i        , t        , ignition        , ownOxidiser =
 // as in TPT, and so is coal, which TPT never lists as flammable.
 const PULSE_LIGHTS = Float32Array.from(materials, (_, k) =>
   k === M.wood || k === M.oil || k === M.plant || k === M.vine || k === M.sponge ? .08 :
+  k === M.deadYeast ? .08 : k === M.yeast ? .06 :
   k === M.sawdust || k === M.dust ? .04 : k === M.meltedWax ? .02 : 0);
 export function pulseLights(w       , i        ) {
   for (let side = 0; side < 4; side++) {
@@ -574,7 +575,18 @@ const toSoil = (w       , i        , t        ) => {
   if (find(w, i, M.water, M.distilled) < 0) return;
   change(w, i, M.soil);
 };
-rules[M.deadYeast] = rules[M.ash] = toSoil;
+rules[M.ash] = toSoil;
+// Dead yeast (TPT DYST) burns at a flame and bakes into dust above 200 °C.
+rules[M.deadYeast] = (w, i, t) => {
+  if (t > 200) { change(w, i, M.dust); return; }
+  if (touchesFlame(w, i)) { w.ignite(i); return; }
+  toSoil(w, i, t);
+};
+// Insulator (TPT INSL, Flammable 7) burns, but slowly: a flame at its side
+// takes about a hundred steps to catch it.
+rules[M.insulator] = (w, i) => {
+  if (touchesFlame(w, i) && aired(w, i) && w.random() < .01) w.ignite(i);
+};
 
 // Plasma does not fall back into fire as it cools: with no fuel behind it,
 // it fades at the end of its life (noble-gas plasma back into the gas).
@@ -828,7 +840,9 @@ rules[M.spark] = (w, i) => {
 };
 // Yeast grows into neighbouring water between 30 and 45 °C and dies above 60.
 rules[M.yeast] = (w, i, t) => {
-  if (t > 60) { change(w, i, M.deadYeast); return; }
+  // TPT's YEST burns at a flame and dies beside dead yeast (1 in 6 a step).
+  if (touchesFlame(w, i)) { w.ignite(i); return; }
+  if (t > 60 || find(w, i, M.deadYeast) >= 0 && w.random() < 1 / 6) { change(w, i, M.deadYeast); return; }
   if (t < 30 || t > 45 || w.random() > .01) return;
   const water = find(w, i, M.water, M.distilled);
   if (water >= 0) w.changeType(water, M.yeast, w.temp[water]);
