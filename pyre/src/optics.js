@@ -1,10 +1,10 @@
 import { clampTemperature } from './temperature.js';
 import { M, materials } from './materials.js';
+import { heatInert as radiationCold } from './properties.js';
 
 export const MAX_RAYS = 4096;
 // A component wired with conduct: 0 is a cold instrument shell: the ray dies
 // inside it exactly like in the laboratory wall, without a single degree.
-const radiationCold = Uint8Array.from(materials, m => m.conduct === 0 ? 1 : 0);
 const index = Float32Array.from(materials, (_, k) => {
   switch (k) {
     case M.empty:
@@ -40,6 +40,12 @@ const index = Float32Array.from(materials, (_, k) => {
 });
 const reflective = new Set        ([M.gold, M.iron, M.metal, M.tungsten, M.platinum]);
 export const filterBands = (t        ) => (t < 0 ? 1 : t < 80 ? 2 : 4);
+/**
+ * The band a filter cell passes. It is latched into `content` when the
+ * filter is made or deliberately heated or cooled, so ambient heat no longer
+ * retunes it; a cell from before the latch falls back to its temperature.
+ */
+export const filterBand = (content        , t        ) => (content & 7) || filterBands(t);
 
 // Quartz scatters a ray by a small angle picked from the crystal's shade. The
 // sine and cosine come from a Taylor table built with + and * only, which are
@@ -104,7 +110,7 @@ export class Light {
     this.lit = false;
   }
 
-  step(kind            , temp                             , shade            ) {
+  step(kind            , temp                             , shade            , content            ) {
     this.hit.fill(0);
     this.absorbed = 0;
     if (!this.count) {
@@ -119,7 +125,7 @@ export class Light {
     let kept = 0;
     for (let n = 0; n < this.count; n++) {
       const life = this.life[n] - 1;
-      if (!life || !this.trace(n, kind, temp, shade)) continue;
+      if (!life || !this.trace(n, kind, temp, shade, content)) continue;
       // In-place compaction: survivors slide down over the dead slots.
       if (kept !== n) {
         this.x[kept] = this.x[n];
@@ -145,7 +151,7 @@ export class Light {
     return true;
   }
 
-          trace(k        , kind            , temp                             , shade            ) {
+          trace(k        , kind            , temp                             , shade            , content            ) {
     let x = Math.floor(this.x[k]),
       y = Math.floor(this.y[k]),
       px = this.x[k],
@@ -158,7 +164,7 @@ export class Light {
       const i = y * this.width + x;
       if (this.catchesLight(i, kind, bands, temp)) return false;
       const n1 = index[kind[i]];
-      if (kind[i] === M.filter) bands &= filterBands(temp[i]);
+      if (kind[i] === M.filter) bands &= filterBand(content[i], temp[i]);
       if (!n1 || !bands) {
         // The laboratory wall and the gravity shield swallow the ray without
         // warming up at all.
@@ -192,7 +198,7 @@ export class Light {
         if (hitX) vx *= -1;
         else vy *= -1;
       } else {
-        if (next === M.filter) bands &= filterBands(temp[j]);
+        if (next === M.filter) bands &= filterBand(content[j], temp[j]);
         if (!n2 || !bands) {
           if (!radiationCold[next]) temp[j] = clampTemperature(temp[j] + 2);
           return false;
