@@ -245,3 +245,43 @@ test('arrivals never tunnel behind a sealed edge column', () => {
   assert.equal(w.waiting, 1, 'the arrival keeps waiting for the opening');
   assert.equal(w.kind.indexOf(M.sand), -1, 'nothing teleported into the pocket behind the glass');
 });
+
+test('nothing is lost when the network drops and repeats edge messages', () => {
+  const W = 60, H = 40;
+  const a = new World(W, H), b = new World(W, H);
+  for (const w of [a, b]) for (let x = 0; x < W; x++) w.set((H - 1) * W + x, M.rock);
+  for (let y = 5; y < H - 1; y++) for (let x = W - 12; x < W; x++) a.set(y * W + x, M.water);
+  for (let y = 1; y < 5; y++) for (let x = W - 20; x < W; x++) a.set(y * W + x, M.steam, 120);
+  let now = 0, sent = 0, lossy = true;
+  // Every 7th message is lost and every 11th arrives twice while lossy.
+  const wire = (deliver: (d: Uint8Array) => void) => ({ send: (d: Uint8Array) => {
+    sent++;
+    if (lossy && sent % 7 === 0) return true;
+    deliver(d);
+    if (lossy && sent % 11 === 0) deliver(d);
+    return true;
+  } });
+  const ea: LinkedEdges = new LinkedEdges(wire(d => eb.receive(d, 'A', b, now)));
+  const eb: LinkedEdges = new LinkedEdges(wire(d => ea.receive(d, 'B', a, now)));
+  ea.setNeighbours('B', 'B'); eb.setNeighbours('A', 'A');
+  const total = () => a.count + b.count + a.waiting + b.waiting + a.outbox.length + b.outbox.length + ea.inFlight + eb.inFlight;
+  const start = total();
+  const run = (ticks: number, paused = false) => {
+    for (let n = 0; n < ticks; n++) {
+      now += 25;
+      ea.prepare(a, now); eb.prepare(b, now);
+      a.step(); b.step();
+      ea.report(a, paused, now); eb.report(b, paused, now);
+    }
+  };
+  run(1200);
+  lossy = false;
+  run(200);
+  // Both pause: the passages close, nothing new sets out, the acks of what
+  // already arrived come back. (Until then a delivered batch is counted twice:
+  // in the receiver's chamber and in the sender's unacknowledged list.)
+  run(100, true);
+  assert.ok(b.count > 50, `particles did cross (${b.count} in b)`);
+  assert.equal(ea.inFlight + eb.inFlight, 0, 'every batch was acknowledged');
+  assert.equal(total(), start, 'every particle is still somewhere');
+});
