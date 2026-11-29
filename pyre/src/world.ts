@@ -20,6 +20,12 @@ export const COMPONENTS = new Set<number>([M.switch, M.pump, M.gravPump, M.tempS
 const SPEED_LIMIT = 6;
 const clampSpeed = (v: number) => v < -SPEED_LIMIT ? -SPEED_LIMIT : v > SPEED_LIMIT ? SPEED_LIMIT : v;
 export const STEP_HZ = 40;
+/**
+ * Revision of the simulation rules. Bump it in every change that makes
+ * step() compute anything differently: a shared room refuses to mix
+ * revisions, because peers running different rules can never stay in step.
+ */
+export const SIM_REVISION = 1;
 export interface Emitter { x: number; y: number; material: Material; every: number }
 /**
  * A particle crossing into a linked neighbour: every field it carries, the

@@ -3,7 +3,7 @@ import { initSettingsPanel } from './settings-panel.js';
 import { initInspector } from './inspector.js';
 import { Presence, avatar, colorOf, successor,                          } from './multiplayer.js';
 import { materials, M,                                                      } from './materials.js';
-import { STEP_HZ, World,            } from './world.js';
+import { SIM_REVISION, STEP_HZ, World,            } from './world.js';
 import { scenes,            } from './scenes.js';
 import { LIFE_SPAN, Renderer, bounded, heatColors, lifeColors, speedColors } from './render.js';
 import { packWorld, unpackWorld, encodeWorld, decodeWorld, deflate, inflate, packRegion, pasteRegion, regionSize } from './snapshot.js';
@@ -2130,6 +2130,7 @@ const sharedEngine = {
     setOrigin({ scene: roomState.scene });
   },
   hash: () => fnv1a(packWorld(world)),
+  revision: SIM_REVISION,
 };
 let hostSnapshots                                      = [];
 let snapshotTimer = 0;
@@ -2148,6 +2149,14 @@ function enterShared(scene       ) {
     element('joining').firstElementChild .textContent = s.room.download;
     dirty = true;
     settingsPanel.sync();
+  };
+  // Another build of Pyre hosts the room: its chamber would drift apart from
+  // ours on the first step, so say why we never join instead.
+  shared.onMismatch = () => {
+    const joining = element('joining');
+    joining.hidden = false;
+    joining.firstElementChild .textContent = s.room.otherVersion;
+    joining.lastElementChild .textContent = s.room.otherVersionHint;
   };
   stopPaste();
   undoRing.length = redoRing.length = 0;

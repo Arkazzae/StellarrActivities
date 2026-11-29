@@ -35,13 +35,20 @@
                                          
                                                            
                  
+     
+                                                                           
+                                                                    
+     
+                    
  
 
 export const HASH_EVERY = 40;
 const RING = 400;           // frames the host can resend (10 s at 40 steps/s)
 const CHUNK = 48 * 1024;    // below the 64 KiB message limit
 const BATCH_BYTES = 40 * 1024;
-const MAGIC = 0x504e534f;   // 'OSNP'
+const MAGIC = 0x324e534f;   // 'OSN2': chunks carry the simulation revision
+const LEGACY_MAGIC = 0x504e534f; // 'OSNP', before revisions; never loaded
+const HEADER = 24;
 // The platform allows 96 messages a second per participant; lockstep keeps
 // to about 70 so cursors and the rest still fit.
 const SEND_RATE = 70 / 40;
@@ -54,30 +61,38 @@ export function fnv1a(bytes            ) {
   return h >>> 0;
 }
 
-/** Split a snapshot into chunks: 20-byte header (magic, id, index, count, seq) + payload. */
-export function chunkSnapshot(bytes            , id        , seq        )               {
+/**
+ * Split a snapshot into chunks: 24-byte header (magic, id, index, count,
+ * seq, simulation revision) + payload.
+ */
+export function chunkSnapshot(bytes            , id        , seq        , revision = 0)               {
   const count = Math.max(1, Math.ceil(bytes.length / CHUNK));
   const out               = [];
   for (let n = 0; n < count; n++) {
     const part = bytes.subarray(n * CHUNK, (n + 1) * CHUNK);
-    const chunk = new Uint8Array(20 + part.length);
+    const chunk = new Uint8Array(HEADER + part.length);
     const view = new DataView(chunk.buffer);
     view.setUint32(0, MAGIC, true);
     view.setUint32(4, id, true);
     view.setUint32(8, n, true);
     view.setUint32(12, count, true);
     view.setUint32(16, seq, true);
-    chunk.set(part, 20);
+    view.setUint32(20, revision, true);
+    chunk.set(part, HEADER);
     out.push(chunk);
   }
   return out;
 }
 
+/** A chunk, or null; `revision` is -1 for a chunk from a pre-revision host. */
 export function readChunk(chunk            ) {
   if (chunk.length < 20) return null;
   const view = new DataView(chunk.buffer, chunk.byteOffset, chunk.byteLength);
-  if (view.getUint32(0, true) !== MAGIC) return null;
-  return { id: view.getUint32(4, true), index: view.getUint32(8, true), count: view.getUint32(12, true), seq: view.getUint32(16, true), payload: chunk.subarray(20) };
+  const magic = view.getUint32(0, true);
+  if (magic === LEGACY_MAGIC) return { id: 0, index: 0, count: 0, seq: 0, revision: -1, payload: chunk.subarray(20) };
+  if (magic !== MAGIC || chunk.length < HEADER) return null;
+  return { id: view.getUint32(4, true), index: view.getUint32(8, true), count: view.getUint32(12, true), seq: view.getUint32(16, true),
+    revision: view.getUint32(20, true), payload: chunk.subarray(HEADER) };
 }
 
                                                                        
@@ -96,6 +111,13 @@ export class Lockstep {
   onFrame                         = () => {};
   /** Called when a snapshot replaced the world. */
   onSnapshot             = () => {};
+  /**
+   * Called once when the host runs other simulation rules (-1: a host from
+   * before revisions); this guest will not load its chamber.
+   */
+  onMismatch                                 = () => {};
+  /** The host's revision when it differs from this peer's, else null. */
+  mismatch                = null;
                    transport           ;
                    engine        ;
   // Host side.
@@ -113,6 +135,8 @@ export class Lockstep {
           snapshotId = 1;
                    incoming = new Map                                                                      ();
           loading = false;
+          queuedLoad                                            = null;
+          newestLoad = -1;
           clock = 0;
           helloAt = -1e9;
           tokens = SEND_BURST;
@@ -133,6 +157,9 @@ export class Lockstep {
     this.host = id;
     this.pending.clear();
     this.incoming.clear();
+    this.queuedLoad = null;
+    this.newestLoad = -1;
+    this.mismatch = null;
     if (this.isHost) {
       this.waiting = false;
       this.ring.clear();
@@ -310,14 +337,20 @@ export class Lockstep {
     const seq = this.next;
     const bytes = await this.engine.pack();
     const id = this.snapshotId++;
-    for (const chunk of chunkSnapshot(bytes, id, seq)) this.queue({ kind: 'snap', data: chunk, to });
+    for (const chunk of chunkSnapshot(bytes, id, seq, this.engine.revision ?? 0)) this.queue({ kind: 'snap', data: chunk, to });
     // The pause state rides along as the next frame's marker.
     if (this.paused) this.pauseDirty = true;
   }
 
           takeChunk(chunk            ) {
     const c = readChunk(chunk);
-    if (!c || c.count < 1 || c.index >= c.count) return;
+    if (!c) return;
+    if (c.revision !== (this.engine.revision ?? 0)) {
+      if (this.mismatch !== c.revision) { this.mismatch = c.revision; this.onMismatch(c.revision); }
+      return;
+    }
+    this.mismatch = null;
+    if (c.count < 1 || c.index >= c.count) return;
     let entry = this.incoming.get(c.id);
     if (!entry) {
       entry = { count: c.count, seq: c.seq, parts: new Array(c.count).fill(null) };
@@ -332,14 +365,32 @@ export class Lockstep {
     const bytes = new Uint8Array(total);
     let at = 0;
     for (const p of entry.parts) { bytes.set(p , at); at += p .length; }
-    const seq = entry.seq;
+    this.load(bytes, entry.seq);
+  }
+
+  // Loads run one at a time: a transfer that completes while another load
+  // is still inflating waits, and only the newest waiting one is kept. A
+  // snapshot older than one already loaded or loading (a late duplicate on a
+  // lossy network) is dropped, so the world never steps back in time.
+          load(bytes            , seq        ) {
+    if (seq < this.newestLoad) return;
+    if (this.loading) {
+      if (!this.queuedLoad || seq >= this.queuedLoad.seq) this.queuedLoad = { bytes, seq };
+      return;
+    }
+    this.newestLoad = seq;
     this.loading = true;
     void this.engine.load(bytes).then(() => {
       this.next = seq;
       this.waiting = false;
       for (const s of [...this.pending.keys()]) if (s < seq) this.pending.delete(s);
       this.onSnapshot();
-    }, () => { this.hello(); }).finally(() => { this.loading = false; });
+    }, () => { this.hello(); }).finally(() => {
+      this.loading = false;
+      const queued = this.queuedLoad;
+      this.queuedLoad = null;
+      if (queued) this.load(queued.bytes, queued.seq);
+    });
   }
 
           queue(message          ) {

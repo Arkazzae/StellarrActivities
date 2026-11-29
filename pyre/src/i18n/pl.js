@@ -206,6 +206,8 @@ export const pl = {
     pausedPlain: 'Pauza', resume: 'Wznów',
     pausedBy: (who        ) => `Pauza: ${who}`,
     download: 'Pobieranie komory…',
+    otherVersion: 'Gospodarz ma inną wersję Pyre',
+    otherVersionHint: 'Wspólna komora wymaga tej samej wersji u wszystkich. Odświeżcie aktywność.',
     sharedWith: (who        ) => `Wspólna komora z: ${who}. Za chwilę zobaczysz ich pędzle.`,
     hostGone: (who        ) => `Gospodarz rozłączony: ${who}`,
     snapAt: (when        ) => `Migawka z ${when}`,
