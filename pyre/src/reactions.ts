@@ -32,16 +32,16 @@ function findIn(w: World, i: number, kinds: ReadonlySet<number>) {
 // always lights it. Heat alone lights it only with air at its side (an
 // empty cell, oxygen or a flame), or past 1200 °C; a fuel that carries its
 // own oxidiser (gunpowder, fuse powder, fireworks, magnesium) needs no air.
-const FLAMES = new Set<number>([M.fire, M.plasma, M.lava, M.spark]);
-const AIR = new Set<number>([M.empty, M.oxygen, M.liquidOxygen, M.fire, M.plasma, M.spark]);
-const touchesFlame = (w: World, i: number) => findIn(w, i, FLAMES) >= 0;
-function aired(w: World, i: number) {
-  for (let side = 0; side < 4; side++) {
-    const j = w.neighbour(i, side);
-    if (j >= 0 && AIR.has(w.kind[j])) return true;
-  }
-  return false;
+// Lookup tables, not Sets: every fuel cell asks every tick.
+const FLAME = Uint8Array.from(materials, (_, k) => k === M.fire || k === M.plasma || k === M.lava || k === M.spark ? 1 : 0);
+const AIR = Uint8Array.from(materials, (_, k) => FLAME[k] && k !== M.lava || k === M.empty || k === M.oxygen || k === M.liquidOxygen ? 1 : 0);
+function touches(w: World, i: number, table: Uint8Array) {
+  const W = w.width, kind = w.kind, x = i % W;
+  return (i >= W && table[kind[i - W]] === 1) || (x + 1 < W && table[kind[i + 1]] === 1) ||
+    (i + W < kind.length && table[kind[i + W]] === 1) || (x > 0 && table[kind[i - 1]] === 1);
 }
+const touchesFlame = (w: World, i: number) => touches(w, i, FLAME);
+const aired = (w: World, i: number) => touches(w, i, AIR);
 function kindles(w: World, i: number, t: number, ignition: number, ownOxidiser = false) {
   if (touchesFlame(w, i)) return true;
   return t > ignition && (ownOxidiser || t > 1200 || aired(w, i));
