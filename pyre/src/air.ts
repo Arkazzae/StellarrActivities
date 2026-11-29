@@ -13,13 +13,15 @@ export class Air {
   readonly u: Float32Array;
   readonly v: Float32Array;
   readonly solid: Uint8Array;
-  // Face occlusion masks: each face of the MAC grid carries two bits per
-  // transverse row of cells — one per side of the face line — set while a
-  // solid particle sits in that side's cell. A row is blocked when either
-  // side has one; a wall running along the face blocks every row, so air
-  // and heat cross that face not at all: a one-cell-thick wall is airtight.
-  readonly maskU: Uint8Array; // vertical faces, rows × (cols + 1)
-  readonly maskV: Uint8Array; // horizontal faces, (rows + 1) × cols
+  // Face occlusion masks: a solid lies, for the air, on the block face it is
+  // nearest to (the two cells either side of a face line are its cells). So
+  // each face carries four bits per transverse row of cells, one per cell
+  // position (two on each side of the face line), set while a solid sits
+  // there. A row is blocked when any of its four is set; a wall anywhere
+  // along a face's two cells blocks every row, so air and heat cross that
+  // face not at all: a one-cell-thick wall is airtight at every offset.
+  readonly maskU: Uint16Array; // vertical faces, rows × (cols + 1)
+  readonly maskV: Uint16Array; // horizontal faces, (rows + 1) × cols
   readonly map: Int32Array;
   readonly heat: Float64Array;
   // Physical heat booked into a block since the last step(): particle exchange
@@ -86,8 +88,8 @@ export class Air {
     this.u = new Float32Array(count);
     this.v = new Float32Array(count);
     this.solid = new Uint8Array(count);
-    this.maskU = new Uint8Array((this.cols + 1) * this.rows);
-    this.maskV = new Uint8Array(this.cols * (this.rows + 1));
+    this.maskU = new Uint16Array((this.cols + 1) * this.rows);
+    this.maskV = new Uint16Array(this.cols * (this.rows + 1));
     this.heat = new Float64Array(count).fill(20);
     this.heatDelta = new Float32Array(count);
     this.thermalFlux = new Float32Array(count);
@@ -106,26 +108,30 @@ export class Air {
     return { pressure, heat };
   }
 
-  /** World's set/shift paths flag one cell side of one face row as covered. */
-  blockU(face: number, row: number, side: number, on: boolean) {
-    if (on) this.maskU[face] |= 1 << (row * 2 | side);
-    else this.maskU[face] &= ~(1 << (row * 2 | side));
+  /**
+   * World's set/shift paths flag one cell of one face row as covered.
+   * `pos` 0–1 are the two cells before the face line (0 nearest), 2–3 the
+   * two after it (2 nearest).
+   */
+  blockU(face: number, row: number, pos: number, on: boolean) {
+    if (on) this.maskU[face] |= 1 << (row * 4 | pos);
+    else this.maskU[face] &= ~(1 << (row * 4 | pos));
   }
 
-  blockV(face: number, col: number, side: number, on: boolean) {
-    if (on) this.maskV[face] |= 1 << (col * 2 | side);
-    else this.maskV[face] &= ~(1 << (col * 2 | side));
+  blockV(face: number, col: number, pos: number, on: boolean) {
+    if (on) this.maskV[face] |= 1 << (col * 4 | pos);
+    else this.maskV[face] &= ~(1 << (col * 4 | pos));
   }
 
   /** How many of the face's four rows a wall covers. */
   private static covered(mask: number) {
-    return (mask & 3 ? 1 : 0) + (mask & 12 ? 1 : 0) + (mask & 48 ? 1 : 0) + (mask & 192 ? 1 : 0);
+    return (mask & 0xf ? 1 : 0) + (mask & 0xf0 ? 1 : 0) + (mask & 0xf00 ? 1 : 0) + (mask & 0xf000 ? 1 : 0);
   }
 
   /** A fully covered face: nothing, not even a pressure shock, crosses it. */
-  sealedU(face: number) { const m = this.maskU[face]; return !!(m & 3 && m & 12 && m & 48 && m & 192); }
+  sealedU(face: number) { const m = this.maskU[face]; return !!(m & 0xf && m & 0xf0 && m & 0xf00 && m & 0xf000); }
 
-  sealedV(face: number) { const m = this.maskV[face]; return !!(m & 3 && m & 12 && m & 48 && m & 192); }
+  sealedV(face: number) { const m = this.maskV[face]; return !!(m & 0xf && m & 0xf0 && m & 0xf00 && m & 0xf000); }
 
   // A face towards a neighbour's ghost block: the same momentum rule as an
   // inner face, heat flowing one way only (the neighbour books its own half).

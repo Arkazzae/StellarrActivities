@@ -26,7 +26,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 15;
+export const SIM_REVISION = 16;
 export interface Emitter { x: number; y: number; material: Material; every: number }
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -250,10 +250,14 @@ export class World {
     const air = this.air;
     const bx = (x / AIR_CELL) | 0, by = (y / AIR_CELL) | 0;
     const ox = x - bx * AIR_CELL, oy = y - by * AIR_CELL;
-    if (ox === 0) air.blockU(by * (air.cols + 1) + bx, y & 3, 1, on);
-    else if (ox === AIR_CELL - 1) air.blockU(by * (air.cols + 1) + bx + 1, y & 3, 0, on);
-    if (oy === 0) air.blockV(by * air.cols + bx, x & 3, 1, on);
-    else if (oy === AIR_CELL - 1) air.blockV((by + 1) * air.cols + bx, x & 3, 0, on);
+    // A solid covers the face it is nearest to: columns 0–1 of a block the
+    // west face, 2–3 the east face; rows 0–1 the north face, 2–3 the south.
+    // Positions: 0 = last cell before the face line, 1 = the one before it,
+    // 2 = first cell after it, 3 = the one after that.
+    if (ox < 2) air.blockU(by * (air.cols + 1) + bx, y & 3, ox === 0 ? 2 : 3, on);
+    else air.blockU(by * (air.cols + 1) + bx + 1, y & 3, ox === AIR_CELL - 1 ? 0 : 1, on);
+    if (oy < 2) air.blockV(by * air.cols + bx, x & 3, oy === 0 ? 2 : 3, on);
+    else air.blockV((by + 1) * air.cols + bx, x & 3, oy === AIR_CELL - 1 ? 0 : 1, on);
   }
 
   /** Rebuild both face masks from the grid: for paths that wrote kind[]
@@ -620,7 +624,11 @@ export class World {
       const lift = exposed ? windY * .52 / Math.max(1, density[type]) : 0;
       // Antipowder weighs less than nothing: it "falls" towards the ceiling.
       const weight = weightless ? 0 : type === M.antiPowder ? -.32 : .32;
-      this.fall[i] = clampSpeed(this.fall[i] + weight + lift - gradY + fieldY);
+      // Under weight the speed limit stands in for air drag; weightless, the
+      // air damps vertical motion just like horizontal, or a grain caught in
+      // a stabiliser well would swing through it for ever.
+      const carried = weightless ? this.fall[i] * (exposed ? .87 : .55) : this.fall[i];
+      this.fall[i] = clampSpeed(carried + weight + lift - gradY + fieldY);
     }
     // Only gases sprinting with real momentum leave the buoyant drift phase.
     const flies = !gas || this.drift[i] * this.drift[i] + this.fall[i] * this.fall[i] > 1.6 * 1.6;
@@ -1447,7 +1455,7 @@ export class World {
         const k = this.kind[j];
         if (k === M.wall || k === M.gravWall || k === M.insulator || k === M.tempSensor ||
           k === M.pressureSensor || k === M.photocell) continue;
-        const sample = !k ? (type === M.tempSensor ? this.air.heat[this.air.map[j]] : this.air.pressure[this.air.map[j]])
+        const sample = !k ? (type === M.tempSensor ? this.air.heat[this.openAir(i, j)] : this.air.pressure[this.openAir(i, j)])
           : type === M.tempSensor ? this.temp[j] : this.pressureAt(j);
         fire = above ? sample > threshold : sample < threshold;
       }
