@@ -134,7 +134,7 @@ function sensorAfterGate(gate: typeof M.pSilicon | typeof M.nSilicon, cells = 1)
   return w;
 }
 
-test('pSilicon puts a sensor in above-threshold mode, nSilicon in below', { todo: 'sensor polarity' }, () => {
+test('pSilicon puts a sensor in above-threshold mode, nSilicon in below', () => {
   const above = sensorAfterGate(M.pSilicon);
   advance(above, 30);
   assert.ok(above.chargeUntil[1] <= above.tick, 'above mode: 20 °C neighbours never trip a 100 °C sensor');
@@ -143,7 +143,7 @@ test('pSilicon puts a sensor in above-threshold mode, nSilicon in below', { todo
   assert.ok(below.chargeUntil[1] > below.tick - 18, 'below mode: 20 °C neighbours trip it');
 });
 
-test('a doped-silicon gate retrims the whole sensor cluster', { todo: 'sensor polarity' }, () => {
+test('a doped-silicon gate retrims the whole sensor cluster', () => {
   // nSilicon switches both cells to below-threshold mode, so both trip on 20 °C.
   const w = sensorAfterGate(M.nSilicon, 2);
   advance(w, 30);
