@@ -1,7 +1,7 @@
 import { brushTemperature, celsius, clampTemperature } from './temperature.ts';
 import { LiquidLevels } from './level.ts';
 import { Light, filterBands } from './optics.ts';
-import { phaseChange, reactSubstance, kindleNow } from './reactions.ts';
+import { phaseChange, reactSubstance, kindleNow, pulseLights } from './reactions.ts';
 import { FIRE_IONIZATION, KINDLE_DEFLAGRATE, KINDLE_FLAME, KINDLE_HYDROGEN, LATENT_CHARGING, LATENT_IDLE, WATER_SUBLIME, canLink, heatInert, capacity, conducts, fireproof, liquidMobility, melting, meltingPoint, meltsInRule, noDisplace, noPowderDisplace, porous, sparkable, waterLike } from './properties.ts';
 import { Air, AIR_CELL } from './air.ts';
 import { Gravity } from './gravity.ts';
@@ -26,7 +26,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 21;
+export const SIM_REVISION = 22;
 export interface Emitter { x: number; y: number; material: Material; every: number }
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -929,6 +929,7 @@ export class World {
     if (!live || (this.chargeUntil[i] > this.tick && !this.echoGivesWay(i, fromSide))) return;
     this.chargeUntil[i] = this.tick + PULSE_CYCLE;
     this.pulseFrom[i] = fromSide + 1;
+    pulseLights(this, i);
     // An accepted pulse is what drives the electrodes, never a rejected one.
     if (this.kind[i] === M.platinum || this.kind[i] === M.gold) this.electrolysis(i);
     if (this.kind[i] === M.lamp) {
