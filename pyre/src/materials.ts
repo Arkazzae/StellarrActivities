@@ -212,7 +212,7 @@ export const materials: Definition[] = [
   { name: 'Beton', phase: 'solid', density: 20, conduct: .12, temperature: 20,
     colors: ['#5b5c5e', '#727376', '#8e8f91', '#acadaf'], info: 'Twardy jak skała. Gwałtowny skok ciśnienia powietrza kruszy go na żwir, a w żarze topi się jak skała.' },
   { name: 'Lit', phase: 'powder', density: 3, conduct: .4, temperature: 20,
-    colors: ['#8d8f99', '#a9acb6', '#c8cad2', '#e7e8ee'], info: 'Lekki metal: pływa po wodzie i ją rozkłada, wydzielając wodór, grzeje się i parska. Powyżej 180 °C się zapala.' },
+    colors: ['#8d8f99', '#a9acb6', '#c8cad2', '#e7e8ee'], info: 'Lekki metal: pływa po wodzie i rozkłada ją na wodór, parskając i grzejąc się, aż w końcu się zapala. Po dziesięciu kroplach pokrywa się wodorotlenkiem i przestaje reagować. Powyżej 180 °C pali się na powietrzu, a szczelnie zamknięty topi się.' },
   { name: 'Magnez', phase: 'powder', density: 4, conduct: .5, temperature: 20,
     colors: ['#9a9ca3', '#b6b8be', '#d2d4d8', '#f0f1f3'], info: 'Zapala się powyżej 650 °C albo od ognia i lawy. Pali się oślepiająco jasno (około 2800 °C), świeci na fotokomórki i nie gaśnie pod wodą, gdzie wydziela wodór.' },
   { name: 'Antypył', phase: 'powder', density: .5, conduct: .1, temperature: 20,
