@@ -200,7 +200,7 @@ test('wet soil gives its water off as vapour before it melts', () => {
 
 // ---- Bulk processes need room, not an empty neighbour ------------------------
 
-test('brine heated from below boils at the bottom of the pot', { todo: 'bulk splits' }, () => {
+test('brine heated from below boils at the bottom of the pot', () => {
   const W = 5, H = 14, w = chamber(W, H);
   for (let y = 4; y < H - 1; y++) for (let x = 1; x < W - 1; x++) w.set(y * W + x, M.brine, 60);
   let salt = 0;
@@ -212,9 +212,9 @@ test('brine heated from below boils at the bottom of the pot', { todo: 'bulk spl
   assert.ok(salt > 0, 'the hot bottom left salt behind');
 });
 
-test('a quartz seed keeps growing under brine', { todo: 'bulk splits' }, () => {
+test('a quartz seed keeps growing under brine', () => {
   const W = 9, H = 9, w = chamber(W, H);
-  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) w.set(y * W + x, M.brine);
+  for (let y = 3; y < H - 1; y++) for (let x = 1; x < W - 1; x++) w.set(y * W + x, M.brine);
   w.set((H - 2) * W + 4, M.quartz);
   advance(w, 2000);
   assert.ok(count(w, M.quartz) >= 3, `${count(w, M.quartz)} quartz cells`);
@@ -355,4 +355,25 @@ test('a flame, lava or a spark at its side lights every fuel', () => {
       assert.ok(lit(w, 5, fuel), `${materials[fuel].name} next to ${materials[flame].name} caught`);
     }
   }
+});
+
+test('brine in a vessel full to the lid builds pressure instead of boiling, and keeps its salt', () => {
+  const W = 9, H = 9, w = chamber(W, H);
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) w.set(y * W + x, M.brine, 300);
+  const salt = () => count(w, M.salt) + count(w, M.brine);
+  const before = salt();
+  advance(w, 60);
+  assert.equal(salt(), before, 'every grain of salt is still there');
+  assert.equal(count(w, M.steam), 0, 'no room, no vapour');
+  assert.ok(w.air.pressure[w.air.map[4 * W + 4]] > 1, `the brine presses on the walls (${w.air.pressure[w.air.map[4 * W + 4]].toFixed(2)})`);
+});
+
+test('a block of clay paste fires to brick right through to its core', () => {
+  const W = 9, H = 10, w = chamber(W, H);
+  for (let y = 4; y < H - 1; y++) for (let x = 2; x < W - 2; x++) w.set(y * W + x, M.paste, 600);
+  for (let n = 0; n < 120; n++) {
+    for (let i = 0; i < W * H; i++) if (w.kind[i] === M.paste || w.kind[i] === M.pressedPaste) w.temp[i] = 600;
+    w.step();
+  }
+  assert.equal(count(w, M.paste) + count(w, M.pressedPaste), 0, 'no raw paste left in the middle');
 });

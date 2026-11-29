@@ -160,6 +160,7 @@ const salted       = (w, i, t, p) => {
   const W = w.width, x = i % W, y = (i / W) | 0;
   const offsets = [x > 0 ? -1 : 0, x + 1 < W ? 1 : 0, y > 0 ? -W : 0, y + 1 < w.height ? W : 0];
   const first = Math.floor(w.random() * 4);
+  let hole = -1;
   for (let n = 0; n < 4; n++) {
     const d = offsets[(first + n) % 4];
     if (!d) continue;
@@ -167,18 +168,27 @@ const salted       = (w, i, t, p) => {
     if (type === M.salt && (w.kind[j] === M.water || w.kind[j] === M.distilled)) {
       w.changeType(j, M.brine, (t + w.temp[j]) / 2);
       w.set(i, M.empty);
-      break;
+      return;
     }
-    if (type === M.brine && !w.kind[j]) {
-      // The escaping vapour pays its boiling debt out of the cell's own
-      // sensible heat; the salt is left behind chilled.
-      if (!w.ventLatent(i, boilingAt(p) + 3, WATER_BOIL)) break;
-      w.set(j, M.steam, t);
-      w.changeType(i, M.salt, w.temp[i]);
-      w.air.pressure[w.air.map[i]] += .6;
-      break;
-    }
+    if (type === M.brine && !w.kind[j]) { hole = j; break; }
   }
+  if (type !== M.brine) return;
+  // Boiling deep in the pot: the vapour bubble lifts the brine above it. In
+  // a vessel full to the lid there is no room for vapour at all, so the
+  // brine presses on the walls instead, which lifts its boiling point.
+  const boiling = boilingAt(p) + 3;
+  const top = hole < 0 ? w.roomAbove(i) : -1;
+  if (hole < 0 && top < 0) {
+    if (t > boiling) vent(w, i, .05);
+    return;
+  }
+  // The escaping vapour pays its boiling debt out of the cell's own
+  // sensible heat; the salt is left behind chilled.
+  if (!w.ventLatent(i, boiling, WATER_BOIL)) return;
+  if (hole < 0) hole = w.openRoomAbove(i, top);
+  w.set(hole, M.steam, t);
+  w.changeType(i, M.salt, w.temp[i]);
+  w.air.pressure[w.air.map[i]] += .6;
 };
 rules[M.salt] = rules[M.brine] = salted;
 
@@ -235,7 +245,12 @@ rules[M.co2] = (w, i, t, p) => {
 rules[M.soda] = (w, i, t, p) => {
   if (w.waterLatent(i, M.ice, 0, WATER_MELT, -1)) return;
   if (p > 2 || (t < 65 && p > -0.35 && w.random() > 0.001)) return;
-  const j = find(w, i, M.empty);
+  let j = find(w, i, M.empty);
+  if (j < 0) {
+    // A bubble deep in the glass lifts the water above it.
+    const top = w.roomAbove(i);
+    if (top >= 0) j = w.openRoomAbove(i, top);
+  }
   if (j >= 0) {
     w.set(j, M.co2, t);
     w.changeType(i, M.water, t);
@@ -255,13 +270,17 @@ rules[M.clay] = (w, i, t, p) => {
 };
 const paste       = (w, i, t, p) => {
   if (t > 470) {
-    const j = find(w, i, M.empty);
-    if (j >= 0) {
-      // The driven-off water pays its 12-unit boiling debt from the kiln heat.
-      w.set(j, M.steam, t - 35);
-      w.changeType(i, M.brick, t - (35 + WATER_BOIL));
-      vent(w, i, 0.35);
+    let j = find(w, i, M.empty);
+    if (j < 0) {
+      const top = w.roomAbove(i);
+      if (top >= 0) j = w.openRoomAbove(i, top);
     }
+    // The driven-off water pays its 12-unit boiling debt from the kiln heat.
+    // Inside a fired crust there is no cell for it, but brick is porous: the
+    // vapour seeps out as pressure and the core still fires.
+    if (j >= 0) w.set(j, M.steam, t - 35);
+    w.changeType(i, M.brick, t - (35 + WATER_BOIL));
+    vent(w, i, j >= 0 ? 0.35 : 0.6);
   } else if (w.kind[i] === M.paste && p > 0.65) change(w, i, M.pressedPaste);
   else if (w.kind[i] === M.pressedPaste && p < 0.32) change(w, i, M.paste);
 };
@@ -285,7 +304,13 @@ const absorb       = (w, i, t, p) => {
     limit = poreLimit(w.kind[i]);
   if (t > 101 || Math.abs(p) > 1.5) {
     if (stored) {
-      const hole = find(w, i, M.empty);
+      let hole = find(w, i, M.empty);
+      if (hole < 0) {
+        const top = w.roomAbove(i);
+        if (top >= 0) hole = w.openRoomAbove(i, top);
+        // Packed in all round: the vapour can only press on its prison.
+        else if (t > 101) vent(w, i, .05);
+      }
       if (hole >= 0) {
         const vapour = t > 101;
         w.content[i]--;
@@ -411,7 +436,12 @@ const crystal       = (w, i, t) => {
     change(w, feed, M.water);
     w.content[i] = 1;
   }
-  const tip = find(w, i, M.empty);
+  let tip = find(w, i, M.empty);
+  if (tip < 0) {
+    // Under brine the crystal grows upwards, lifting the liquid over it.
+    const top = w.roomAbove(i);
+    if (top >= 0) tip = w.openRoomAbove(i, top);
+  }
   if (tip >= 0) {
     w.content[i]--;
     w.set(tip, M.quartz, t, w.shade[i]);
