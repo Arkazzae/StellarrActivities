@@ -324,6 +324,18 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.11)(vite@8.4.0(@types/node@26.6.11))
 
+  pyre:
+    devDependencies:
+      '@stellarr/sdk':
+        specifier: 0.5.0
+        version: 0.5.0
+      '@types/node':
+        specifier: 26.6.11
+        version: 26.6.11
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+
 packages:
 
   '@fontsource-variable/atkinson-hyperlegible-next@5.3.0':
@@ -462,6 +474,11 @@ packages:
 
   '@stellarr/sdk@0.4.0':
     resolution: {integrity: sha512-X1nRrbFiBxm1I3lTJP/9vB8YCt5Z1fBBppSa885dI8LJEXu0JgFQjLJ2Iku1CacApEDvy7RD/d93sO023oj/rg==}
+    engines: {node: '>=22'}
+    hasBin: true
+
+  '@stellarr/sdk@0.5.0':
+    resolution: {integrity: sha512-9C0sh8DVj3a6P15kpHvLi4CdcLfU8W0eVHmGQfKDDgoc3aAcZ/2i16uaj3FAJQulmAdHuhq59M6maCCKKHzA9Q==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -1036,6 +1053,8 @@ snapshots:
   '@rolldown/pluginutils@1.1.1': {}
 
   '@stellarr/sdk@0.4.0': {}
+
+  '@stellarr/sdk@0.5.0': {}
 
   '@tabler/icons-react@3.53.0(react@19.3.1)':
     dependencies:

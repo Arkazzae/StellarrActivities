@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../src/world.ts';
 import { packWorld, unpackWorld } from '../src/snapshot.ts';
-import { M } from '../src/materials.ts';
+import { M, type Material } from '../src/materials.ts';
 
 const advance = (w: World, steps: number) => { for (let n = 0; n < steps; n++) w.step(); };
 const at = (w: World, x: number, y: number) => y * w.width + x;
 const cell = (w: World, x: number, y: number) => w.kind[y * w.width + x];
-const place = (w: World, material: number, x: number, y: number, temp?: number) => {
+const place = (w: World, material: Material, x: number, y: number, temp?: number) => {
   const i = at(w, x, y);
   w.set(i, material, temp);
   return i;
