@@ -25,7 +25,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 6;
+export const SIM_REVISION = 7;
                                                                                     
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -269,6 +269,31 @@ export class World {
       this.drift[i] = drift; this.fall[i] = fall;
       this.residual[i] = rx; this.residualY[i] = ry;
     }
+  }
+
+  /**
+   * Room for a byproduct (vapour, gas, a crystal tip) right above i when no
+   * neighbour is empty: the first empty cell up the loose column over i,
+   * within `reach`. Only liquid and gas can be pushed aside; a solid, a
+   * powder bed or the top of the world closes the column, and -1 means the
+   * vessel is truly full. Pure lookup; openRoomAbove makes the room.
+   */
+  roomAbove(i        , reach = 48) {
+    const w = this.width;
+    for (let top = i - w, n = 0; top >= 0 && n < reach; top -= w, n++) {
+      const k = this.kind[top];
+      if (!k) return top;
+      if (phase[k] !== 'liquid' && phase[k] !== 'gas') return -1;
+    }
+    return -1;
+  }
+
+  /** Shift the column between i and the empty cell `top` up by one, like a
+   * rising bubble, and return the freed cell right above i. */
+  openRoomAbove(i        , top        ) {
+    const w = this.width;
+    for (let c = top; c < i - w; c += w) this.swap(c, c + w);
+    return i - w;
   }
 
   /** No weight here: gravity is off, or the cell sits in a sealed cage. */
@@ -714,7 +739,12 @@ export class World {
           const gap = this.neighbour(j, escape);
           if (gap >= 0 && !this.kind[gap]) { outlet = gap; break; }
         }
-        if (outlet < 0) continue;
+        if (outlet < 0) {
+          // Deep in a brine pool the bubble lifts the brine above it.
+          const top = this.roomAbove(j);
+          if (top < 0) continue;
+          outlet = this.openRoomAbove(j, top);
+        }
       }
       this.content[i] = (this.content[i] + 1) % 3;
       const gas = this.content[i] === 0 ? M.oxygen : M.hydrogen;
