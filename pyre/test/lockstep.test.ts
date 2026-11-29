@@ -85,7 +85,7 @@ test('snapshot chunks survive the round trip and FNV hashes are stable', () => {
   assert.equal(chunks.length, 3);
   const parts = chunks.map(c => readChunk(c)!);
   assert.deepEqual(parts.map(p => [p.id, p.index, p.count, p.seq]), [[9, 0, 3, 1234], [9, 1, 3, 1234], [9, 2, 3, 1234]]);
-  assert.ok(chunks.every(c => c.length <= 48 * 1024 + 20), 'every chunk fits a 64 KiB message');
+  assert.ok(chunks.every(c => c.length <= 48 * 1024 + 24), 'every chunk fits a 64 KiB message');
   assert.equal(fnv1a(new Uint8Array([1, 2, 3])), fnv1a(new Uint8Array([1, 2, 3])));
   assert.notEqual(fnv1a(new Uint8Array([1, 2, 3])), fnv1a(new Uint8Array([1, 2, 4])));
 });
@@ -150,4 +150,53 @@ test('a guest whose world drifted is put right by the hash check', async () => {
   await run(net, 200);
   await settle(net, a.lock);
   assert.deepEqual(packWorld(b.box.world), packWorld(a.box.world));
+});
+
+test('a guest that finishes an older snapshot last still ends on the newest one', async () => {
+  // Two complete transfers arrive while the first load is still inflating;
+  // the loads resolve in the opposite order.
+  const loads: { bytes: Uint8Array, done: () => void }[] = [];
+  let world = 'start';
+  const guest = new Lockstep({ me: 'guest', send: () => true }, {
+    apply: () => {}, step: () => {}, pack: async () => new Uint8Array(),
+    load: bytes => new Promise<void>(done => loads.push({ bytes, done: () => { world = new TextDecoder().decode(bytes); done(); } })),
+    hash: () => 0,
+  });
+  guest.setHost('host');
+  const old = new TextEncoder().encode('old'), fresh = new TextEncoder().encode('fresh');
+  for (const chunk of chunkSnapshot(old, 1, 100)) guest.receive('snap', chunk, 'host');
+  for (const chunk of chunkSnapshot(fresh, 2, 140)) guest.receive('snap', chunk, 'host');
+  // Finish whatever loads the guest started, newest first, each exactly once;
+  // a guest that queues the newest transfer starts it only later.
+  const settle = async () => { for (let n = 0; n < 5; n++) await new Promise(r => setTimeout(r, 0)); };
+  for (let round = 0; round < 3; round++) {
+    const started = loads.splice(0);
+    for (const load of started.reverse()) { load.done(); await settle(); }
+  }
+  assert.equal(world, 'fresh', 'the world is the newest snapshot');
+  guest.receive('f', [{ s: 140, t: 0, c: [] }] as unknown as Json, 'host');
+  guest.tick();
+  assert.equal(guest.applied, 1, 'frame 140, right after the newest snapshot, applies');
+});
+
+test('a guest refuses a host that runs other simulation rules', () => {
+  let loaded = 0;
+  const seen: number[] = [];
+  const guest = new Lockstep({ me: 'guest', send: () => true }, {
+    apply: () => {}, step: () => {}, pack: async () => new Uint8Array(),
+    load: async () => { loaded++; }, hash: () => 0, revision: 2,
+  });
+  guest.onMismatch = rev => seen.push(rev);
+  guest.setHost('host');
+  for (const chunk of chunkSnapshot(new Uint8Array(10), 1, 50, 1)) guest.receive('snap', chunk, 'host');
+  // A host from before revisions sends the old 20-byte header.
+  const legacy = new Uint8Array(30);
+  new DataView(legacy.buffer).setUint32(0, 0x504e534f, true);
+  guest.receive('snap', legacy, 'host');
+  assert.equal(loaded, 0, 'neither chamber was loaded');
+  assert.deepEqual(seen, [1, -1]);
+  assert.equal(guest.waiting, true);
+  for (const chunk of chunkSnapshot(new Uint8Array(10), 2, 60, 2)) guest.receive('snap', chunk, 'host');
+  assert.equal(loaded, 1, 'a host on the same rules is loaded');
+  assert.equal(guest.mismatch, null);
 });
