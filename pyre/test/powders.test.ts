@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../src/world.ts';
-import { M, materials } from '../src/materials.ts';
+import { M, materials, type Material } from '../src/materials.ts';
 import { melting } from '../src/properties.ts';
 import { browse, families } from '../src/palette.ts';
 
 const advance = (w: World, steps: number) => { for (let n = 0; n < steps; n++) w.step(); };
 const count = (w: World, k: number) => w.kind.reduce((n, v) => n + Number(v === k), 0);
-const floor = (w: World, k = M.rock) => { for (let x = 0; x < w.width; x++) w.set((w.height - 1) * w.width + x, k); };
+const floor = (w: World, k: Material = M.rock) => { for (let x = 0; x < w.width; x++) w.set((w.height - 1) * w.width + x, k); };
 
 test('"Sypkie" lists every powder of the palette, new ones included', () => {
   const powders = browse(families[0]);
@@ -155,6 +155,59 @@ test('a lit firework rises, then bursts into coloured sparks that light what the
   touch.set(13, M.spark);
   touch.step();
   assert.equal(count(touch, M.wood), 0, 'a spark sets the wood it touches alight');
+});
+
+test('a firework bursts into one colour of about thirty sparks with a real bang', () => {
+  for (const seed of [1, 2, 3, 4, 5]) {
+    const w = new World(60, 60);
+    w.reset(seed);
+    const at = 30 * 60 + 30;
+    w.set(at, M.firework);
+    w.content[at] = 1;
+    w.life[at] = 1; // the flight is over: it bursts on this step
+    const a = w.air.map[at];
+    w.step();
+    const sparks: number[] = [];
+    for (let i = 0; i < w.kind.length; i++) if (w.kind[i] === M.spark) sparks.push(i);
+    assert.ok(sparks.length >= 25 && sparks.length <= 41, `seed ${seed}: ${sparks.length} sparks`);
+    const hues = new Set(sparks.map(i => w.shade[i] >> 6));
+    assert.equal(hues.size, 1, `seed ${seed}: one burst, one colour`);
+    for (const i of sparks) assert.ok(w.life[i] >= 39 && w.life[i] <= 70, `seed ${seed}: spark life ${w.life[i]}`);
+    assert.ok(w.air.pressure[a] >= 2, `seed ${seed}: the burst pushes the air (${w.air.pressure[a].toFixed(2)})`);
+  }
+});
+
+test('a spark flies a ballistic arc: it keeps its launch speed and sinks, it does not rise like a gas', () => {
+  const w = new World(80, 40);
+  const start = 20 * 80 + 5;
+  w.set(start, M.spark);
+  w.drift[start] = 4;
+  w.life[start] = 60;
+  advance(w, 6);
+  const at = w.kind.indexOf(M.spark);
+  assert.ok(at >= 0, 'still flying');
+  const x = at % 80, y = Math.floor(at / 80);
+  assert.ok(x >= 5 + 12, `it carried its speed (x ${x})`);
+  assert.ok(y >= 20, `it did not shoot up like a hot gas (y ${y})`);
+  // Left alone it drops, slowly.
+  const drop = new World(20, 60);
+  drop.set(10 * 20 + 10, M.spark);
+  drop.life[10 * 20 + 10] = 60;
+  advance(drop, 30);
+  const sank = drop.kind.indexOf(M.spark), row = Math.floor(sank / 20);
+  assert.ok(sank >= 0 && row > 15 && row < 35, `a resting spark sinks, slowly (row ${row} after 30 steps from row 10)`);
+});
+
+test('a spark goes out a step after it hits something and does not bake what it touches', () => {
+  const w = new World(20, 20);
+  floor(w, M.glass);
+  const on = 18 * 20 + 10;
+  w.set(on, M.spark);
+  w.life[on] = 60;
+  w.step();
+  assert.ok(w.temp[19 * 20 + 10] < 100, `the glass it landed on stays cool (${w.temp[19 * 20 + 10].toFixed(0)} °C)`);
+  advance(w, 2);
+  assert.equal(count(w, M.spark), 0, 'the spark is gone');
 });
 
 test('yeast grows into warm water and dies when hot', () => {

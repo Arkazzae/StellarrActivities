@@ -93,7 +93,7 @@ export const EN                                         = [
   ['Uranium', 'Very heavy. Compressed by air it heats the more, the higher the pressure in its block.'],
   ['Fuse powder', 'From fire it glows for a dozen steps, then lights the next fuse and becomes smoke: the flame walks slowly and visibly.'],
   ['Firework', 'Lit by fire or above 400 °C it shoots upward and bursts into coloured sparks.'],
-  ['Spark', 'A coloured spark from a firework: it flies briefly and sets alight whatever it hits.'],
+  ['Spark', 'A coloured spark from a firework: it flies on an arc, sets alight whatever it hits and goes out.'],
   ['Yeast', 'With water at 30–45 °C they multiply, turning neighbouring water into yeast. Above 60 °C they die.'],
   ['Dead yeast', 'Yeast killed by heat. It will not multiply anymore.'],
   ['Freeze powder', 'Freezes neighbouring water and brine into ice at −40 °C. Lasts about 8 cells, then becomes snow.'],

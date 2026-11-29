@@ -26,7 +26,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 17;
+export const SIM_REVISION = 18;
                                                                                     
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -604,6 +604,9 @@ export class World {
     const gradX = (right - left) * .5 * kick;
     const gradY = (down - up) * .5 * kick;
     const gas = state === 'gas';
+    // A spark is an ember on a ballistic arc (TPT EMBR): it keeps most of its
+    // launch speed and sinks slowly, instead of rising like a hot gas.
+    const ember = type === M.spark;
     // Inside a sealed gravWall cage there is no Earth weight and no buoyancy
     // at all, and the screened pump field pushes on every free particle —
     // powder, liquid and gas alike.
@@ -616,9 +619,11 @@ export class World {
     const exposed = gas || (y > 0 && !this.kind[i - w]);
     // Air drags the particle, pressure pushes against its gradient. Both
     // velocity components persist across ticks until something absorbs them.
-    this.drift[i] = clampSpeed(this.drift[i] * (exposed ? .87 : .55) +
+    this.drift[i] = clampSpeed(this.drift[i] * (ember ? .9 : exposed ? .87 : .55) +
       windX * (gas ? .38 : exposed ? .13 : .025) - gradX + fieldX);
-    if (gas) {
+    if (ember) {
+      this.fall[i] = clampSpeed(this.fall[i] * .9 + (weightless ? 0 : .07) + windY * .38 - gradY + fieldY);
+    } else if (gas) {
       const submerged = y > 0 && phase[this.kind[i - w]] === 'liquid';
       // Ideal gas: warm gas is lighter than the same gas cold, so the density
       // table alone steers the sky — hydrogen shoots up fastest, fog hangs
@@ -637,7 +642,7 @@ export class World {
       this.fall[i] = clampSpeed(carried + weight + lift - gradY + fieldY);
     }
     // Only gases sprinting with real momentum leave the buoyant drift phase.
-    const flies = !gas || this.drift[i] * this.drift[i] + this.fall[i] * this.fall[i] > 1.6 * 1.6;
+    const flies = !gas || ember || this.drift[i] * this.drift[i] + this.fall[i] * this.fall[i] > 1.6 * 1.6;
     // Sub-pixel travel is banked in `residual`/`residualY` until a full cell
     // is crossed. A resting stack keeps its banked push for the gust case.
     this.residual[i] += this.drift[i];
@@ -721,14 +726,15 @@ export class World {
       const pass = this.passage(x + dir, y);
       if (pass !== -1 && this.random() < .34) { this.depart(i, pass, y); return; }
     }
-    if (gas && this.random() < .34 && x + dir >= 0 && x + dir < w) {
+    if (gas && !ember && this.random() < .34 && x + dir >= 0 && x + dir < w) {
       if (!this.kind[i + dir]) {
         this.swap(i, i + dir);
         return;
       }
       if (this.grateJump(i, dir, 0, true)) return;
     }
-    if (!mobile) return;
+    // An ember travels on its own velocity alone; it never slides or settles.
+    if (!mobile || ember) return;
     // Still airborne: the banked velocity owns the next flight pass, so the
     // contact phase (and its sideways slide) must not touch a moving particle.
     const rest = this.fall[i] < 0 ? (y > 0 ? i - w : -1) : (y + 1 < this.height ? i + w : -1);
@@ -2006,23 +2012,35 @@ export class World {
     return mask;
   }
 
-  // A firework at the top of its flight bursts into 10–16 coloured sparks.
+  // A firework at the top of its flight bursts like TPT's FIRW: about thirty
+  // embers of one colour, each thrown at 2–5 cells a step in a random
+  // direction on top of half the shell's own speed, with a bang a little
+  // stronger than a grain of gunpowder.
           burst(i        ) {
     const w = this.width, x0 = i % w, y0 = (i - x0) / w;
-    const sparks = 10 + Math.floor(this.random() * 7);
-    for (let n = 0, tries = 0; n < sparks && tries < 60; tries++) {
-      const x = x0 + Math.floor(this.random() * 7) - 3, y = y0 + Math.floor(this.random() * 7) - 3;
+    const hue = [3, 85, 170, 252][Math.floor(this.random() * 4)];
+    const vx = this.drift[i] * .5, vy = this.fall[i] * .5;
+    const ember = (j        ) => {
+      this.shade[j] = hue + Math.floor(this.random() * 7) - 3;
+      this.life[j] = 40 + this.random() * 30;
+      const angle = this.random() * Math.PI * 2, speed = 2 + this.random() * 3;
+      this.drift[j] = clampSpeed(vx + Math.cos(angle) * speed);
+      this.fall[j] = clampSpeed(vy + Math.sin(angle) * speed);
+      this.residual[j] = this.residualY[j] = 0;
+    };
+    const sparks = 27 + Math.floor(this.random() * 8);
+    for (let n = 0, tries = 0; n < sparks && tries < 120; tries++) {
+      const x = x0 + Math.floor(this.random() * 9) - 4, y = y0 + Math.floor(this.random() * 9) - 4;
       if (x < 0 || y < 0 || x >= w || y >= this.height) continue;
       const j = y * w + x;
       if (this.kind[j]) continue;
       this.set(j, M.spark, 900);
-      this.drift[j] = clampSpeed((this.random() - .5) * 6);
-      this.fall[j] = clampSpeed((this.random() - .5) * 6);
+      ember(j);
       n++;
     }
     this.changeType(i, M.spark, 900);
-    const a = this.air.map[i];
-    this.air.push(a, .8);
+    ember(i);
+    this.air.push(this.air.map[i], 3);
   }
 
   /** A filled or outlined rectangle of material (or erasure), every cell solid. */

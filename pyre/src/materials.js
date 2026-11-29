@@ -224,7 +224,7 @@ export const materials               = [
   { name: 'Fajerwerk', phase: 'powder', density: 6, conduct: .08, temperature: 20,
     colors: ['#7a3c4a', '#9c4d5e', '#c46a7a', '#e8a0ad'], info: 'Zapalony ogniem albo powyżej 400 °C wystrzeliwuje w górę i rozpryskuje się w kolorowe iskry.' },
   { name: 'Iskra', phase: 'gas', density: .1, conduct: .05, temperature: 900,
-    colors: ['#ffd36b', '#ff7a6b', '#7ad3ff', '#a6ff8a'], info: 'Kolorowa iskra z fajerwerku: krótko leci i zapala to, w co trafi.' },
+    colors: ['#ffd36b', '#ff7a6b', '#7ad3ff', '#a6ff8a'], info: 'Kolorowa iskra z fajerwerku: leci łukiem, zapala to, w co trafi, i zaraz gaśnie.' },
   { name: 'Drożdże', phase: 'powder', density: 5, conduct: .1, temperature: 20,
     colors: ['#b89a6a', '#cdb182', '#dec79c', '#efe0c0'], info: 'Przy wodzie w 30–45 °C rozmnażają się, zamieniając sąsiednią wodę w drożdże. Powyżej 60 °C giną.' },
   { name: 'Martwe drożdże', phase: 'powder', density: 5, conduct: .1, temperature: 20,
