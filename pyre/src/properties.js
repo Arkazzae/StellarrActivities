@@ -96,6 +96,14 @@ export function meltingPoint(k          , pressure        ) {
 }
 
 export const FIRE_IONIZATION = celsius(2773);
+// Latent heat of the water cycle, in Pyre's heat units: melting, boiling,
+// and the two together for frost that skips the liquid.
+export const WATER_MELT = 6;
+export const WATER_BOIL = 12;
+export const WATER_SUBLIME = WATER_MELT + WATER_BOIL;
+// World.payLatent results that are not a surplus.
+export const LATENT_IDLE = -2;
+export const LATENT_CHARGING = -1;
 export const BRINE_FREEZING = celsius(252.05);
 
 export function liquidMobility(k        , water        ) {
