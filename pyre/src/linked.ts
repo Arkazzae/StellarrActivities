@@ -6,18 +6,28 @@
 import type { EdgeAir } from './air.ts';
 import type { Traveller, World } from './world.ts';
 
-/** One edge's report to the neighbour across it. `side` is the sender's edge. */
+/**
+ * One edge's report to the neighbour across it. `side` is the sender's
+ * edge. Messages are best effort, so particles ride in numbered batches:
+ * `seq` numbers this message's batch (0: no particles), `ack` is the last
+ * batch from the neighbour received without a gap, and `epoch` names the
+ * sender's run, so a neighbour that reloads and counts from 1 again is not
+ * taken for a stream of duplicates.
+ */
 export interface EdgeMessage {
   side: 0 | 1;
   paused: boolean;
   mask: Uint8Array;
   air: EdgeAir;
   travellers: Traveller[];
+  seq?: number;
+  ack?: number;
+  epoch?: number;
 }
 
 const MAGIC = [0x4f, 0x53, 0x4c, 0x4b]; // "OSLK"
-const VERSION = 1;
-const HEAD = 16;
+const VERSION = 2;
+const HEAD = 28;
 const PER_TRAVELLER = 28;
 /** At most this many particles per message: 42 KB, well inside 64 KiB. */
 export const MAX_TRAVELLERS = 1500;
@@ -35,6 +45,9 @@ export function encodeEdge(m: EdgeMessage): Uint8Array {
   view.setUint16(8, rows, true);
   view.setUint16(10, airRows, true);
   view.setUint16(12, count, true);
+  view.setUint32(16, m.seq ?? 0, true);
+  view.setUint32(20, m.ack ?? 0, true);
+  view.setUint32(24, m.epoch ?? 0, true);
   for (let y = 0; y < rows; y++) if (m.mask[y]) out[HEAD + (y >> 3)] |= 1 << (y & 7);
   let off = HEAD + maskBytes;
   for (let y = 0; y < airRows; y++, off += 4) view.setFloat32(off, m.air.pressure[y], true);
@@ -79,7 +92,8 @@ export function decodeEdge(bytes: Uint8Array): EdgeMessage | null {
       decor: view.getUint32(off + 24, true),
     });
   }
-  return { side, paused: bytes[6] === 1, mask, air: { pressure, heat }, travellers };
+  return { side, paused: bytes[6] === 1, mask, air: { pressure, heat }, travellers,
+    seq: view.getUint32(16, true), ack: view.getUint32(20, true), epoch: view.getUint32(24, true) };
 }
 
 /**
@@ -122,6 +136,10 @@ export interface LinkTransport { send(data: Uint8Array, to: string): boolean }
 
 /** An edge falls silent after this long without a message; it is a wall then. */
 export const SILENCE_MS = 1500;
+/** A batch nobody acknowledged within this long goes out again. */
+export const RESEND_MS = 250;
+/** At most this many old batches go out again per report and edge. */
+const MAX_RESENDS = 2;
 /** How often each edge reports to its neighbour. */
 export const REPORT_MS = 50;
 
@@ -137,6 +155,17 @@ export class LinkedEdges {
   private masks: [Uint8Array | null, Uint8Array | null] = [null, null];
   private airs: [EdgeAir | null, EdgeAir | null] = [null, null];
   private reportedAt = -Infinity;
+  // Per edge: my batches still waiting for the neighbour's ack, the next
+  // number to give one, and what I heard from the neighbour (its epoch, the
+  // last batch received without a gap, and any received past a gap).
+  private readonly epoch = (Math.random() * 0xffffffff) >>> 0 || 1;
+  private unacked: [Map<number, { travellers: Traveller[], sentAt: number }>, Map<number, { travellers: Traveller[], sentAt: number }>] = [new Map(), new Map()];
+  private nextSeq: [number, number] = [1, 1];
+  private peerEpoch: [number, number] = [0, 0];
+  private got: [number, number] = [0, 0];
+  private early: [Set<number>, Set<number>] = [new Set(), new Set()];
+  // Unacknowledged particles of an edge that went away, to take back in.
+  private orphans: Traveller[] = [];
   /** Particles that came in, per edge, for the "Nadpływa…" signal. */
   onArrive: ((side: 0 | 1, from: string, travellers: Traveller[]) => void) | null = null;
   private readonly transport: LinkTransport;
@@ -153,8 +182,22 @@ export class LinkedEdges {
       this.ever[side] = false;
       this.masks[side] = this.airs[side] = null;
       this.peerPaused[side] = false;
+      // Whatever the old neighbour never confirmed comes home.
+      for (const batch of this.unacked[side].values()) this.orphans.push(...batch.travellers);
+      this.unacked[side].clear();
+      this.nextSeq[side] = 1;
+      this.peerEpoch[side] = 0;
+      this.got[side] = 0;
+      this.early[side].clear();
     }
     this.neighbours = next;
+  }
+
+  /** Particles sent and not yet acknowledged (for tests and status). */
+  get inFlight() {
+    let n = this.orphans.length;
+    for (const side of [0, 1] as const) for (const batch of this.unacked[side].values()) n += batch.travellers.length;
+    return n;
   }
 
   state(side: 0 | 1, now: number): EdgeState {
@@ -179,6 +222,18 @@ export class LinkedEdges {
     this.peerPaused[side] = m.paused;
     this.masks[side] = m.mask.length === world.height ? m.mask : null;
     this.airs[side] = m.air.pressure.length === world.air.rows ? m.air : null;
+    // The neighbour's acks retire my batches.
+    for (const seq of this.unacked[side].keys()) if (seq <= (m.ack ?? 0)) this.unacked[side].delete(seq);
+    // A new run of the neighbour counts from 1 again.
+    if (m.epoch !== this.peerEpoch[side]) {
+      this.peerEpoch[side] = m.epoch ?? 0;
+      this.got[side] = 0;
+      this.early[side].clear();
+    }
+    const seq = m.seq ?? 0;
+    if (!seq || seq <= this.got[side] || this.early[side].has(seq)) return; // nothing new: a repeat
+    this.early[side].add(seq);
+    while (this.early[side].delete(this.got[side] + 1)) this.got[side]++;
     if (m.travellers.length) {
       const list = m.travellers.map(t => ({ ...t, side }));
       world.inject(list);
@@ -208,7 +263,7 @@ export class LinkedEdges {
     this.reportedAt = now;
     const out: [Traveller[], Traveller[]] = [[], []];
     for (const t of world.outbox.splice(0)) out[t.side].push(t);
-    const back: Traveller[] = [];
+    const back: Traveller[] = this.orphans.splice(0);
     for (const side of [0, 1] as const) {
       const to = this.neighbours[side];
       const list = out[side];
@@ -219,12 +274,26 @@ export class LinkedEdges {
       const now1 = open ? list.slice(0, MAX_TRAVELLERS) : [];
       if (open) world.outbox.push(...list.slice(MAX_TRAVELLERS));
       else back.push(...list);
+      const mask = world.edgeMask(side, paused), air = world.air.edgeColumn(side);
+      const send = (travellers: Traveller[], seq: number) => this.transport.send(encodeEdge({
+        side, paused, mask, air, travellers, seq, ack: this.got[side], epoch: this.epoch,
+      }), to);
+      // Batches nobody acknowledged in time go out again, same number, a
+      // few per report. Over a closed edge they wait: the neighbour may have
+      // them already and only its ack got lost, so taking them back could
+      // copy them. A neighbour that goes away hands them back (orphans).
+      let resent = 0;
+      if (open) for (const [seq, batch] of this.unacked[side]) {
+        if (resent === MAX_RESENDS) break;
+        if (now - batch.sentAt < RESEND_MS) continue;
+        if (send(batch.travellers, seq)) { batch.sentAt = now; resent++; }
+      }
       // With two players both my edges face the same chamber; each message
       // names its edge, so the receiver knows which one it is.
-      const ok = this.transport.send(encodeEdge({
-        side, paused, mask: world.edgeMask(side, paused), air: world.air.edgeColumn(side), travellers: now1,
-      }), to);
-      if (!ok) back.push(...now1);
+      const seq = now1.length ? this.nextSeq[side]++ : 0;
+      const ok = send(now1, seq);
+      if (!ok) { back.push(...now1); continue; }
+      if (seq) this.unacked[side].set(seq, { travellers: now1, sentAt: now });
     }
     if (back.length) world.inject(back);
   }
@@ -237,5 +306,6 @@ export class LinkedEdges {
     world.blockedRight.fill(0);
     if (world.outbox.length) world.inject(world.outbox.splice(0));
     this.setNeighbours(null, null);
+    if (this.orphans.length) world.inject(this.orphans.splice(0));
   }
 }
