@@ -2,7 +2,7 @@ import { brushTemperature, celsius, clampTemperature } from './temperature.ts';
 import { LiquidLevels } from './level.ts';
 import { Light, filterBands } from './optics.ts';
 import { phaseChange, reactSubstance, kindleNow } from './reactions.ts';
-import { FIRE_IONIZATION, KINDLE_DEFLAGRATE, KINDLE_FLAME, KINDLE_HYDROGEN, LATENT_CHARGING, LATENT_IDLE, WATER_SUBLIME, canLink, heatInert, capacity, conducts, fireproof, liquidMobility, melting, meltingPoint, noDisplace, noPowderDisplace, porous, sparkable, waterLike } from './properties.ts';
+import { FIRE_IONIZATION, KINDLE_DEFLAGRATE, KINDLE_FLAME, KINDLE_HYDROGEN, LATENT_CHARGING, LATENT_IDLE, WATER_SUBLIME, canLink, heatInert, capacity, conducts, fireproof, liquidMobility, melting, meltingPoint, meltsInRule, noDisplace, noPowderDisplace, porous, sparkable, waterLike } from './properties.ts';
 import { Air, AIR_CELL } from './air.ts';
 import { Gravity } from './gravity.ts';
 import { M, materials, type BrushShape, type Material, type Tool } from './materials.ts';
@@ -26,7 +26,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 19;
+export const SIM_REVISION = 20;
 export interface Emitter { x: number; y: number; material: Material; every: number }
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -1529,7 +1529,7 @@ export class World {
     }
     const melt = melting[type as Material];
     // Wet humus boils its pores dry before it can melt, so no water vanishes.
-    if (melt && !(porous(type) && this.content[i]) &&
+    if (melt && !meltsInRule[type] && !(porous(type) && this.content[i]) &&
         phaseChange(this, i, M.lava, meltingPoint(type as Material, localPressure), 6, 1)) {
       if (this.kind[i] === M.lava) this.meltProduct[i] = melt.result;
       return;

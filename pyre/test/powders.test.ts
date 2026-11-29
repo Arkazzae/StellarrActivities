@@ -73,6 +73,41 @@ test('lithium floats, splits water into hydrogen, heats up and catches fire', ()
   assert.ok(burned, 'the heated lithium went up in flames');
 });
 
+test('lithium is spent after about ten drops of water', () => {
+  const W = 20, H = 20, w = new World(W, H);
+  for (let i = 0; i < W * H; i++) w.set(i, M.water);
+  for (let x = 0; x < W; x++) { w.set(x, M.wall); w.set((H - 1) * W + x, M.wall); }
+  for (let y = 0; y < H; y++) { w.set(y * W, M.wall); w.set(y * W + W - 1, M.wall); }
+  w.set(10 * W + 10, M.lithium);
+  w.content[10 * W + 10] = 9; // nine drops already split; it is cold again
+  advance(w, 300);
+  assert.equal(count(w, M.hydrogen), 1, 'one more drop, then the coated lump stops reacting');
+  assert.equal(count(w, M.lithium), 1);
+});
+
+test('lithium sealed above 180.5 °C melts instead of burning, and sets again as it cools', () => {
+  const w = new World(3, 3);
+  for (let i = 0; i < 9; i++) if (i !== 4) w.set(i, M.rock, 300);
+  w.set(4, M.lithium, 300);
+  advance(w, 3);
+  assert.equal(w.kind[4], M.lava, 'with no air it melts');
+  assert.equal(w.meltProduct[4], M.lithium, 'into molten lithium');
+  assert.equal(count(w, M.fire), 0, 'without a flame');
+  for (let i = 0; i < 9; i++) if (i !== 4) w.temp[i] = 20; // the rock is chilled
+  advance(w, 300);
+  assert.equal(w.kind[4], M.lithium, `cooled by the rock it sets back into lithium (${w.temp[4].toFixed(0)} °C)`);
+  const open = new World(5, 4);
+  for (let x = 0; x < 5; x++) open.set(3 * 5 + x, M.wall);
+  open.set(2 * 5 + 2, M.lithium, 300);
+  open.step();
+  assert.ok(open.kind.includes(M.fire) && !open.kind.includes(M.lithium), 'in open air it burns');
+  const wet = new World(3, 3);
+  for (let i = 0; i < 9; i++) wet.set(i, i === 4 ? M.lithium : M.water, i === 4 ? 300 : 20);
+  wet.step();
+  assert.notEqual(wet.kind[4], M.lithium, 'hot and wet it burns with the water\'s oxygen');
+  assert.ok(wet.kind[4] !== M.lava, 'and does not just melt');
+});
+
 test('magnesium burns white-hot, throws light, does not mind water and leaves ash', () => {
   // A one-cell channel of water with the magnesium in the middle.
   const w = new World(20, 12);
