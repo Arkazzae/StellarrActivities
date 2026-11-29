@@ -38,6 +38,38 @@ export class Air {
   buoyancy = 1;
   shield: Uint8Array | null = null;
   /**
+   * Held fields (frozen air; no pressure; no velocity; air off). Reactions
+   * and moving particles act on the air only through push, relax, bleed,
+   * blow and nudgeV, which respect these and the ±12 pressure limit.
+   */
+  holdPressure = false;
+  holdVelocity = false;
+
+  push(a: number, dp: number) {
+    if (!this.holdPressure) this.pressure[a] = Math.max(-12, Math.min(12, this.pressure[a] + dp));
+  }
+
+  /** Pull the pressure towards `target` by `rate` of the gap. */
+  relax(a: number, target: number, rate: number) {
+    if (!this.holdPressure) this.pressure[a] += (target - this.pressure[a]) * rate;
+  }
+
+  /** Keep only `keep` of the pressure (a drain venting the block). */
+  bleed(a: number, keep: number) {
+    if (!this.holdPressure) this.pressure[a] *= keep;
+  }
+
+  blow(a: number, du: number, dv: number, limit: number) {
+    if (this.holdVelocity) return;
+    this.u[a] = Math.max(-limit, Math.min(limit, this.u[a] + du));
+    this.v[a] = Math.max(-limit, Math.min(limit, this.v[a] + dv));
+  }
+
+  /** Vertical push only, kept within [lo, hi]. */
+  nudgeV(a: number, dv: number, lo: number, hi: number) {
+    if (!this.holdVelocity) this.v[a] = Math.max(lo, Math.min(hi, this.v[a] + dv));
+  }
+  /**
    * Linked chambers: the neighbour's edge column of pressure and heat (one
    * value per block row) beyond each side, so a pressure wave and warm air
    * cross the passage.

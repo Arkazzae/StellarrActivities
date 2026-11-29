@@ -222,7 +222,7 @@ test('a quartz seed keeps growing under brine', () => {
 
 // ---- Air coupling must not depend on the 4×4 grid ---------------------------
 
-test('a hot slab warms the air above it wherever it sits on the air grid', { todo: 'air coupling' }, () => {
+test('a hot slab warms the air above it wherever it sits on the air grid', () => {
   for (const offset of [0, 1, 2, 3]) {
     const W = 64, H = 64, w = new World(W, H);
     for (let y = 16; y < 48; y++) for (let x = 16; x < 48; x++) {
@@ -235,7 +235,7 @@ test('a hot slab warms the air above it wherever it sits on the air grid', { tod
   }
 });
 
-test('a pressure pump reaches the room wherever it sits on the air grid', { todo: 'air coupling' }, () => {
+test('a pressure pump reaches the room wherever it sits on the air grid', () => {
   for (const offset of [0, 1, 2, 3]) {
     const W = 64, H = 64, w = new World(W, H);
     const x0 = 28 + offset, y0 = 28 + offset;
@@ -247,7 +247,7 @@ test('a pressure pump reaches the room wherever it sits on the air grid', { todo
   }
 });
 
-test('frozen air never runs past the pressure limit', { todo: 'air writes' }, () => {
+test('frozen air never runs past the pressure limit', () => {
   const w = new World(40, 20);
   w.configure({ air: 'frozen' });
   for (let x = 0; x < 40; x++) w.set(19 * 40 + x, M.rock);
@@ -376,4 +376,28 @@ test('a block of clay paste fires to brick right through to its core', () => {
     w.step();
   }
   assert.equal(count(w, M.paste) + count(w, M.pressedPaste), 0, 'no raw paste left in the middle');
+});
+
+test('a drain vents the room wherever it sits on the air grid', () => {
+  for (const offset of [0, 1, 2, 3]) {
+    const room = (drain: boolean) => {
+      const W = 64, H = 64, w = new World(W, H);
+      if (drain) for (let y = 28 + offset; y < 32 + offset; y++) for (let x = 28 + offset; x < 32 + offset; x++) w.set(y * W + x, M.drain);
+      w.air.pressure.fill(6);
+      advance(w, 40);
+      return w.air.pressure[w.air.map[(22 + offset) * W + 28 + offset]];
+    };
+    assert.ok(room(true) < room(false) - .1, `offset ${offset}: the drain lowered the room pressure`);
+  }
+});
+
+test('frozen air stays exactly as it was, whatever burns in it', () => {
+  const w = new World(40, 20);
+  for (let x = 0; x < 40; x++) w.set(19 * 40 + x, M.rock);
+  for (let y = 15; y < 19; y++) for (let x = 0; x < 40; x++) w.set(y * 40 + x, M.lava, 1500);
+  w.configure({ air: 'frozen' });
+  const before = Float32Array.from(w.air.pressure), wind = Float32Array.from(w.air.v);
+  advance(w, 100);
+  assert.deepEqual(Array.from(w.air.pressure), Array.from(before), 'pressure untouched');
+  assert.deepEqual(Array.from(w.air.v), Array.from(wind), 'wind untouched');
 });
