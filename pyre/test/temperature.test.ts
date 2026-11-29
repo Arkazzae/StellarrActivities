@@ -80,11 +80,16 @@ test('superheated fuel retains its heat, ionizes, and recombines when cooled', (
   const w = new World(1, 1);
   w.set(0, M.wood, 3600); w.air.heat[0] = 3600;
   w.step(); assert.equal(w.kind[0], M.fire); assert(w.temp[0] > 3500);
+  w.step(); // a new flame holds still for its first step
   w.step(); assert.equal(w.kind[0], M.plasma);
-  w.temp[0] = 1800; w.step(); assert.equal(w.kind[0], M.fire);
-  w.step(); assert(w.temp[0] > 1600);
+  // Cooling does not turn it back into fire: plasma with no fuel behind it
+  // fades at the end of its life.
+  w.temp[0] = 1800; w.step(); assert.equal(w.kind[0], M.plasma);
+  for (let n = 0; n < 200; n++) w.step();
+  assert.equal(w.kind[0], M.empty);
   w.set(0, M.battery, 2200);
   w.step(); assert.equal(w.kind[0], M.plasma);
+  w.step(); assert.equal(w.kind[0], M.plasma, 'an overheated battery stays plasma, not fire');
 });
 
 test('brine retains its dissolved salt on a cryogenic freeze and thaw cycle', () => {

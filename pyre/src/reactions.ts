@@ -1,6 +1,6 @@
 import { celsius, clampTemperature } from './temperature.ts';
 import { M, materials, type Material } from './materials.ts';
-import { BRINE_FREEZING, FIRE_IONIZATION, LATENT_CHARGING, LATENT_IDLE, heatInert, waterLike, WATER_BOIL, WATER_MELT, WATER_SUBLIME, capacity, meltingPoint, poreLimit, porous } from './properties.ts';
+import { BRINE_FREEZING, FIRE_IONIZATION, KINDLE_DEFLAGRATE, KINDLE_DUST_FLASH, KINDLE_HYDROGEN, LATENT_CHARGING, LATENT_IDLE, heatInert, waterLike, WATER_BOIL, WATER_MELT, WATER_SUBLIME, capacity, meltingPoint, poreLimit, porous } from './properties.ts';
 import type { World } from './world.ts';
 
 // Additional substances use the same particle storage, heat, air and clock as
@@ -137,7 +137,7 @@ rules[M.fire] = (w, i, t) => {
     w.changeFlamePhase(i, M.plasma);
     return;
   }
-  if (t < 145) w.changeType(i, M.smoke, t);
+  if (t < 145) w.changeType(i, w.meltProduct[i] === M.hydrogen ? M.steam : M.smoke, t);
   else {
     const a = w.air.map[i];
     if (!w.weightlessAt(i)) w.air.nudgeV(a, -.07, -3, Infinity);
@@ -544,9 +544,10 @@ const toSoil = (w: World, i: number, t: number) => {
 };
 rules[M.deadYeast] = rules[M.ash] = toSoil;
 
-rules[M.plasma] = (w, i, t) => {
-  if (t < FIRE_IONIZATION - 100 && w.meltProduct[i] !== M.nobleGas) w.changeFlamePhase(i, M.fire);
-  else vent(w, i, .03);
+// Plasma does not fall back into fire as it cools: with no fuel behind it,
+// it fades at the end of its life (noble-gas plasma back into the gas).
+rules[M.plasma] = (w, i) => {
+  vent(w, i, .03);
 };
 
 rules[M.platinum] = (w, i, t) => {
@@ -564,24 +565,57 @@ export function burnHydrogen(w: World, i: number) {
     w.set(oxidiser, M.empty);
     w.changeType(i, M.steam, Math.max(w.temp[i], 1450));
     vent(w, i, 3.2);
+    // The bang heats the hydrogen around it past its ignition point, so a
+    // mixture goes up as one chain instead of a single popping cell.
+    for (let side = 0; side < 4; side++) {
+      const j = w.neighbour(i, side);
+      if (j >= 0 && w.kind[j] === M.hydrogen && w.temp[j] < 600) w.temp[j] = 600;
+    }
   } else {
     w.changeType(i, M.fire, Math.max(w.temp[i], 1100));
+    w.meltProduct[i] = M.hydrogen; // the flame dies into water vapour
     vent(w, i, 1.4);
   }
 }
 rules[M.hydrogen] = (w, i, t) => {
-  if (kindles(w, i, t, 560)) burnHydrogen(w, i);
+  if (kindles(w, i, t, 560)) w.kindle(i, KINDLE_HYDROGEN);
 };
 
 // Deflagration: mostly flash fire, a quarter hot smoke, plus a sharp pulse
 // that hurls the neighbouring grains along ballistic arcs.
 export function deflagrate(w: World, i: number) {
-  w.changeType(i, w.random() < 0.75 ? M.fire : M.smoke, Math.max(w.temp[i], 1250));
+  // The smoke is born below its own re-ignition point, or it would flash
+  // straight back into fire on the next step.
+  const flame = w.random() < 0.75;
+  w.changeType(i, flame ? M.fire : M.smoke, flame ? Math.max(w.temp[i], 1250) : 400);
   vent(w, i, 2.6);
 }
 rules[M.gunpowder] = (w, i, t) => {
-  if (kindles(w, i, t, 320, true)) deflagrate(w, i);
+  if (kindles(w, i, t, 320, true)) w.kindle(i, KINDLE_DEFLAGRATE);
 };
+
+/**
+ * A queued ignition coming due at the end of the step (World.kindle). An
+ * explosive runs ahead of ordinary fire: its front reaches touching charge
+ * up to three cells further within the same step, so a heap of gunpowder,
+ * a knallgas mixture or a dust cloud goes off as one blast. The low four
+ * bits are the action, the rest how far the front has come.
+ */
+export function kindleNow(w: World, i: number, code: number) {
+  const action = code & 15, hops = code >> 4;
+  const fuel = w.kind[i];
+  if (action === KINDLE_DEFLAGRATE) deflagrate(w, i);
+  else if (action === KINDLE_HYDROGEN) burnHydrogen(w, i);
+  else if (action === KINDLE_DUST_FLASH) {
+    w.changeType(i, M.fire, Math.max(w.temp[i], 1250));
+    vent(w, i, 1.2);
+  } else { w.flameUp(i); return; }
+  if (hops >= 3) return;
+  for (let side = 0; side < 4; side++) {
+    const j = w.neighbour(i, side);
+    if (j >= 0 && w.kind[j] === fuel) w.chainKindle(j, action | ((hops + 1) << 4));
+  }
+}
 
 // Aluminothermy carries its own oxygen, so it runs even fully submerged:
 // the cell becomes molten iron and scatters sparks and heat outward.
@@ -640,10 +674,8 @@ function openSides(w: World, i: number) {
 // softer; dust lying in a heap just burns.
 rules[M.dust] = (w, i, t) => {
   if (!kindles(w, i, t, 180)) return;
-  if (openSides(w, i) >= 3) {
-    w.changeType(i, M.fire, Math.max(t, 1250));
-    vent(w, i, 1.2);
-  } else w.ignite(i);
+  if (openSides(w, i) >= 3) w.kindle(i, KINDLE_DUST_FLASH);
+  else w.ignite(i);
 };
 // Cement takes up a neighbouring drop of water and sets about 5 s later (the
 // life clock runs in World.age and turns it into concrete).

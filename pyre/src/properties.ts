@@ -112,6 +112,8 @@ export const WATER_BOIL = 12;
 export const WATER_SUBLIME = WATER_MELT + WATER_BOIL;
 // World.payLatent results that are not a surplus.
 export const LATENT_IDLE = -2;
+// What a fuel does once its deferred ignition comes due (World.kindle).
+export const KINDLE_FLAME = 0, KINDLE_DEFLAGRATE = 1, KINDLE_HYDROGEN = 2, KINDLE_DUST_FLASH = 3;
 export const LATENT_CHARGING = -1;
 export const BRINE_FREEZING = celsius(252.05);
 
