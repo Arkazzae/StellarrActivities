@@ -1,0 +1,184 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { World } from '../src/world.ts';
+import { packWorld, unpackWorld } from '../src/snapshot.ts';
+import { M } from '../src/materials.ts';
+
+const advance = (w: World, steps: number) => { for (let n = 0; n < steps; n++) w.step(); };
+const at = (w: World, x: number, y: number) => y * w.width + x;
+const cell = (w: World, x: number, y: number) => w.kind[y * w.width + x];
+const place = (w: World, material: number, x: number, y: number, temp?: number) => {
+  const i = at(w, x, y);
+  w.set(i, material, temp);
+  return i;
+};
+// Closed rectangular frame of M.gravWall through the inclusive corners.
+const cage = (w: World, x0: number, y0: number, x1: number, y1: number) => {
+  for (let x = x0; x <= x1; x++) { w.set(at(w, x, y0), M.gravWall); w.set(at(w, x, y1), M.gravWall); }
+  for (let y = y0; y <= y1; y++) { w.set(at(w, x0, y), M.gravWall); w.set(at(w, x1, y), M.gravWall); }
+};
+// Switch a pump (or a whole touching cluster) on with the spark tool, exactly
+// like a hand clicking it in the editor.
+const ignitePump = (w: World, x: number, y: number) => w.brush(x, y, 0, 'spark', M.empty);
+const where = (w: World, material: number) => {
+  const found: [number, number][] = [];
+  for (let y = 0; y < w.height; y++) for (let x = 0; x < w.width; x++)
+    if (cell(w, x, y) === material) found.push([x, y]);
+  return found;
+};
+const fieldPeak = (w: World) => {
+  let peak = 0;
+  for (let b = 0; b < w.gravity.gx.length; b++)
+    peak = Math.max(peak, Math.abs(w.gravity.gx[b]), Math.abs(w.gravity.gy[b]));
+  return peak;
+};
+
+test('a sealed gravWall cage freezes gravity with one-pixel accuracy', () => {
+  const w = new World(24, 24);
+  cage(w, 9, 8, 11, 11); // a 3x4 frame around the two cells (10, 9) and (10, 10)
+  place(w, M.water, 10, 9);
+  place(w, M.sand, 10, 10);
+  place(w, M.sand, 16, 4); // the twin outside the cage: ordinary free fall
+  advance(w, 40);
+  assert.equal(w.gravity.zeroG[at(w, 10, 10)], 1, 'the sealed pocket is weightless');
+  assert.equal(w.gravity.zeroG[at(w, 10, 9)], 1);
+  assert.equal(w.gravity.zeroG[at(w, 4, 4)], 0, 'the open air keeps its gravity');
+  assert.equal(cell(w, 10, 10), M.sand, 'the grain hangs inside the cage');
+  assert.equal(cell(w, 10, 9), M.water, 'the drop floats above it');
+  assert.equal(cell(w, 16, 23), M.sand, 'the grain outside fell to the floor');
+  w.set(at(w, 10, 11), M.empty); // drill a hole through the cage floor
+  advance(w, 40);
+  assert.equal(w.gravity.zeroG[at(w, 10, 10)], 0, 'the leak drowns the weightless pocket');
+  assert.equal(cell(w, 10, 23), M.sand, 'gravity returns the instant the cage opens');
+});
+
+test('a hot gravPump pulls grains in from all four sides and silicon cuts the field', () => {
+  const w = new World(33, 33);
+  cage(w, 2, 2, 30, 30);
+  const core = place(w, M.gravPump, 16, 16, 240); // +240 °C: a strong attractor (dense sand 9 takes a hotter well)
+  const starts: [number, number][] = [[16, 8], [16, 24], [8, 16], [24, 16]];
+  for (const [x, y] of starts) place(w, M.sand, x, y);
+  ignitePump(w, 16, 16); // the spark tool closes the whole cluster
+  assert.equal(w.content[core], 1, 'the hand spark switches the stabiliser on');
+  assert.equal(w.gravity.pumpCount, 1);
+  advance(w, 10);
+  const cols = w.gravity.cols;
+  assert(w.gravity.gy[3 * cols + 4] > 0.5, 'the well drags grains from above downwards');
+  assert(w.gravity.gy[5 * cols + 4] < -0.5, 'and from below upwards');
+  assert(w.gravity.gx[4 * cols + 3] > 0.5, 'and sideways, too');
+  advance(w, 120);
+  const grains = where(w, M.sand);
+  assert.equal(grains.length, 4, 'nothing was destroyed by the field');
+  for (const [x, y] of grains)
+    assert(Math.abs(x - 16) + Math.abs(y - 16) < 8,
+      `the grain at (${x}, ${y}) left its start and gathered towards the pump core`);
+  // An nSilicon pulse (fed by a battery) puts the whole cluster down again.
+  w.set(at(w, 16, 17), M.nSilicon);
+  w.set(at(w, 16, 18), M.battery);
+  advance(w, 40);
+  assert.equal(w.content[core], 0, 'the nSilicon gate switched the cluster off');
+  assert.equal(w.gravity.pumpCount, 0);
+  advance(w, 1);
+  assert.equal(fieldPeak(w), 0, 'a switched-off stabiliser leaves no field behind');
+});
+
+test('four cold gravPumps levitate molten gold in the heart of the chamber', () => {
+  const w = new World(33, 33);
+  cage(w, 2, 2, 30, 30);
+  const corners: [number, number][] = [[6, 6], [26, 6], [6, 26], [26, 26]];
+  for (const [x, y] of corners) {
+    place(w, M.gravPump, x, y, -150); // -150 °C: repelling stabilisers
+    ignitePump(w, x, y);
+  }
+  assert.equal(w.gravity.pumpCount, 4);
+  advance(w, 10);
+  const cols = w.gravity.cols;
+  // The potential hills stand at the pumps and the plateau between them
+  // pushes outward on every side.
+  assert(w.gravity.potential[4 * cols + 4] > w.gravity.potential[1 * cols + 1],
+    'the chamber heart sits higher than a repulsor hill');
+  assert(w.gravity.gx[1 * cols + 3] > 0.05, 'the field shoves grains away from the left pump');
+  assert(w.gravity.gx[1 * cols + 4] < -0.05, 'and away from the right pump');
+  const pour = place(w, M.lava, 12, 16, 1500); // molten gold, off centre
+  w.meltProduct[pour] = M.gold;
+  for (let n = 0; n < 150; n++) {
+    if (n % 6 === 0) {
+      const hot = w.kind.indexOf(M.lava);
+      if (hot >= 0) w.temp[hot] = 1500; // keep the pour molten while it floats
+    }
+    w.step();
+    const melt = w.kind.indexOf(M.lava);
+    assert(melt >= 0, 'the pour never freezes mid-levitation');
+    const x = melt % w.width;
+    const y = (melt / w.width) | 0;
+    assert(Math.abs(x - 16) <= 8 && Math.abs(y - 16) <= 8,
+      `the stabilisers hold the melt at (${x}, ${y}), away from every wall`);
+  }
+  assert.equal(where(w, M.gold).length, 0, 'it stayed a molten levitating drop');
+});
+
+test('a stabiliser glued to the inner wall of the cage still fills it with field', () => {
+  const w = new World(32, 32);
+  cage(w, 4, 4, 27, 27); // wall x=4 and inner cells x=5..7 share coarse block bx=1
+  const pump = place(w, M.gravPump, 5, 16, 300); // right beside the inner face
+  ignitePump(w, 5, 16);
+  assert.equal(w.content[pump], 1, 'the hand spark starts the stabiliser');
+  const grain = place(w, M.sand, 20, 16);
+  advance(w, 60);
+  const cols = w.gravity.cols;
+  assert(w.gravity.gx[4 * cols + 2] < -0.05, 'the screened field rolls towards the wall-hugging pump');
+  assert(w.gravity.gx[4 * cols + 3] < -0.05, 'and keeps pulling two blocks deeper into the chamber');
+  const [grainX] = where(w, M.sand)[0];
+  assert(grainX < 18, `the grain crawled from x=20 to x=${grainX} towards the shield`);
+  assert.equal(w.gravity.zeroG[grain], 1, 'the cage is still sealed while its pump runs');
+  // The outside of the shield stays at absolute field zero, block by block.
+  for (let by = 0; by < w.gravity.rows; by++)
+    for (let bx = 0; bx < w.gravity.cols; bx++)
+      if (bx === 0 || by === 0 || bx === w.gravity.cols - 1 || by === w.gravity.rows - 1)
+        assert.equal(w.gravity.potential[by * cols + bx], 0,
+          `outside block (${bx}, ${by}) keeps no leak from the inner pump`);
+});
+
+test('a pump in a shield-cut mixed block hands its source to the matching neighbour', () => {
+  const w = new World(32, 32);
+  cage(w, 6, 4, 27, 27); // wall x=6 splits block bx=1 (outer x=4,5 | inner x=7)
+  const pump = place(w, M.gravPump, 7, 16, 300); // trapped in that mixed block
+  ignitePump(w, 7, 16);
+  const grain = place(w, M.sand, 18, 16);
+  advance(w, 60);
+  const cols = w.gravity.cols;
+  assert.equal(w.gravity.potential[4 * cols + 1], 0, 'the shield-cut block itself stays inert');
+  assert(w.gravity.potential[4 * cols + 2] > 0.5,
+    'the inner neighbour block carries the relocated source instead');
+  assert(w.gravity.zeroG[grain] === 1, 'the cage stays sealed');
+  const [grainX] = where(w, M.sand)[0];
+  assert(grainX < 16, `the attractor still hauls the grain to x=${grainX}`);
+  for (let by = 0; by < w.gravity.rows; by++)
+    assert.equal(w.gravity.potential[by * cols + 0], 0, 'nothing bleeds to the outer world');
+});
+
+test('a gravPump outside a closed gravWall cage never reaches into the cage', () => {
+  const w = new World(32, 32);
+  cage(w, 8, 8, 23, 23);
+  const grain = place(w, M.sand, 16, 16);
+  place(w, M.water, 14, 15);
+  const pump = place(w, M.gravPump, 3, 3, 300); // a strong attractor outside
+  ignitePump(w, 3, 3);
+  advance(w, 60);
+  assert.equal(w.content[pump], 1, 'the outside pump runs at full power');
+  assert(fieldPeak(w) > 0.5, 'and its field rolls across the open world');
+  assert.equal(w.gravity.zeroG[grain], 1, 'while the cage stays sealed');
+  assert.equal(w.gravity.potential[4 * w.gravity.cols + 4], 0,
+    'no potential crosses the shield into the chamber heart');
+  assert.equal(w.gravity.gx[4 * w.gravity.cols + 4], 0);
+  assert.equal(w.gravity.gy[4 * w.gravity.cols + 4], 0);
+  assert.equal(w.gravity.gx[3 * w.gravity.cols + 3], 0);
+  assert.equal(cell(w, 16, 16), M.sand, 'the trapped grain does not even tremble');
+  assert.equal(cell(w, 14, 15), M.water, 'nor does the drop slide to the wall');
+  // Undo semantics: a snapshot round trip rebuilds the field bookkeeping.
+  const restored = unpackWorld(packWorld(w), new World(32, 32));
+  advance(restored, 1);
+  assert.equal(restored.gravity.wallCount, w.gravity.wallCount);
+  assert.equal(restored.gravity.pumpCount, 1, 'the loaded pump is live again');
+  assert.equal(restored.gravity.zeroG[grain], 1, 'the loaded cage shields again');
+});

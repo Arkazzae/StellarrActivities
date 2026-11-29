@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111214"><title data-tr-en="Pyre — the matter laboratory">Pyre — laboratorium materii</title>
+  <link rel="icon" href="./mark.svg" type="image/svg+xml"><link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><img src="./mark.svg" alt=""><span>Pyre</span></div>
+  <div class="doc">
+    <button id="komora" class="menu-button" aria-haspopup="menu" aria-expanded="false" aria-controls="komora-menu"><span data-tr-en="Chamber">Komora</span><i data-icon="chevron"></i></button>
+    <span id="scene-name" class="doc-title"></span>
+    <button id="players" type="button" class="players-chip" aria-haspopup="dialog" aria-expanded="false" hidden></button>
+    <div id="komora-menu" class="menu" role="menu" aria-label="Komora" data-tr-aria-en="Chamber" hidden>
+      <button type="button" role="menuitem" data-action="menu"><i data-icon="matter"></i><span data-tr-en="Main menu">Menu główne</span></button>
+      <button type="button" role="menuitem" data-action="scenes"><i data-icon="newfile"></i><span data-tr-en="New chamber from a scene…">Nowa komora ze sceny…</span></button>
+      <button type="button" role="menuitem" data-action="snapshots" hidden><i data-icon="reset"></i><span data-tr-en="Host snapshots…">Migawki gospodarza…</span></button>
+      <button type="button" role="menuitem" data-action="map" hidden><i data-icon="matter"></i><span data-tr-en="Chamber map">Mapa komór</span></button>
+      <button type="button" role="menuitem" data-action="reset"><i data-icon="reset"></i><span data-tr-en="Start over: back to the scene state">Od nowa: wróć do stanu sceny</span></button>
+      <button type="button" role="menuitem" data-action="clear"><i data-icon="clear"></i><span data-tr-en="Clear the chamber">Wyczyść komorę</span></button>
+      <hr>
+      <button type="button" role="menuitem" data-action="save"><i data-icon="disk"></i><span data-tr-en="Save to the library">Zapisz w bibliotece</span><kbd>Ctrl+S</kbd></button>
+      <button type="button" role="menuitem" data-action="library"><i data-icon="folder"></i><span data-tr-en="Library…">Biblioteka…</span><kbd>Ctrl+O</kbd></button>
+      <button type="button" role="menuitem" data-action="settings"><i data-icon="sliders"></i><span data-tr-en="Simulation settings…">Ustawienia symulacji…</span></button>
+      <hr>
+      <button type="button" role="menuitem" data-action="export"><i data-icon="save"></i><span data-tr-en="Export a .osyp file">Eksportuj plik .osyp</span><kbd>Ctrl+⇧+S</kbd></button>
+      <button type="button" role="menuitem" data-action="import"><i data-icon="open"></i><span data-tr-en="Import a .osyp file…">Importuj plik .osyp…</span></button>
+      <button type="button" role="menuitem" data-action="screenshot"><i data-icon="camera"></i><span data-tr-en="Screenshot (PNG)">Zrzut ekranu (PNG)</span></button>
+    </div>
+  </div>
+  <div class="transport" role="group" aria-label="Odtwarzanie" data-tr-aria-en="Playback">
+    <button id="play" type="button" class="primary" title="Pauza lub wznowienie (spacja)" data-tr-title-en="Pause or resume (space)"><i data-icon="pause"></i><span>Pauza</span><kbd data-tr-en="Space">Spacja</kbd></button>
+    <button id="step" type="button" class="icon-button outlined" aria-label="Jeden krok" title="Jeden krok (.)" data-tr-aria-en="One step" data-tr-title-en="One step (.)"><i data-icon="step"></i></button>
+  </div>
+  <div id="views" class="segmented views" role="radiogroup" aria-label="Widok symulacji" data-tr-aria-en="Simulation view"></div>
+  <div id="players-pop" class="menu players-pop" role="dialog" aria-label="Gracze" data-tr-aria-en="Players" hidden></div>
+  <div class="history">
+    <button id="undo" type="button" class="icon-button" aria-label="Cofnij" title="Cofnij (Ctrl+Z)" data-tr-aria-en="Undo" data-tr-title-en="Undo (Ctrl+Z)"><i data-icon="undo"></i></button>
+    <button id="redo" type="button" class="icon-button" aria-label="Ponów" title="Ponów (Ctrl+Y)" data-tr-aria-en="Redo" data-tr-title-en="Redo (Ctrl+Y)"><i data-icon="redo"></i></button>
+    <button id="help" type="button" class="icon-button outlined mono" aria-label="Skróty klawiszowe" title="Skróty klawiszowe (?)" data-tr-aria-en="Keyboard shortcuts" data-tr-title-en="Keyboard shortcuts (?)">?</button>
+  </div>
+</header>
+
+<div class="workbench">
+  <nav id="rail" class="rail" aria-label="Narzędzia" data-tr-aria-en="Tools"></nav>
+  <div id="tool-menu" class="menu tool-menu" role="menu" aria-label="Więcej narzędzi" data-tr-aria-en="More tools" hidden></div>
+  <section class="center">
+    <div id="options" class="options" role="toolbar" aria-label="Opcje narzędzia" data-tr-aria-en="Tool options">
+      <span class="current-tool"><span id="tool-icon"></span><span id="tool-name"></span><kbd id="tool-key"></kbd></span>
+      <div class="option-group" id="shape-group" role="radiogroup" aria-label="Kształt pędzla" data-tr-aria-en="Brush shape">
+        <span data-tr-en="Shape">Kształt</span>
+        <div class="segmented small">
+          <button type="button" role="radio" data-shape="circle" aria-label="Koło" title="Koło (Q)" data-tr-aria-en="circle" data-tr-title-en="circle (Q)"><i data-icon="circle"></i></button>
+          <button type="button" role="radio" data-shape="square" aria-label="Kwadrat" title="Kwadrat (Q)" data-tr-aria-en="square" data-tr-title-en="square (Q)"><i data-icon="square"></i></button>
+          <button type="button" role="radio" data-shape="triangle" aria-label="Trójkąt" title="Trójkąt (Q)" data-tr-aria-en="triangle" data-tr-title-en="triangle (Q)"><i data-icon="triangle"></i></button>
+          <button type="button" role="radio" data-shape="ellipse" aria-label="Elipsa" title="Elipsa (Q)" data-tr-aria-en="ellipse" data-tr-title-en="ellipse (Q)"><i data-icon="ellipse"></i></button>
+        </div>
+      </div>
+      <div class="option-group" id="radius-group" role="group" aria-label="Promień pędzla" data-tr-aria-en="Brush radius">
+        <span data-tr-en="Radius">Promień</span>
+        <button id="radius-down" type="button" class="icon-button small" aria-label="Zmniejsz promień" title="Zmniejsz promień ([)" data-tr-aria-en="Decrease radius" data-tr-title-en="Decrease radius ([)"><i data-icon="minus"></i></button>
+        <output id="radius-value" class="mono">5</output>
+        <button id="radius-up" type="button" class="icon-button small" aria-label="Zwiększ promień" title="Zwiększ promień (])" data-tr-aria-en="Increase radius" data-tr-title-en="Increase radius (])"><i data-icon="plus"></i></button>
+      </div>
+      <div class="option-group" id="strength-group" role="radiogroup" aria-label="Siła narzędzia" data-tr-aria-en="Tool strength">
+        <span data-tr-en="Strength">Siła</span>
+        <div class="segmented small text">
+          <button type="button" role="radio" data-strength="0" data-tr-en="Weak">Słabo</button><button type="button" role="radio" data-strength="1" data-tr-en="Medium">Średnio</button><button type="button" role="radio" data-strength="2" data-tr-en="Strong">Mocno</button>
+        </div>
+      </div>
+      <div class="option-group" id="rect-group" role="radiogroup" aria-label="Rodzaj prostokąta" data-tr-aria-en="Rectangle type">
+        <div class="segmented small text">
+          <button type="button" role="radio" data-rect="filled" data-tr-en="Filled">Wypełniony</button><button type="button" role="radio" data-rect="outline" data-tr-en="Outline">Obrys</button>
+        </div>
+      </div>
+      <button id="replace-toggle" type="button" class="option-toggle" aria-pressed="false" title="Tryb zamiany (Z): nadpisuje tylko materiał pobrany pipetą" data-tr-title-en="Replace mode (Z): overwrites only the material picked with the pipette"><i data-icon="replace" data-size="15"></i><span data-tr-en="Replace">Zamiana</span><span class="swatch" hidden></span></button>
+      <div class="option-group" id="text-group" role="radiogroup" aria-label="Wielkość napisu" data-tr-aria-en="Caption size">
+        <span data-tr-en="Size">Wielkość</span>
+        <div class="segmented small text"><button type="button" role="radio" data-label-size="0" data-tr-en="Small">Mały</button><button type="button" role="radio" data-label-size="1" data-tr-en="Medium">Średni</button><button type="button" role="radio" data-label-size="2" data-tr-en="Large">Duży</button></div>
+        <button type="button" class="option-toggle" id="label-delete" hidden><i data-icon="clear" data-size="15"></i><span data-tr-en="Delete caption">Usuń napis</span></button>
+      </div>
+      <div class="option-group" id="decor-group" role="group" aria-label="Dekoracje" data-tr-aria-en="Decor">
+        <div id="decor-colors" class="decor-colors" role="radiogroup" aria-label="Kolor dekoracji" data-tr-aria-en="Decor colour"></div>
+        <label class="option-toggle decor-custom" title="Własny kolor" data-tr-title-en="Custom colour"><span data-tr-en="Custom…">Własny…</span><input id="decor-custom" type="color" value="#e3cd98"></label>
+        <label class="option-toggle"><input id="decor-show" type="checkbox" checked><span data-tr-en="Show layer">Pokaż warstwę</span></label>
+        <button type="button" class="option-toggle" id="decor-clear"><span data-tr-en="Clear decor">Wyczyść dekoracje</span></button>
+      </div>
+      <div class="option-group" id="select-group" role="group" aria-label="Zaznaczenie" data-tr-aria-en="Selection">
+        <span id="select-size" class="mono"></span>
+        <button type="button" class="option-toggle" data-sel="copy" title="Kopiuj (Ctrl+C)" data-tr-title-en="Copy (Ctrl+C)"><i data-icon="copy" data-size="15"></i><span data-tr-en="Copy">Kopiuj</span></button>
+        <button type="button" class="option-toggle" data-sel="cut" title="Wytnij (Ctrl+X)" data-tr-title-en="Cut (Ctrl+X)"><i data-icon="cut" data-size="15"></i><span data-tr-en="Cut">Wytnij</span></button>
+        <button type="button" class="option-toggle" data-sel="delete" title="Usuń (Del)" data-tr-title-en="Delete (Del)"><i data-icon="clear" data-size="15"></i><span data-tr-en="Delete">Usuń</span></button>
+        <button type="button" class="option-toggle" data-sel="stamp" title="Zapisz jako stempel (Ctrl+⇧+C)" data-tr-title-en="Save as stamp (Ctrl+⇧+C)"><i data-icon="stamp" data-size="15"></i><span data-tr-en="Stamp">Stempel</span></button>
+        <button type="button" class="option-toggle" data-sel="paste" title="Wklej (Ctrl+V)" data-tr-title-en="Paste (Ctrl+V)"><i data-icon="paste" data-size="15"></i><span data-tr-en="Paste">Wklej</span></button>
+      </div>
+      <div class="option-group" id="paste-group" role="group" aria-label="Stempel na kursorze" data-tr-aria-en="Stamp on the cursor">
+        <span id="paste-size" class="mono"></span>
+        <button type="button" class="option-toggle" data-paste="rotate" title="Obróć (R)" data-tr-title-en="Rotate (R)"><i data-icon="rotate" data-size="15"></i><span data-tr-en="Rotate">Obróć</span></button>
+        <button type="button" class="option-toggle" data-paste="flip" title="Odbij (Shift+R)" data-tr-title-en="Flip (Shift+R)"><i data-icon="flip" data-size="15"></i><span data-tr-en="Flip">Odbij</span></button>
+        <button type="button" class="option-toggle" data-paste="cancel" title="Anuluj (Esc)" data-tr-title-en="Cancel (Esc)"><span data-tr-en="Cancel">Anuluj</span></button>
+      </div>
+      <span id="tool-hint" class="hint"></span>
+    </div>
+    <main id="stage">
+      <div id="sheet">
+        <canvas id="field" tabindex="0" aria-label="Komora cząstek. Rysuj przeciągając. Klawiatura: strzałki przesuwają pędzel, Enter nakłada materiał." data-tr-aria-en="Particle chamber. Drag to draw. Keyboard: arrows move the brush, Enter applies material."></canvas>
+        <div id="cursor" hidden></div>
+        <div id="marquee" class="marquee" hidden></div>
+        <div id="labels" class="labels" aria-label="Napisy na planszy" data-tr-aria-en="Captions on the board"></div>
+        <div id="presence" class="presence" aria-hidden="true"></div>
+        <div id="edge-left" class="edge-bar left" hidden><i></i><span></span><small class="edge-signal" hidden></small></div>
+        <div id="edge-right" class="edge-bar right" hidden><i></i><span></span><small class="edge-signal" hidden></small></div>
+        <img id="stamp-ghost" class="stamp-ghost" alt="" hidden>
+      </div>
+      <svg id="ins-leader" class="ins-leader" hidden aria-hidden="true"><path/></svg>
+      <span id="ins-marker" class="ins-marker" hidden></span>
+      <div id="inspector" class="inspector" role="dialog" aria-label="Inspektor komórki" data-tr-aria-en="Cell inspector" hidden>
+        <div class="ins-head"><span class="mono ins-where"></span><button type="button" class="icon-button" data-ins="close" aria-label="Odepnij inspektor (Esc)" title="Odepnij (Esc)" data-tr-aria-en="Unpin inspector (Esc)" data-tr-title-en="Unpin (Esc)"><i data-icon="close" data-size="15"></i></button></div>
+        <div class="ins-what"><span class="ins-swatch"></span><span><b class="ins-name"></b><small class="ins-sub"></small></span></div>
+        <dl class="ins-facts"></dl>
+        <div class="ins-controls" hidden></div>
+        <div class="ins-chart"><svg viewBox="0 0 272 44" preserveAspectRatio="none" role="img" aria-label="Temperatura z ostatnich 10 sekund" data-tr-aria-en="Temperature over the last 10 seconds"><path class="ins-line"/><path class="ins-base" d="M0 43H272"/></svg><div><span data-tr-en="10 s ago">10 s temu</span><span data-tr-en="now">teraz</span></div></div>
+        <div class="ins-foot" data-tr-en="Ctrl + click pins another cell · Esc unpins">Ctrl + klik przypina inną komórkę · Esc odpina</div>
+      </div>
+      <div id="joining" class="joining" role="status" hidden><b>Pobieranie komory…</b><span></span></div>
+      <div id="probe-tip" class="probe-tip" hidden><span class="swatch"></span><b></b><span class="mono"></span><small class="mono"></small></div>
+      <span id="state" class="chip" hidden><i data-icon="pause"></i><span>Pauza</span><span class="muted" data-tr-en="· \".\" makes one step">· kropka robi jeden krok</span></span>
+      <div class="legend" id="legend" hidden></div>
+      <div class="minimap" id="minimap" title="Mapa komory: kliknij, żeby przesunąć widok" data-tr-title-en="Chamber map: click to move the view" hidden><canvas id="minimap-canvas" width="192" height="108" aria-hidden="true"></canvas><span id="minimap-frame"></span></div>
+      <button id="view-chip" type="button" class="view-chip" aria-haspopup="menu" aria-expanded="false"></button>
+      <div id="view-menu" class="view-menu" role="menu" aria-label="Widok symulacji" data-tr-aria-en="Simulation view"></div>
+      <div class="undo-pill" role="group" aria-label="Historia edycji" data-tr-aria-en="Edit history"><button id="undo-touch" type="button" aria-label="Cofnij" data-tr-aria-en="Undo"><i data-icon="undo"></i></button><button id="redo-touch" type="button" aria-label="Ponów" data-tr-aria-en="Redo"><i data-icon="redo"></i></button></div>
+      <div id="probe-chip" class="probe-chip" aria-live="off"></div>
+      <div class="zoom" role="group" aria-label="Powiększenie" data-tr-aria-en="Zoom"><button id="zoom-out" type="button" aria-label="Oddal" title="Oddal (−)" data-tr-aria-en="Zoom out" data-tr-title-en="Zoom out (−)"><i data-icon="minus"></i></button><output id="zoom-value" class="mono" aria-live="polite">100%</output><button id="zoom-in" type="button" aria-label="Przybliż" title="Przybliż (+ lub Ctrl + kółko)" data-tr-aria-en="Zoom in" data-tr-title-en="Zoom in (+ or Ctrl + wheel)"><i data-icon="plus"></i></button><span class="divider"></span><button id="zoom-fit" type="button" title="Dopasuj komorę do okna (0)" data-tr-title-en="Fit the chamber to the window (0)" data-tr-en="Fit">Dopasuj</button></div>
+    </main>
+  </section>
+  <aside id="settings" class="settings-panel" aria-labelledby="settings-title" hidden>
+    <div class="set-head"><div><h2 id="settings-title" data-tr-en="Simulation settings">Ustawienia symulacji</h2><p data-tr-en="They apply to the whole chamber at once.">Działają od razu na całą komorę.</p></div><button type="button" class="icon-button" data-set="close" aria-label="Zamknij ustawienia" data-tr-aria-en="Close settings"><i data-icon="close"></i></button></div>
+    <div class="set-lock" role="status" hidden><i data-icon="lock" data-size="17"></i><span></span></div>
+    <div class="set-body"></div>
+    <div class="set-foot"><span class="set-count"></span><button type="button" class="ghost" data-set="reset" data-tr-en="Restore defaults">Przywróć domyślne</button></div>
+  </aside>
+  <aside id="panel" class="panel" aria-label="Materiały" data-tr-aria-en="Materials">
+    <div class="sheet-head"><h2 data-tr-en="Materials">Materiały</h2><button id="panel-close" type="button" aria-label="Zamknij materiały" data-tr-aria-en="Close materials"><i data-icon="close"></i></button></div>
+    <div class="panel-head">
+      <div class="panel-title"><h2 data-tr-en="Materials">Materiały</h2><span id="palette-count"></span></div>
+      <label class="search"><i data-icon="search"></i><input id="search" type="search" autocomplete="off" placeholder="Szukaj: woda, krzem, tłok…" data-tr-placeholder-en="Search: water, silicon, piston…" aria-label="Szukaj materiału we wszystkich rodzinach" data-tr-aria-en="Search materials across all families"><kbd>/</kbd></label>
+      <div id="families" class="families" role="tablist" aria-label="Rodziny materiałów" data-tr-aria-en="Material families"></div>
+      <div id="palette-tabs" class="segmented palette-tabs" role="tablist" aria-label="Zakres palety" data-tr-aria-en="Palette scope">
+        <button type="button" role="tab" data-ptab="all"><span data-tr-en="All">Wszystkie</span> <span class="mono"></span></button><button type="button" role="tab" data-ptab="fav"><span data-tr-en="Favourites">Ulubione</span> <span class="mono"></span></button><button type="button" role="tab" data-ptab="recent"><span data-tr-en="Recent">Ostatnie</span> <span class="mono"></span></button>
+      </div>
+    </div>
+    <div id="materials" class="materials"></div>
+    <div class="card" id="card">
+      <div class="card-head"><span id="card-swatch" class="big-swatch"></span><div><h3 id="card-name"></h3><span id="card-meta"></span></div><button id="card-fav" type="button" class="icon-button outlined fav" aria-pressed="false" aria-label="Ulubiony" title="Ulubiony (*)" data-tr-aria-en="favourite" data-tr-title-en="favourite (*)"><i data-icon="star" data-size="16"></i></button></div>
+      <dl class="facts">
+        <div><dt data-tr-en="Density">Gęstość</dt><dd id="card-density" class="mono"></dd></div>
+        <div><dt data-tr-en="Starting temp.">Temp. startowa</dt><dd id="card-temp" class="mono"></dd></div>
+        <div><dt data-tr-en="Conductivity">Przewodność</dt><dd id="card-conduct" class="mono"></dd></div>
+        <div id="card-melts-row"><dt data-tr-en="Melting">Topnienie</dt><dd id="card-melts" class="mono"></dd></div>
+        <div><dt data-tr-en="Current">Prąd</dt><dd id="card-electric"></dd></div>
+      </dl>
+      <p id="card-info"></p>
+      <button id="card-more" type="button" class="link" aria-expanded="false" hidden data-tr-en="More">Więcej</button>
+    </div>
+  </aside>
+</div>
+
+<footer class="statusbar">
+  <span id="probe" class="mono probe-line"></span>
+  <span class="hint" data-tr-en="Shift + drag: line · right-click: eraser · wheel: radius · Ctrl + wheel: zoom · left Ctrl: read">Shift + przeciągnięcie: linia · PPM: gumka · kółko: promień · Ctrl + kółko: zoom · lewy Ctrl: odczyt</span>
+  <span id="particles" class="mono"></span>
+  <span id="fps" class="mono"></span>
+  <span id="steps" data-tr-en="40 steps/s">40 kroków/s</span>
+</footer>
+
+<div class="dock" id="dock">
+  <div class="dock-row">
+    <button id="material-button" type="button" class="material-button" aria-haspopup="dialog" aria-expanded="false" aria-controls="panel"><span id="dock-swatch" class="big-swatch"></span><span class="label"><b id="dock-name"></b><small id="dock-family"></small></span><i data-icon="chevron" style="transform:rotate(180deg)"></i></button>
+    <div class="stepper" role="group" aria-label="Promień pędzla" data-tr-aria-en="Brush radius"><button id="dock-radius-down" type="button" aria-label="Zmniejsz promień" data-tr-aria-en="Decrease radius"><i data-icon="minus"></i></button><output id="dock-radius" class="mono">5</output><button id="dock-radius-up" type="button" aria-label="Zwiększ promień" data-tr-aria-en="Increase radius"><i data-icon="plus"></i></button></div>
+    <button id="dock-shape" type="button" class="dock-shape" aria-label="Kształt pędzla: koło. Stuknij, żeby zmienić" data-tr-aria-en="Brush shape: circle. Tap to change"></button>
+  </div>
+  <div id="dock-tools" class="dock-tools" role="group" aria-label="Narzędzia" data-tr-aria-en="Tools"></div>
+</div>
+<div id="scrim" class="scrim"></div>
+<div id="tools-sheet" class="tools-sheet" role="dialog" aria-label="Narzędzia" data-tr-aria-en="Tools">
+  <div class="sheet-head"><h2 data-tr-en="Tools">Narzędzia</h2><button id="tools-close" type="button" aria-label="Zamknij narzędzia" data-tr-aria-en="Close tools"><i data-icon="close"></i></button></div>
+  <h3 data-tr-en="Drawing">Rysowanie</h3><div id="tools-grid-draw" class="grid"></div>
+  <h3 data-tr-en="Editing">Edycja</h3><div id="tools-grid-edit" class="grid"></div>
+  <h3 data-tr-en="Fields">Pola</h3><div id="tools-grid-field" class="grid"></div>
+  <h3 data-tr-en="More">Więcej</h3><div id="tools-grid-more" class="grid"></div>
+</div>
+
+<dialog id="main-menu" class="main-menu" aria-labelledby="menu-title">
+  <div class="mm-head">
+    <div class="mm-brand"><img src="./mark.svg" alt=""><div><h2 id="menu-title">Pyre</h2><p data-tr-en="the matter laboratory">laboratorium materii</p></div></div>
+    <span class="mm-conn" role="status"></span>
+    <button type="button" class="icon-button" data-mm="close" aria-label="Zamknij menu" data-tr-aria-en="Close menu"><i data-icon="close"></i></button>
+  </div>
+  <div class="mm-body">
+    <section class="mm-left">
+      <div class="mm-room"><span class="mm-room-label"></span><div class="mm-people"></div></div>
+      <div class="mm-recent" hidden><h3 data-tr-en="Recently">Ostatnio</h3><div class="mm-recent-card"><img alt=""><div><b></b><small></small></div><button type="button" class="ghost" data-mm="continue" data-tr-en="Continue">Kontynuuj</button></div></div>
+      <div class="mm-running" hidden><h3 data-tr-en="Game in progress">Gra trwa</h3><p></p><div><button type="button" class="primary" data-mm="join" data-tr-en="Join the game">Dołącz do gry</button></div></div>
+      <h3 class="mm-new" data-tr-en="New game">Nowa gra</h3>
+      <div class="mm-modes" role="radiogroup" aria-label="Tryb gry" data-tr-aria-en="Game mode"></div>
+      <p class="mm-who"></p>
+      <div class="mm-actions"><button type="button" class="ghost" data-mm="scene" data-tr-en="Choose a scene…">Wybierz scenę…</button><button type="button" class="primary" data-mm="start" data-tr-en="Start">Zacznij</button></div>
+    </section>
+    <aside class="mm-right">
+      <div class="mm-preview"><img alt=""><span></span></div>
+      <p class="mm-mode-text"></p>
+      <div class="mm-links"><button type="button" class="ghost" data-mm="library"><i data-icon="folder" data-size="16"></i><span data-tr-en="Saves and stamps">Zapisy i stemple</span></button><button type="button" class="ghost" data-mm="settings"><i data-icon="sliders" data-size="16"></i><span data-tr-en="Settings">Ustawienia</span></button><button type="button" class="ghost" data-mm="help" data-tr-en="Shortcuts">Skróty</button></div>
+    </aside>
+  </div>
+</dialog>
+<dialog id="scene-picker" class="scene-picker" aria-labelledby="scene-picker-title">
+  <div class="picker-head">
+    <div><h2 id="scene-picker-title" data-tr-en="Start scene">Scena startowa</h2><p data-tr-en="Pick an experiment or start from an empty chamber.">Wybierz eksperyment albo zacznij od pustej komory.</p></div>
+    <button type="button" class="icon-button" data-picker="close" aria-label="Zamknij" data-tr-aria-en="Close"><i data-icon="close"></i></button>
+  </div>
+  <div class="picker-body">
+    <div class="picker-column">
+      <div role="listbox" aria-label="Sceny" data-tr-aria-en="Scenes" class="picker-list"></div>
+      <button type="button" class="picker-file" data-picker="library"><span class="thumb file"><i data-icon="disk"></i></span><span class="label"><b data-tr-en="From the library…">Z biblioteki…</b><small data-tr-en="chambers saved in this browser">komory zapisane w tej przeglądarce</small></span></button>
+      <button type="button" class="picker-file" data-picker="file"><span class="thumb file"><i data-icon="folder"></i></span><span class="label"><b data-tr-en="From a save…">Z zapisu…</b><small data-tr-en=".osyp file from disk">plik .osyp z dysku</small></span></button>
+    </div>
+    <div class="picker-detail">
+      <div class="picker-preview"><img alt="" hidden><span data-tr-en="Just the chamber frame">Sama rama komory</span></div>
+      <div class="picker-text"><h3></h3><p></p></div>
+      <div class="picker-error" role="alert" hidden></div>
+      <div class="picker-actions">
+        <span class="note" data-tr-en="The current chamber will be replaced. You can undo this with Ctrl+Z.">Obecna komora zostanie zastąpiona. Cofniesz to przez Ctrl+Z.</span>
+        <button type="button" class="ghost" data-picker="close" data-tr-en="Cancel">Anuluj</button>
+        <button type="button" class="primary" data-picker="start" data-tr-en="Start this scene">Zacznij tę scenę</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+<dialog id="library" class="library" aria-labelledby="library-title">
+  <div class="lib-head">
+    <h2 id="library-title" data-tr-en="Library">Biblioteka</h2>
+    <div class="segmented lib-tabs" role="tablist" aria-label="Rodzaj zapisów" data-tr-aria-en="Save type">
+      <button type="button" role="tab" data-lib-tab="saves"><span data-tr-en="Chambers">Komory</span> <span class="mono">0</span></button><button type="button" role="tab" data-lib-tab="stamps"><span data-tr-en="Stamps">Stemple</span> <span class="mono">0</span></button>
+    </div>
+    <span class="lib-store"></span>
+    <button type="button" class="icon-button lib-phone" data-lib="import" aria-label="Importuj plik .osyp" data-tr-aria-en="Import a .osyp file"><i data-icon="open"></i></button>
+    <button type="button" class="icon-button" data-lib="close" aria-label="Zamknij" data-tr-aria-en="Close"><i data-icon="close"></i></button>
+  </div>
+  <div class="lib-tools">
+    <label class="search lib-search"><i data-icon="search"></i><input type="search" autocomplete="off" placeholder="Szukaj po nazwie lub scenie" data-tr-placeholder-en="Search by name or scene" aria-label="Szukaj zapisu po nazwie lub scenie" data-tr-aria-en="Search saves by name or scene"></label>
+    <select class="lib-sort" aria-label="Kolejność zapisów" data-tr-aria-en="Save order"><option value="updated" data-tr-en="Recently changed">Ostatnio zmienione</option><option value="name" data-tr-en="Name A–Z">Nazwa A–Z</option><option value="size" data-tr-en="Largest">Największe</option></select>
+    <button type="button" class="ghost lib-desk" data-lib="import" data-tr-en="Import .osyp…">Importuj .osyp…</button>
+    <button type="button" class="primary lib-desk" data-lib="save" data-tr-en="Save the current chamber">Zapisz obecną komorę</button>
+  </div>
+  <div class="lib-alert" role="alert" hidden></div>
+  <div class="lib-list" role="list"></div>
+  <div class="lib-stamps" hidden>
+    <div class="lib-grid"></div>
+    <p class="lib-stamps-empty" hidden data-tr-en="No stamps yet.">Nie masz jeszcze stempli.</p>
+    <p class="lib-stamps-hint" data-tr-en="A click pastes the stamp at the cursor (like Ctrl+V). New stamp: select an area (S) and press Ctrl+Shift+C.">Klik wkleja stempel na kursorze (jak Ctrl+V). Nowy stempel: zaznacz fragment (S) i naciśnij Ctrl+Shift+C.</p>
+  </div>
+  <div class="lib-empty" hidden>
+    <i data-icon="folder" data-size="26"></i>
+    <b data-tr-en="The library is empty">Biblioteka jest pusta</b>
+    <span data-tr-en="Save the current chamber to return to it later, or import a .osyp file from someone on the channel.">Zapisz obecną komorę, żeby wrócić do niej później, albo zaimportuj plik .osyp od kogoś z kanału.</span>
+    <div><button type="button" class="primary" data-lib="save"><span data-tr-en="Save chamber">Zapisz komorę</span> <kbd>Ctrl+S</kbd></button><button type="button" class="ghost" data-lib="import" data-tr-en="Import .osyp…">Importuj .osyp…</button></div>
+    <small data-tr-en="You can also drop .osyp files on the board.">Pliki .osyp można też upuścić na planszę.</small>
+  </div>
+  <div class="lib-foot"><button type="button" class="primary" data-lib="save" data-tr-en="Save the current chamber">Zapisz obecną komorę</button></div>
+</dialog>
+<dialog id="chamber-map" class="chamber-map" aria-labelledby="chamber-map-title">
+  <div class="map-head">
+    <div><h2 id="chamber-map-title" data-tr-en="Chamber map">Mapa komór</h2><p data-tr-en="A ring of linked chambers. A view-only window.">Pierścień połączonych komór. Okno tylko do oglądania.</p></div>
+    <button type="button" class="icon-button" data-map="close" aria-label="Zamknij" data-tr-aria-en="Close"><i data-icon="close"></i></button>
+  </div>
+  <div id="map-ring" class="map-ring"></div>
+</dialog>
+<dialog id="restore" class="restore" aria-labelledby="restore-title">
+  <img alt="Ostatni stan komory" data-tr-alt-en="Latest chamber state">
+  <div><h3 id="restore-title" data-tr-en="Restore the unsaved session?">Przywrócić niezapisaną sesję?</h3><p></p></div>
+  <div class="restore-actions"><button type="button" class="ghost" data-restore="fresh" data-tr-en="Start fresh">Zacznij od nowa</button><button type="button" class="primary" data-restore="restore" data-tr-en="Restore">Przywróć</button></div>
+</dialog>
+<dialog id="confirm" class="confirm" aria-labelledby="confirm-title">
+  <h3 id="confirm-title"></h3><p></p>
+  <div class="confirm-actions"><button type="button" class="ghost" data-confirm="cancel" data-tr-en="Cancel">Anuluj</button><button type="button" class="danger" data-confirm="ok"></button></div>
+</dialog>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<dialog id="dialog"><form method="dialog"><div class="dialog-head"><h2 id="dialog-title"></h2><button value="cancel" class="icon-button" aria-label="Zamknij" data-tr-aria-en="Close"><i data-icon="close"></i></button></div><div id="dialog-body"></div><div class="dialog-actions" id="dialog-actions"></div></form></dialog>
+<script type="module" src="./src/main.js"></script>
+</body></html>

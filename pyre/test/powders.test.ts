@@ -1,0 +1,271 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { World } from '../src/world.ts';
+import { M, materials } from '../src/materials.ts';
+import { melting } from '../src/properties.ts';
+import { browse, families } from '../src/palette.ts';
+
+const advance = (w: World, steps: number) => { for (let n = 0; n < steps; n++) w.step(); };
+const count = (w: World, k: number) => w.kind.reduce((n, v) => n + Number(v === k), 0);
+const floor = (w: World, k = M.rock) => { for (let x = 0; x < w.width; x++) w.set((w.height - 1) * w.width + x, k); };
+
+test('"Sypkie" lists every powder of the palette, new ones included', () => {
+  const powders = browse(families[0]);
+  const all = families.flatMap(f => f.items).filter(m => materials[m].phase === 'powder');
+  assert.deepEqual(powders, all);
+  for (const m of [M.shards, M.clay, M.sawdust, M.snow, M.filings, M.quartzDust, M.seed, M.tungstenGrit, M.silicon, M.crushedCoal, M.gunpowder, M.thermite,
+    M.dust, M.cement, M.lithium, M.magnesium, M.antiPowder, M.uranium, M.fusePowder, M.firework, M.yeast, M.deadYeast, M.freezePowder, M.ash])
+    assert.ok(powders.includes(m), `${materials[m].name} shows under Sypkie`);
+  assert.ok(!powders.includes(M.spark), 'the reaction-born spark is not in the palette');
+});
+
+test('dust: a grain in the air flashes and pushes the air, a heap only burns', () => {
+  const cloud = new World(20, 20);
+  cloud.set(10 * 20 + 10, M.dust, 200);
+  const a = cloud.air.map[10 * 20 + 10];
+  cloud.step();
+  assert.equal(cloud.kind.includes(M.dust), false);
+  assert.ok(cloud.kind.includes(M.fire));
+  assert.ok(cloud.air.pressure[a] > .5, 'a dust cloud explodes');
+  const heap = new World(20, 20);
+  floor(heap);
+  for (let x = 5; x < 15; x++) for (let y = 15; y < 19; y++) heap.set(y * 20 + x, M.dust);
+  heap.set(18 * 20 + 10, M.fire);
+  advance(heap, 3);
+  assert.ok(count(heap, M.fire) > 0, 'a heap catches fire from a flame');
+  assert.ok(materials[M.dust].density < 2, 'dust is light enough for the wind');
+});
+
+test('cement takes up water and sets into concrete; concrete cracks on a shock and melts like rock', () => {
+  const w = new World(10, 10);
+  floor(w);
+  w.set(8 * 10 + 4, M.cement);
+  w.set(8 * 10 + 5, M.water);
+  advance(w, 5);
+  assert.equal(count(w, M.water), 0, 'the water was taken up');
+  advance(w, 210);
+  assert.equal(count(w, M.concrete), 1, 'about five seconds later it is concrete');
+  const shock = new World(4, 4);
+  shock.set(5, M.concrete);
+  shock.step();
+  shock.air.pressure.fill(3);
+  shock.step();
+  assert.equal(count(shock, M.concrete), 0);
+  assert.equal(count(shock, M.gravel), 1, 'a 3 j.u. jump crushes it to gravel');
+  assert.equal(melting[M.concrete]?.result, M.rock);
+});
+
+test('lithium floats, splits water into hydrogen, heats up and catches fire', () => {
+  assert.ok(materials[M.lithium].density < materials[M.water].density);
+  const w = new World(12, 12);
+  floor(w);
+  for (let x = 0; x < 12; x++) for (let y = 6; y < 11; y++) w.set(y * 12 + x, M.water);
+  w.set(5 * 12 + 6, M.lithium);
+  let hydrogen = false, fire = false;
+  for (let n = 0; n < 200 && !(hydrogen && fire); n++) {
+    w.step();
+    hydrogen ||= w.kind.includes(M.hydrogen);
+    fire ||= w.kind.includes(M.fire) || w.kind.includes(M.steam);
+  }
+  assert.ok(hydrogen, 'water next to lithium became hydrogen');
+  assert.ok(fire, 'the heated lithium went up in flames');
+});
+
+test('magnesium burns white-hot, throws light, does not mind water and leaves ash', () => {
+  // A one-cell channel of water with the magnesium in the middle.
+  const w = new World(20, 12);
+  floor(w);
+  for (let y = 4; y < 11; y++) { w.set(y * 20 + 8, M.rock); w.set(y * 20 + 12, M.rock); }
+  for (let y = 4; y < 11; y++) for (let x = 9; x < 12; x++) w.set(y * 20 + x, M.water);
+  w.set(10 * 20 + 10, M.magnesium, 1500);
+  let light = 0, hydrogen = false;
+  for (let n = 0; n < 40; n++) {
+    w.step();
+    light = Math.max(light, w.light.count);
+    hydrogen ||= w.kind.includes(M.hydrogen);
+  }
+  const burning = w.kind.indexOf(M.magnesium);
+  assert.ok(burning >= 0 && w.temp[burning] >= 2800, 'it burns at about 2800 °C');
+  assert.ok(light > 0, 'and sends out light rays');
+  assert.ok(hydrogen, 'water beside it turns to hydrogen instead of putting it out');
+  advance(w, 200);
+  assert.ok(w.kind.includes(M.ash) && !w.kind.includes(M.magnesium), 'four seconds later only ash is left');
+});
+
+test('antipowder falls up, and fire cools it instead of heating it', () => {
+  const w = new World(5, 20);
+  w.set(15 * 5 + 2, M.antiPowder);
+  advance(w, 40);
+  assert.ok(w.kind.indexOf(M.antiPowder) < 10, `it gathered at the ceiling (cell ${w.kind.indexOf(M.antiPowder)})`);
+  // Antipowder at the ceiling, a flame rising against it from below.
+  const c = new World(5, 5);
+  c.set(2, M.antiPowder, 20);
+  c.set(7, M.fire);
+  advance(c, 3);
+  assert.ok(c.temp[c.kind.indexOf(M.antiPowder)] < -20, 'the flame took 200 °C away instead of heating it');
+  assert.equal(c.kind.includes(M.fire), false, 'and died down');
+});
+
+test('uranium warms under positive air pressure only', () => {
+  const w = new World(8, 8);
+  w.configure({ air: 'frozen' });
+  floor(w);
+  w.set(6 * 8 + 2, M.uranium);
+  w.air.pressure.fill(4);
+  advance(w, 20);
+  assert.ok(w.temp[w.kind.indexOf(M.uranium)] > 60);
+  const calm = new World(8, 8);
+  floor(calm);
+  calm.set(6 * 8 + 2, M.uranium);
+  advance(calm, 20);
+  assert.ok(Math.abs(calm.temp[calm.kind.indexOf(M.uranium)] - 20) < 1);
+});
+
+test('fuse powder burns slowly and visibly, cell by cell', () => {
+  const W = 30;
+  const w = new World(W, 4);
+  floor(w);
+  for (let x = 2; x < 22; x++) w.set(2 * W + x, M.fusePowder);
+  w.temp[2 * W + 2] = 500; // lit at one end
+  advance(w, 60);
+  const left = count(w, M.fusePowder);
+  assert.ok(left > 10 && left < 20, `after 1,5 s the fire has crept only a few cells (${left} of 20 left)`);
+  advance(w, 400);
+  assert.equal(count(w, M.fusePowder), 0, 'in the end the whole fuse burned');
+});
+
+test('a lit firework rises, then bursts into coloured sparks that light what they hit', () => {
+  const w = new World(30, 40);
+  floor(w);
+  const start = 37 * 30 + 15;
+  w.set(start, M.firework, 450);
+  let top = 37, sparks = 0;
+  for (let n = 0; n < 40; n++) {
+    w.step();
+    const at = w.kind.indexOf(M.firework);
+    if (at >= 0) top = Math.min(top, Math.floor(at / 30));
+    sparks = Math.max(sparks, count(w, M.spark));
+  }
+  assert.ok(top < 30, `it shot up (highest row ${top})`);
+  assert.ok(sparks >= 10, `and burst into ${sparks} sparks`);
+  const touch = new World(5, 5);
+  touch.set(12, M.wood);
+  touch.set(13, M.spark);
+  touch.step();
+  assert.equal(count(touch, M.wood), 0, 'a spark sets the wood it touches alight');
+});
+
+test('yeast grows into warm water and dies when hot', () => {
+  const w = new World(10, 10);
+  floor(w);
+  for (let x = 0; x < 10; x++) for (let y = 5; y < 9; y++) w.set(y * 10 + x, M.water, 37);
+  w.set(4 * 10 + 5, M.yeast, 37);
+  w.configure({ ambient: 37 });
+  advance(w, 600);
+  assert.ok(count(w, M.yeast) > 1, `the yeast grew (${count(w, M.yeast)})`);
+  const hotYeast = new World(4, 4);
+  hotYeast.set(5, M.yeast, 80);
+  hotYeast.step();
+  assert.equal(count(hotYeast, M.deadYeast), 1, 'above 60 °C yeast dies');
+});
+
+test('freezing powder turns water into −40 °C ice until its cold is spent, then becomes snow', () => {
+  // A grain inside water freezes a neighbour every step.
+  const w = new World(9, 9);
+  for (let i = 0; i < 81; i++) w.set(i, M.water);
+  w.set(40, M.freezePowder);
+  w.step();
+  assert.equal(count(w, M.ice), 1, 'a neighbour froze');
+  assert.equal(w.temp[w.kind.indexOf(M.ice)], -40, 'into −40 °C ice');
+  advance(w, 3);
+  const grain = w.kind.indexOf(M.freezePowder);
+  assert.equal(w.content[grain], 4, 'eight cells of cold, four used (small ice melts back in warm water)');
+  // The last cell of cold spent: the grain is plain snow.
+  const spent = new World(5, 5);
+  spent.set(12, M.freezePowder);
+  spent.content[12] = 1;
+  spent.set(13, M.brine);
+  spent.step();
+  assert.equal(count(spent, M.ice), 1, 'brine freezes too');
+  assert.equal(count(spent, M.snow), 1);
+  assert.equal(count(spent, M.freezePowder), 0);
+});
+
+test('burnt wood sometimes leaves ash', () => {
+  const W = 30;
+  const w = new World(W, 12);
+  floor(w);
+  for (let x = 2; x < 28; x++) for (let y = 7; y < 11; y++) w.set(y * W + x, M.wood, 500);
+  let ash = 0;
+  for (let n = 0; n < 600; n++) { w.step(); ash = Math.max(ash, count(w, M.ash)); }
+  assert.ok(ash > 0, 'some flames left ash instead of only smoke');
+});
+
+test('sand and gravel weigh the same, so the two grains stack as layers', () => {
+  const W = 12, H = 24;
+  const onSand = new World(W, H);
+  floor(onSand);
+  for (let x = 0; x < W; x++) for (let y = 12; y < H - 1; y++) onSand.set(y * W + x, M.sand);
+  onSand.set(6, M.gravel);
+  advance(onSand, 120);
+  assert.equal(onSand.kind.indexOf(M.gravel), 11 * W + 6, 'the gravel grain rides on the sand bed');
+  const onGravel = new World(W, H);
+  floor(onGravel);
+  for (let x = 0; x < W; x++) for (let y = 12; y < H - 1; y++) onGravel.set(y * W + x, M.gravel);
+  onGravel.set(6, M.sand);
+  advance(onGravel, 120);
+  assert.equal(onGravel.kind.indexOf(M.sand), 11 * W + 6, 'a sand grain rests on the gravel bed too');
+});
+
+test('a genuinely heavier grain still ploughs down through the lighter powder', () => {
+  const W = 12, H = 24;
+  const w = new World(W, H);
+  floor(w);
+  for (let x = 0; x < W; x++) for (let y = 12; y < H - 1; y++) w.set(y * W + x, M.salt);
+  w.set(6, M.gravel);
+  advance(w, 300);
+  assert.equal((w.kind.indexOf(M.gravel) / W) | 0, H - 2, 'the gravel sank through the salt down to the floor');
+});
+
+test('a sawdust bed vetoes every powder but still lets the water soak through', () => {
+  const W = 12, H = 24;
+  const w = new World(W, H);
+  floor(w);
+  for (let x = 0; x < W; x++) for (let y = 12; y < H - 1; y++) w.set(y * W + x, M.sawdust);
+  w.set(2, M.gravel);
+  w.set(9, M.filings);
+  w.set(3 * W + 6, M.water);
+  w.set(3 * W + 7, M.water);
+  advance(w, 250);
+  assert.equal(w.kind.indexOf(M.gravel), 11 * W + 2, 'gravel floats on the chips');
+  assert.equal(w.kind.indexOf(M.filings), 11 * W + 9, 'iron filings float on them too');
+  let deep = false;
+  for (let i = 0; i < w.kind.length; i++) if (w.kind[i] === M.water && ((i / W) | 0) >= 20) deep = true;
+  assert.ok(deep, 'the water still sinks through the sawdust (only powders are vetoed)');
+});
+
+test('nothing displaces a gel pool, yet the gel itself still flows down through water', () => {
+  const W = 12, H = 24;
+  const pool = new World(W, H);
+  floor(pool);
+  for (let x = 0; x < W; x++) for (let y = 18; y < H - 1; y++) pool.set(y * W + x, M.gel);
+  pool.set(2, M.sand);
+  pool.set(6, M.salt);
+  pool.set(10, M.filings);
+  advance(pool, 300);
+  for (let i = 0; i < pool.kind.length; i++) {
+    const y = (i / W) | 0;
+    if (pool.kind[i] === M.gel) assert.ok(y >= 18, 'no gel was pushed above the pool surface');
+    if (pool.kind[i] === M.sand || pool.kind[i] === M.salt || pool.kind[i] === M.filings)
+      assert.ok(y < 18, 'every grain stays on top of the gel');
+  }
+  const sink = new World(W, H);
+  floor(sink);
+  for (let x = 0; x < W; x++) for (let y = 18; y < H - 1; y++) sink.set(y * W + x, M.water);
+  sink.set(5, M.gel);
+  sink.set(6, M.gel);
+  advance(sink, 250);
+  let deep = false;
+  for (let i = 0; i < sink.kind.length; i++) if (sink.kind[i] === M.gel && ((i / W) | 0) >= 20) deep = true;
+  assert.ok(deep, 'the veto is one-way: heavier gel still trades down with lighter water');
+});

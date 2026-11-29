@@ -1,0 +1,236 @@
+import { clampTemperature } from './temperature.ts';
+import { M, materials } from './materials.ts';
+
+export const MAX_RAYS = 4096;
+// A component wired with conduct: 0 is a cold instrument shell: the ray dies
+// inside it exactly like in the laboratory wall, without a single degree.
+const radiationCold = Uint8Array.from(materials, m => m.conduct === 0 ? 1 : 0);
+const index = Float32Array.from(materials, (_, k) => {
+  switch (k) {
+    case M.empty:
+    case M.steam:
+    case M.fog:
+    case M.oxygen:
+    case M.co2:
+    case M.nitrogen:
+    case M.nobleGas:
+    case M.hydrogen:
+      return 1;
+    case M.water:
+    case M.distilled:
+    case M.brine:
+    case M.soda:
+    case M.ice:
+      return 1.33;
+    case M.grate:
+      // An open mesh: the beam walks straight through the empty eyes.
+      return 1;
+    case M.gravWall:
+    case M.gravPump:
+      // Opaque laboratory components: the ray dies inside them.
+      return 0;
+    case M.glass:
+    case M.filter:
+      return 1.5;
+    case M.quartz:
+      return 1.55;
+    default:
+      return 0;
+  }
+});
+const reflective = new Set<number>([M.gold, M.iron, M.metal, M.tungsten, M.platinum]);
+export const filterBands = (t: number) => (t < 0 ? 1 : t < 80 ? 2 : 4);
+
+// Quartz scatters a ray by a small angle picked from the crystal's shade. The
+// sine and cosine come from a Taylor table built with + and * only, which are
+// exactly rounded everywhere, so every browser bends the ray identically
+// (Math.sin and Math.cos may differ in the last bit between engines).
+// |angle| <= 0.18 rad keeps the truncation error below 1e-11.
+const SCATTER_COS = new Float64Array(256);
+const SCATTER_SIN = new Float64Array(256);
+for (let shade = 0; shade < 256; shade++) {
+  const a = (shade / 255 - 0.5) * 0.36, a2 = a * a;
+  SCATTER_COS[shade] = 1 - a2 / 2 * (1 - a2 / 12 * (1 - a2 / 30 * (1 - a2 / 56)));
+  SCATTER_SIN[shade] = a * (1 - a2 / 6 * (1 - a2 / 20 * (1 - a2 / 42 * (1 - a2 / 72))));
+}
+
+// Packets have subpixel positions and their own layer, so a ray and a glass
+// particle can occupy the same cell. Visit every face crossed during a step.
+// The whole photon pool lives in one struct of arrays: emit() and step() never
+// allocate, so a full 4096-ray frame costs the garbage collector nothing.
+export class Light {
+  readonly bands: Uint8Array;
+  // Bands that reached a photocell cell this step, so the world can turn light
+  // back into an electrical pulse after step() returns.
+  readonly hit: Uint8Array;
+  // The live rays; snapshots carry them, so a resumed chamber keeps its beams.
+  readonly x = new Float32Array(MAX_RAYS);
+  readonly y = new Float32Array(MAX_RAYS);
+  readonly dx = new Float32Array(MAX_RAYS);
+  readonly dy = new Float32Array(MAX_RAYS);
+  readonly bandsOf = new Uint8Array(MAX_RAYS);
+  readonly life = new Uint16Array(MAX_RAYS);
+  count = 0;
+  // Rays a photocell absorbed during the current step; lets the world skip the
+  // scan whenever nothing was hit.
+  absorbed = 0;
+  private readonly width: number;
+  private readonly height: number;
+  constructor(width: number, height: number) {
+    this.width = width;
+    this.height = height;
+    this.bands = new Uint8Array(width * height);
+    this.hit = new Uint8Array(width * height);
+  }
+
+  emit(x: number, y: number, dx: number, dy: number, bands = 7) {
+    if (this.count >= MAX_RAYS || x < 0 || y < 0 || x >= this.width || y >= this.height) return;
+    const length = Math.sqrt(dx * dx + dy * dy);
+    if (!length) return;
+    const n = this.count++;
+    this.x[n] = x;
+    this.y[n] = y;
+    this.dx[n] = dx / length;
+    this.dy[n] = dy / length;
+    this.bandsOf[n] = bands;
+    this.life[n] = 160;
+  }
+
+  reset() {
+    this.count = 0;
+    this.absorbed = 0;
+    this.bands.fill(0);
+    this.hit.fill(0);
+    this.lit = false;
+  }
+
+  step(kind: Uint8Array, temp: Float64Array | Float32Array, shade: Uint8Array) {
+    this.hit.fill(0);
+    this.absorbed = 0;
+    if (!this.count) {
+      if (this.lit) {
+        this.bands.fill(0);
+        this.lit = false;
+      }
+      return;
+    }
+    this.bands.fill(0);
+    this.lit = true;
+    let kept = 0;
+    for (let n = 0; n < this.count; n++) {
+      const life = this.life[n] - 1;
+      if (!life || !this.trace(n, kind, temp, shade)) continue;
+      // In-place compaction: survivors slide down over the dead slots.
+      if (kept !== n) {
+        this.x[kept] = this.x[n];
+        this.y[kept] = this.y[n];
+        this.dx[kept] = this.dx[n];
+        this.dy[kept] = this.dy[n];
+        this.bandsOf[kept] = this.bandsOf[n];
+      }
+      this.life[kept] = life;
+      kept++;
+    }
+    this.count = kept;
+  }
+  lit = false;
+
+  // A photocell reads the band packet and swallows the ray, giving back a
+  // token amount of warmth for the absorbed light.
+  private catchesLight(i: number, kind: Uint8Array, bands: number, temp: Float64Array | Float32Array) {
+    if (kind[i] !== M.photocell || !bands) return false;
+    this.hit[i] |= bands;
+    this.absorbed++;
+    temp[i] = clampTemperature(temp[i] + .5);
+    return true;
+  }
+
+  private trace(k: number, kind: Uint8Array, temp: Float64Array | Float32Array, shade: Uint8Array) {
+    let x = Math.floor(this.x[k]),
+      y = Math.floor(this.y[k]),
+      px = this.x[k],
+      py = this.y[k],
+      vx = this.dx[k],
+      vy = this.dy[k],
+      bands = this.bandsOf[k];
+    let time = 4;
+    for (let face = 0; time > 0.00001 && face < 20; face++) {
+      const i = y * this.width + x;
+      if (this.catchesLight(i, kind, bands, temp)) return false;
+      const n1 = index[kind[i]];
+      if (kind[i] === M.filter) bands &= filterBands(temp[i]);
+      if (!n1 || !bands) {
+        // The laboratory wall and the gravity shield swallow the ray without
+        // warming up at all.
+        if (!radiationCold[kind[i]]) temp[i] = clampTemperature(temp[i] + 1);
+        return false;
+      }
+      this.bands[i] |= bands;
+      const sx = Math.sign(vx),
+        sy = Math.sign(vy);
+      const tx = sx ? (x + Number(sx > 0) - px) / vx : Infinity;
+      const ty = sy ? (y + Number(sy > 0) - py) / vy : Infinity;
+      const hitX = tx <= ty,
+        distance = Math.min(tx, ty);
+      if (distance * n1 > time) {
+        px += (vx * time) / n1;
+        py += (vy * time) / n1;
+        break;
+      }
+      px += vx * distance;
+      py += vy * distance;
+      time -= distance * n1;
+      const nx = x + (hitX ? sx : 0),
+        ny = y + (hitX ? 0 : sy);
+      if (nx < 0 || ny < 0 || nx >= this.width || ny >= this.height) return false;
+      const j = ny * this.width + nx,
+        next = kind[j],
+        n2 = index[next];
+      if (this.catchesLight(j, kind, bands, temp)) return false;
+      const tangent = n2 ? ((hitX ? vy : vx) * n1) / n2 : 0;
+      if (reflective.has(next) || Math.abs(tangent) > 1) {
+        if (hitX) vx *= -1;
+        else vy *= -1;
+      } else {
+        if (next === M.filter) bands &= filterBands(temp[j]);
+        if (!n2 || !bands) {
+          if (!radiationCold[next]) temp[j] = clampTemperature(temp[j] + 2);
+          return false;
+        }
+        if (n1 !== n2) {
+          const normal = Math.sqrt(Math.max(0, 1 - tangent * tangent));
+          if (hitX) {
+            vx = sx * normal;
+            vy = tangent;
+          } else {
+            vy = sy * normal;
+            vx = tangent;
+          }
+          if (next === M.quartz) {
+            const cos = SCATTER_COS[shade[j]], sin = SCATTER_SIN[shade[j]];
+            const ux = vx * cos - vy * sin;
+            const uy = vx * sin + vy * cos;
+            if ((hitX ? ux * sx : uy * sy) > 0) {
+              vx = ux;
+              vy = uy;
+            }
+          }
+        }
+      }
+      // Stay strictly inside the chosen cell even on a grid corner.
+      const reflected = reflective.has(next) || Math.abs(tangent) > 1;
+      const cx = reflected ? x : nx,
+        cy = reflected ? y : ny;
+      x = cx;
+      y = cy;
+      px = Math.max(cx + 1e-6, Math.min(cx + 1 - 1e-6, px));
+      py = Math.max(cy + 1e-6, Math.min(cy + 1 - 1e-6, py));
+    }
+    this.x[k] = px;
+    this.y[k] = py;
+    this.dx[k] = vx;
+    this.dy[k] = vy;
+    this.bandsOf[k] = bands;
+    return true;
+  }
+}
