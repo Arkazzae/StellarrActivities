@@ -220,11 +220,13 @@ rules[M.salt] = rules[M.brine] = salted;
 
 // ---- Later substances -------------------------------------------------------
 
+// TPT's WAX melts at 46 °C and its melt sets at 45 °C; hot molten wax
+// catches from 400 °C.
 rules[M.wax] = (w, i) => {
-  phaseChange(w, i, M.meltedWax, 55, 20, 1);
+  phaseChange(w, i, M.meltedWax, 46, 20, 1);
 };
 rules[M.meltedWax] = (w, i, t) => {
-  if (kindles(w, i, t, 360)) w.ignite(i);
+  if (kindles(w, i, t, 400)) w.ignite(i);
   else phaseChange(w, i, M.wax, 45, 20, -1);
 };
 rules[M.sawdust] = (w, i, t) => {
@@ -239,7 +241,20 @@ rules[M.liquidNitrogen] = (w, i, t, p) => {
 rules[M.nitrogen] = (w, i, t, p) => {
   phaseChange(w, i, M.liquidNitrogen, -196 + p, 38, -1, -0.32);
 };
+// A flame within two cells: TPT's fire reaches that far for what burns.
+function flameNear(w: World, i: number) {
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  for (let dy = -2; dy <= 2; dy++) {
+    if (y + dy < 0 || y + dy >= H) continue;
+    for (let dx = -2; dx <= 2; dx++)
+      if ((dx || dy) && x + dx >= 0 && x + dx < W && FLAME[w.kind[i + dy * W + dx]]) return true;
+  }
+  return false;
+}
 rules[M.liquidOxygen] = (w, i, t, p) => {
+  // TPT's LO2 (Flammable 5000) goes up when a flame comes within two cells,
+  // instead of waiting to boil, so a sloshing pool still burns as one front.
+  if (flameNear(w, i)) { w.ignite(i); return; }
   phaseChange(w, i, M.oxygen, -183 + p, 35, 1, 0.35);
 };
 rules[M.oxygen] = (w, i, t, p) => {
