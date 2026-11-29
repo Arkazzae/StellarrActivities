@@ -768,12 +768,9 @@ rules[M.uranium] = (w, i, t) => {
   const p = w.air.pressure[w.air.map[i]];
   if (p > 0) w.temp[i] = clampTemperature(t + p * 1.5);
 };
-// Fuse powder smoulders for 12 steps (World.age passes it on, then smokes).
+// Fuse powder smoulders for 12 steps (World.age passes it on, then flares up).
 rules[M.fusePowder] = (w, i, t) => {
-  if (w.life[i] || !kindles(w, i, t, 300, true)) return;
-  w.life[i] = 12;
-  w.content[i] = 1;
-  w.temp[i] = Math.max(t, 450);
+  if (!w.life[i] && kindles(w, i, t, 300, true)) w.lightFuse(i);
 };
 // A lit firework shoots up for 20 steps, then World.age bursts it.
 rules[M.firework] = (w, i, t) => {

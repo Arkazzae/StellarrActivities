@@ -11,7 +11,7 @@ const conductors = new Set<number>([M.metal, M.heater, M.brine, M.iron, M.rust, 
   M.tungsten, M.tungstenGrit, M.platinum, M.silicon, M.pSilicon, M.nSilicon, M.nobleGas,
   M.wire, M.photocell, M.forceEmitter, M.tempSensor, M.pressureSensor]);
 // Materials an electric pulse lights up even though they are not conductors.
-export const sparkable = new Set<number>([M.nobleGas, M.hydrogen, M.gunpowder, M.thermite]);
+export const sparkable = new Set<number>([M.nobleGas, M.hydrogen, M.gunpowder, M.thermite, M.fusePowder]);
 // Instrument shells and laboratory walls (conduct 0): their housing
 // temperature is a setpoint, so no reaction, beam, spark or pulse may change
 // it. Only the heat/cool brush and the inspector retrim them, on purpose.

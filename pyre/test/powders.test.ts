@@ -171,6 +171,34 @@ test('fuse powder burns slowly and visibly, cell by cell', () => {
   assert.equal(count(w, M.fusePowder), 0, 'in the end the whole fuse burned');
 });
 
+test('a fuse glow jumps a one-cell gap and every cell ends in a flame', () => {
+  const W = 20;
+  const w = new World(W, 4);
+  floor(w);
+  for (let x = 2; x < 14; x++) if (x !== 8) w.set(2 * W + x, M.fusePowder);
+  w.temp[2 * W + 2] = 500;
+  let flames = 0;
+  for (let n = 0; n < 400 && count(w, M.fusePowder); n++) {
+    const before = count(w, M.fusePowder);
+    w.step();
+    if (count(w, M.fusePowder) < before && w.kind.includes(M.fire)) flames++;
+  }
+  assert.equal(count(w, M.fusePowder), 0, 'the glow crossed the gap and the whole fuse burned');
+  assert.ok(flames >= 8, `burned-out cells flare up as fire (${flames})`);
+});
+
+test('an electric pulse lights fuse powder', () => {
+  const w = new World(5, 2);
+  for (let x = 0; x < 5; x++) w.set(5 + x, M.rock);
+  w.set(0, M.battery);
+  w.set(1, M.metal);
+  w.set(2, M.metal);
+  w.set(3, M.fusePowder);
+  let lit = false;
+  for (let n = 0; n < 40 && !lit; n++) { w.step(); lit = w.kind[3] !== M.fusePowder || w.content[3] === 1; }
+  assert.ok(lit, 'the wire fires the fuse');
+});
+
 test('a lit firework rises, then bursts into coloured sparks that light what they hit', () => {
   const w = new World(30, 40);
   floor(w);
