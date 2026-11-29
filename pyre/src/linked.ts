@@ -23,11 +23,13 @@ export interface EdgeMessage {
   seq?: number;
   ack?: number;
   epoch?: number;
+  /** Which run of the neighbour `ack` counts batches of. */
+  ackEpoch?: number;
 }
 
 const MAGIC = [0x4f, 0x53, 0x4c, 0x4b]; // "OSLK"
 const VERSION = 2;
-const HEAD = 28;
+const HEAD = 32;
 const PER_TRAVELLER = 28;
 /** At most this many particles per message: 42 KB, well inside 64 KiB. */
 export const MAX_TRAVELLERS = 1500;
@@ -48,6 +50,7 @@ export function encodeEdge(m: EdgeMessage): Uint8Array {
   view.setUint32(16, m.seq ?? 0, true);
   view.setUint32(20, m.ack ?? 0, true);
   view.setUint32(24, m.epoch ?? 0, true);
+  view.setUint32(28, m.ackEpoch ?? 0, true);
   for (let y = 0; y < rows; y++) if (m.mask[y]) out[HEAD + (y >> 3)] |= 1 << (y & 7);
   let off = HEAD + maskBytes;
   for (let y = 0; y < airRows; y++, off += 4) view.setFloat32(off, m.air.pressure[y], true);
@@ -93,7 +96,8 @@ export function decodeEdge(bytes: Uint8Array): EdgeMessage | null {
     });
   }
   return { side, paused: bytes[6] === 1, mask, air: { pressure, heat }, travellers,
-    seq: view.getUint32(16, true), ack: view.getUint32(20, true), epoch: view.getUint32(24, true) };
+    seq: view.getUint32(16, true), ack: view.getUint32(20, true), epoch: view.getUint32(24, true),
+    ackEpoch: view.getUint32(28, true) };
 }
 
 /**
@@ -145,6 +149,21 @@ export const REPORT_MS = 50;
 
 export type EdgeState = 'none' | 'waiting' | 'open' | 'paused' | 'silent';
 
+// One of my edges towards one neighbour: my numbered batches it has not
+// acknowledged yet, and what I received from it, per run (epoch) of it. A
+// link outlives the neighbour moving in the ring for a moment, so a flicker
+// in the presence list neither drops nor copies particles in flight.
+interface Link {
+  unacked: Map<number, { travellers: Traveller[], sentAt: number }>;
+  nextSeq: number;
+  streams: Map<number, { got: number, early: Set<number> }>;
+  /** The neighbour's newest run; a run seen for the first time is a restart. */
+  peerEpoch: number;
+  usedAt: number;
+}
+/** A link to someone no longer beside me is forgotten after this long. */
+const LINK_TTL_MS = 10_000;
+
 // The edges of my chamber in linked mode. It owns no world: it sets the
 // current one up before each step (worlds are replaced on undo and loads).
 export class LinkedEdges {
@@ -155,23 +174,24 @@ export class LinkedEdges {
   private masks: [Uint8Array | null, Uint8Array | null] = [null, null];
   private airs: [EdgeAir | null, EdgeAir | null] = [null, null];
   private reportedAt = -Infinity;
-  // Per edge: my batches still waiting for the neighbour's ack, the next
-  // number to give one, and what I heard from the neighbour (its epoch, the
-  // last batch received without a gap, and any received past a gap).
   private readonly epoch = (Math.random() * 0xffffffff) >>> 0 || 1;
-  private unacked: [Map<number, { travellers: Traveller[], sentAt: number }>, Map<number, { travellers: Traveller[], sentAt: number }>] = [new Map(), new Map()];
-  private nextSeq: [number, number] = [1, 1];
-  private peerEpoch: [number, number] = [0, 0];
-  private got: [number, number] = [0, 0];
-  private early: [Set<number>, Set<number>] = [new Set(), new Set()];
-  // Unacknowledged particles of an edge that went away, to take back in.
-  private orphans: Traveller[] = [];
+  private readonly links = new Map<string, Link>();
   /** Particles that came in, per edge, for the "Nadpływa…" signal. */
   onArrive: ((side: 0 | 1, from: string, travellers: Traveller[]) => void) | null = null;
   private readonly transport: LinkTransport;
 
   constructor(transport: LinkTransport) {
     this.transport = transport;
+  }
+
+  private link(peer: string, side: 0 | 1, now: number) {
+    const key = peer + ':' + side;
+    let link = this.links.get(key);
+    if (!link) {
+      link = { unacked: new Map(), nextSeq: 1, streams: new Map(), peerEpoch: 0, usedAt: now };
+      this.links.set(key, link);
+    }
+    return link;
   }
 
   setNeighbours(left: string | null, right: string | null) {
@@ -182,21 +202,14 @@ export class LinkedEdges {
       this.ever[side] = false;
       this.masks[side] = this.airs[side] = null;
       this.peerPaused[side] = false;
-      // Whatever the old neighbour never confirmed comes home.
-      for (const batch of this.unacked[side].values()) this.orphans.push(...batch.travellers);
-      this.unacked[side].clear();
-      this.nextSeq[side] = 1;
-      this.peerEpoch[side] = 0;
-      this.got[side] = 0;
-      this.early[side].clear();
     }
     this.neighbours = next;
   }
 
   /** Particles sent and not yet acknowledged (for tests and status). */
   get inFlight() {
-    let n = this.orphans.length;
-    for (const side of [0, 1] as const) for (const batch of this.unacked[side].values()) n += batch.travellers.length;
+    let n = 0;
+    for (const link of this.links.values()) for (const batch of link.unacked.values()) n += batch.travellers.length;
     return n;
   }
 
@@ -216,24 +229,38 @@ export class LinkedEdges {
     if (!m) return;
     // The sender's right edge is my left one, and the other way round.
     const side = (1 - m.side) as 0 | 1;
-    if (this.neighbours[side] !== from) return;
-    this.heard[side] = now;
-    this.ever[side] = true;
-    this.peerPaused[side] = m.paused;
-    this.masks[side] = m.mask.length === world.height ? m.mask : null;
-    this.airs[side] = m.air.pressure.length === world.air.rows ? m.air : null;
-    // The neighbour's acks retire my batches.
-    for (const seq of this.unacked[side].keys()) if (seq <= (m.ack ?? 0)) this.unacked[side].delete(seq);
-    // A new run of the neighbour counts from 1 again.
-    if (m.epoch !== this.peerEpoch[side]) {
-      this.peerEpoch[side] = m.epoch ?? 0;
-      this.got[side] = 0;
-      this.early[side].clear();
+    const beside = this.neighbours[side] === from;
+    // Someone who was beside me a moment ago may still ack or deliver.
+    if (!beside && !this.links.has(from + ':' + side)) return;
+    const link = this.link(from, side, now);
+    link.usedAt = now;
+    if (beside) {
+      this.heard[side] = now;
+      this.ever[side] = true;
+      this.peerPaused[side] = m.paused;
+      this.masks[side] = m.mask.length === world.height ? m.mask : null;
+      this.airs[side] = m.air.pressure.length === world.air.rows ? m.air : null;
     }
+    const epoch = m.epoch ?? 0;
+    let stream = link.streams.get(epoch);
+    if (!stream) {
+      // A run of the neighbour I never heard: it started afresh. What I sent
+      // its previous run is in its chamber already or lost with it, and
+      // sending it again could only copy it; my numbering starts over.
+      if (link.peerEpoch) { link.unacked.clear(); link.nextSeq = 1; }
+      link.peerEpoch = epoch;
+      stream = { got: 0, early: new Set() };
+      link.streams.set(epoch, stream);
+      // Remember a few runs only; the oldest are long gone.
+      if (link.streams.size > 4) link.streams.delete(link.streams.keys().next().value!);
+    }
+    // The neighbour's acks retire my batches, if they count this run of mine.
+    if (m.ackEpoch === this.epoch)
+      for (const seq of link.unacked.keys()) if (seq <= (m.ack ?? 0)) link.unacked.delete(seq);
     const seq = m.seq ?? 0;
-    if (!seq || seq <= this.got[side] || this.early[side].has(seq)) return; // nothing new: a repeat
-    this.early[side].add(seq);
-    while (this.early[side].delete(this.got[side] + 1)) this.got[side]++;
+    if (!seq || seq <= stream.got || stream.early.has(seq)) return; // nothing new: a repeat
+    stream.early.add(seq);
+    while (stream.early.delete(stream.got + 1)) stream.got++;
     if (m.travellers.length) {
       const list = m.travellers.map(t => ({ ...t, side }));
       world.inject(list);
@@ -263,11 +290,13 @@ export class LinkedEdges {
     this.reportedAt = now;
     const out: [Traveller[], Traveller[]] = [[], []];
     for (const t of world.outbox.splice(0)) out[t.side].push(t);
-    const back: Traveller[] = this.orphans.splice(0);
+    const back: Traveller[] = [];
     for (const side of [0, 1] as const) {
       const to = this.neighbours[side];
       const list = out[side];
       if (!to) { back.push(...list); continue; }
+      const link = this.link(to, side, now);
+      link.usedAt = now;
       // A closed edge still reports, without particles: the report is what
       // opens (or reopens) the passage on the other side.
       const open = this.open(side, now);
@@ -275,30 +304,38 @@ export class LinkedEdges {
       if (open) world.outbox.push(...list.slice(MAX_TRAVELLERS));
       else back.push(...list);
       const mask = world.edgeMask(side, paused), air = world.air.edgeColumn(side);
+      const heard = link.streams.get(link.peerEpoch);
       const send = (travellers: Traveller[], seq: number) => this.transport.send(encodeEdge({
-        side, paused, mask, air, travellers, seq, ack: this.got[side], epoch: this.epoch,
+        side, paused, mask, air, travellers, seq, ack: heard?.got ?? 0, epoch: this.epoch, ackEpoch: link.peerEpoch,
       }), to);
       // Batches nobody acknowledged in time go out again, same number, a
       // few per report. Over a closed edge they wait: the neighbour may have
       // them already and only its ack got lost, so taking them back could
-      // copy them. A neighbour that goes away hands them back (orphans).
+      // copy them.
       let resent = 0;
-      if (open) for (const [seq, batch] of this.unacked[side]) {
+      if (open) for (const [seq, batch] of link.unacked) {
         if (resent === MAX_RESENDS) break;
         if (now - batch.sentAt < RESEND_MS) continue;
         if (send(batch.travellers, seq)) { batch.sentAt = now; resent++; }
       }
       // With two players both my edges face the same chamber; each message
-      // names its edge, so the receiver knows which one it is.
-      const seq = now1.length ? this.nextSeq[side]++ : 0;
+      // names its edge, so the receiver knows which one it is. A number is
+      // spent only on a batch that went out.
+      const seq = now1.length ? link.nextSeq : 0;
       const ok = send(now1, seq);
       if (!ok) { back.push(...now1); continue; }
-      if (seq) this.unacked[side].set(seq, { travellers: now1, sentAt: now });
+      if (seq) { link.nextSeq++; link.unacked.set(seq, { travellers: now1, sentAt: now }); }
     }
+    // Links to someone no longer beside me end after a while; what is still
+    // unacknowledged there most likely arrived.
+    for (const [key, link] of this.links) if (now - link.usedAt > LINK_TTL_MS) this.links.delete(key);
     if (back.length) world.inject(back);
   }
 
-  /** Leaving the mode: every edge is a wall again. */
+  /**
+   * Leaving the mode: every edge is a wall again. Particles still waiting for
+   * an ack stay with the neighbour that most likely has them.
+   */
   close(world: World) {
     world.portals.left = world.portals.right = false;
     world.air.ghostLeft = world.air.ghostRight = null;
@@ -306,6 +343,6 @@ export class LinkedEdges {
     world.blockedRight.fill(0);
     if (world.outbox.length) world.inject(world.outbox.splice(0));
     this.setNeighbours(null, null);
-    if (this.orphans.length) world.inject(this.orphans.splice(0));
+    this.links.clear();
   }
 }

@@ -285,3 +285,45 @@ test('nothing is lost when the network drops and repeats edge messages', () => {
   assert.equal(ea.inFlight + eb.inFlight, 0, 'every batch was acknowledged');
   assert.equal(total(), start, 'every particle is still somewhere');
 });
+
+test('a late message from a neighbour\'s previous run neither repeats particles nor fakes an ack', () => {
+  const W = 10, H = 6, world = new World(W, H);
+  const edge = new LinkedEdges({ send: () => true });
+  edge.setNeighbours('B', null);
+  const grain: Traveller = { side: 1, y: 2, kind: M.sand, temp: 20, shade: 0, life: 0, meltProduct: 0, content: 0, fall: 0, drift: 0, latent: 0, decor: 0 };
+  const msg = (epoch: number, seq: number, ack = 0, ackEpoch = 0) => encodeEdge({
+    side: 1, paused: false, mask: new Uint8Array(H), air: world.air.edgeColumn(1), travellers: seq ? [grain] : [], seq, ack, epoch, ackEpoch,
+  });
+  edge.receive(msg(7, 1), 'B', world, 0);
+  edge.receive(msg(9, 1), 'B', world, 0);   // the neighbour reloaded: a new run
+  edge.receive(msg(7, 1), 'B', world, 0);   // the old run's batch, late and repeated
+  assert.equal(world.waiting, 2, 'one batch from each run, no repeat');
+  // My own batch must survive an ack that counts another run of mine.
+  world.portals.left = true;
+  world.outbox.push({ ...grain, side: 0 });
+  edge.report(world, false, 0, true);
+  assert.equal(edge.inFlight, 1);
+  edge.receive(msg(9, 0, 5, 12345), 'B', world, 1);
+  assert.equal(edge.inFlight, 1, 'an ack for some other run of mine retires nothing');
+});
+
+test('a neighbour flickering out of the ring and back neither drops nor copies particles in flight', () => {
+  const W = 10, H = 6, world = new World(W, H);
+  const sent: Uint8Array[] = [];
+  const edge = new LinkedEdges({ send: d => { sent.push(d); return true; } });
+  edge.setNeighbours(null, 'B');
+  const grain: Traveller = { side: 1, y: 2, kind: M.sand, temp: 20, shade: 0, life: 0, meltProduct: 0, content: 0, fall: 0, drift: 0, latent: 0, decor: 0 };
+  // B speaks first so the edge is open, then I send a batch to it.
+  const fromB = (seq = 0, ack = 0, ackEpoch = 0) => encodeEdge({ side: 0, paused: false, mask: new Uint8Array(H), air: world.air.edgeColumn(0), travellers: seq ? [grain] : [], seq, ack, epoch: 5, ackEpoch });
+  edge.receive(fromB(), 'B', world, 0);
+  world.outbox.push({ ...grain });
+  edge.report(world, false, 0, true);
+  assert.equal(edge.inFlight, 1);
+  const myEpoch = decodeEdge(sent[sent.length - 1])!.epoch!;
+  edge.setNeighbours(null, null);          // the presence list flickers
+  edge.setNeighbours(null, 'B');
+  assert.equal(edge.inFlight, 1, 'the batch is neither dropped nor taken back');
+  assert.equal(world.waiting, 0, 'nothing came home to be counted twice');
+  edge.receive(fromB(0, 1, myEpoch), 'B', world, 10);
+  assert.equal(edge.inFlight, 0, 'B acknowledges it after the flicker');
+});
