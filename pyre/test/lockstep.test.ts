@@ -201,3 +201,15 @@ test('a guest refuses a host that runs other simulation rules', () => {
   assert.equal(loaded, 1, 'a host on the same rules is loaded');
   assert.equal(guest.mismatch, null);
 });
+
+test('a guest refused for its rules stops asking the host for chambers', () => {
+  const sent: string[] = [];
+  const guest = new Lockstep({ me: 'guest', send: kind => { sent.push(kind); return true; } }, {
+    apply: () => {}, step: () => {}, pack: async () => new Uint8Array(), load: async () => {}, hash: () => 0, revision: 2,
+  });
+  guest.setHost('host');
+  for (const chunk of chunkSnapshot(new Uint8Array(10), 1, 50, 1)) guest.receive('snap', chunk, 'host');
+  sent.length = 0;
+  for (let n = 0; n < 400; n++) guest.tick();
+  assert.equal(sent.filter(k => k === 'hello').length, 0, 'no hello every two seconds');
+});

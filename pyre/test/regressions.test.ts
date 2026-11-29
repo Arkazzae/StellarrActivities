@@ -345,7 +345,7 @@ test('fuels that carry their own oxidiser go up even sealed', () => {
 
 test('a flame, lava or a spark at its side lights every fuel', () => {
   for (const flame of [M.fire, M.lava, M.spark] as const) {
-    for (const fuel of [M.wood, M.oil, M.coal, M.sawdust, M.gunpowder, M.magnesium, M.hydrogen] as const) {
+    for (const fuel of [M.wood, M.oil, M.coal, M.sawdust, M.gunpowder, M.magnesium, M.hydrogen, M.sponge, M.plant] as const) {
       const w = new World(4, 3);
       for (let i = 0; i < 12; i++) if (i !== 5 && i !== 6) w.set(i, M.wall);
       w.set(5, fuel, 20);
@@ -400,4 +400,28 @@ test('frozen air stays exactly as it was, whatever burns in it', () => {
   advance(w, 100);
   assert.deepEqual(Array.from(w.air.pressure), Array.from(before), 'pressure untouched');
   assert.deepEqual(Array.from(w.air.v), Array.from(wind), 'wind untouched');
+});
+
+test('the inspector retrims a firing sensor and its own pulse does not undo it', () => {
+  // A below-mode sensor at 100 °C among 20 °C cells keeps firing into the
+  // nSilicon beside it; switched to above mode it must stay there.
+  const W = 5, w = new World(W, 1);
+  w.set(1, M.nSilicon); w.set(2, M.tempSensor, 100); w.set(3, M.metal);
+  w.content[2] = 1;
+  advance(w, 40);
+  assert.ok(w.chargeUntil[2] > w.tick - 18, 'it is firing');
+  w.component(2, 0, { state: 0 });
+  advance(w, 60);
+  assert.equal(w.content[2], 0, 'still in above mode');
+});
+
+test('thawing frozen air does not burst into pressure', () => {
+  const w = new World(40, 20);
+  for (let x = 0; x < 40; x++) w.set(19 * 40 + x, M.rock);
+  for (let y = 15; y < 19; y++) for (let x = 0; x < 40; x++) w.set(y * 40 + x, M.lava, 1500);
+  w.configure({ air: 'frozen' });
+  advance(w, 200);
+  w.configure({ air: 'on' });
+  w.step();
+  for (const p of w.air.pressure) assert.ok(Math.abs(p) < .3, `first step after the thaw: ${p.toFixed(2)}`);
 });
