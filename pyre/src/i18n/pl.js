@@ -125,7 +125,7 @@ export const pl = {
     allDefault: 'Wszystko domyślne',
     changedNow: 'zmienione',
     hostEdits: (locked        ) => `Ustawienia zmienia gospodarz, ${locked}. Widzisz je na żywo.`,
-    settingsWord: (n        ) => n === 1 ? 'ustawienie' : n >= 2 && n <= 4 ? 'ustawienia' : 'ustawień',
+    settingsWord: (n        )         => n === 1 ? 'ustawienie' : n >= 2 && n <= 4 ? 'ustawienia' : 'ustawień',
   },
   library: {
     quota: 'Brak miejsca w pamięci przeglądarki. Usuń stare zapisy albo wyeksportuj je do plików .osyp; automatyczny zapis sesji dalej działa.',
@@ -163,7 +163,7 @@ export const pl = {
     passes: 'przepuszcza impulsy', breaks: 'przerywa obwód',
     retract: 'Wsuw', extend: 'Wysuw',
     feeds: 'podaje: ',
-    particle: (n        ) => n === 1 ? 'cząstka' : n >= 2 && n <= 4 ? 'cząstki' : 'cząstek',
+    particle: (n        )         => n === 1 ? 'cząstka' : n >= 2 && n <= 4 ? 'cząstki' : 'cząstek',
   },
   inspector: {
     less: (label        ) => `${label}: mniej`, more: (label        ) => `${label}: więcej`,
@@ -177,7 +177,7 @@ export const pl = {
     justNow: 'przed chwilą',
     minutesAgo: (n        ) => `${n} min temu`,
     hoursAgo: (n        ) => `${n} godz. temu`,
-    person: (n        ) => n === 1 ? 'osoba' : n >= 2 && n <= 4 ? 'osoby' : 'osób',
+    person: (n        )         => n === 1 ? 'osoba' : n >= 2 && n <= 4 ? 'osoby' : 'osób',
     shared: 'Wspólna komora', solo: 'Solo',
   },
   net: { disconnected: ' · rozłączono' },
@@ -272,9 +272,9 @@ export const pl = {
   },
   shortcuts: {
     title: 'Skróty klawiszowe',
-    extraReplace: ['Z', 'Zamiana: maluj tylko po materiale z pipety'],
-    extraPause: ['Spacja · .', 'Pauza i wznowienie · jeden krok'],
-    extraExport: ['Ctrl + ⇧ + S', 'Eksportuj plik .osyp'],
+    extraReplace: ['Z', 'Zamiana: maluj tylko po materiale z pipety']                    ,
+    extraPause: ['Spacja · .', 'Pauza i wznowienie · jeden krok']                    ,
+    extraExport: ['Ctrl + ⇧ + S', 'Eksportuj plik .osyp']                    ,
     rows: [
       ['B L F E P', 'Pędzel, linia, zalewanie, gumka, pipeta'],
       ['S · U', 'Zaznacz · prostokąt'],
