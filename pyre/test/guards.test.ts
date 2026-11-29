@@ -1,0 +1,417 @@
+// Guards for behaviour that already works but that no other test noticed when
+// it was switched off (mutation run, November 2026). Each test names the rule
+// it pins, so a refactor that loses the rule turns this file red.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { World } from '../src/world.ts';
+import { M, type Material } from '../src/materials.ts';
+import { loadScene } from '../src/scenes.ts';
+import { WORLD_HEIGHT, WORLD_WIDTH } from '../src/viewport.ts';
+
+const advance = (w: World, ticks: number) => { for (let n = 0; n < ticks; n++) w.step(); };
+const count = (w: World, k: Material) => w.kind.reduce((acc, v) => acc + Number(v === k), 0);
+// A chamber of indestructible wall with an open interior: the wall neither
+// conducts heat nor reacts, so only the cells under test matter.
+function chamber(W: number, H: number) {
+  const w = new World(W, H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++)
+    if (x === 0 || y === 0 || x === W - 1 || y === H - 1) w.set(y * W + x, M.wall);
+  return w;
+}
+
+// ---- Phase changes ---------------------------------------------------------
+
+test('oxygen liquefies below its boiling point', () => {
+  const w = chamber(3, 3);
+  w.set(4, M.oxygen, -230);
+  advance(w, 3);
+  assert.equal(w.kind[4], M.liquidOxygen);
+});
+
+test('distilled water freezes and boils without losing its identity', () => {
+  const cold = chamber(3, 3);
+  cold.set(4, M.distilled, -15);
+  advance(cold, 3);
+  assert.equal(cold.kind[4], M.ice);
+  assert.equal(cold.meltProduct[4], M.distilled);
+  const hot = chamber(3, 3);
+  hot.set(4, M.distilled, 130);
+  advance(hot, 3);
+  assert.equal(hot.kind[4], M.steam);
+  assert.equal(hot.meltProduct[4], M.distilled);
+});
+
+test('steam deposits straight into rime below −5 °C', () => {
+  const w = chamber(3, 3);
+  w.set(4, M.steam, -30);
+  advance(w, 2);
+  assert.equal(w.kind[4], M.rime);
+});
+
+test('rime thaws into water above freezing', () => {
+  const w = chamber(3, 3);
+  w.set(4, M.rime, 15);
+  advance(w, 2);
+  assert.equal(w.kind[4], M.water);
+});
+
+test('a charged neighbour scatters rime into fog', () => {
+  const w = chamber(4, 3);
+  w.set(4 + 1, M.rime, -17);
+  w.set(4 + 2, M.metal);
+  w.brush(2, 1, 0, 'spark', M.empty);
+  advance(w, 2);
+  assert.equal(w.kind[5], M.fog);
+});
+
+test('fire cooled below 145 °C turns to smoke', () => {
+  const w = chamber(3, 3);
+  w.set(4, M.fire, 100);
+  w.life[4] = 200;
+  w.step();
+  assert.equal(w.kind[4], M.smoke);
+});
+
+test('smoke above its auto-ignition point flashes back into fire', () => {
+  const w = chamber(3, 3);
+  w.set(4, M.smoke, 700);
+  w.step();
+  assert.equal(w.kind[4], M.fire);
+});
+
+// ---- Pressure-driven changes ----------------------------------------------
+
+// One cell at (3, 3) resting on a wall floor, so the powder it may turn into stays put.
+const onFloor = (k: Material, temp?: number) => {
+  const w = new World(8, 8);
+  for (let x = 0; x < 8; x++) w.set(4 * 8 + x, M.wall);
+  w.set(27, k, temp);
+  return w;
+};
+// The whole chamber is held at one pressure, so no gradient blows the cell away.
+const holdPressure = (w: World, _i: number, p: number, ticks: number) => {
+  for (let n = 0; n < ticks; n++) { w.air.pressure.fill(p); w.step(); }
+};
+
+test('brick crumbles to gravel past its crushing pressure', () => {
+  const w = onFloor(M.brick);
+  holdPressure(w, 27, 6, 3);
+  assert.equal(w.kind[27], M.gravel);
+  const calm = onFloor(M.brick);
+  holdPressure(calm, 27, 3, 10);
+  assert.equal(calm.kind[27], M.brick);
+});
+
+test('ceramic falls apart into clay dust in a hard vacuum', () => {
+  const w = onFloor(M.ceramic);
+  holdPressure(w, 27, -5, 3);
+  assert.equal(w.kind[27], M.clay);
+});
+
+test('tungsten shatters into grit on a sudden pressure jump', () => {
+  const w = onFloor(M.tungsten);
+  w.step();
+  holdPressure(w, 27, 2, 1);
+  assert.equal(w.kind[27], M.tungstenGrit);
+});
+
+test('pure ice shatters into snow on a hard shock', () => {
+  const w = onFloor(M.ice, -20);
+  w.step();
+  holdPressure(w, 27, 3, 1);
+  assert.equal(w.kind[27], M.snow);
+});
+
+test('the boiling point climbs with pressure', () => {
+  // Water held at 105 °C boils in open air (100 °C) but not at +6 units
+  // (100 + 6 × 1.5 = 109 °C).
+  const open = chamber(3, 3);
+  open.set(4, M.water, 105);
+  for (let n = 0; n < 6 && open.kind[4] === M.water; n++) { open.temp[4] = 105; open.step(); }
+  assert.equal(open.kind[4], M.steam);
+  const pressed = chamber(3, 3);
+  pressed.set(4, M.water, 105);
+  for (let n = 0; n < 6; n++) { pressed.temp[4] = 105; pressed.air.pressure[0] = 6; pressed.step(); }
+  assert.equal(pressed.kind[4], M.water);
+});
+
+// ---- Combustion and its products ------------------------------------------
+
+test('oil heated in open air catches fire', () => {
+  const w = new World(5, 4);
+  for (let x = 0; x < 5; x++) w.set(3 * 5 + x, M.wall);
+  w.set(2 * 5 + 2, M.oil, 260);
+  w.step();
+  assert.equal(count(w, M.fire), 1);
+});
+
+test('sawdust heated in open air catches fire', () => {
+  const w = new World(5, 4);
+  for (let x = 0; x < 5; x++) w.set(3 * 5 + x, M.wall);
+  w.set(2 * 5 + 2, M.sawdust, 260);
+  w.step();
+  assert.equal(count(w, M.fire), 1);
+});
+
+test('hydrogen goes up from heat alone, from a flame and from lava', () => {
+  for (const [neighbour, temp] of [[M.wall, 700], [M.fire, 20], [M.lava, 20]] as const) {
+    // A sealed two-cell pocket: neither neighbour can drift away first.
+    const w = chamber(4, 3);
+    w.set(5, M.hydrogen, temp);
+    w.set(6, neighbour, neighbour === M.lava ? 1500 : undefined);
+    if (neighbour === M.fire) w.life[6] = 200;
+    w.step();
+    assert.equal(count(w, M.hydrogen), 0, `hydrogen next to ${neighbour} at ${temp} °C burned`);
+  }
+});
+
+test('oxygen feeds a flame: the fire lives longer and the gas joins it', () => {
+  const w = chamber(4, 3);
+  w.set(5, M.fire, 700);
+  w.life[5] = 10;
+  w.set(6, M.oxygen);
+  w.step();
+  assert.ok(w.life[5] > 10, 'the flame got more life');
+  assert.equal(w.kind[6], M.fire);
+});
+
+test('coal glows after a flame touches it, sheds fire and finally burns away', () => {
+  const w = new World(5, 4);
+  for (let x = 0; x < 5; x++) w.set(3 * 5 + x, M.wall);
+  w.set(2 * 5 + 2, M.coal);
+  for (let n = 0; n < 10 && !w.life[12]; n++) {
+    if (w.kind[11] !== M.fire) { w.set(11, M.fire, 700); w.life[11] = 200; }
+    w.step();
+  }
+  assert.ok(w.life[12] > 0, 'the coal started glowing');
+  w.set(2 * 5 + 1, M.empty);
+  let shed = 0;
+  for (let n = 0; n < 120 && w.kind[12] === M.coal; n++) { w.step(); shed = Math.max(shed, count(w, M.fire)); }
+  assert.ok(shed > 0, 'the glowing coal threw flames into the open cells');
+  assert.equal(w.kind[12], M.fire, 'once the glow ran out the coal itself burned');
+});
+
+test('crushed coal glows from a flame just like the lump', () => {
+  const w = new World(5, 4);
+  for (let x = 0; x < 5; x++) w.set(3 * 5 + x, M.wall);
+  w.set(2 * 5 + 2, M.crushedCoal);
+  for (let n = 0; n < 10 && !w.life[12]; n++) {
+    if (w.kind[11] !== M.fire) { w.set(11, M.fire, 700); w.life[11] = 200; }
+    w.step();
+  }
+  assert.ok(w.life[12] > 0);
+});
+
+test('coal under heavy pressure crumbles into crushed coal', () => {
+  const w = onFloor(M.coal);
+  holdPressure(w, 27, 6, 45);
+  assert.equal(w.kind[27], M.crushedCoal);
+});
+
+test('platinum turns touching smoke into CO₂', () => {
+  const w = chamber(4, 3);
+  w.set(5, M.platinum, 900);
+  let co2 = 0;
+  for (let n = 0; n < 40 && !co2; n++) {
+    if (w.kind[6] !== M.smoke) w.set(6, M.smoke, 80);
+    w.step();
+    co2 = count(w, M.co2);
+  }
+  assert.ok(co2 > 0);
+});
+
+// ---- Lifetimes -------------------------------------------------------------
+
+test('a spark dies within its lifetime', () => {
+  const w = chamber(5, 5);
+  w.set(12, M.spark, 900);
+  advance(w, 40);
+  assert.equal(count(w, M.spark), 0);
+});
+
+test('plasma that was not noble gas burns out at the end of its life', () => {
+  // Kept at full heat, so only its lifetime can end it.
+  const w = chamber(5, 5);
+  w.set(12, M.plasma);
+  for (let n = 0; n < 250; n++) { for (let i = 0; i < 25; i++) if (w.kind[i] === M.plasma) w.temp[i] = 9000; w.step(); }
+  assert.equal(count(w, M.plasma), 0);
+});
+
+// ---- Crystals and the dispenser -------------------------------------------
+
+test('quartz dust regrows into crystal beside brine and open space', () => {
+  const w = chamber(5, 3);
+  w.set(6, M.brine);
+  w.set(7, M.quartzDust);
+  let grown = false;
+  for (let n = 0; n < 200 && !grown; n++) { w.step(); grown = w.kind[7] === M.quartz; }
+  assert.ok(grown, 'the dust became quartz');
+});
+
+test('the dispenser never latches walls or the insulator, only feed material', () => {
+  const w = chamber(5, 4);
+  w.set(1 * 5 + 1, M.insulator);
+  w.set(1 * 5 + 2, M.cloner);
+  w.step();
+  assert.equal(w.meltProduct[7], 0, 'neither the wall nor the insulator was latched');
+  w.set(2 * 5 + 2, M.sand);
+  w.step();
+  assert.equal(w.meltProduct[7], M.sand);
+});
+
+// ---- Movement --------------------------------------------------------------
+
+test('a fast grain never flies through a diagonal corner of two solids', () => {
+  const W = 4, H = 4, w = new World(W, H);
+  w.set(1 * W + 2, M.rock); w.set(2 * W + 1, M.rock);
+  w.set(1 * W + 1, M.sand);
+  w.drift[1 * W + 1] = 3; w.fall[1 * W + 1] = 3;
+  w.step();
+  const grain = w.kind.indexOf(M.sand);
+  assert.ok(grain % W < 2, `the grain stayed on its side of the corner (x=${grain % W})`);
+});
+
+test('a drop never slips through a diagonal corner of two solids', () => {
+  const W = 3, H = 3;
+  const w = new World(W, H);
+  w.set(0, M.rock); w.set(2, M.rock); w.set(W + 1, M.rock);
+  w.set(1, M.water);
+  advance(w, 20);
+  assert.equal(w.kind[1], M.water);
+  assert.equal(count(w, M.water), 1);
+});
+
+test('water runs four cells sideways per step, oil only one', () => {
+  for (const [liquid, reach] of [[M.water, 4], [M.oil, 1]] as const) {
+    const W = 8, H = 2;
+    const w = new World(W, H);
+    for (let x = 0; x < W; x++) w.set(W + x, M.wall);
+    w.set(0, liquid);
+    w.step();
+    assert.equal(w.kind.indexOf(liquid), reach, `${liquid} front after one step`);
+  }
+});
+
+test('damp clay and snow pile up steeper than sand', () => {
+  const height = (k: Material) => {
+    const W = 31, H = 30, w = new World(W, H);
+    for (let x = 0; x < W; x++) w.set((H - 1) * W + x, M.wall);
+    for (let n = 0; n < 120; n++) { if (!w.kind[15]) w.set(15, k); w.step(); }
+    advance(w, 200);
+    let top = H;
+    for (let i = 0; i < W * (H - 1); i++) if (w.kind[i] === k) top = Math.min(top, (i / W) | 0);
+    return H - 1 - top;
+  };
+  const sand = height(M.sand);
+  assert.ok(height(M.clay) > sand, 'clay heap is taller than the sand heap');
+  assert.ok(height(M.snow) > sand, 'snow heap is taller than the sand heap');
+});
+
+// ---- Heat ------------------------------------------------------------------
+
+test('lava loses heat to the air slowly enough to keep running', () => {
+  const W = 5, H = 4, w = new World(W, H);
+  for (let x = 0; x < W; x++) w.set(3 * W + x, M.wall);
+  w.set(2 * W + 2, M.lava, 1500);
+  advance(w, 40);
+  const lava = w.kind.indexOf(M.lava);
+  assert.ok(lava >= 0 && w.temp[lava] > 1150, `still molten and hot after 1 s (${lava >= 0 ? w.temp[lava].toFixed(0) : 'frozen'})`);
+});
+
+test('salt dissolving into water mixes the two temperatures', () => {
+  const w = chamber(4, 3);
+  w.set(5, M.salt, 200);
+  w.set(6, M.water, 20);
+  w.step();
+  const brine = w.kind.indexOf(M.brine);
+  assert.ok(brine >= 0);
+  assert.ok(w.temp[brine] > 30 && w.temp[brine] < 150, `between the two (${w.temp[brine].toFixed(1)})`);
+});
+
+test('a resting liquid presses on the solid set into its wall', () => {
+  const W = 3, H = 40, w = new World(W, H);
+  for (let y = 0; y < H; y++) { w.set(y * W, M.rock); w.set(y * W + 2, M.rock); }
+  for (let y = 0; y < H - 1; y++) w.set(y * W + 1, M.water);
+  w.set((H - 1) * W + 1, M.rock);
+  const glass = (H - 5) * W + 2;
+  w.set(glass, M.glass);
+  advance(w, 2);
+  assert.ok(w.columnLoad[glass] > .3, `the glass feels the head (${w.columnLoad[glass].toFixed(3)})`);
+});
+
+test('half-paid latent heat travels with a falling drop', () => {
+  const W = 3, H = 6, w = new World(W, H);
+  w.set(1, M.water, 100);
+  w.latent[1] = 3;
+  w.step();
+  const drop = w.kind.indexOf(M.water);
+  assert.notEqual(drop, 1, 'the drop fell');
+  assert.ok(w.latent[drop] > 0, `the debt moved with it (${w.latent[drop].toFixed(2)})`);
+  assert.equal(w.latent[1], 0, 'nothing stayed behind in the empty cell');
+});
+
+// ---- Electricity -----------------------------------------------------------
+
+function charged(w: World, i: number, ticks: number) {
+  for (let n = 0; n < ticks; n++) { w.step(); if (w.chargeUntil[i] > w.tick) return n + 1; }
+  return -1;
+}
+
+test('the P→N junction passes a pulse one way only', () => {
+  const line = (a: Material, b: Material) => {
+    const w = new World(5, 1);
+    w.set(0, M.battery); w.set(1, M.metal); w.set(2, a); w.set(3, b); w.set(4, M.metal);
+    return charged(w, 4, 60);
+  };
+  assert.ok(line(M.pSilicon, M.nSilicon) > 0, 'P then N conducts');
+  assert.equal(line(M.nSilicon, M.pSilicon), -1, 'N then P blocks');
+});
+
+test('a pulse crawls through brine three times slower than through metal', () => {
+  const run = (k: Material) => {
+    const W = 8, H = 3, w = new World(W, H);
+    for (let x = 0; x < W; x++) { w.set(x, M.wall); w.set(2 * W + x, M.wall); }
+    for (let x = 0; x < W; x++) w.set(W + x, k);
+    w.brush(0, 1, 0, 'spark', M.empty);
+    return charged(w, W + W - 1, 120);
+  };
+  const metal = run(M.metal), brine = run(M.brine);
+  assert.ok(metal > 0 && brine > 0);
+  assert.ok(brine >= metal * 2.5, `brine ${brine} ticks vs metal ${metal}`);
+});
+
+test('electrolysis gives two hydrogen cells for every oxygen cell', () => {
+  const W = 10, H = 12, w = new World(W, H);
+  for (let x = 0; x < W; x++) w.set((H - 1) * W + x, M.wall);
+  for (let y = 0; y < H; y++) { w.set(y * W, M.wall); w.set(y * W + W - 1, M.wall); }
+  w.set((H - 2) * W + 4, M.battery);
+  w.set((H - 3) * W + 4, M.platinum);
+  for (let y = 2; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (!w.kind[y * W + x]) w.set(y * W + x, M.water);
+  advance(w, 18 * 12);
+  const h = count(w, M.hydrogen), o = count(w, M.oxygen);
+  assert.ok(o >= 2, `several oxygen cells formed (${o})`);
+  assert.ok(Math.abs(h - 2 * o) <= 1, `H₂ ${h} : O₂ ${o}`);
+});
+
+// ---- Conservation in the demo chambers --------------------------------------
+
+const WATER_FAMILY = [M.water, M.ice, M.steam, M.rime, M.fog, M.snow, M.brine, M.distilled, M.soda];
+
+test('the water cycle chamber neither makes nor loses water in 10 s', () => {
+  const w = new World(WORLD_WIDTH, WORLD_HEIGHT);
+  loadScene(w, 'cycle');
+  const water = () => WATER_FAMILY.reduce((n, k) => n + count(w, k), 0);
+  const before = water();
+  advance(w, 400);
+  assert.equal(water(), before);
+});
+
+test('the electrolysis chamber keeps every grain of salt, dissolved or not', () => {
+  const w = new World(WORLD_WIDTH, WORLD_HEIGHT);
+  loadScene(w, 'electrolysis');
+  const salt = () => count(w, M.salt) + count(w, M.brine) +
+    w.kind.reduce((n, k, i) => n + Number(k === M.ice && w.meltProduct[i] === M.brine), 0);
+  const before = salt();
+  advance(w, 400);
+  assert.equal(salt(), before);
+});
