@@ -166,7 +166,7 @@ export const materials               = [
   { name: 'Gaz szlachetny', phase: 'gas', density: .38, conduct: .12, temperature: 20,
     colors: ['#705b69','#946f82','#b68c9e','#dbb7c4'], info: 'Impuls jonizuje gaz. Po wygaśnięciu wyładowania plazma wraca do gazu szlachetnego.' },
   { name: 'Węgiel', phase: 'solid', density: 7, conduct: .15, temperature: 20,
-    colors: ['#353238','#45434a','#5b5860','#79747a'], info: 'Żarzy się po kontakcie z płomieniem. Pod naciskiem kruszy się. Reaguje z lawą i ciekłym żelazem.' },
+    colors: ['#353238','#45434a','#5b5860','#79747a'], info: 'Żarzy się od płomienia, iskry albo powyżej 700 °C z dostępem powietrza i sypie wokół ogniem. Pod naciskiem kruszy się. W lawie i ciekłym żelazie nie płonie, tylko się wytapia.' },
   { name: 'Kruszony węgiel', phase: 'powder', density: 6.7, conduct: .14, temperature: 20,
     colors: ['#3d3940','#514b53','#6b646c','#898187'], info: 'Sypki węgiel. Z lawy można dzięki niemu uzyskać krzem, a z ciekłego żelaza metal.' },
   { name: 'Wodór', phase: 'gas', density: .08, conduct: .14, temperature: 20,

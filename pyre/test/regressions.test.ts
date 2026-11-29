@@ -343,9 +343,11 @@ test('fuels that carry their own oxidiser go up even sealed', () => {
     assert.ok(lit(sealedHot(fuel, temp), 4, fuel), `${materials[fuel].name} sealed at ${temp} °C lit`);
 });
 
-test('a flame, lava or a spark at its side lights every fuel', () => {
+test('a flame, lava or a spark at its side lights every fuel (lava smelts coal instead)', () => {
   for (const flame of [M.fire, M.lava, M.spark] as const) {
     for (const fuel of [M.wood, M.oil, M.coal, M.sawdust, M.gunpowder, M.magnesium, M.hydrogen, M.sponge, M.plant] as const) {
+      // Molten rock smelts carbon instead of lighting it (guards: coal).
+      if (flame === M.lava && fuel === M.coal) continue;
       const w = new World(4, 3);
       for (let i = 0; i < 12; i++) if (i !== 5 && i !== 6) w.set(i, M.wall);
       w.set(5, fuel, 20);
