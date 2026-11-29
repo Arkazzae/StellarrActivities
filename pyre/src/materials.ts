@@ -149,7 +149,7 @@ export const materials: Definition[] = [
     colors: ['#8e8067', '#aa9b7f', '#c7b798', '#f9e9bd'], info: 'Impuls z pędzla wysyła wiązkę w prawo. Impuls z drutu wypromienia ją w kierunku przeciwnym do styku, który go zasilił.' },
   { name: 'Filtr optyczny', phase: 'solid', density: 9, conduct: 0.13, temperature: 20,
     colors: ['#567c66', '#6b9475', '#81ad85', '#b7d2ac'], info: 'Przepuszcza pasmo zależne od temperatury. Zimny wybiera niebieskie, ciepły zielone, gorący czerwone.' },
-  { name: 'Plazma', phase: 'gas', density: .13, conduct: .24, temperature: MAX_TEMPERATURE,
+  { name: 'Plazma', phase: 'gas', density: .13, conduct: .05, temperature: MAX_TEMPERATURE,
     colors: ['#a987ce', '#d8a6ea', '#f3cffa', '#fff5ff'], info: 'Krótkotrwały zjonizowany gaz powstający po silnym ogrzaniu ognia lub baterii.' },
   { name: 'Wolfram', phase: 'solid', density: 18, conduct: .36, temperature: 20,
     colors: ['#514d50','#666569','#82858a','#b3b6bc'], info: 'Żarzy się przed stopieniem przy 3421,85 °C. Nagły skok ciśnienia kruszy go na ziarna.' },

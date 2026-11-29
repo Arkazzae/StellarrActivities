@@ -213,8 +213,8 @@ test('hot wood burns and the resulting smoke disperses', () => {
   const w = new World(5, 8);
   w.set(20, M.wood, 500);
   w.step(); assert.equal(count(w, M.fire), 1);
-  advance(w, 50); assert.equal(count(w, M.smoke), 1);
-  advance(w, 250); assert.equal(w.count, 0);
+  advance(w, 200); assert.equal(count(w, M.smoke), 1, 'a flame from fuel burns 2–4 s, then smokes');
+  advance(w, 260); assert.equal(w.count, 0);
 });
 
 test('sealed wood pyrolyses into coal while open wood burns out without a fire-smoke loop', () => {
