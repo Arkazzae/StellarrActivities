@@ -1,8 +1,8 @@
 import { brushTemperature, celsius, clampTemperature } from './temperature.ts';
 import { LiquidLevels } from './level.ts';
 import { Light, filterBands } from './optics.ts';
-import { phaseChange, reactSubstance, burnHydrogen, deflagrate } from './reactions.ts';
-import { FIRE_IONIZATION, LATENT_CHARGING, LATENT_IDLE, WATER_SUBLIME, canLink, heatInert, capacity, conducts, fireproof, liquidMobility, melting, meltingPoint, noDisplace, noPowderDisplace, porous, sparkable, waterLike } from './properties.ts';
+import { phaseChange, reactSubstance, kindleNow } from './reactions.ts';
+import { FIRE_IONIZATION, KINDLE_DEFLAGRATE, KINDLE_FLAME, KINDLE_HYDROGEN, LATENT_CHARGING, LATENT_IDLE, WATER_SUBLIME, canLink, heatInert, capacity, conducts, fireproof, liquidMobility, melting, meltingPoint, noDisplace, noPowderDisplace, porous, sparkable, waterLike } from './properties.ts';
 import { Air, AIR_CELL } from './air.ts';
 import { Gravity } from './gravity.ts';
 import { M, materials, type BrushShape, type Material, type Tool } from './materials.ts';
@@ -26,7 +26,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 16;
+export const SIM_REVISION = 17;
 export interface Emitter { x: number; y: number; material: Material; every: number }
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -117,6 +117,12 @@ export class World {
   // stepSerial only ever grows (never saved), so stale stamps from a world
   // loaded in place can never match.
   private stepSerial = 0;
+  // Fuels that caught during this step burst into flame only after the
+  // sweep, so whether a fire spreads never depends on scan order: every
+  // cell decides against the same picture. Triples: cell, fuel, action.
+  private kindled: number[] = [];
+  private kindling = -1;
+  private sweeping = false;
   private readonly pumpedAt: Uint32Array;
   private readonly drainedAt: Uint32Array;
   readonly light: Light;
@@ -903,8 +909,8 @@ export class World {
     }
     // Hydrogen is not a passive conductor, so its combustion must be handled
     // right here, before the conductor gate below.
-    if (this.kind[i] === M.hydrogen) { burnHydrogen(this, i); return; }
-    if (this.kind[i] === M.gunpowder) { deflagrate(this, i); return; }
+    if (this.kind[i] === M.hydrogen) { this.kindle(i, KINDLE_HYDROGEN); return; }
+    if (this.kind[i] === M.gunpowder) { this.kindle(i, KINDLE_DEFLAGRATE); return; }
     if (this.kind[i] === M.thermite) {
       // Three electric pulses (3 * 320 °C) can lift thermite past its ignition
       // point, so the spark alone lights it.
@@ -1212,9 +1218,32 @@ export class World {
     }
   }
 
+  /** Set fuel i alight at the end of this step (see `kindled`). */
   ignite(i: number) {
+    this.kindle(i, KINDLE_FLAME);
+  }
+
+  /**
+   * Queue a deferred ignition of the fuel at i; it stops moving this step.
+   * Outside a step (a brush spark) the fuel goes up at once.
+   */
+  kindle(i: number, action: number) {
+    if (!this.sweeping) { kindleNow(this, i, action); return; }
+    this.kindled.push(i, this.kind[i], action);
+    this.kindling = i;
+  }
+
+  /** An explosive front reaching fuel j while the queue is being applied. */
+  chainKindle(j: number, action: number) {
+    this.kindled.push(j, this.kind[j], action);
+  }
+
+  /** The flame itself, when a queued ignition comes due. */
+  flameUp(i: number) {
     const fuel = this.kind[i];
     this.changeType(i, M.fire, Math.max(this.temp[i], materials[M.fire].temperature));
+    // Burning fuel keeps a flame going far longer than a flame painted alone.
+    this.life[i] = 80 + this.random() * 80;
     // A flame remembers burning wood, sawdust, a plant or coal: it may leave ash.
     if (ASHES.has(fuel)) this.meltProduct[i] = fuel;
   }
@@ -1301,6 +1330,8 @@ export class World {
         // Only extreme overheating burns the flame away; a dying flame leaves
         // cool smoke behind so it cannot flash back into fire.
         if (this.temp[i] >= FIRE_IONIZATION) this.set(i, M.empty);
+        // A hydrogen flame leaves water vapour, not soot.
+        else if (this.meltProduct[i] === M.hydrogen) this.changeType(i, M.steam, Math.min(this.temp[i] * .45, 220));
         else if (this.meltProduct[i] && this.random() < .35) this.changeType(i, M.ash, Math.min(this.temp[i] * .45, 220));
         else this.changeType(i, M.smoke, Math.min(this.temp[i] * .45, 220));
         break;
@@ -1684,6 +1715,7 @@ export class World {
         this.swap(surface, outlet);
       }
     }
+    this.sweeping = true;
     for (let y = h - 1; y >= 0; y--) {
       const dir = this.random() < .5 ? -1 : 1;
       let x = dir === 1 ? 0 : w - 1;
@@ -1691,10 +1723,21 @@ export class World {
         const i = y * w + x;
         if (!kind[i] || this.updated[i] === this.tick) continue;
         this.updated[i] = this.tick;
+        this.kindling = -1;
         this.react(i, x, y);
-        if (kind[i]) this.move(i, x, y);
+        // A fuel that just caught stays put until its flame comes due.
+        if (kind[i] && this.kindling !== i) this.move(i, x, y);
       }
     }
+    for (let n = 0; n < this.kindled.length; n += 3) {
+      const i = this.kindled[n];
+      if (this.kind[i] !== this.kindled[n + 1]) continue; // the fuel moved on meanwhile
+      kindleNow(this, i, this.kindled[n + 2]);
+      // A new flame holds still for its first step, so every neighbour sees it.
+      this.updated[i] = this.tick + 1;
+    }
+    this.kindled.length = 0;
+    this.sweeping = false;
   }
 
   // Bucket fill: replace the whole 4-connected region that shares the start
