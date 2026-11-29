@@ -299,7 +299,7 @@ function setToolMenu(open         ) {
   toolMenu.style.top = Math.min(at.top, innerHeight - 330) + 'px';
   toolMenu.querySelector                   ('button') .focus();
 }
-moreButton.onclick = () => setToolMenu(toolMenu.hidden);
+moreButton.onclick = () => setToolMenu(toolMenu.hidden !== false);
 // The phone dock keeps the six most recently used tools plus "Więcej".
 let dockTools           = ['draw', 'erase', 'fill', 'picker', 'heat', 'spark'];
 function renderDockTools() {
@@ -2601,7 +2601,7 @@ function joinRoom(session                 ) {
     if (!(data instanceof Uint8Array)) return;
     const prev = thumbnails.get(meta.from);
     if (prev) URL.revokeObjectURL(prev);
-    thumbnails.set(meta.from, URL.createObjectURL(new Blob([data], { type: 'image/png' })));
+    thumbnails.set(meta.from, URL.createObjectURL(new Blob([data                           ], { type: 'image/png' })));
     if (mapDialog.open) renderChamberMap();
   });
   session.participants.subscribe(list => {
