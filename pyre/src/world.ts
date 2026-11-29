@@ -1,8 +1,8 @@
 import { brushTemperature, celsius, clampTemperature } from './temperature.ts';
 import { LiquidLevels } from './level.ts';
 import { Light } from './optics.ts';
-import { phaseChange, reactMolten, reactSubstance, burnHydrogen, deflagrate } from './reactions.ts';
-import { BRINE_FREEZING, FIRE_IONIZATION, canLink, capacity, conducts, fireproof, liquidMobility, melting, meltingPoint, noDisplace, noPowderDisplace, porous, sparkable, waterLike } from './properties.ts';
+import { phaseChange, reactSubstance, burnHydrogen, deflagrate } from './reactions.ts';
+import { FIRE_IONIZATION, LATENT_CHARGING, LATENT_IDLE, WATER_SUBLIME, canLink, capacity, conducts, fireproof, liquidMobility, melting, meltingPoint, noDisplace, noPowderDisplace, porous, sparkable, waterLike } from './properties.ts';
 import { Air, AIR_CELL } from './air.ts';
 import { Gravity } from './gravity.ts';
 import { M, materials, type BrushShape, type Material, type Tool } from './materials.ts';
@@ -248,6 +248,14 @@ export class World {
     this.updated[i] = this.tick;
     // Paint stays on a particle that changes state, but not on emptiness.
     if (!type) this.decor[i] = 0;
+  }
+
+  /**
+   * The particle at i becomes `type` (TPT's part_change_type), as opposed to
+   * set(), which creates a fresh particle. Turning into vacuum erases.
+   */
+  changeType(i: number, type: Material, temp: number) {
+    this.set(i, type, temp);
   }
 
   neighbour(i: number, side: number) {
@@ -690,8 +698,10 @@ export class World {
       }
       this.content[i] = (this.content[i] + 1) % 3;
       const gas = this.content[i] === 0 ? M.oxygen : M.hydrogen;
-      if (k === M.brine) this.set(j, M.salt, this.temp[j]);
-      this.set(outlet, gas, this.temp[j]);
+      if (k === M.brine) {
+        this.changeType(j, M.salt, this.temp[j]);
+        this.set(outlet, gas, this.temp[j]);
+      } else this.changeType(j, gas, this.temp[j]);
       const a = this.air.map[outlet];
       this.air.pressure[a] = Math.min(12, this.air.pressure[a] + .15);
       return;
@@ -717,7 +727,7 @@ export class World {
     }
     if (this.kind[i] === M.rime) { this.disperseRime(i); return; }
     if (this.kind[i] === M.nobleGas) {
-      this.set(i, M.plasma, Math.max(this.temp[i], celsius(3500)));
+      this.changeType(i, M.plasma, Math.max(this.temp[i], celsius(3500)));
       this.life[i] = 50 + this.random() * 150;
       this.meltProduct[i] = M.nobleGas;
       const a = this.air.map[i];
@@ -995,44 +1005,58 @@ export class World {
 
   ignite(i: number) {
     const fuel = this.kind[i];
-    this.set(i, M.fire, Math.max(this.temp[i], materials[M.fire].temperature));
+    this.changeType(i, M.fire, Math.max(this.temp[i], materials[M.fire].temperature));
     // A flame remembers burning wood, sawdust, a plant or coal: it may leave ash.
     if (ASHES.has(fuel)) this.meltProduct[i] = fuel;
   }
 
   changeFlamePhase(i: number, next: typeof M.fire | typeof M.plasma) {
     const remaining = this.life[i];
-    this.set(i, next, this.temp[i]);
+    this.changeType(i, next, this.temp[i]);
     this.life[i] = remaining;
   }
 
   waterPhase(i: number, next: Material, temperature = this.temp[i]) {
     const source = (this.meltProduct[i] || this.kind[i]) as Material;
     const liquid = waterLike.has(source) ? source : M.water;
-    this.set(i, next === M.water ? liquid : next, temperature);
+    this.changeType(i, next === M.water ? liquid : next, temperature);
     if (next !== M.water && liquid !== M.water) this.meltProduct[i] = liquid;
   }
 
-  // Sensible heat pays for freezing, melting and boiling in the `latent`
-  // buffer, so small heat steps accumulate across ticks. waterPhase keeps
-  // the meltProduct identity, so distilled water and brine survive the cycle.
-  waterLatent(i: number, next: Material, threshold: number, cost: number, sign: 1 | -1, impulse = 0) {
+  /**
+   * The one latent-heat ledger. Sensible heat past `threshold` (above it for
+   * sign 1, below for −1) is banked in `latent` until it covers `cost`, with
+   * the temperature pinned on the threshold meanwhile; cooling back reverses
+   * a half-paid debt and hands the heat back. Returns LATENT_IDLE (not past
+   * the threshold, or just reversed), LATENT_CHARGING, or the surplus energy
+   * (>= 0) once the debt is paid, when the caller performs the change.
+   */
+  payLatent(i: number, threshold: number, cost: number, sign: 1 | -1, ci: number) {
     const excess = (this.temp[i] - threshold) * sign;
     const stored = this.latent[i] * sign;
-    if (stored < 0 || (excess <= 0 && !stored)) return false;
-    const ci = this.capacityAt(i);
+    if (stored < 0 || (excess <= 0 && !stored)) return LATENT_IDLE;
     const energy = stored + excess * ci;
     if (energy <= 0) {
       this.latent[i] = 0;
       this.temp[i] = clampTemperature(threshold + (sign * energy) / ci);
-      return false;
+      return LATENT_IDLE;
     }
     if (energy < cost) {
       this.latent[i] = energy * sign;
       this.temp[i] = threshold;
-      return true;
+      return LATENT_CHARGING;
     }
-    this.waterPhase(i, next, threshold + (sign * (energy - cost)) / capacity[next]);
+    return energy - cost;
+  }
+
+  // A water-family phase change through the ledger. waterPhase keeps the
+  // meltProduct identity, so distilled water and brine survive the cycle.
+  // True while the debt is charging or once the change happened.
+  waterLatent(i: number, next: Material, threshold: number, cost: number, sign: 1 | -1, impulse = 0) {
+    const surplus = this.payLatent(i, threshold, cost, sign, this.capacityAt(i));
+    if (surplus === LATENT_IDLE) return false;
+    if (surplus === LATENT_CHARGING) return true;
+    this.waterPhase(i, next, threshold + (sign * surplus) / capacity[next]);
     if (impulse) {
       const a = this.air.map[i];
       this.air.pressure[a] = Math.min(12, this.air.pressure[a] + impulse);
@@ -1041,34 +1065,21 @@ export class World {
   }
 
   /** Vapour that leaves through a hole instead of transforming the cell
-   * itself (boiling brine): the escaping drop pays its boiling debt.
-   * Sensible heat above `threshold` piles up in `latent` until it covers the
-   * cost; only then does this return true and the caller may place steam. */
+   * itself (boiling brine): the escaping drop pays its boiling debt through
+   * the ledger. True only once it is paid; the caller may then place steam. */
   ventLatent(i: number, threshold: number, cost: number) {
-    const excess = this.temp[i] - threshold;
-    const stored = this.latent[i];
-    if (stored < 0 || (excess <= 0 && !stored)) return false;
-    const energy = stored + excess * this.capacityAt(i);
-    if (energy <= 0) {
-      // Cooling reversed a half-paid debt: hand the saved heat back.
-      this.latent[i] = 0;
-      this.temp[i] = clampTemperature(threshold + energy / this.capacityAt(i));
-      return false;
-    }
-    if (energy < cost) {
-      this.latent[i] = energy;
-      this.temp[i] = threshold;
-      return false;
-    }
+    const ci = this.capacityAt(i);
+    const surplus = this.payLatent(i, threshold, cost, 1, ci);
+    if (surplus < 0) return false;
     this.latent[i] = 0;
-    this.temp[i] = clampTemperature(threshold + (energy - cost) / this.capacityAt(i));
+    this.temp[i] = clampTemperature(threshold + surplus / ci);
     return true;
   }
 
   disperseRime(i: number, life = 60 + Math.floor(this.random() * 60)) {
     // Sublimating frost pays for its own vapour: rime and fog differ by the
     // full melting + boiling debt, so the cell chills as the crystal scatters.
-    this.temp[i] = clampTemperature(this.temp[i] - 18 / this.capacityAt(i));
+    this.temp[i] = clampTemperature(this.temp[i] - WATER_SUBLIME / this.capacityAt(i));
     this.waterPhase(i, M.fog);
     this.life[i] = life;
   }
@@ -1081,13 +1092,13 @@ export class World {
         // Only extreme overheating burns the flame away; a dying flame leaves
         // cool smoke behind so it cannot flash back into fire.
         if (this.temp[i] >= FIRE_IONIZATION) this.set(i, M.empty);
-        else if (this.meltProduct[i] && this.random() < .35) this.set(i, M.ash, Math.min(this.temp[i] * .45, 220));
-        else this.set(i, M.smoke, Math.min(this.temp[i] * .45, 220));
+        else if (this.meltProduct[i] && this.random() < .35) this.changeType(i, M.ash, Math.min(this.temp[i] * .45, 220));
+        else this.changeType(i, M.smoke, Math.min(this.temp[i] * .45, 220));
         break;
       case M.spark: this.set(i, M.empty); break;
       // Cement that took up water has set.
-      case M.cement: this.set(i, M.concrete, this.temp[i]); break;
-      case M.magnesium: this.set(i, M.ash, this.temp[i]); break;
+      case M.cement: this.changeType(i, M.concrete, this.temp[i]); break;
+      case M.magnesium: this.changeType(i, M.ash, this.temp[i]); break;
       case M.fusePowder: {
         // The glow runs on to every cold fuse next door, then turns to smoke.
         for (let side = 0; side < 4; side++) {
@@ -1098,12 +1109,12 @@ export class World {
             this.temp[j] = Math.max(this.temp[j], 450);
           }
         }
-        this.set(i, M.smoke, 300);
+        this.changeType(i, M.smoke, 300);
         break;
       }
       case M.firework: this.burst(i); break;
       case M.plasma:
-        if (this.meltProduct[i] === M.nobleGas) this.set(i, M.nobleGas, this.temp[i]);
+        if (this.meltProduct[i] === M.nobleGas) this.changeType(i, M.nobleGas, this.temp[i]);
         else this.set(i, M.empty);
         break;
       case M.smoke: this.set(i, M.empty); break;
@@ -1118,7 +1129,6 @@ export class World {
     const t = this.temp[i];
     const a = this.air.map[i];
     const localPressure = this.pressureAt(i);
-    const boiling = 100 + localPressure * 1.5;
     const w = this.width;
     if (type === M.switch) {
       // The gate is read even while the contact is mid-pulse, so a control
@@ -1267,128 +1277,18 @@ export class World {
       const pressure = this.air.pressure[this.air.map[i]];
       const jump = Math.abs(pressure - this.previousPressure[i]);
       this.previousPressure[i] = pressure;
-      if (type === M.tungsten && jump > .5) { this.set(i, M.tungstenGrit, t); return; }
-      if (type === M.concrete && jump > 1.5) { this.set(i, M.gravel, t); return; }
-      if (type === M.glass && (jump > .42 || this.liftsLid(i, y))) { this.set(i,M.shards,t); return; }
+      if (type === M.tungsten && jump > .5) { this.changeType(i, M.tungstenGrit, t); return; }
+      if (type === M.concrete && jump > 1.5) { this.changeType(i, M.gravel, t); return; }
+      if (type === M.glass && (jump > .42 || this.liftsLid(i, y))) { this.changeType(i, M.shards, t); return; }
       if (type === M.quartz && jump > Math.max(.28,1.7 + t * .014)) {
         const feed = this.content[i];
-        this.set(i, M.quartzDust, t);
+        this.changeType(i, M.quartzDust, t);
         this.content[i] = feed;
         return;
       }
-      if (type === M.ice && jump > 1.15 && this.meltProduct[i] === 0) { this.set(i,M.snow,t); return; }
+      if (type === M.ice && jump > 1.15 && this.meltProduct[i] === 0) { this.changeType(i, M.snow, t); return; }
     }
-    if (type >= M.clay) {
-      reactSubstance(this, i, type as Material, t, localPressure);
-      return;
-    }
-    switch (type) {
-      case M.water:
-        if (this.waterLatent(i, M.ice, 0, 6, -1)) break;
-        this.waterLatent(i, M.steam, boiling, 12, 1, .6);
-        break;
-      case M.ice: {
-        const meltingAt = this.meltProduct[i] === M.brine ? BRINE_FREEZING : 0;
-        this.waterLatent(i, M.water, meltingAt, 6, 1);
-        break;
-      }
-      case M.steam: {
-        // PT's WTRV rides cool air without flashing back to water: heat only
-        // leaves through real contact. So the cloud clings until it touches a
-        // cold surface or droplet, and deep cold finally rains it out. Unlike
-        // fire it drives no updraft of its own — just buoyancy and the wind.
-        // Falling out of the cloud pays the vapour back: frost takes the full
-        // 18 units of latent heat, a rain drop the boiling 12.
-        if (t < -5) {
-          if (this.waterLatent(i, M.rime, 0, 18, -1)) break;
-        } else if (t < boiling - 6) {
-          let rain = t < 45 || this.air.heat[a] < 10;
-          if (!rain) for (let side = 0; side < 4; side++) {
-            const j = this.neighbour(i, side);
-            if (j >= 0 && this.kind[j] && phase[this.kind[j]] !== 'gas' && this.temp[j] < boiling - 6) { rain = true; break; }
-          }
-          if (rain) this.waterLatent(i, M.water, boiling, 12, -1);
-        }
-        break;
-      }
-      case M.lava: {
-        const product = this.meltProduct[i] as Material;
-        if (phaseChange(this, i, product || M.rock, meltingPoint(product, localPressure), 6, -1)) break;
-        reactMolten(this, i, product, localPressure);
-        if (y > 0 && !this.kind[i - this.width]) {
-          this.air.v[a] = Math.max(-2, this.air.v[a] - .035);
-          this.air.pressure[a] += .012;
-        }
-        break;
-      }
-      case M.battery:
-        if (t >= celsius(2273)) this.set(i, M.plasma, t);
-        break;
-      case M.wood:
-        if (t > 245) {
-          // Flame needs an oxidiser or extreme heat at its side. Hot wood
-          // sealed inside a beam or form pyrolyses into charcoal instead.
-          let exposed = t > 1200;
-          for (let side = 0; side < 4 && !exposed; side++) {
-            const j = this.neighbour(i, side);
-            if (j < 0) continue;
-            const k = this.kind[j];
-            exposed = !k || k === M.oxygen || k === M.fire || k === M.plasma;
-          }
-          if (exposed) this.ignite(i);
-          else if (t > 380) this.set(i, M.coal, t);
-        }
-        break;
-      case M.oil:
-        if (t > 180) this.ignite(i);
-        break;
-      case M.fire:
-        if (t >= FIRE_IONIZATION) {
-          this.changeFlamePhase(i, M.plasma);
-          break;
-        }
-        if (t < 145) this.set(i, M.smoke, t);
-        else {
-          this.air.v[a] = Math.max(-3, this.air.v[a] - .07);
-          this.air.pressure[a] += .015;
-        }
-        break;
-      case M.smoke:
-        // Real smoke auto-ignition near 625 °C; a dying flame stays below it.
-        if (t >= 625) this.set(i, M.fire, t);
-        break;
-      case M.salt:
-      case M.brine: {
-        if (type === M.brine) {
-          if (this.waterLatent(i, M.ice, BRINE_FREEZING, 6, -1)) break;
-          // No early boiling gate: ventLatent below is the single threshold,
-          // so heat spent charging is never stranded by a cooling tick.
-        }
-        const offsets = [x > 0 ? -1 : 0, x + 1 < this.width ? 1 : 0,
-          y > 0 ? -this.width : 0, y + 1 < this.height ? this.width : 0];
-        const first = Math.floor(this.random() * 4);
-        for (let n = 0; n < 4; n++) {
-          const d = offsets[(first + n) % 4];
-          if (!d) continue;
-          const j = i + d;
-          if (type === M.salt && (this.kind[j] === M.water || this.kind[j] === M.distilled)) {
-            this.set(j, M.brine, (t + this.temp[j]) / 2);
-            this.set(i, M.empty);
-            break;
-          }
-          if (type === M.brine && !this.kind[j]) {
-            // The escaping vapour pays its boiling debt out of the cell's own
-            // sensible heat; the salt is left behind chilled.
-            if (!this.ventLatent(i, boiling + 3, 12)) break;
-            this.set(j, M.steam, t);
-            this.set(i, M.salt, this.temp[i]);
-            this.air.pressure[a] += .6;
-            break;
-          }
-        }
-        break;
-      }
-    }
+    reactSubstance(this, i, type as Material, t, localPressure);
   }
 
   // A grate soaked with resting liquid — touching the mesh from any side —
@@ -1829,7 +1729,7 @@ export class World {
       this.fall[j] = clampSpeed((this.random() - .5) * 6);
       n++;
     }
-    this.set(i, M.spark, 900);
+    this.changeType(i, M.spark, 900);
     const a = this.air.map[i];
     this.air.pressure[a] = Math.min(12, this.air.pressure[a] + .8);
   }

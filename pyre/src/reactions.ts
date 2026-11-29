@@ -1,6 +1,6 @@
 import { celsius, clampTemperature } from './temperature.ts';
 import { M, materials, type Material } from './materials.ts';
-import { BRINE_FREEZING, FIRE_IONIZATION, capacity, meltingPoint, poreLimit, porous } from './properties.ts';
+import { BRINE_FREEZING, FIRE_IONIZATION, LATENT_CHARGING, LATENT_IDLE, WATER_BOIL, WATER_MELT, WATER_SUBLIME, capacity, meltingPoint, poreLimit, porous } from './properties.ts';
 import type { World } from './world.ts';
 
 // Additional substances use the same particle storage, heat, air and clock as
@@ -18,7 +18,7 @@ function find(w: World, i: number, a: number, b = -1) {
 }
 
 function change(w: World, i: number, to: Material) {
-  w.set(i, to, w.temp[i]);
+  w.changeType(i, to, w.temp[i]);
 }
 
 function vent(w: World, i: number, impulse: number) {
@@ -26,8 +26,12 @@ function vent(w: World, i: number, impulse: number) {
   w.air.pressure[a] = Math.min(12, Math.max(-12, w.air.pressure[a] + impulse));
 }
 
-// Sensible heat above/below the phase boundary pays for the transition. If
-// heating reverses partway through, return the stored latent heat first.
+const phase = materials.map(m => m.phase);
+/** Water's boiling point under the local pressure (air plus liquid head). */
+export const boilingAt = (pressure: number) => 100 + pressure * 1.5;
+
+// A phase change of any non-water substance through World.payLatent. True
+// while the debt is charging or once the change happened.
 export function phaseChange(
   w: World,
   i: number,
@@ -37,25 +41,125 @@ export function phaseChange(
   sign: 1 | -1,
   impulse = 0,
 ) {
-  const k = w.kind[i],
-    excess = (w.temp[i] - threshold) * sign;
-  const stored = w.latent[i] * sign;
-  if (stored < 0 || (excess <= 0 && !stored)) return false;
-  const energy = stored + excess * capacity[k];
-  if (energy <= 0) {
-    w.latent[i] = 0;
-    w.temp[i] = clampTemperature(threshold + (sign * energy) / capacity[k]);
-    return false;
-  }
-  if (energy < cost) {
-    w.latent[i] = energy * sign;
-    w.temp[i] = threshold;
-  } else {
-    w.set(i, to, threshold + (sign * (energy - cost)) / capacity[to]);
+  const surplus = w.payLatent(i, threshold, cost, sign, capacity[w.kind[i]]);
+  if (surplus === LATENT_IDLE) return false;
+  if (surplus !== LATENT_CHARGING) {
+    w.changeType(i, to, threshold + (sign * surplus) / capacity[to]);
     if (impulse) vent(w, i, impulse);
   }
   return true;
 }
+
+// ---- The founding materials -------------------------------------------------
+
+rules[M.water] = (w, i, _t, p) => {
+  if (w.waterLatent(i, M.ice, 0, WATER_MELT, -1)) return;
+  w.waterLatent(i, M.steam, boilingAt(p), WATER_BOIL, 1, .6);
+};
+rules[M.ice] = (w, i) => {
+  const meltingAt = w.meltProduct[i] === M.brine ? BRINE_FREEZING : 0;
+  w.waterLatent(i, M.water, meltingAt, WATER_MELT, 1);
+};
+// PT's WTRV rides cool air without flashing back to water: heat only leaves
+// through real contact. So the cloud clings until it touches a cold surface
+// or droplet, and deep cold finally rains it out. Unlike fire it drives no
+// updraft of its own — just buoyancy and the wind. Falling out of the cloud
+// pays the vapour back: frost takes the full 18 units of latent heat, a rain
+// drop the boiling 12.
+rules[M.steam] = (w, i, t, p) => {
+  const boiling = boilingAt(p);
+  if (t < -5) {
+    w.waterLatent(i, M.rime, 0, WATER_SUBLIME, -1);
+  } else if (t < boiling - 6) {
+    let rain = t < 45 || w.air.heat[w.air.map[i]] < 10;
+    if (!rain) for (let side = 0; side < 4; side++) {
+      const j = w.neighbour(i, side);
+      if (j >= 0 && w.kind[j] && phase[w.kind[j]] !== 'gas' && w.temp[j] < boiling - 6) { rain = true; break; }
+    }
+    if (rain) w.waterLatent(i, M.water, boiling, WATER_BOIL, -1);
+  }
+};
+rules[M.lava] = (w, i, _t, p) => {
+  const product = w.meltProduct[i] as Material;
+  if (phaseChange(w, i, product || M.rock, meltingPoint(product, p), 6, -1)) return;
+  reactMolten(w, i, product, p);
+  if (i >= w.width && !w.kind[i - w.width]) {
+    const a = w.air.map[i];
+    w.air.v[a] = Math.max(-2, w.air.v[a] - .035);
+    w.air.pressure[a] += .012;
+  }
+};
+rules[M.battery] = (w, i, t) => {
+  if (t >= celsius(2273)) w.changeType(i, M.plasma, t);
+};
+rules[M.wood] = (w, i, t) => {
+  if (t <= 245) return;
+  // Flame needs an oxidiser or extreme heat at its side. Hot wood sealed
+  // inside a beam or form pyrolyses into charcoal instead.
+  let exposed = t > 1200;
+  for (let side = 0; side < 4 && !exposed; side++) {
+    const j = w.neighbour(i, side);
+    if (j < 0) continue;
+    const k = w.kind[j];
+    exposed = !k || k === M.oxygen || k === M.fire || k === M.plasma;
+  }
+  if (exposed) w.ignite(i);
+  else if (t > 380) w.changeType(i, M.coal, t);
+};
+rules[M.oil] = (w, i, t) => {
+  if (t > 180) w.ignite(i);
+};
+rules[M.fire] = (w, i, t) => {
+  if (t >= FIRE_IONIZATION) {
+    w.changeFlamePhase(i, M.plasma);
+    return;
+  }
+  if (t < 145) w.changeType(i, M.smoke, t);
+  else {
+    const a = w.air.map[i];
+    w.air.v[a] = Math.max(-3, w.air.v[a] - .07);
+    w.air.pressure[a] += .015;
+  }
+};
+// Real smoke auto-ignition near 625 °C; a dying flame stays below it.
+rules[M.smoke] = (w, i, t) => {
+  if (t >= 625) w.changeType(i, M.fire, t);
+};
+// Salt dissolves into a touching drop; brine freezes, or boils off its water
+// and leaves the salt behind.
+const salted: Rule = (w, i, t, p) => {
+  const type = w.kind[i];
+  if (type === M.brine) {
+    if (w.waterLatent(i, M.ice, BRINE_FREEZING, WATER_MELT, -1)) return;
+    // No early boiling gate: ventLatent below is the single threshold, so
+    // heat spent charging is never stranded by a cooling tick.
+  }
+  const W = w.width, x = i % W, y = (i / W) | 0;
+  const offsets = [x > 0 ? -1 : 0, x + 1 < W ? 1 : 0, y > 0 ? -W : 0, y + 1 < w.height ? W : 0];
+  const first = Math.floor(w.random() * 4);
+  for (let n = 0; n < 4; n++) {
+    const d = offsets[(first + n) % 4];
+    if (!d) continue;
+    const j = i + d;
+    if (type === M.salt && (w.kind[j] === M.water || w.kind[j] === M.distilled)) {
+      w.changeType(j, M.brine, (t + w.temp[j]) / 2);
+      w.set(i, M.empty);
+      break;
+    }
+    if (type === M.brine && !w.kind[j]) {
+      // The escaping vapour pays its boiling debt out of the cell's own
+      // sensible heat; the salt is left behind chilled.
+      if (!w.ventLatent(i, boilingAt(p) + 3, WATER_BOIL)) break;
+      w.set(j, M.steam, t);
+      w.changeType(i, M.salt, w.temp[i]);
+      w.air.pressure[w.air.map[i]] += .6;
+      break;
+    }
+  }
+};
+rules[M.salt] = rules[M.brine] = salted;
+
+// ---- Later substances -------------------------------------------------------
 
 rules[M.wax] = (w, i) => {
   phaseChange(w, i, M.meltedWax, 55, 20, 1);
@@ -94,35 +198,35 @@ rules[M.co2] = (w, i, t, p) => {
   if (phaseChange(w, i, M.dryIce, -78.5 + p, 52, -1, -0.4)) return;
   const fire = find(w, i, M.fire);
   if (fire >= 0) {
-    w.set(fire, M.smoke, Math.min(90, w.temp[fire]));
+    w.changeType(fire, M.smoke, Math.min(90, w.temp[fire]));
     return;
   }
   if (t > 65 || w.random() >= (p > 0.4 ? 0.42 : 0.055)) return;
   const water = find(w, i, M.water, M.distilled);
   if (water >= 0) {
-    w.set(water, M.soda, (w.temp[water] * capacity[M.water] + t) / (capacity[M.water] + 1));
+    w.changeType(water, M.soda, (w.temp[water] * capacity[M.water] + t) / (capacity[M.water] + 1));
     w.set(i, M.empty);
     vent(w, i, -0.1);
   }
 };
 rules[M.soda] = (w, i, t, p) => {
-  if (w.waterLatent(i, M.ice, 0, 6, -1)) return;
+  if (w.waterLatent(i, M.ice, 0, WATER_MELT, -1)) return;
   if (p > 2 || (t < 65 && p > -0.35 && w.random() > 0.001)) return;
   const j = find(w, i, M.empty);
   if (j >= 0) {
     w.set(j, M.co2, t);
-    w.set(i, M.water, t);
+    w.changeType(i, M.water, t);
     vent(w, i, 0.22);
   }
 };
 rules[M.distilled] = (w, i, _t, p) => {
-  if (w.waterLatent(i, M.ice, 0, 6, -1)) return;
-  if (w.waterLatent(i, M.steam, 100 + 1.5 * p, 12, 1, 0.6)) return;
+  if (w.waterLatent(i, M.ice, 0, WATER_MELT, -1)) return;
+  if (w.waterLatent(i, M.steam, boilingAt(p), WATER_BOIL, 1, 0.6)) return;
 };
 rules[M.clay] = (w, i, t, p) => {
   const j = find(w, i, M.water, M.distilled);
   if (j >= 0) {
-    w.set(i, p > 0.65 ? M.pressedPaste : M.paste, (t + w.temp[j] * 2.4) / 3.4);
+    w.changeType(i, p > 0.65 ? M.pressedPaste : M.paste, (t + w.temp[j] * 2.4) / 3.4);
     w.set(j, M.empty);
   }
 };
@@ -132,7 +236,7 @@ const paste: Rule = (w, i, t, p) => {
     if (j >= 0) {
       // The driven-off water pays its 12-unit boiling debt from the kiln heat.
       w.set(j, M.steam, t - 35);
-      w.set(i, M.brick, t - 47);
+      w.changeType(i, M.brick, t - (35 + WATER_BOIL));
       vent(w, i, 0.35);
     }
   } else if (w.kind[i] === M.paste && p > 0.65) change(w, i, M.pressedPaste);
@@ -164,7 +268,7 @@ const absorb: Rule = (w, i, t, p) => {
         w.content[i]--;
         if (vapour) {
           // The escaping vapour pays its 12-unit boiling debt off the sponge.
-          w.temp[i] -= 12 / w.capacityAt(i);
+          w.temp[i] -= WATER_BOIL / w.capacityAt(i);
           vent(w, i, 0.25);
         }
         w.set(hole, vapour ? M.steam : M.water, t);
@@ -221,7 +325,7 @@ rules[M.soil] = (w, i, t, p) => {
     const hole = find(w, i, M.empty);
     if (hole >= 0) {
       w.content[i]--;
-      w.temp[i] += 6 / w.capacityAt(i);
+      w.temp[i] += WATER_MELT / w.capacityAt(i);
       w.set(hole, M.ice, w.temp[i]);
     }
   }
@@ -231,11 +335,11 @@ rules[M.snow] = (w, i) => {
   // Snow melts like ice — out of its own sensible heat. Salt drags the
   // threshold down to the brine point and is consumed once the debt is paid.
   const j = find(w, i, M.salt);
-  if (j >= 0 && w.waterLatent(i, M.brine, BRINE_FREEZING, 6, 1)) {
+  if (j >= 0 && w.waterLatent(i, M.brine, BRINE_FREEZING, WATER_MELT, 1)) {
     if (w.kind[i] === M.brine) w.set(j, M.empty);
     return;
   }
-  w.waterLatent(i, M.water, 0, 6, 1);
+  w.waterLatent(i, M.water, 0, WATER_MELT, 1);
 };
 rules[M.fog] = (w, i, t) => {
   if (t >= 100) {
@@ -247,14 +351,14 @@ rules[M.fog] = (w, i, t) => {
     const j = w.neighbour(i, side);
     if (j >= 0 && materials[w.kind[j]].phase === 'solid' && w.temp[j] < -2 && w.random() < 0.28) {
       // Deposition hands the full 18 units of vapour heat back as it frost forms.
-      w.waterLatent(i, M.rime, 0, 18, -1);
+      w.waterLatent(i, M.rime, 0, WATER_SUBLIME, -1);
       return;
     }
   }
 };
 rules[M.rime] = (w, i) => {
   // Hoarfrost melts like ice, paying the melting debt.
-  if (w.waterLatent(i, M.water, 0, 6, 1)) return;
+  if (w.waterLatent(i, M.water, 0, WATER_MELT, 1)) return;
   for (let side = 0; side < 4; side++) {
     const j = w.neighbour(i, side);
     if (j < 0) continue;
@@ -391,10 +495,10 @@ export function burnHydrogen(w: World, i: number) {
   const oxidiser = find(w, i, M.oxygen, M.liquidOxygen);
   if (oxidiser >= 0) {
     w.set(oxidiser, M.empty);
-    w.set(i, M.steam, Math.max(w.temp[i], 1450));
+    w.changeType(i, M.steam, Math.max(w.temp[i], 1450));
     vent(w, i, 3.2);
   } else {
-    w.set(i, M.fire, Math.max(w.temp[i], 1100));
+    w.changeType(i, M.fire, Math.max(w.temp[i], 1100));
     vent(w, i, 1.4);
   }
 }
@@ -405,7 +509,7 @@ rules[M.hydrogen] = (w, i, t) => {
 // Deflagration: mostly flash fire, a quarter hot smoke, plus a sharp pulse
 // that hurls the neighbouring grains along ballistic arcs.
 export function deflagrate(w: World, i: number) {
-  w.set(i, w.random() < 0.75 ? M.fire : M.smoke, Math.max(w.temp[i], 1250));
+  w.changeType(i, w.random() < 0.75 ? M.fire : M.smoke, Math.max(w.temp[i], 1250));
   vent(w, i, 2.6);
 }
 rules[M.gunpowder] = (w, i, t) => {
@@ -418,7 +522,7 @@ rules[M.thermite] = (w, i, t) => {
   const plasma = find(w, i, M.plasma);
   const lava = find(w, i, M.lava);
   if (t <= 850 && plasma < 0 && !(lava >= 0 && w.temp[lava] > 900)) return;
-  w.set(i, M.lava, Math.max(t, 2450));
+  w.changeType(i, M.lava, Math.max(t, 2450));
   w.meltProduct[i] = M.iron;
   vent(w, i, 0.8);
   for (let side = 0; side < 4; side++) {
@@ -473,7 +577,7 @@ function openSides(w: World, i: number) {
 rules[M.dust] = (w, i, t) => {
   if (!hot(w, i, t, 180)) return;
   if (openSides(w, i) >= 3) {
-    w.set(i, M.fire, Math.max(t, 1250));
+    w.changeType(i, M.fire, Math.max(t, 1250));
     vent(w, i, 1.2);
   } else w.ignite(i);
 };
@@ -494,7 +598,7 @@ rules[M.lithium] = (w, i, t) => {
   const water = find(w, i, M.water, M.distilled);
   const j = water >= 0 ? water : find(w, i, M.brine);
   if (j < 0 || w.random() > .2) return;
-  w.set(j, M.hydrogen, Math.max(w.temp[j], 60));
+  w.changeType(j, M.hydrogen, Math.max(w.temp[j], 60));
   w.temp[i] = clampTemperature(t + 300);
   vent(w, i, .4);
 };
@@ -517,7 +621,7 @@ rules[M.magnesium] = (w, i, t) => {
     }
   }
   const water = find(w, i, M.water, M.distilled);
-  if (water >= 0 && w.random() < .3) w.set(water, M.hydrogen, 400);
+  if (water >= 0 && w.random() < .3) w.changeType(water, M.hydrogen, 400);
   const gap = find(w, i, M.empty);
   if (gap >= 0 && w.random() < .15) w.set(gap, M.fire, 1800);
 };
@@ -526,7 +630,7 @@ rules[M.antiPowder] = (w, i, t) => {
   const fire = find(w, i, M.fire);
   if (fire < 0) return;
   w.temp[i] = clampTemperature(t - 200);
-  w.set(fire, M.smoke, Math.min(w.temp[fire], 200));
+  w.changeType(fire, M.smoke, Math.min(w.temp[fire], 200));
 };
 // Uranium warms in proportion to the positive air pressure on its block.
 rules[M.uranium] = (w, i, t) => {
@@ -564,14 +668,14 @@ rules[M.yeast] = (w, i, t) => {
   if (t > 60) { change(w, i, M.deadYeast); return; }
   if (t < 30 || t > 45 || w.random() > .01) return;
   const water = find(w, i, M.water, M.distilled);
-  if (water >= 0) w.set(water, M.yeast, w.temp[water]);
+  if (water >= 0) w.changeType(water, M.yeast, w.temp[water]);
 };
 // Freezing powder turns neighbouring water or brine into −40 °C ice until its
 // cold (eight cells' worth) is spent; then it is just snow.
 rules[M.freezePowder] = (w, i) => {
   const j = find(w, i, M.water, M.brine);
   if (j < 0) return;
-  w.set(j, M.ice, -40);
+  w.changeType(j, M.ice, -40);
   if (--w.content[i] <= 0) change(w, i, M.snow);
 };
 
