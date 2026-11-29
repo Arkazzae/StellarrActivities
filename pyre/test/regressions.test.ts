@@ -1,0 +1,270 @@
+// Known defects found in the November 2026 interaction review. Each test
+// states the intended behaviour and stays `todo` (reported, never failing the
+// suite) until the commit that fixes it drops the flag.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { World } from '../src/world.ts';
+import { M, materials, type Material } from '../src/materials.ts';
+import { loadScene, scenes, type Scene } from '../src/scenes.ts';
+import { filterBands } from '../src/optics.ts';
+import { packWorld, unpackWorld } from '../src/snapshot.ts';
+import { fnv1a } from '../src/lockstep.ts';
+import { WORLD_HEIGHT, WORLD_WIDTH } from '../src/viewport.ts';
+
+const advance = (w: World, ticks: number) => { for (let n = 0; n < ticks; n++) w.step(); };
+const count = (w: World, k: Material) => w.kind.reduce((acc, v) => acc + Number(v === k), 0);
+function chamber(W: number, H: number) {
+  const w = new World(W, H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++)
+    if (x === 0 || y === 0 || x === W - 1 || y === H - 1) w.set(y * W + x, M.wall);
+  return w;
+}
+// Laboratory hardware whose housing temperature is its setpoint.
+const INSTRUMENTS = [M.pump, M.tempSensor, M.pressureSensor, M.forceEmitter, M.gravPump,
+  M.cloner, M.drain, M.piston, M.frame, M.gravWall] as const;
+
+// ---- Snapshots and multiplayer --------------------------------------------
+
+test('a snapshot loaded into a used world behaves like one loaded fresh', { todo: 'snapshot in-place load' }, () => {
+  const ids = scenes.map(s => s[0]).filter(id => id !== 'empty') as Scene[];
+  for (const [n, id] of ids.entries()) {
+    const host = new World(WORLD_WIDTH, WORLD_HEIGHT);
+    loadScene(host, id);
+    advance(host, 30);
+    const bytes = packWorld(host);
+    const used = new World(WORLD_WIDTH, WORLD_HEIGHT);
+    loadScene(used, ids[(n + 1) % ids.length]); // dirty every hidden buffer with another chamber
+    if (ids[(n + 1) % ids.length] !== 'stabilizer') loadScene(used, 'stabilizer');
+    advance(used, 30);
+    unpackWorld(bytes, used);
+    const fresh = unpackWorld(bytes);
+    advance(used, 20); advance(fresh, 20);
+    assert.equal(fnv1a(packWorld(used)), fnv1a(packWorld(fresh)), `${id} loaded in place drifts`);
+  }
+});
+
+// ---- Instruments keep their setpoints --------------------------------------
+
+test('a firework spark does not reprogram laboratory hardware', { todo: 'setpoints' }, () => {
+  for (const k of INSTRUMENTS) {
+    const w = chamber(4, 3);
+    w.set(5, k, -50);
+    w.set(6, M.spark, 900);
+    advance(w, 3);
+    assert.equal(w.temp[5], -50, `${materials[k].name} kept its setpoint`);
+  }
+});
+
+test('a thermite burn does not reprogram laboratory hardware', { todo: 'setpoints' }, () => {
+  for (const k of INSTRUMENTS) {
+    const w = chamber(4, 3);
+    w.set(5, k, -50);
+    w.set(6, M.thermite, 900);
+    advance(w, 3);
+    assert.equal(w.temp[5], -50, `${materials[k].name} kept its setpoint`);
+  }
+});
+
+test('a tractor force emitter stays a tractor under a running battery', { todo: 'setpoints' }, () => {
+  const w = new World(3, 1);
+  w.set(0, M.battery);
+  w.set(1, M.forceEmitter, -5);
+  advance(w, 18 * 20);
+  assert.ok(w.temp[1] < 0, `housing at ${w.temp[1].toFixed(1)} °C`);
+});
+
+test('the gravity trap holds its repellers and the molten gold drop for 10 s', { todo: 'setpoints' }, () => {
+  const w = new World(WORLD_WIDTH, WORLD_HEIGHT);
+  loadScene(w, 'stabilizer');
+  advance(w, 400);
+  w.kind.forEach((k, i) => { if (k === M.gravPump) assert.ok(w.temp[i] < -2, `repeller at ${w.temp[i].toFixed(1)} °C`); });
+  assert.ok(count(w, M.gold) === 0, 'the gold drop is still molten');
+});
+
+test('the optics bridge filter is still blue after 30 s', { todo: 'filter band' }, () => {
+  const w = new World(WORLD_WIDTH, WORLD_HEIGHT);
+  loadScene(w, 'optics');
+  advance(w, 1200);
+  const band = (i: number) => w.content[i] || filterBands(w.temp[i]);
+  w.kind.forEach((k, i) => { if (k === M.filter) assert.equal(band(i), 1); });
+});
+
+// ---- Sensors ---------------------------------------------------------------
+
+function sensorAfterGate(gate: typeof M.pSilicon | typeof M.nSilicon, cells = 1) {
+  // gate | sensor ×cells | metal, all at 20 °C, threshold 100 °C.
+  const W = 2 + cells + 1, w = new World(W, 1);
+  w.set(0, gate);
+  for (let c = 0; c < cells; c++) w.set(1 + c, M.tempSensor, 100);
+  w.set(W - 1, M.metal);
+  w.brush(0, 0, 0, 'spark', M.empty);
+  advance(w, 3);
+  return w;
+}
+
+test('pSilicon puts a sensor in above-threshold mode, nSilicon in below', { todo: 'sensor polarity' }, () => {
+  const above = sensorAfterGate(M.pSilicon);
+  advance(above, 30);
+  assert.ok(above.chargeUntil[1] <= above.tick, 'above mode: 20 °C neighbours never trip a 100 °C sensor');
+  const below = sensorAfterGate(M.nSilicon);
+  advance(below, 30);
+  assert.ok(below.chargeUntil[1] > below.tick - 18, 'below mode: 20 °C neighbours trip it');
+});
+
+test('a doped-silicon gate retrims the whole sensor cluster', { todo: 'sensor polarity' }, () => {
+  // nSilicon switches both cells to below-threshold mode, so both trip on 20 °C.
+  const w = sensorAfterGate(M.nSilicon, 2);
+  advance(w, 30);
+  for (const i of [1, 2]) assert.ok(w.chargeUntil[i] > w.tick - 18, `cell ${i} trips`);
+});
+
+// Holds today; guards the polarity fix against the sensor's own output
+// coming back through its nSilicon gate.
+test('a sensor is never retrimmed by the echo of its own pulse', () => {
+  const W = 24, w = new World(W, 14), at = (x: number, y: number) => y * W + x;
+  w.set(at(6, 6), M.battery); w.set(at(6, 7), M.switch); w.set(at(6, 8), M.heater);
+  w.set(at(7, 8), M.tempSensor, 200); w.set(at(7, 7), M.nSilicon);
+  w.content[at(6, 7)] = 1;
+  const mode = w.content[at(7, 8)];
+  let flips = 0;
+  for (let n = 0; n < 430; n++) { w.step(); if (w.content[at(7, 8)] !== mode) flips++; }
+  assert.equal(flips, 0);
+});
+
+// ---- Transitions keep the particle's state ---------------------------------
+
+test('freezing powder keeps the brine in the ice it makes', { todo: 'transition state' }, () => {
+  const w = chamber(4, 3);
+  w.set(5, M.freezePowder);
+  w.set(6, M.brine);
+  w.step();
+  assert.equal(w.kind[6], M.ice);
+  assert.equal(w.meltProduct[6], M.brine);
+});
+
+test('a flying drop that flashes to steam keeps its momentum', { todo: 'transition state' }, () => {
+  const w = new World(16, 16);
+  const i = 2 * 16 + 4;
+  w.set(i, M.water, 200);
+  w.drift[i] = 4;
+  w.step();
+  const steam = w.kind.indexOf(M.steam);
+  assert.ok(steam >= 0, 'it flashed');
+  assert.ok(w.drift[steam] > 1, `drift after the flash ${w.drift[steam].toFixed(2)}`);
+});
+
+test('wet soil gives its water off as vapour before it melts', { todo: 'transition state' }, () => {
+  const w = chamber(5, 5);
+  const soil = 3 * 5 + 2;
+  w.set(soil, M.soil, 900);
+  w.content[soil] = 6;
+  let vapour = 0;
+  for (let n = 0; n < 40; n++) {
+    w.step();
+    vapour = Math.max(vapour, count(w, M.steam) + count(w, M.water));
+  }
+  assert.ok(vapour >= 3, `the pores released their water (${vapour} vapour cells seen)`);
+});
+
+// ---- Bulk processes need room, not an empty neighbour ------------------------
+
+test('brine heated from below boils at the bottom of the pot', { todo: 'bulk splits' }, () => {
+  const W = 5, H = 14, w = chamber(W, H);
+  for (let y = 4; y < H - 1; y++) for (let x = 1; x < W - 1; x++) w.set(y * W + x, M.brine, 60);
+  let salt = 0;
+  for (let n = 0; n < 40 && !salt; n++) {
+    for (let x = 1; x < W - 1; x++) { const b = (H - 2) * W + x; if (w.kind[b] === M.brine) w.temp[b] = 400; }
+    w.step();
+    salt = count(w, M.salt);
+  }
+  assert.ok(salt > 0, 'the hot bottom left salt behind');
+});
+
+test('a quartz seed keeps growing under brine', { todo: 'bulk splits' }, () => {
+  const W = 9, H = 9, w = chamber(W, H);
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) w.set(y * W + x, M.brine);
+  w.set((H - 2) * W + 4, M.quartz);
+  advance(w, 2000);
+  assert.ok(count(w, M.quartz) >= 3, `${count(w, M.quartz)} quartz cells`);
+});
+
+// ---- Air coupling must not depend on the 4×4 grid ---------------------------
+
+test('a hot slab warms the air above it wherever it sits on the air grid', { todo: 'air coupling' }, () => {
+  for (const offset of [0, 1, 2, 3]) {
+    const W = 64, H = 64, w = new World(W, H);
+    for (let y = 16; y < 48; y++) for (let x = 16; x < 48; x++) {
+      if (x < 18 || x > 45 || y < 18 || y > 45) w.set(y * W + x, M.wall);
+      else if (y >= 34 + offset) w.set(y * W + x, M.metal, 300);
+    }
+    advance(w, 400);
+    const air = w.air.heat[w.air.map[(32 + offset) * W + 30]];
+    assert.ok(air > 40, `offset ${offset}: air over the slab at ${air.toFixed(1)} °C`);
+  }
+});
+
+test('a pressure pump reaches the room wherever it sits on the air grid', { todo: 'air coupling' }, () => {
+  for (const offset of [0, 1, 2, 3]) {
+    const W = 64, H = 64, w = new World(W, H);
+    const x0 = 28 + offset, y0 = 28 + offset;
+    for (let y = y0; y < y0 + 4; y++) for (let x = x0; x < x0 + 4; x++) w.set(y * W + x, M.pump, 120);
+    w.brush(x0, y0, 0, 'spark', M.empty);
+    advance(w, 200);
+    const room = w.air.pressure[w.air.map[(y0 - 6) * W + x0]];
+    assert.ok(room > .5, `offset ${offset}: room at ${room.toFixed(2)}`);
+  }
+});
+
+test('frozen air never runs past the pressure limit', { todo: 'air writes' }, () => {
+  const w = new World(40, 20);
+  w.configure({ air: 'frozen' });
+  for (let x = 0; x < 40; x++) w.set(19 * 40 + x, M.rock);
+  for (let y = 15; y < 19; y++) for (let x = 0; x < 40; x++) w.set(y * 40 + x, M.lava, 1500);
+  advance(w, 400);
+  for (const p of w.air.pressure) assert.ok(Math.abs(p) <= 12, `pressure ${p.toFixed(2)}`);
+});
+
+// ---- Tools -----------------------------------------------------------------
+
+test('lava poured into air with the bucket arrives at lava heat', { todo: 'tools' }, () => {
+  const w = new World(10, 10);
+  w.fill(5, 5, M.lava);
+  assert.equal(w.temp[55], materials[M.lava].temperature);
+  w.step();
+  assert.equal(count(w, M.rock), 0);
+});
+
+// ---- What the descriptions promise ------------------------------------------
+
+test('burning magnesium lights a nearby photocell', { todo: 'descriptions' }, () => {
+  const W = 9, w = chamber(W, W);
+  w.set(4 * W + 4, M.magnesium, 900);
+  for (const [x, y] of [[1, 4], [7, 4], [4, 1], [4, 7], [1, 1], [7, 7]]) w.set(y * W + x, M.photocell);
+  let lit = false;
+  for (let n = 0; n < 80 && !lit; n++) {
+    w.step();
+    lit = w.kind.some((k, i) => k === M.photocell && w.chargeUntil[i] > w.tick);
+  }
+  assert.ok(lit);
+});
+
+test('a pulse ionises the whole noble gas tube, not just the first cell', { todo: 'descriptions' }, () => {
+  const W = 13, H = 3, w = new World(W, H);
+  for (let x = 0; x < W; x++) { w.set(x, M.glass); w.set(2 * W + x, M.glass); }
+  w.set(W, M.metal);
+  for (let x = 1; x < W - 1; x++) w.set(W + x, M.nobleGas);
+  w.set(W + W - 1, M.glass);
+  w.brush(0, 1, 0, 'spark', M.empty);
+  let far = false;
+  for (let n = 0; n < 60 && !far; n++) { w.step(); far = w.kind[W + W - 2] === M.plasma; }
+  assert.ok(far, 'the far end of the tube glowed');
+});
+
+test('a firework spark lights what it hits', { todo: 'descriptions' }, () => {
+  const w = chamber(4, 3);
+  w.set(5, M.coal);
+  w.set(6, M.spark, 900);
+  w.life[6] = 30;
+  advance(w, 2);
+  assert.ok(w.life[5] > 0 || w.kind[5] === M.fire, 'the coal caught');
+});
