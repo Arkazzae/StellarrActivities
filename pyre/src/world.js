@@ -25,7 +25,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 4;
+export const SIM_REVISION = 5;
                                                                                     
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -259,7 +259,16 @@ export class World {
    * set(), which creates a fresh particle. Turning into vacuum erases.
    */
   changeType(i        , type          , temp        ) {
-    this.set(i, type, temp);
+    if (!type) { this.set(i, M.empty); return; }
+    // The particle keeps its look and, between moving phases, its momentum:
+    // a flying drop that flashes to steam flies on.
+    const moving = phase[type] !== 'solid' && phase[this.kind[i]] !== 'solid';
+    const drift = this.drift[i], fall = this.fall[i], rx = this.residual[i], ry = this.residualY[i];
+    this.set(i, type, temp, this.shade[i]);
+    if (moving) {
+      this.drift[i] = drift; this.fall[i] = fall;
+      this.residual[i] = rx; this.residualY[i] = ry;
+    }
   }
 
   /** No weight here: gravity is off, or the cell sits in a sealed cage. */
@@ -400,7 +409,9 @@ export class World {
         break;
       }
     }
-    if (sideways ? !this.kind[j] : this.canMove(i, j, sy)) {
+    // The sieve works both ways: a fluid never trades places with a grain on
+    // the far side of the mesh, or the grain would slip through.
+    if (sideways ? !this.kind[j] : phase[this.kind[j]] !== 'powder' && this.canMove(i, j, sy)) {
       this.swap(i, j);
       return true;
     }
@@ -1298,7 +1309,9 @@ export class World {
       }
     }
     const melt = melting[type            ];
-    if (melt && phaseChange(this, i, M.lava, meltingPoint(type            , localPressure), 6, 1)) {
+    // Wet humus boils its pores dry before it can melt, so no water vanishes.
+    if (melt && !(porous(type) && this.content[i]) &&
+        phaseChange(this, i, M.lava, meltingPoint(type            , localPressure), 6, 1)) {
       if (this.kind[i] === M.lava) this.meltProduct[i] = melt.result;
       return;
     }
