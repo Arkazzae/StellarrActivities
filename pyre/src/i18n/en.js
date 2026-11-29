@@ -206,6 +206,8 @@ export const en          = {
     pausedPlain: 'Paused', resume: 'Resume',
     pausedBy: (who        ) => `Paused by: ${who}`,
     download: 'Downloading the chamber…',
+    otherVersion: 'The host runs another version of Pyre',
+    otherVersionHint: 'A shared chamber needs the same version for everyone. Reload the activity.',
     sharedWith: (who        ) => `Chamber shared with: ${who}. Their brushes appear shortly.`,
     hostGone: (who        ) => `Host disconnected: ${who}`,
     snapAt: (when        ) => `Snapshot from ${when}`,

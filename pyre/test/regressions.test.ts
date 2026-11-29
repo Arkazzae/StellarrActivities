@@ -25,7 +25,7 @@ const INSTRUMENTS = [M.pump, M.tempSensor, M.pressureSensor, M.forceEmitter, M.g
 
 // ---- Snapshots and multiplayer --------------------------------------------
 
-test('a snapshot loaded into a used world behaves like one loaded fresh', { todo: 'snapshot in-place load' }, () => {
+test('a snapshot loaded into a used world behaves like one loaded fresh', () => {
   const ids = scenes.map(s => s[0]).filter(id => id !== 'empty') as Scene[];
   for (const [n, id] of ids.entries()) {
     const host = new World(WORLD_WIDTH, WORLD_HEIGHT);

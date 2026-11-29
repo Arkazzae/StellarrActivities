@@ -332,10 +332,12 @@ export function unpackWorld(bytes            , target        )        {
   }
   // The gravity counters and shielding mask are derived from the grid; the
   // solver's potential is carried, because solve() starts from it.
+  // A target World that ran another chamber still holds that chamber's
+  // field vectors; they are not saved (solve() rebuilds them from the
+  // potential), so start from the same blank state a fresh World has.
   const gravity = world.gravity;
+  gravity.reset();
   gravity.rebuild(world.kind, world.content);
-  gravity.potential.fill(0);
-  gravity.solving = false;
   const grav = sections.get('GRAV');
   if (grav) {
     if (grav.length !== 8 + pad(blocks * 4)) throw new Error('OSYP: corrupt gravity section');

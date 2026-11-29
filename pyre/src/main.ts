@@ -3,7 +3,7 @@ import { initSettingsPanel } from './settings-panel.ts';
 import { initInspector } from './inspector.ts';
 import { Presence, avatar, colorOf, successor, type Cursor, type Person } from './multiplayer.ts';
 import { materials, M, type BrushShape, type Material, type Tool, type View } from './materials.ts';
-import { STEP_HZ, World, type Label } from './world.ts';
+import { SIM_REVISION, STEP_HZ, World, type Label } from './world.ts';
 import { scenes, type Scene } from './scenes.ts';
 import { LIFE_SPAN, Renderer, bounded, heatColors, lifeColors, speedColors } from './render.ts';
 import { packWorld, unpackWorld, encodeWorld, decodeWorld, deflate, inflate, packRegion, pasteRegion, regionSize } from './snapshot.ts';
@@ -2130,6 +2130,7 @@ const sharedEngine = {
     setOrigin({ scene: roomState.scene });
   },
   hash: () => fnv1a(packWorld(world)),
+  revision: SIM_REVISION,
 };
 let hostSnapshots: { at: number, bytes: Uint8Array }[] = [];
 let snapshotTimer = 0;
@@ -2148,6 +2149,14 @@ function enterShared(scene: Scene) {
     element('joining').firstElementChild!.textContent = s.room.download;
     dirty = true;
     settingsPanel.sync();
+  };
+  // Another build of Pyre hosts the room: its chamber would drift apart from
+  // ours on the first step, so say why we never join instead.
+  shared.onMismatch = () => {
+    const joining = element('joining');
+    joining.hidden = false;
+    joining.firstElementChild!.textContent = s.room.otherVersion;
+    joining.lastElementChild!.textContent = s.room.otherVersionHint;
   };
   stopPaste();
   undoRing.length = redoRing.length = 0;
