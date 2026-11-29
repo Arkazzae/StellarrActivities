@@ -45,7 +45,7 @@ test('a snapshot loaded into a used world behaves like one loaded fresh', () => 
 
 // ---- Instruments keep their setpoints --------------------------------------
 
-test('a firework spark does not reprogram laboratory hardware', { todo: 'setpoints' }, () => {
+test('a firework spark does not reprogram laboratory hardware', () => {
   for (const k of INSTRUMENTS) {
     const w = chamber(4, 3);
     w.set(5, k, -50);
@@ -55,7 +55,7 @@ test('a firework spark does not reprogram laboratory hardware', { todo: 'setpoin
   }
 });
 
-test('a thermite burn does not reprogram laboratory hardware', { todo: 'setpoints' }, () => {
+test('a thermite burn does not reprogram laboratory hardware', () => {
   for (const k of INSTRUMENTS) {
     const w = chamber(4, 3);
     w.set(5, k, -50);
@@ -65,7 +65,7 @@ test('a thermite burn does not reprogram laboratory hardware', { todo: 'setpoint
   }
 });
 
-test('a tractor force emitter stays a tractor under a running battery', { todo: 'setpoints' }, () => {
+test('a tractor force emitter stays a tractor under a running battery', () => {
   const w = new World(3, 1);
   w.set(0, M.battery);
   w.set(1, M.forceEmitter, -5);
@@ -73,7 +73,7 @@ test('a tractor force emitter stays a tractor under a running battery', { todo: 
   assert.ok(w.temp[1] < 0, `housing at ${w.temp[1].toFixed(1)} °C`);
 });
 
-test('the gravity trap holds its repellers and the molten gold drop for 10 s', { todo: 'setpoints' }, () => {
+test('the gravity trap holds its repellers and the molten gold drop for 10 s', { todo: 'zero-G convection' }, () => {
   const w = new World(WORLD_WIDTH, WORLD_HEIGHT);
   loadScene(w, 'stabilizer');
   advance(w, 400);
@@ -81,7 +81,7 @@ test('the gravity trap holds its repellers and the molten gold drop for 10 s', {
   assert.ok(count(w, M.gold) === 0, 'the gold drop is still molten');
 });
 
-test('the optics bridge filter is still blue after 30 s', { todo: 'filter band' }, () => {
+test('the optics bridge filter is still blue after 30 s', () => {
   const w = new World(WORLD_WIDTH, WORLD_HEIGHT);
   loadScene(w, 'optics');
   advance(w, 1200);

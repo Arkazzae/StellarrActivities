@@ -11,7 +11,7 @@
 // Version 1 (one fixed layout, no light, gravity or settings) still loads.
 import { clampTemperature } from './temperature.js';
 import { M, materials,               } from './materials.js';
-import { MAX_RAYS } from './optics.js';
+import { MAX_RAYS, filterBands } from './optics.js';
 import { DEFAULT_SETTINGS, normalizeSettings } from './settings.js';
 import { World,                } from './world.js';
 
@@ -267,6 +267,9 @@ export function unpackWorld(bytes            , target        )        {
       if (phase[k] === 'solid' && k !== M.grate) solid[world.air.map[i]]++;
     }
     temp[i] = clampTemperature(temp[i]);
+    // Saves from before latched filter bands: latch the band of the saved
+    // temperature, which is what the filter passed when it was saved.
+    if (k === M.filter && !world.content[i]) world.content[i] = filterBands(temp[i]);
   }
   world.rebuildAirSeals();
   if (!(view.getUint8(5) & AIR_MEMORY)) {
@@ -527,6 +530,9 @@ export function pasteRegion(world       , bytes            , x        , y       
         steps[i] = rel ? Math.max(0, world.tick + rel) : 0;
       }
       world.decor[i] = decor[n];
+      // A filter from a stamp made before bands were latched takes the band
+      // of the temperature it was saved at.
+      if (k === M.filter && !world.content[i]) world.content[i] = filterBands(world.temp[i]);
       // No false pressure shock and no stale column load on arrival.
       world.previousPressure[i] = world.air.pressure[world.air.map[i]];
       world.columnLoad[i] = 0;

@@ -1,6 +1,6 @@
 import { heatIndex } from './temperature.ts';
 import { M, materials, type Material, type View } from './materials.ts';
-import { filterBands } from './optics.ts';
+import { filterBand } from './optics.ts';
 import { meltingPoint, porous, waterLike } from './properties.ts';
 import { World } from './world.ts';
 
@@ -247,7 +247,7 @@ export class Renderer {
         const surface = y === 0 || !kind[i - w];
         let level = tone;
         if (k === M.filter) {
-          const band = filterBands(temp[i]);
+          const band = filterBand(world.content[i], temp[i]);
           this.pixels[i] = band === 1 ? packed(80,106,152) : band === 2 ? packed(76,124,85) : packed(155,86,76);
           continue;
         } else if (k === M.switch) {
