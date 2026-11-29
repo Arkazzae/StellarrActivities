@@ -243,7 +243,8 @@ export class Lockstep {
       if (this.mine.length && this.clock % 2 === 0) {
         if (this.queue({ kind: 'in', data: { c: this.mine.splice(0) }, to: this.host })) { /* sent or queued */ }
       }
-      if (this.waiting && !this.loading && this.clock - this.helloAt > 80) this.hello();
+      // A host on other rules will never be joined: stop asking it for chambers.
+      if (this.waiting && !this.loading && this.mismatch === null && this.clock - this.helloAt > 80) this.hello();
       if (!this.waiting && !this.loading) {
         // Catch up faster when far behind, but never stall the frame.
         const backlog = this.pending.size;
