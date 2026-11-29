@@ -25,7 +25,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 12;
+export const SIM_REVISION = 13;
 export interface Emitter { x: number; y: number; material: Material; every: number }
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -72,6 +72,13 @@ export class World {
   private pushQueue: Int32Array = new Int32Array(0);
   private pushPrev: Int32Array = new Int32Array(0);
   private readonly blockScratch = new Int32Array(4);
+  // Which step last pumped or drained each air block, so a big instrument
+  // works a block once per step instead of once per cell touching it.
+  // stepSerial only ever grows (never saved), so stale stamps from a world
+  // loaded in place can never match.
+  private stepSerial = 0;
+  private readonly pumpedAt: Uint32Array;
+  private readonly drainedAt: Uint32Array;
   readonly light: Light;
   readonly previousPressure: Float32Array;
   readonly updated: Uint32Array;
@@ -125,6 +132,8 @@ export class World {
     this.air = new Air(width, height);
     this.gravity = new Gravity(width, height);
     this.air.shield = this.gravity.shielded;
+    this.pumpedAt = new Uint32Array(this.air.pressure.length);
+    this.drainedAt = new Uint32Array(this.air.pressure.length);
     this.blockedLeft = new Uint8Array(height);
     this.blockedRight = new Uint8Array(height);
   }
@@ -1284,7 +1293,12 @@ export class World {
       if (this.content[i]) {
         const target = Math.max(-10, Math.min(10, (t - 20) * .05));
         // It works the air it touches, wherever that sits on the air grid.
-        for (let n = this.openBlocks(i), m = 0; m < n; m++) this.air.relax(this.blockScratch[m], target, .35);
+        for (let n = this.openBlocks(i), m = 0; m < n; m++) {
+          const b = this.blockScratch[m];
+          if (this.pumpedAt[b] === this.stepSerial) continue;
+          this.pumpedAt[b] = this.stepSerial;
+          this.air.relax(b, target, .35);
+        }
       }
     } else if (type === M.cloner || type === M.drain) {
       const gate = this.clusterGate(i);
@@ -1339,7 +1353,12 @@ export class World {
           const p = phase[this.kind[j]];
           if (p === 'powder' || p === 'liquid' || p === 'gas') this.set(j, M.empty);
         }
-        for (let n = this.openBlocks(i), m = 0; m < n; m++) this.air.bleed(this.blockScratch[m], .85);
+        for (let n = this.openBlocks(i), m = 0; m < n; m++) {
+          const b = this.blockScratch[m];
+          if (this.drainedAt[b] === this.stepSerial) continue;
+          this.drainedAt[b] = this.stepSerial;
+          this.air.bleed(b, .85);
+        }
       }
     } else if (type === M.tempSensor || type === M.pressureSensor) {
       // One-way sources like the photocell: they feed the insulated line but
@@ -1453,6 +1472,7 @@ export class World {
 
   step() {
     this.tick++;
+    this.stepSerial++;
     this.land();
     for (const e of this.emitters) {
       // PT's ParticleCreate: the newborn pushes into its cell, whatever sat
