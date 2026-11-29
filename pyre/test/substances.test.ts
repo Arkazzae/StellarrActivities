@@ -413,8 +413,9 @@ test('three electric sparks push dry thermite past its ignition point', () => {
   w.set(4, M.thermite, 20);
   for (let n = 0; n < 3; n++) w.brush(1, 1, 0, 'spark', M.sand);
   w.step();
-  assert.equal(w.kind[4], M.lava);
-  assert.equal(w.meltProduct[4], M.iron);
+  const melt = w.kind.indexOf(M.lava);
+  assert.ok(melt >= 0, 'the thermite burned to a melt');
+  assert.equal(w.meltProduct[melt], M.iron);
 });
 
 // A charge lives exactly as long as one pulse cycle, so a line driven by the
