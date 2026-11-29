@@ -12,9 +12,11 @@
     "test": "node --test test/*.test.ts",
     "test:duo": "node test/duo.mjs",
     "stellarr": "npm run build && stellarr dev --dir dist",
-    "validate": "npm run build && stellarr validate --dir dist"
+    "validate": "npm run build && stellarr validate --dir dist",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
-    "@stellarr/sdk": "0.5.0"
+    "@stellarr/sdk": "0.5.0",
+    "typescript": "7.0.2"
   }
 }
