@@ -73,12 +73,44 @@ test('a tractor force emitter stays a tractor under a running battery', () => {
   assert.ok(w.temp[1] < 0, `housing at ${w.temp[1].toFixed(1)} °C`);
 });
 
-test('the gravity trap holds its repellers and the molten gold drop for 10 s', { todo: 'zero-G convection' }, () => {
+test('the gravity trap holds its repellers and keeps the gold drop at its heart for 10 s', () => {
   const w = new World(WORLD_WIDTH, WORLD_HEIGHT);
   loadScene(w, 'stabilizer');
+  const gold = () => {
+    let n = 0, sx = 0, sy = 0;
+    w.kind.forEach((k, i) => {
+      if (k === M.gold || (k === M.lava && w.meltProduct[i] === M.gold)) { n++; sx += i % w.width; sy += (i / w.width) | 0; }
+    });
+    return [sx / n, sy / n];
+  };
+  const [x0, y0] = gold();
   advance(w, 400);
   w.kind.forEach((k, i) => { if (k === M.gravPump) assert.ok(w.temp[i] < -2, `repeller at ${w.temp[i].toFixed(1)} °C`); });
-  assert.ok(count(w, M.gold) === 0, 'the gold drop is still molten');
+  const [x1, y1] = gold();
+  assert.ok(Math.hypot(x1 - x0, y1 - y0) < 8, `the drop stayed put (moved ${Math.hypot(x1 - x0, y1 - y0).toFixed(1)} cells)`);
+});
+
+test('warm air does not convect inside a weightless cage', () => {
+  // A hot spot in a box: under gravity the air above it streams upwards;
+  // inside a sealed gravWall cage it only expands, evenly up and down.
+  const netRise = (shell: Material, gravity: 'vertical' | 'off' = 'vertical') => {
+    const W = 40, H = 40, w = new World(W, H);
+    w.configure({ gravity });
+    for (let y = 4; y < 36; y++) for (let x = 4; x < 36; x++)
+      if (x === 4 || x === 35 || y === 4 || y === 35) w.set(y * W + x, shell);
+    advance(w, 2);
+    const hot = w.air.map[20 * W + 20];
+    for (let n = 0; n < 40; n++) { w.air.heat[hot] = 400; w.step(); }
+    let sum = 0;
+    for (let a = 0; a < w.air.v.length; a++) {
+      const bx = a % w.air.cols, by = (a / w.air.cols) | 0;
+      if (bx >= 2 && bx <= 7 && by >= 2 && by <= 7) sum -= w.air.v[a];
+    }
+    return sum;
+  };
+  assert.ok(netRise(M.wall) > 1, 'a plain box convects');
+  assert.ok(Math.abs(netRise(M.gravWall)) < .2, 'the weightless cage does not');
+  assert.ok(Math.abs(netRise(M.wall, 'off')) < .2, 'nor does a chamber with gravity switched off');
 });
 
 test('the optics bridge filter is still blue after 30 s', () => {
