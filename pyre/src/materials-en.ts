@@ -91,7 +91,7 @@ export const EN: readonly (readonly [string, string])[] = [
   ['Magnesium', 'Ignites above 650 °C or from fire and lava. It burns dazzlingly bright (~2800 °C), lights photocells, and will not go out underwater — where it gives off hydrogen.'],
   ['Antipowder', 'Falls upward. Fire cools it by hundreds of degrees instead of heating it, and the flame dies in smoke.'],
   ['Uranium', 'Very heavy. Compressed by air it heats the more, the higher the pressure in its block.'],
-  ['Fuse powder', 'From fire it glows for a dozen steps, then lights the next fuse and becomes smoke: the flame walks slowly and visibly.'],
+  ['Fuse powder', 'A flame, a pulse from a wire or 300 °C sets it glowing for a dozen steps; then it lights the next fuse, across a one-cell gap too, and flares into a flame that lights whatever it touches. The fire creeps slowly and visibly.'],
   ['Firework', 'Lit by fire or above 400 °C it shoots upward and bursts into coloured sparks.'],
   ['Spark', 'A coloured spark from a firework: it flies on an arc, sets alight whatever it hits and goes out.'],
   ['Yeast', 'With water at 30–45 °C they multiply, turning neighbouring water into yeast. Above 60 °C they die.'],
