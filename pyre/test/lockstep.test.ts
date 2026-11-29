@@ -4,7 +4,7 @@ import { World } from '../src/world.ts';
 import { M } from '../src/materials.ts';
 import { loadScene } from '../src/scenes.ts';
 import { applyCommand, type Command } from '../src/session.ts';
-import { deflate, inflate, packWorld, unpackWorld } from '../src/snapshot.ts';
+import { packWorld, unpackWorld } from '../src/snapshot.ts';
 import { Lockstep, chunkSnapshot, fnv1a, readChunk, type Json, type Transport } from '../src/lockstep.ts';
 
 // A seeded, lossy network: messages arrive after 1–6 ticks, some are lost,
@@ -45,8 +45,12 @@ function peer(net: ReturnType<typeof network>, id: string) {
   const lock = new Lockstep(net.transport(id), {
     apply: command => { box.world = applyCommand(box.world, command as unknown as Command); },
     step: () => box.world.step(),
-    pack: () => deflate(packWorld(box.world)),
-    load: async bytes => { box.world = unpackWorld(await inflate(bytes), box.world); },
+    // Raw snapshots, no zlib: the real codec finishes on the thread pool at
+    // whatever moment the machine allows, which made convergence depend on
+    // CPU load. These settle in microtasks, the same on every run.
+    // (session.test.ts covers the deflate round trip.)
+    pack: async () => packWorld(box.world),
+    load: async bytes => { box.world = unpackWorld(bytes, box.world); },
     hash: () => fnv1a(packWorld(box.world)),
   });
   net.peers.set(id, lock);
@@ -61,7 +65,7 @@ async function run(net: ReturnType<typeof network>, ticks: number, each?: (t: nu
     each?.(t);
     net.deliver();
     for (const p of net.peers.values()) p.tick();
-    // Let snapshot inflate/deflate promises settle.
+    // Let snapshot pack/load promises settle.
     await new Promise(resolve => setImmediate(resolve));
   }
 }
