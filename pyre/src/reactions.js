@@ -1,6 +1,6 @@
 import { celsius, clampTemperature } from './temperature.js';
 import { M, materials,               } from './materials.js';
-import { BRINE_FREEZING, FIRE_IONIZATION, LATENT_CHARGING, LATENT_IDLE, heatInert, WATER_BOIL, WATER_MELT, WATER_SUBLIME, capacity, meltingPoint, poreLimit, porous } from './properties.js';
+import { BRINE_FREEZING, FIRE_IONIZATION, LATENT_CHARGING, LATENT_IDLE, heatInert, waterLike, WATER_BOIL, WATER_MELT, WATER_SUBLIME, capacity, meltingPoint, poreLimit, porous } from './properties.js';
                                         
 
 // Additional substances use the same particle storage, heat, air and clock as
@@ -13,6 +13,16 @@ function find(w       , i        , a        , b = -1) {
   for (let n = 0; n < 4; n++) {
     const j = w.neighbour(i, (first + n) & 3);
     if (j >= 0 && (w.kind[j] === a || w.kind[j] === b)) return j;
+  }
+  return -1;
+}
+
+// The first neighbour (same rotating order as find) whose kind is in `kinds`.
+function findIn(w       , i        , kinds                     ) {
+  const first = (w.tick + w.shade[i]) & 3;
+  for (let n = 0; n < 4; n++) {
+    const j = w.neighbour(i, (first + n) & 3);
+    if (j >= 0 && kinds.has(w.kind[j])) return j;
   }
   return -1;
 }
@@ -673,9 +683,11 @@ rules[M.yeast] = (w, i, t) => {
 // Freezing powder turns neighbouring water or brine into −40 °C ice until its
 // cold (eight cells' worth) is spent; then it is just snow.
 rules[M.freezePowder] = (w, i) => {
-  const j = find(w, i, M.water, M.brine);
+  // Any water: the ice remembers what it froze from, so brine thaws back
+  // into brine and distilled water into distilled water.
+  const j = findIn(w, i, waterLike);
   if (j < 0) return;
-  w.changeType(j, M.ice, -40);
+  w.waterPhase(j, M.ice, -40);
   if (--w.content[i] <= 0) change(w, i, M.snow);
 };
 

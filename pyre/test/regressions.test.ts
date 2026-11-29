@@ -165,7 +165,7 @@ test('a sensor is never retrimmed by the echo of its own pulse', () => {
 
 // ---- Transitions keep the particle's state ---------------------------------
 
-test('freezing powder keeps the brine in the ice it makes', { todo: 'transition state' }, () => {
+test('freezing powder keeps the brine in the ice it makes', () => {
   const w = chamber(4, 3);
   w.set(5, M.freezePowder);
   w.set(6, M.brine);
@@ -174,7 +174,7 @@ test('freezing powder keeps the brine in the ice it makes', { todo: 'transition 
   assert.equal(w.meltProduct[6], M.brine);
 });
 
-test('a flying drop that flashes to steam keeps its momentum', { todo: 'transition state' }, () => {
+test('a flying drop that flashes to steam keeps its momentum', () => {
   const w = new World(16, 16);
   const i = 2 * 16 + 4;
   w.set(i, M.water, 200);
@@ -185,7 +185,7 @@ test('a flying drop that flashes to steam keeps its momentum', { todo: 'transiti
   assert.ok(w.drift[steam] > 1, `drift after the flash ${w.drift[steam].toFixed(2)}`);
 });
 
-test('wet soil gives its water off as vapour before it melts', { todo: 'transition state' }, () => {
+test('wet soil gives its water off as vapour before it melts', () => {
   const w = chamber(5, 5);
   const soil = 3 * 5 + 2;
   w.set(soil, M.soil, 900);
@@ -299,4 +299,16 @@ test('a firework spark lights what it hits', { todo: 'descriptions' }, () => {
   w.life[6] = 30;
   advance(w, 2);
   assert.ok(w.life[5] > 0 || w.kind[5] === M.fire, 'the coal caught');
+});
+
+test('a drop flying up through the sieve never drags a grain down with it', () => {
+  const W = 5, H = 7, w = new World(W, H);
+  for (let x = 0; x < W; x++) { w.set(3 * W + x, M.grate); w.set((H - 1) * W + x, M.wall); }
+  w.set(2 * W + 2, M.sand);
+  w.set(1 * W + 2, M.wall); // a lid keeps the grain from simply being lifted away
+  w.set(4 * W + 2, M.water);
+  w.fall[4 * W + 2] = -4;
+  advance(w, 3);
+  const grain = w.kind.indexOf(M.sand);
+  assert.ok(grain >= 0 && grain < 3 * W, `the grain stayed above the mesh (row ${(grain / W) | 0})`);
 });
