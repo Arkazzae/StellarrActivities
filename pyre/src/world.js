@@ -25,7 +25,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 7;
+export const SIM_REVISION = 8;
                                                                                     
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -71,6 +71,7 @@ export class World {
   // Scratch buffers for the spawner shove (displace), sized on first use.
           pushQueue             = new Int32Array(0);
           pushPrev             = new Int32Array(0);
+                   blockScratch = new Int32Array(4);
            light       ;
            previousPressure              ;
            updated             ;
@@ -165,6 +166,8 @@ export class World {
     this.voidEdges = s.edges === 'void';
     this.air.ambient = s.ambient;
     this.air.buoyancy = this.weightless ? 0 : 1;
+    this.air.holdPressure = s.air === 'frozen' || s.air === 'no-pressure' || s.air === 'off';
+    this.air.holdVelocity = s.air === 'frozen' || s.air === 'no-velocity' || s.air === 'off';
     this.air.openEdges = this.voidEdges;
     return s;
   }
@@ -294,6 +297,44 @@ export class World {
     const w = this.width;
     for (let c = top; c < i - w; c += w) this.swap(c, c + w);
     return i - w;
+  }
+
+  // The air block that the open side of solid cell i towards its neighbour
+  // j opens into. The face masks count a solid in the inner two rows (or
+  // columns) of a block as lying on the block face it is nearest to, so the
+  // vacuum on the far side of such a cell is, for the air, already across
+  // that face: in the next block. Matching that keeps the coupling the same
+  // wherever a slab lies on the 4×4 grid.
+          openAir(i        , j        ) {
+    // Only solids lie on faces; a grain or a drop opens into its own block.
+    const k = this.kind[i];
+    if (phase[k] !== 'solid' || k === M.grate) return this.air.map[j];
+    const w = this.width, x = i % w, y = (i / w) | 0;
+    const ox = x % AIR_CELL, oy = y % AIR_CELL;
+    if (j === i - w && oy === 1 && y >= 2) return this.air.map[i - 2 * w];
+    if (j === i + w && oy === 2 && y + 2 < this.height) return this.air.map[i + 2 * w];
+    if (j === i - 1 && ox === 1 && x >= 2) return this.air.map[i - 2];
+    if (j === i + 1 && ox === 2 && x + 2 < w) return this.air.map[i + 2];
+    return this.air.map[j];
+  }
+
+  // The distinct air blocks cell i touches through open faces (vacuum,
+  // fluids, the grate's mesh), into blockScratch; returns how many. A solid
+  // instrument works the air through them, so a pump packed into a block of
+  // its own still reaches the room.
+          openBlocks(i        ) {
+    let n = 0;
+    for (let side = 0; side < 4; side++) {
+      const j = this.neighbour(i, side);
+      if (j < 0) continue;
+      const k = this.kind[j];
+      if (phase[k] === 'solid' && k !== M.grate) continue;
+      const b = this.openAir(i, j);
+      let seen = false;
+      for (let m = 0; m < n; m++) if (this.blockScratch[m] === b) { seen = true; break; }
+      if (!seen) this.blockScratch[n++] = b;
+    }
+    return n;
   }
 
   /** No weight here: gravity is off, or the cell sits in a sealed cage. */
@@ -548,8 +589,7 @@ export class World {
           if (movingX) this.residual[i] -= sx;
           if (movingY) this.residualY[i] -= sy;
           const b = this.air.map[next];
-          this.air.u[b] = Math.min(4, Math.max(-4, this.air.u[b] + this.drift[i] * .004));
-          this.air.v[b] = Math.min(4, Math.max(-4, this.air.v[b] + this.fall[i] * .004));
+          this.air.blow(b, this.drift[i] * .004, this.fall[i] * .004, 4);
           this.swap(i, next);
           i = next; x = nx; y = ny;
           flew = true;
@@ -655,7 +695,7 @@ export class World {
         }
         if (!gas && !this.kind[below]) {
           const b = this.air.map[i];
-          this.air.v[b] = Math.min(3, Math.max(-3, this.air.v[b] + this.fall[i] * .004));
+          this.air.nudgeV(b, this.fall[i] * .004, -3, 3);
         }
         this.swap(i, target);
         return;
@@ -753,7 +793,7 @@ export class World {
         this.set(outlet, gas, this.temp[j]);
       } else this.changeType(j, gas, this.temp[j]);
       const a = this.air.map[outlet];
-      this.air.pressure[a] = Math.min(12, this.air.pressure[a] + .15);
+      this.air.push(a, .15);
       return;
     }
   }
@@ -781,7 +821,7 @@ export class World {
       this.life[i] = 50 + this.random() * 150;
       this.meltProduct[i] = M.nobleGas;
       const a = this.air.map[i];
-      this.air.pressure[a] = Math.min(12, this.air.pressure[a] + 1);
+      this.air.push(a, 1);
       return;
     }
     // Hydrogen is not a passive conductor, so its combustion must be handled
@@ -834,8 +874,7 @@ export class World {
           this.fall[j] = clampSpeed(this.fall[j] + shove * by);
         }
         const a = this.air.map[j];
-        this.air.u[a] = Math.min(4, Math.max(-4, this.air.u[a] + shove * .2 * bx));
-        this.air.v[a] = Math.min(4, Math.max(-4, this.air.v[a] + shove * .2 * by));
+        this.air.blow(a, shove * .2 * bx, shove * .2 * by, 4);
         c = j;
       }
     }
@@ -1058,7 +1097,7 @@ export class World {
           // The file is crushed against a wall: gas gives way as pressure —
           // as much as the ram can hold — while anything else jams it.
           if (hasGas && this.air.pressure[this.air.map[far]] < 6)
-            this.air.pressure[this.air.map[far]] = Math.min(12, this.air.pressure[this.air.map[far]] + .1);
+            this.air.push(this.air.map[far], .1);
           return;
         }
         far = next;
@@ -1129,7 +1168,7 @@ export class World {
     this.waterPhase(i, next, threshold + (sign * surplus) / capacity[next]);
     if (impulse) {
       const a = this.air.map[i];
-      this.air.pressure[a] = Math.min(12, this.air.pressure[a] + impulse);
+      this.air.push(a, impulse);
     }
     return true;
   }
@@ -1230,7 +1269,8 @@ export class World {
       if (gate >= 0) this.setCluster(i, M.pump, gate         );
       if (this.content[i]) {
         const target = Math.max(-10, Math.min(10, (t - 20) * .05));
-        this.air.pressure[a] += (target - this.air.pressure[a]) * .35;
+        // It works the air it touches, wherever that sits on the air grid.
+        for (let n = this.openBlocks(i), m = 0; m < n; m++) this.air.relax(this.blockScratch[m], target, .35);
       }
     } else if (type === M.cloner || type === M.drain) {
       const gate = this.clusterGate(i);
@@ -1278,14 +1318,14 @@ export class World {
         }
       } else {
         // An open drain swallows every mobile neighbour and gently vents the
-        // air block it stands in.
+        // air it touches.
         for (let side = 0; side < 4; side++) {
           const j = this.neighbour(i, side);
           if (j < 0) continue;
           const p = phase[this.kind[j]];
           if (p === 'powder' || p === 'liquid' || p === 'gas') this.set(j, M.empty);
         }
-        this.air.pressure[a] *= .85;
+        for (let n = this.openBlocks(i), m = 0; m < n; m++) this.air.bleed(this.blockScratch[m], .85);
       }
     } else if (type === M.tempSensor || type === M.pressureSensor) {
       // One-way sources like the photocell: they feed the insulated line but
@@ -1461,9 +1501,18 @@ export class World {
         }
         if (x + 1 < w) this.exchange(i, i + 1);
         if (y + 1 < h) this.exchange(i, i + w);
-        if (conduct[kind[i]] && (phase[kind[i]] === 'gas' || y === 0 || !kind[i - w] ||
-            (x > 0 && !kind[i - 1]) || (x + 1 < w && !kind[i + 1]) || (y + 1 < h && !kind[i + w]))) {
-          const a = this.air.map[i];
+        // A gas trades heat with the air it floats in; anything else with
+        // the air on its open side, whichever block that face opens into, so
+        // a slab whose top lies on a block border still warms the room.
+        let a = -1;
+        if (conduct[kind[i]]) {
+          if (phase[kind[i]] === 'gas' || y === 0) a = this.air.map[i];
+          else if (!kind[i - w]) a = this.openAir(i, i - w);
+          else if (x > 0 && !kind[i - 1]) a = this.openAir(i, i - 1);
+          else if (x + 1 < w && !kind[i + 1]) a = this.openAir(i, i + 1);
+          else if (y + 1 < h && !kind[i + w]) a = this.openAir(i, i + w);
+        }
+        if (a >= 0) {
           // Molten matter (lava, and every metal or glass melt, which is lava
           // carrying a meltProduct) loses heat to the air much more slowly, so
           // a brushed lava flow runs for seconds instead of crusting at once.
@@ -1810,7 +1859,7 @@ export class World {
     }
     this.changeType(i, M.spark, 900);
     const a = this.air.map[i];
-    this.air.pressure[a] = Math.min(12, this.air.pressure[a] + .8);
+    this.air.push(a, .8);
   }
 
   /** A filled or outlined rectangle of material (or erasure), every cell solid. */

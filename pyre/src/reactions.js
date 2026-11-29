@@ -53,7 +53,7 @@ function change(w       , i        , to          ) {
 
 function vent(w       , i        , impulse        ) {
   const a = w.air.map[i];
-  w.air.pressure[a] = Math.min(12, Math.max(-12, w.air.pressure[a] + impulse));
+  w.air.push(a, impulse);
 }
 
 const phase = materials.map(m => m.phase);
@@ -116,8 +116,8 @@ rules[M.lava] = (w, i, _t, p) => {
   if (i >= w.width && !w.kind[i - w.width]) {
     const a = w.air.map[i];
     // Hot rock stirs an updraft only where there is weight to rise against.
-    if (!w.weightlessAt(i)) w.air.v[a] = Math.max(-2, w.air.v[a] - .035);
-    w.air.pressure[a] += .012;
+    if (!w.weightlessAt(i)) w.air.nudgeV(a, -.035, -2, Infinity);
+    w.air.push(a, .012);
   }
 };
 rules[M.battery] = (w, i, t) => {
@@ -140,8 +140,8 @@ rules[M.fire] = (w, i, t) => {
   if (t < 145) w.changeType(i, M.smoke, t);
   else {
     const a = w.air.map[i];
-    if (!w.weightlessAt(i)) w.air.v[a] = Math.max(-3, w.air.v[a] - .07);
-    w.air.pressure[a] += .015;
+    if (!w.weightlessAt(i)) w.air.nudgeV(a, -.07, -3, Infinity);
+    w.air.push(a, .015);
   }
 };
 // Real smoke auto-ignition near 625 °C; a dying flame stays below it.
@@ -188,7 +188,7 @@ const salted       = (w, i, t, p) => {
   if (hole < 0) hole = w.openRoomAbove(i, top);
   w.set(hole, M.steam, t);
   w.changeType(i, M.salt, w.temp[i]);
-  w.air.pressure[w.air.map[i]] += .6;
+  w.air.push(w.air.map[i], .6);
 };
 rules[M.salt] = rules[M.brine] = salted;
 
