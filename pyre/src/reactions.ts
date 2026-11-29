@@ -669,7 +669,9 @@ rules[M.magnesium] = (w, i, t) => {
     const x = i % w.width, y = (i - x) / w.width;
     for (let n = 0; n < 3; n++) {
       const [dx, dy] = RAYS[Math.floor(w.random() * RAYS.length)];
-      w.light.emit(x + .5, y + .5, dx, dy, 7);
+      // Rays start just outside the opaque metal, like the lamp's, or they
+      // would die in the cell that throws them.
+      w.light.emit(x + .5 + dx * .501, y + .5 + dy * .501, dx, dy, 7);
     }
   }
   const water = find(w, i, M.water, M.distilled);
