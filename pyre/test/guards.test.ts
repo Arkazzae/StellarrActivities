@@ -206,6 +206,69 @@ test('crushed coal glows from a flame just like the lump', () => {
   assert.ok(w.life[12] > 0);
 });
 
+test('molten iron smelts the coal sunk in it instead of lighting it', () => {
+  const w = new World(7, 7);
+  for (let i = 0; i < 49; i++) { w.set(i, M.lava, 1750); w.meltProduct[i] = M.iron; }
+  w.set(24, M.coal);
+  let glowed = false, fire = false;
+  for (let n = 0; n < 400 && w.kind.includes(M.coal); n++) {
+    w.step();
+    const at = w.kind.indexOf(M.coal);
+    if (at >= 0 && w.life[at]) glowed = true;
+    if (w.kind.includes(M.fire)) fire = true;
+  }
+  assert.equal(glowed, false, 'the lava did not set the coal glowing');
+  assert.equal(fire, false, 'no flame in a vessel with no air');
+  assert.equal(w.kind.includes(M.coal), false, 'the coal went into the melt');
+  assert.ok([...w.meltProduct].some((m, i) => w.kind[i] === M.lava && m === M.metal), 'and turned the iron into steel');
+});
+
+test('glowing coal throws fire almost every step, into its diagonals too', () => {
+  const W = 9, w = new World(W, 6);
+  for (let x = 0; x < W; x++) w.set(5 * W + x, M.rock);
+  const at = 4 * W + 4;
+  for (const j of [at - 1, at + 1, at - W]) w.set(j, M.rock);
+  w.set(at, M.coal);
+  w.life[at] = 99;
+  let flames = 0;
+  for (let n = 0; n < 30; n++) {
+    const before = count(w, M.fire);
+    w.step();
+    if (count(w, M.fire) > before) flames++;
+  }
+  assert.ok(flames >= 2, `with only its upper corners open it still sheds flames (${flames} of 30 steps)`);
+  // In the open, most steps throw a flame.
+  const o = new World(W, 6);
+  for (let x = 0; x < W; x++) o.set(5 * W + x, M.rock);
+  o.set(at, M.coal);
+  o.life[at] = 99;
+  let open = 0;
+  for (let n = 0; n < 20; n++) {
+    const before = count(o, M.fire);
+    o.step();
+    if (count(o, M.fire) > before) open++;
+  }
+  assert.ok(open >= 7, `out in the open it sheds a flame on most steps (${open} of 20)`);
+});
+
+test('coal lights from heat where air reaches it, not sealed and not below 700 °C', () => {
+  const open = (t: number) => {
+    const w = new World(5, 4);
+    for (let x = 0; x < 5; x++) w.set(3 * 5 + x, M.rock);
+    w.set(2 * 5 + 2, M.coal, t);
+    w.step();
+    return w.life[12];
+  };
+  // The open air cools the lump before its rule reads it (about 120 °C).
+  assert.ok(open(950) > 0, 'hot coal in the open starts glowing');
+  assert.equal(open(700), 0, 'warm coal does not');
+  const sealed = new World(3, 3);
+  for (let i = 0; i < 9; i++) sealed.set(i, M.rock, 760);
+  sealed.set(4, M.coal, 760);
+  sealed.step();
+  assert.equal(sealed.life[4], 0, 'sealed in rock it only chars');
+});
+
 test('coal under heavy pressure crumbles into crushed coal', () => {
   const w = onFloor(M.coal);
   holdPressure(w, 27, 6, 45);

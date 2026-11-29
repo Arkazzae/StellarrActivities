@@ -29,7 +29,7 @@ function findIn(w       , i        , kinds                     ) {
 
 // ---- Ignition -----------------------------------------------------------
 // One rule for every fuel. A flame, plasma, lava or a spark at its side
-// always lights it. Heat alone lights it only with air at its side (an
+// always lights it (coal excepted: molten rock smelts it, see coal). Heat alone lights it only with air at its side (an
 // empty cell, oxygen or a flame), or past 1200 °C; a fuel that carries its
 // own oxidiser (gunpowder, fuse powder, fireworks, magnesium) needs no air.
 // Lookup tables, not Sets: every fuel cell asks every tick.
@@ -641,6 +641,11 @@ rules[M.thermite] = (w, i, t) => {
   }
 };
 
+// Coal (TPT COAL/BCOL) starts glowing from a flame, plasma or spark, or from
+// heat past 700 °C where air reaches it. Molten rock and iron do not light
+// it: they smelt it (reactMolten). A glowing lump throws fire into a random
+// neighbour, diagonals included, nearly every step until the glow runs out.
+const CARBON_FLAME = Uint8Array.from(materials, (_, k) => k === M.fire || k === M.plasma || k === M.spark ? 1 : 0);
 const coal       = (w, i, t, p) => {
   if (w.kind[i] === M.coal) {
     if (!w.content[i] && p > 4.3) w.content[i] = 40;
@@ -651,11 +656,14 @@ const coal       = (w, i, t, p) => {
     }
   }
   if (!w.life[i]) {
-    if (touchesFlame(w, i)) w.life[i] = 99;
-  } else if (w.life[i] % 8 === 0) {
-    const gap = find(w, i, M.empty);
-    if (gap >= 0) w.set(gap, M.fire, Math.max(t, materials[M.fire].temperature));
+    if (touches(w, i, CARBON_FLAME) || t > 700 && aired(w, i)) w.life[i] = 99;
+    return;
   }
+  const W = w.width, x = i % W, y = (i - x) / W;
+  const dx = Math.floor(w.random() * 3) - 1, dy = Math.floor(w.random() * 3) - 1;
+  if (!(dx || dy) || x + dx < 0 || x + dx >= W || y + dy < 0 || y + dy >= w.height) return;
+  const gap = i + dy * W + dx;
+  if (!w.kind[gap]) w.set(gap, M.fire, Math.max(t, materials[M.fire].temperature));
 };
 rules[M.coal] = rules[M.crushedCoal] = coal;
 
@@ -787,7 +795,7 @@ rules[M.freezePowder] = (w, i) => {
 export function reactMolten(w       , i        , product          , pressure        ) {
   if (product === M.iron || product === M.gravel || product === M.empty) {
     const carbon = find(w, i, M.coal, M.crushedCoal);
-    if (carbon >= 0 && w.random() < (product === M.iron ? 1 / 500 : 1 / 60)) {
+    if (carbon >= 0 && w.random() < (product === M.iron ? 1 / 100 : 1 / 60)) {
       w.meltProduct[i] = product === M.iron ? M.metal : M.silicon;
       w.set(carbon, M.empty);
     }
