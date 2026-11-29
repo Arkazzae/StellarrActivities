@@ -477,3 +477,15 @@ test('a hand spark on the gate retrims a firing sensor, whatever the phase', () 
     assert.equal(w.content[8], 0, `phase ${phase}: switched to above mode`);
   }
 });
+
+test('a one-cell wall is airtight at every offset on the air grid, across and along', () => {
+  for (const vertical of [true, false]) for (const offset of [0, 1, 2, 3]) {
+    const W = 24, H = 24, w = new World(W, H);
+    const line = 8 + offset;
+    for (let n = 0; n < 24; n++) w.set(vertical ? n * W + line : line * W + n, M.wall);
+    const near = vertical ? 12 * W + 2 : 2 * W + 12, far = vertical ? 12 * W + 21 : 21 * W + 12;
+    for (let s = 0; s < 40; s++) { w.air.pressure[w.air.map[near]] = 6; w.air.heat[w.air.map[near]] = 300; w.step(); }
+    assert.ok(Math.abs(w.air.pressure[w.air.map[far]]) < .05, `${vertical ? 'x' : 'y'}=${line}: pressure ${w.air.pressure[w.air.map[far]].toFixed(2)}`);
+    assert.ok(w.air.heat[w.air.map[far]] < 21, `${vertical ? 'x' : 'y'}=${line}: heat ${w.air.heat[w.air.map[far]].toFixed(1)}`);
+  }
+});
