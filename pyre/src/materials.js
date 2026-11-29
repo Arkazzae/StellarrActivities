@@ -69,7 +69,7 @@ export const materials               = [
   { name: 'Olej', phase: 'liquid', density: 3, conduct: .06, temperature: 20, colors: ['#5f6936','#878d46','#b0ac60','#d9cd82'], info: 'Lżejszy od wody. Wysoka temperatura może go zapalić.' },
   { name: 'Lawa', phase: 'liquid', density: 6, conduct: .20, temperature: 1500, colors: ['#a4321f','#d84d23','#ff872e','#ffd164'], info: 'Płynie powoli, oddaje ciepło sąsiadom i zastyga w skałę.' },
   { name: 'Skała', phase: 'solid', density: 12, conduct: .16, temperature: 20, colors: ['#3d4053','#555969','#757888','#9395a1'], info: 'Nieruchoma przegroda. Zatrzymuje ziarna i ciecz, przewodzi ciepło.' },
-  { name: 'Drewno', phase: 'solid', density: 2, conduct: .07, temperature: 20, colors: ['#6a3c29','#8e5332','#bd7950','#dfaa75'], info: 'Tworzy stałe podpory. Po rozgrzaniu płonie i wydziela dym.' },
+  { name: 'Drewno', phase: 'solid', density: 2, conduct: .07, temperature: 20, colors: ['#6a3c29','#8e5332','#bd7950','#dfaa75'], info: 'Tworzy stałe podpory. Po rozgrzaniu płonie i wydziela dym. Ziarno wyrzucone wybuchem rozbija je na trociny.' },
   { name: 'Lód', phase: 'solid', density: 3, conduct: .22, temperature: -28, colors: ['#5483ab','#79b3ce','#ade1eb','#d8f8f4'], info: 'Chłodzi sąsiednie cząstki. Po ogrzaniu topnieje w wodę.' },
   { name: 'Para', phase: 'gas', density: .5, conduct: .13, temperature: 125, colors: ['#52616d','#778997','#9caebb','#c1cfd2'], info: 'Unosi się z prądem powietrza i wisi w chłodnym jak mgła. Na zimnej ścianie albo kropli skrapla się w wodę; głęboki chłód wyciska z niej deszcz.' },
   { name: 'Dym', phase: 'gas', density: .35, conduct: .04, temperature: 80, colors: ['#404451','#56596a','#747887','#9699a5'], info: 'Dryfuje z wiatrem, powoli rozprasza się w powietrzu.' },

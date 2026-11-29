@@ -10,7 +10,7 @@ export const EN: readonly (readonly [string, string])[] = [
   ['Oil', 'Lighter than water. High heat can set it alight.'],
   ['Lava', 'Flows slowly, gives heat to its neighbours and freezes into rock.'],
   ['Rock', 'A rigid barrier. Stops grains and liquid, conducts heat.'],
-  ['Wood', 'Forms rigid supports. When hot it burns and gives off smoke.'],
+  ['Wood', 'Forms rigid supports. When hot it burns and gives off smoke. A grain hurled by a blast shreds it into sawdust.'],
   ['Ice', 'Cools its neighbours. Warmed, it melts into water.'],
   ['Steam', 'Rides the air current and hangs in cool air like mist. On a cold wall or a droplet it condenses to water; deep cold rains it out.'],
   ['Smoke', 'Drifts with the wind and slowly disperses into the air.'],

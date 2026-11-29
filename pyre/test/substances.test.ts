@@ -364,6 +364,22 @@ test('hydrogen is lighter than air and shoots up faster than ordinary gases', ()
   assert.equal(w.kind[4], M.hydrogen, 'hydrogen gains a full cell every tick');
 });
 
+test('a grain hurled into wood faster than 5 cells a step shreds it into sawdust', () => {
+  const hit = (drift: number, fall: number) => {
+    const w = new World(20, 20);
+    for (let y = 0; y < 20; y++) w.set(y * 20 + 15, M.wood);
+    for (let x = 0; x < 15; x++) w.set(14 * 20 + x, M.wood);
+    const at = 10 * 20 + 11; // the air takes an eighth of the speed before the grain moves
+    w.set(at, M.sand);
+    w.drift[at] = drift; w.fall[at] = fall;
+    w.step(); w.step();
+    return count(w, M.sawdust);
+  };
+  assert.ok(hit(6, 0) >= 1, 'a blast-fast grain splinters the wall');
+  assert.equal(hit(3, 0), 0, 'a slow one only bumps it');
+  assert.equal(hit(0, 6), 0, 'a grain falling under its own weight never does');
+});
+
 test('gunpowder deflagration hurls the sand grain off the lid and aside', () => {
   const W = 27, H = 24;
   const w = new World(W, H);
