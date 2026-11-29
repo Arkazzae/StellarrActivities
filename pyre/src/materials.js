@@ -234,9 +234,9 @@ export const materials               = [
   { name: 'Popiół', phase: 'powder', density: 2, conduct: .05, temperature: 20,
     colors: ['#5c5a57', '#76736f', '#908d88', '#b0ada8'], info: 'Lekki proszek, który zostaje czasem po spaleniu drewna, trocin, roślin i węgla.' },
   { name: 'Gleba', phase: 'powder', density: 6.6, conduct: .07, temperature: 20,
-    colors: ['#3d2c1e', '#54402b', '#6b5138', '#836a4c'], info: 'Próchnica: powstaje z popiołu albo martwych drożdży na wilgotnym piasku. Chłonie wodę jak gąbka, nasiona kiełkują na niej bez kropli obok. Zimą oddaje lód z porów, sucha tl się powyżej 320 °C, a stopiona w lawie zastyga jałowym żwirem.' },
-  { name: 'Pącz', phase: 'solid', density: 2, conduct: .08, temperature: 20,
-    colors: ['#2f5a26', '#3d7231', '#4c8a3d', '#6aa853'], info: 'Pięnie się po drewnie i wrasta w wodę. Pobiera CO₂ i wydziela tlen, jak roślina.' },
+    colors: ['#3d2c1e', '#54402b', '#6b5138', '#836a4c'], info: 'Próchnica: powstaje z popiołu albo martwych drożdży na wilgotnym piasku. Chłonie wodę jak gąbka, nasiona kiełkują na niej bez kropli obok. Zimą oddaje lód z porów, sucha tli się powyżej 320 °C, a stopiona w lawie zastyga jałowym żwirem.' },
+  { name: 'Pnącze', phase: 'solid', density: 2, conduct: .08, temperature: 20,
+    colors: ['#2f5a26', '#3d7231', '#4c8a3d', '#6aa853'], info: 'Pnie się po drewnie i wrasta w wodę. Pobiera CO₂ i wydziela tlen, jak roślina.' },
 ];
 
 // Bilingual surface: the Polish literals above become live getters that answer
