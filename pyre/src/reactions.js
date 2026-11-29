@@ -85,7 +85,8 @@ rules[M.lava] = (w, i, _t, p) => {
   reactMolten(w, i, product, p);
   if (i >= w.width && !w.kind[i - w.width]) {
     const a = w.air.map[i];
-    w.air.v[a] = Math.max(-2, w.air.v[a] - .035);
+    // Hot rock stirs an updraft only where there is weight to rise against.
+    if (!w.weightlessAt(i)) w.air.v[a] = Math.max(-2, w.air.v[a] - .035);
     w.air.pressure[a] += .012;
   }
 };
@@ -117,7 +118,7 @@ rules[M.fire] = (w, i, t) => {
   if (t < 145) w.changeType(i, M.smoke, t);
   else {
     const a = w.air.map[i];
-    w.air.v[a] = Math.max(-3, w.air.v[a] - .07);
+    if (!w.weightlessAt(i)) w.air.v[a] = Math.max(-3, w.air.v[a] - .07);
     w.air.pressure[a] += .015;
   }
 };

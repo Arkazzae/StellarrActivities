@@ -48,7 +48,11 @@ export class Gravity {
   // crossed faces); two interior blocks transmit through every face the
   // plate does not physically touch, so a stabiliser glued to the inside of
   // the shield still fills the chamber with field.
-                   shielded            ;
+  /**
+   * Per air block: zone in the low two bits (1 outside every cage, 2 inside a
+   * sealed gravWall cage, 3 both or a wall) plus wall-face flags.
+   */
+           shielded            ;
   // True while pumps drive the solver: solve() starts from the previous
   // potential, so snapshots carry both to resume the field exactly.
   solving = false;
@@ -99,25 +103,27 @@ export class Gravity {
     this.shieldDirty = true;
   }
 
+  /**
+   * Bring the cage mask (zeroG, shielded) up to date with the grid. World
+   * calls it before the air step, which reads the mask, so a world resumed
+   * from a snapshot sees the same mask as one that never stopped.
+   */
+  refreshShield(kind            ) {
+    if (!this.shieldDirty) return;
+    if (this.wallCount > 0) this.seal(kind);
+    else {
+      this.zeroG.fill(0);
+      this.shielded.fill(0);
+    }
+    this.shieldDirty = false;
+  }
+
   step(kind            , content            , temp              ) {
+    this.refreshShield(kind);
     if (this.wallCount === 0 && this.pumpCount === 0) {
-      // Fast path: not one shield cell, not one running pump. At most one
-      // cleanup pass runs, then every later step costs two comparisons.
-      if (this.shieldDirty) {
-        this.zeroG.fill(0);
-        this.shielded.fill(0);
-        this.shieldDirty = false;
-      }
+      // Fast path: not one shield cell, not one running pump.
       if (this.solving) this.quench();
       return;
-    }
-    if (this.shieldDirty) {
-      if (this.wallCount > 0) this.seal(kind);
-      else {
-        this.zeroG.fill(0);
-        this.shielded.fill(0);
-      }
-      this.shieldDirty = false;
     }
     if (this.pumpCount > 0) {
       this.solve(kind, content, temp);
