@@ -1,0 +1,58 @@
+// Simulation settings that belong to a chamber: they travel in snapshots and,
+// in a shared chamber, change only through a session command. Display
+// preferences (temperature scale) live in the UI, not here.
+import { MAX_TEMPERATURE, MIN_TEMPERATURE } from './temperature.js';
+
+                                                               
+                                                
+/**
+ * on: full air model · no-pressure: pressure held at zero · no-velocity: wind
+ * held at zero · off: both held at zero · frozen: the air keeps its last state.
+ */
+                                                                              
+
+                              
+                       
+                  
+               
+                                                               
+                  
+                                                                          
+                
+ 
+
+export const DEFAULT_SETTINGS                        = Object.freeze({
+  gravity: 'down', edges: 'wall', air: 'on', ambient: 20, tempo: 1,
+});
+
+// Radial and custom gravity and the looping edge need the engine to stop
+// assuming that "down" is i + width (movement, column load, liquid levels),
+// so they are listed for the UI but not accepted yet.
+export const GRAVITY_MODES                         = ['down', 'off', 'radial', 'custom'];
+export const EDGE_MODES                      = ['wall', 'void', 'loop'];
+export const AIR_MODES                     = ['on', 'no-pressure', 'no-velocity', 'off', 'frozen'];
+export const SUPPORTED_GRAVITY                         = ['down', 'off'];
+export const SUPPORTED_EDGES                      = ['wall', 'void'];
+export const TEMPOS                    = [.25, .5, 1, 2, 4];
+export const AMBIENT_RANGE                            = [-50, 200];
+
+const pick =    (value         , allowed              , fallback   ) =>
+  allowed.includes(value     ) ? value      : fallback;
+
+/** Keep only values the engine can run; anything else falls back to the current value. */
+export function normalizeSettings(next                                                , current              = DEFAULT_SETTINGS)              {
+  const ambient = Number(next.ambient);
+  const tempo = Number(next.tempo);
+  return {
+    gravity: pick(next.gravity, SUPPORTED_GRAVITY, current.gravity),
+    edges: pick(next.edges, SUPPORTED_EDGES, current.edges),
+    air: pick(next.air, AIR_MODES, current.air),
+    ambient: Number.isFinite(ambient)
+      ? Math.max(Math.max(MIN_TEMPERATURE, AMBIENT_RANGE[0]), Math.min(Math.min(MAX_TEMPERATURE, AMBIENT_RANGE[1]), ambient))
+      : current.ambient,
+    tempo: pick(tempo, TEMPOS, current.tempo),
+  };
+}
+
+export const sameSettings = (a             , b             ) =>
+  a.gravity === b.gravity && a.edges === b.edges && a.air === b.air && a.ambient === b.ambient && a.tempo === b.tempo;

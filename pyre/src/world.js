@@ -1,0 +1,1749 @@
+import { brushTemperature, celsius, clampTemperature } from './temperature.js';
+import { LiquidLevels } from './level.js';
+import { Light } from './optics.js';
+import { phaseChange, reactMolten, reactSubstance, burnHydrogen, deflagrate } from './reactions.js';
+import { BRINE_FREEZING, FIRE_IONIZATION, canLink, capacity, conducts, fireproof, liquidMobility, melting, meltingPoint, noDisplace, noPowderDisplace, porous, sparkable, waterLike } from './properties.js';
+import { Air, AIR_CELL } from './air.js';
+import { Gravity } from './gravity.js';
+import { M, materials,                                           } from './materials.js';
+import { DEFAULT_SETTINGS, normalizeSettings,                  } from './settings.js';
+import { inShape, shapeCells } from './brush.js';
+
+const phase = materials.map(m => m.phase);
+const density = materials.map(m => m.density);
+const conduct = materials.map(m => m.conduct);
+const PULSE_CYCLE = 18;
+// Fuels whose flame sometimes leaves ash behind instead of only smoke.
+const ASHES = new Set        ([M.wood, M.sawdust, M.plant, M.vine, M.soil, M.coal, M.crushedCoal]);
+// Components the inspector can retrim (state and/or housing temperature).
+export const COMPONENTS = new Set        ([M.switch, M.pump, M.gravPump, M.tempSensor, M.pressureSensor, M.cloner, M.drain, M.piston]);
+const SPEED_LIMIT = 6;
+const clampSpeed = (v        ) => v < -SPEED_LIMIT ? -SPEED_LIMIT : v > SPEED_LIMIT ? SPEED_LIMIT : v;
+export const STEP_HZ = 40;
+                                                                                    
+/**
+ * A particle crossing into a linked neighbour: every field it carries, the
+ * row it crossed at and the edge (0 left, 1 right) it is on.
+ */
+                            
+                                                                                  
+                                                                                                   
+ 
+/** A note written on the board; it never touches the physics. */
+                                                                                          
+
+export class World {
+           width        ;
+           height        ;
+           kind            ;
+           temp              ;
+           shade            ;
+           life             ;
+           fall              ;
+           drift              ;
+           residual              ;
+           residualY              ;
+                   levels              ;
+           meltProduct            ;
+           chargeUntil             ;
+           content            ;
+           latent              ;
+           columnLoad              ;
+  /**
+   * Decoration: a colour painted on a particle (RGBA, alpha in the top byte,
+   * 0 = none). It travels with the particle and never touches the physics.
+   */
+           decor             ;
+  labels          = [];
+  // Preallocated stack for the surface-connected switch cluster, so painting
+  // a thick contact with a big brush never allocates on the heap.
+                   switchStack            ;
+  // Preallocated BFS buffers for the flood-fill bucket tool.
+                   fillQueue            ;
+                   fillSeen             ;
+          fillGeneration = 0;
+  // Scratch buffers for the spawner shove (displace), sized on first use.
+          pushQueue             = new Int32Array(0);
+          pushPrev             = new Int32Array(0);
+           light       ;
+           previousPressure              ;
+           updated             ;
+           air     ;
+           gravity         ;
+  emitters            = [];
+  count = 0;
+  tick = 0;
+          seed = 1;
+  /** Chamber settings; change them with configure() so the engine follows. */
+  settings              = { ...DEFAULT_SETTINGS };
+  // Cached from settings for the hot loops.
+          weightless = false;
+          voidEdges = false;
+  /**
+   * Linked chambers: a side edge that is a passage to a neighbour. A particle
+   * leaving through it lands in `outbox` instead of stopping at the wall;
+   * rows the neighbour cannot take (blocked masks) still act as a wall.
+   */
+  portals = { left: false, right: false };
+           blockedLeft            ;
+           blockedRight            ;
+  outbox              = [];
+          arrivals              = [];
+
+  constructor(width        , height        ) {
+    this.width = width;
+    this.height = height;
+    const size = width * height;
+    this.kind = new Uint8Array(size);
+    this.temp = new Float64Array(size).fill(20);
+    this.shade = new Uint8Array(size);
+    this.life = new Uint16Array(size);
+    this.fall = new Float32Array(size);
+    this.drift = new Float32Array(size);
+    this.residual = new Float32Array(size);
+    this.residualY = new Float32Array(size);
+    this.levels = new LiquidLevels(size);
+    this.meltProduct = new Uint8Array(size);
+    this.chargeUntil = new Uint32Array(size);
+    this.content = new Uint8Array(size);
+    this.latent = new Float32Array(size);
+    this.columnLoad = new Float32Array(size);
+    this.decor = new Uint32Array(size);
+    this.switchStack = new Int32Array(1024);
+    this.fillQueue = new Int32Array(size);
+    this.fillSeen = new Uint32Array(size);
+    this.light = new Light(width,height);
+    this.previousPressure = new Float32Array(size);
+    this.updated = new Uint32Array(size);
+    this.air = new Air(width, height);
+    this.gravity = new Gravity(width, height);
+    this.blockedLeft = new Uint8Array(height);
+    this.blockedRight = new Uint8Array(height);
+  }
+
+  reset(seed = 1) {
+    this.kind.fill(0);
+    this.temp.fill(20);
+    this.shade.fill(0);
+    this.life.fill(0);
+    this.fall.fill(0);
+    this.drift.fill(0);
+    this.residual.fill(0);
+    this.residualY.fill(0);
+    this.updated.fill(0);
+    this.chargeUntil.fill(0);
+    this.meltProduct.fill(0);
+    this.content.fill(0);
+    this.latent.fill(0);
+    this.columnLoad.fill(0);
+    this.decor.fill(0);
+    this.labels = [];
+    this.light.reset();
+    this.previousPressure.fill(0);
+    this.air.reset();
+    this.gravity.reset();
+    this.emitters = [];
+    this.seed = seed || 1;
+    this.count = this.tick = 0;
+    this.configure(DEFAULT_SETTINGS);
+  }
+
+  /**
+   * Apply chamber settings. Values the engine cannot run (radial or custom
+   * gravity, looping edges, out-of-range numbers) keep the current value.
+   */
+  configure(next                      ) {
+    const s = this.settings = normalizeSettings(next, this.settings);
+    this.weightless = s.gravity === 'off';
+    this.voidEdges = s.edges === 'void';
+    this.air.ambient = s.ambient;
+    this.air.openEdges = this.voidEdges;
+    return s;
+  }
+
+  random() {
+    let n = this.seed;
+    n ^= n << 13;
+    n ^= n >>> 17;
+    n ^= n << 5;
+    this.seed = n;
+    return (n >>> 0) / 4294967296;
+  }
+
+  /** Raw PRNG state: snapshots carry it so future steps stay deterministic. */
+  get rngState() { return this.seed; }
+  set rngState(value        ) { this.seed = (value | 0) || 1; }
+
+  set(i        , type          , temp = materials[type].temperature, tone         ) {
+    const old = this.kind[i];
+    const block = this.air.map[i];
+    // A grate mesh is open work: wind and pressure waves cross it freely, so
+    // it never shades the Air block, even though it is a solid on the grid.
+    if (phase[old] === 'solid' && old !== M.grate) this.air.solid[block]--;
+    if (phase[type] === 'solid' && type !== M.grate) this.air.solid[block]++;
+    // Keep the gravity field's bookkeeping in step with every stroke.
+    if (old === M.gravWall) { this.gravity.wallCount--; this.gravity.shieldDirty = true; }
+    else if (old === M.gravPump && this.content[i]) this.gravity.pumpCount--;
+    if (type === M.gravWall) { this.gravity.wallCount++; this.gravity.shieldDirty = true; }
+    this.count += Number(type !== 0) - Number(old !== 0);
+    this.kind[i] = type;
+    this.temp[i] = clampTemperature(temp);
+    this.shade[i] = tone ?? Math.floor(this.random() * 256);
+    this.life[i] = 0;
+    if (type === M.fire) this.life[i] = 18 + this.random() * 30;
+    if (type === M.plasma) this.life[i] = 120 + this.random() * 50;
+    if (type === M.smoke) this.life[i] = 110 + this.random() * 130;
+    if (type === M.spark) this.life[i] = 15 + this.random() * 20;
+    this.fall[i] = 0;
+    this.drift[i] = this.residual[i] = this.residualY[i] = 0;
+    this.meltProduct[i] = 0;
+    this.chargeUntil[i] = 0;
+    this.content[i] = 0;
+    // The dispenser and the drain are laboratory fixtures: painted by hand
+    // they work straight away, and only nSilicon ever shuts them down.
+    if (type === M.cloner || type === M.drain) this.content[i] = 1;
+    // Freezing powder carries enough cold for about eight cells of water.
+    if (type === M.freezePowder) this.content[i] = 8;
+    this.latent[i] = 0;
+    this.previousPressure[i] = this.air.pressure[this.air.map[i]];
+    this.updated[i] = this.tick;
+    // Paint stays on a particle that changes state, but not on emptiness.
+    if (!type) this.decor[i] = 0;
+  }
+
+  neighbour(i        , side        ) {
+    switch (side) {
+      case 0: return i >= this.width ? i - this.width : -1;
+      case 1: return i % this.width < this.width - 1 ? i + 1 : -1;
+      case 2: return i + this.width < this.kind.length ? i + this.width : -1;
+      default: return i % this.width > 0 ? i - 1 : -1;
+    }
+  }
+
+  // A one-cell glass lid with open space above it bursts when the resting
+  // liquid under it pushes up with more than the shock threshold: the ceiling
+  // of a pressure chamber fed by a taller column. Walls and floors never burst
+  // from a head, and a thicker lid is held by the glass above it.
+          liftsLid(i        , y        ) {
+    const below = i + this.width;
+    if (y === 0 || below >= this.kind.length) return false;
+    const over = this.kind[i - this.width];
+    return (!over || phase[over] === 'gas') && phase[this.kind[below]] === 'liquid' &&
+      this.fall[below] < 1 && this.columnLoad[below] > .42;
+  }
+
+  pressureAt(i        ) {
+    return this.air.pressure[this.air.map[i]] + (this.kind[i] && phase[this.kind[i]] !== 'gas' ? this.columnLoad[i] : 0);
+  }
+
+  capacityAt(i        ) {
+    const k = this.kind[i];
+    return capacity[k] + (porous(k) ? this.content[i] * capacity[M.water] : 0);
+  }
+
+          conductivityAt(i        ) {
+    return this.kind[i] === M.gel ? .04 + this.content[i] * .026 : conduct[this.kind[i]];
+  }
+
+  // PT's ParticleCreate: a spawner shoves its new particle in even when the
+  // cell is taken — the holder is pushed out of the way, if it can move at
+  // all. Walls (frames) and anchored solids stop the spawner instead; that is
+  // PT's rule too, where static particles cannot be dispersed.
+  // Returns the freed cell, or -1 when nothing gives way.
+          displace(i        )         {
+    const held = this.kind[i];
+    if (held === M.frame || (held && phase[held] === 'solid')) return -1;
+    if (!held) return i;
+    const w = this.width, h = this.height, size = w * h;
+    if (this.pushQueue.length !== size) { this.pushQueue = new Int32Array(size); this.pushPrev = new Int32Array(size); }
+    const q = this.pushQueue, prev = this.pushPrev;
+    // The way out is searched breadth-first through everything that can give
+    // way, just like PT scatters particles until the intruder fits. Frame
+    // cells and anchored solids dam the wave up.
+    prev.fill(-1);
+    let head = 0, tail = 0, found = -1, visited = 0;
+    q[tail++] = i; prev[i] = i;
+    while (head < tail && found < 0 && visited < 1024) {
+      const c = q[head++]; visited++;
+      const cx = c % w, cy = (c / w) | 0;
+      for (let dy = -1; dy <= 1 && found < 0; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy) continue;
+          const nx = cx + dx, ny = cy + dy;
+          if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+          const n = nx + ny * w;
+          if (prev[n] >= 0) continue;
+          const k = this.kind[n];
+          if (k === M.frame || (k && phase[k] === 'solid')) continue;
+          prev[n] = c;
+          if (!k) { found = n; break; }
+          q[tail++] = n;
+        }
+      }
+    }
+    if (found < 0) return -1;
+    // Shift the whole chain one step outwards, farthest pair first: the
+    // newborn's neighbour gives way to its neighbour, and so on to the hole.
+    let c = found, p = prev[c];
+    while (c !== i) { this.swap(p, c); c = p; p = prev[c]; }
+    return i;
+  }
+
+          swap(i        , j        ) {
+    // Solids never move. All particle-local properties travel together.
+    const k = this.kind[i], t = this.temp[i], s = this.shade[i], l = this.life[i], f = this.fall[i];
+    this.kind[i] = this.kind[j]; this.kind[j] = k;
+    this.temp[i] = this.temp[j]; this.temp[j] = t;
+    this.shade[i] = this.shade[j]; this.shade[j] = s;
+    this.life[i] = this.life[j]; this.life[j] = l;
+    this.fall[i] = this.fall[j]; this.fall[j] = f;
+    const vx = this.drift[i], remainder = this.residual[i], remainderY = this.residualY[i];
+    this.drift[i] = this.drift[j]; this.drift[j] = vx;
+    this.residual[i] = this.residual[j]; this.residual[j] = remainder;
+    this.residualY[i] = this.residualY[j]; this.residualY[j] = remainderY;
+    const product = this.meltProduct[i], charge = this.chargeUntil[i];
+    this.meltProduct[i] = this.meltProduct[j]; this.meltProduct[j] = product;
+    this.chargeUntil[i] = this.chargeUntil[j]; this.chargeUntil[j] = charge;
+    const content = this.content[i], latent = this.latent[i];
+    this.content[i] = this.content[j]; this.content[j] = content;
+    this.latent[i] = this.latent[j]; this.latent[j] = latent;
+    const decor = this.decor[i];
+    this.decor[i] = this.decor[j]; this.decor[j] = decor;
+    this.updated[i] = this.updated[j] = this.tick;
+  }
+
+          canMove(i        , j        , dy        ) {
+    const other = this.kind[j];
+    if (!other) return true;
+    if (phase[other] === 'solid' || !dy) return false;
+    // The gel veto stops every mover dead; the sawdust bed only powders fail
+    // to cross, exactly like the SAWD and GEL rows of Powder Toy's can_move.
+    if (noDisplace.has(other)) return false;
+    if (noPowderDisplace.has(other) && phase[this.kind[i]] === 'powder') return false;
+    return dy * (density[this.kind[i]] - density[other]) > 0;
+  }
+
+  // A resting or falling liquid or gas soaks straight through a grate filter:
+  // it hops over 1–2 grate cells in the step direction into the first cell
+  // beyond, while the grate itself never budges. Powders are sieved out and
+  // a three-cell-thick wall of mesh stays sealed.
+          grateJump(i        , sx        , sy        , sideways         ) {
+    const state = phase[this.kind[i]];
+    if (state !== 'liquid' && state !== 'gas') return false;
+    const w = this.width, h = this.height;
+    let j = i, mesh = 0;
+    for (;;) {
+      const x = j % w + sx, y = ((j / w) | 0) + sy;
+      if (x < 0 || x >= w || y < 0 || y >= h) return false;
+      j = y * w + x;
+      if (this.kind[j] !== M.grate) break;
+      if (++mesh === 2) {
+        const bx = x + sx, by = y + sy;
+        if (bx < 0 || bx >= w || by < 0 || by >= h) return false;
+        j = by * w + bx;
+        break;
+      }
+    }
+    if (sideways ? !this.kind[j] : this.canMove(i, j, sy)) {
+      this.swap(i, j);
+      return true;
+    }
+    return false;
+  }
+
+          move(i        , x        , y        ) {
+    const type = this.kind[i];
+    const state = phase[type];
+    if (state === 'solid') return;
+    const w = this.width;
+    const a = this.air.map[i];
+    const { cols, rows, pressure, solid } = this.air;
+    const ax = a % cols, ay = (a / cols) | 0;
+    // Velocities live on the MAC faces at a block's right and bottom edge, so
+    // average both sides of the block. The right and bottom columns of blocks
+    // feel the gust through their inner face too.
+    const windX = .5 * (this.air.u[a] + (ax > 0 ? this.air.u[a - 1] : this.air.u[a]));
+    const windY = .5 * (this.air.v[a] + (ay > 0 ? this.air.v[a - cols] : this.air.v[a]));
+    // A neighbour block packed with solids (solid >= 12) is a wall: reflect
+    // this block's own pressure instead of reading through, so a shock wave
+    // never leaks into the sealed chamber behind it. A face only transmits
+    // when both blocks are open, exactly like the openness factor in Air.face.
+    const open = solid[a] < 12;
+    const left = open && ax > 0 && solid[a - 1] < 12 ? pressure[a - 1] : pressure[a];
+    const right = open && ax + 1 < cols && solid[a + 1] < 12 ? pressure[a + 1] : pressure[a];
+    const up = open && ay > 0 && solid[a - cols] < 12 ? pressure[a - cols] : pressure[a];
+    const down = open && ay + 1 < rows && solid[a + cols] < 12 ? pressure[a + cols] : pressure[a];
+    // -∇p kicks every free particle against the gradient, lighter first.
+    const kick = .45 / Math.max(.5, density[type]);
+    const gradX = (right - left) * .5 * kick;
+    const gradY = (down - up) * .5 * kick;
+    const gas = state === 'gas';
+    // Inside a sealed gravWall cage there is no Earth weight and no buoyancy
+    // at all, and the screened pump field pushes on every free particle —
+    // powder, liquid and gas alike.
+    const weightless = this.weightless || this.gravity.zeroG[i] === 1;
+    const fieldX = this.gravity.gx[a];
+    const fieldY = this.gravity.gy[a];
+    let dir = this.random() < .5 ? -1 : 1;
+    if (Math.abs(windX) > .13 && this.random() < Math.min(.96, Math.abs(windX))) dir = Math.sign(windX);
+    const mobile = state !== 'liquid' || this.random() <= liquidMobility(type, this.content[i]);
+    const exposed = gas || (y > 0 && !this.kind[i - w]);
+    // Air drags the particle, pressure pushes against its gradient. Both
+    // velocity components persist across ticks until something absorbs them.
+    this.drift[i] = clampSpeed(this.drift[i] * (exposed ? .87 : .55) +
+      windX * (gas ? .38 : exposed ? .13 : .025) - gradX + fieldX);
+    if (gas) {
+      const submerged = y > 0 && phase[this.kind[i - w]] === 'liquid';
+      const sinkingGas = type === M.co2 && this.temp[i] < this.air.heat[a] + 65 && !submerged;
+      // Hydrogen is the lightest gas of all and shoots up much faster.
+      const buoyancy = weightless ? 0 : type === M.hydrogen ? -1.15 : sinkingGas ? .58 : -.65;
+      this.fall[i] = clampSpeed(windY + buoyancy - gradY + fieldY);
+    } else if (mobile) {
+      const lift = exposed ? windY * .52 / Math.max(1, density[type]) : 0;
+      // Antipowder weighs less than nothing: it "falls" towards the ceiling.
+      const weight = weightless ? 0 : type === M.antiPowder ? -.32 : .32;
+      this.fall[i] = clampSpeed(this.fall[i] + weight + lift - gradY + fieldY);
+    }
+    // Only gases sprinting with real momentum leave the buoyant drift phase.
+    const flies = !gas || this.drift[i] * this.drift[i] + this.fall[i] * this.fall[i] > 1.6 * 1.6;
+    // Sub-pixel travel is banked in `residual`/`residualY` until a full cell
+    // is crossed. A resting stack keeps its banked push for the gust case.
+    this.residual[i] += this.drift[i];
+    const ix0 = Math.trunc(this.residual[i]);
+    const belowEmpty = y + 1 < this.height && !this.kind[i + w];
+    // A weightless gas nudged by a weak pump field has no buoyancy to make it
+    // "fly", so it banks its slow climb through the open cell ahead too.
+    if (mobile && (flies && (this.fall[i] < 0 || ix0 !== 0 || belowEmpty) ||
+        gas && (flies || weightless && this.fall[i] !== 0 &&
+          (this.fall[i] < 0 ? y > 0 && !this.kind[i - w] : belowEmpty)))) {
+      this.residualY[i] += this.fall[i];
+    }
+    const ix = Math.trunc(this.residual[i]);
+    const iy = mobile ? Math.trunc(this.residualY[i]) : 0;
+    const steps = Math.max(Math.abs(ix), Math.abs(iy));
+    let flew = false;
+    if (steps >= 1) {
+      // Walk the 2D segment cell by cell (Bresenham). Every intermediate cell
+      // is inspected, so nothing ever tunnels through a one-cell barrier.
+      const sx = Math.sign(ix), sy = Math.sign(iy);
+      const ox = x, oy = y;
+      for (let s = 1; s <= steps; s++) {
+        const nx = ox + Math.round(ix * s / steps);
+        const ny = oy + Math.round(iy * s / steps);
+        if (nx === x && ny === y) continue;
+        if (nx < 0 || nx >= w || ny < 0 || ny >= this.height) {
+          // A passage to a linked neighbour takes the particle across.
+          const pass = this.passage(nx, ny);
+          if (pass !== -1) { this.depart(i, pass, ny); return; }
+          // An open edge lets the particle leave the chamber for good.
+          if (this.voidEdges) { this.set(i, M.empty); return; }
+          if (nx < 0 || nx >= w) this.drift[i] = this.residual[i] = 0;
+          else this.fall[i] = this.residualY[i] = 0;
+          break;
+        }
+        const movingX = nx !== x, movingY = ny !== y;
+        // Two solid side cells seal the diagonal corner; never cut through.
+        if (movingX && movingY &&
+            phase[this.kind[y * w + nx]] === 'solid' && phase[this.kind[ny * w + x]] === 'solid') break;
+        const next = ny * w + nx;
+        const other = this.kind[next];
+        if (!other) {
+          if (movingX) this.residual[i] -= sx;
+          if (movingY) this.residualY[i] -= sy;
+          const b = this.air.map[next];
+          this.air.u[b] = Math.min(4, Math.max(-4, this.air.u[b] + this.drift[i] * .004));
+          this.air.v[b] = Math.min(4, Math.max(-4, this.air.v[b] + this.fall[i] * .004));
+          this.swap(i, next);
+          i = next; x = nx; y = ny;
+          flew = true;
+          continue;
+        }
+        // A fluid with real momentum drinks through the mesh mid-flight.
+        if (other === M.grate && (state === 'liquid' || gas) &&
+            this.grateJump(i, Math.sign(nx - x), Math.sign(ny - y), movingX && !movingY)) {
+          flew = true;
+          break;
+        }
+        // Collision with a blocked cell.
+        const speed = Math.sqrt(this.drift[i] * this.drift[i] + this.fall[i] * this.fall[i]);
+        const loose = phase[other] === 'powder' || phase[other] === 'liquid';
+        let absorbed = false;
+        if (movingY && !gas && this.fall[i] > .5 && speed > 1.85 && phase[other] === 'liquid' && !noDisplace.has(other)) {
+          // Splash: throw the exposed surface cells on either side upward.
+          for (const side of [-1, 1]) {
+            if (nx + side < 0 || nx + side >= w) continue;
+            const surface = next + side;
+            if (phase[this.kind[surface]] === 'liquid' && !this.kind[surface - w]) {
+              this.fall[surface] = clampSpeed(-speed * .58);
+              this.drift[surface] = clampSpeed(this.drift[surface] + side * speed * .26);
+            }
+          }
+          this.fall[i] = .2;
+          absorbed = true;
+        } else {
+          // Inelastic hit: a loose grain or drop takes a fraction of the momentum.
+          if (loose && speed > 1) {
+            this.fall[next] = clampSpeed(this.fall[next] + this.fall[i] * .35);
+            this.drift[next] = clampSpeed(this.drift[next] + this.drift[i] * .35);
+          }
+          // A possible density swap continues the step in the contact phase.
+          absorbed = movingY && !this.canMove(i, next, sy);
+          if (absorbed) this.fall[i] = 0;
+        }
+        if (movingX) this.drift[i] = this.residual[i] = 0;
+        if (movingY && absorbed) this.residualY[i] = 0;
+        break;
+      }
+    }
+    if (gas && (x + dir < 0 || x + dir >= w)) {
+      const pass = this.passage(x + dir, y);
+      if (pass !== -1 && this.random() < .34) { this.depart(i, pass, y); return; }
+    }
+    if (gas && this.random() < .34 && x + dir >= 0 && x + dir < w) {
+      if (!this.kind[i + dir]) {
+        this.swap(i, i + dir);
+        return;
+      }
+      if (this.grateJump(i, dir, 0, true)) return;
+    }
+    if (!mobile) return;
+    // Still airborne: the banked velocity owns the next flight pass, so the
+    // contact phase (and its sideways slide) must not touch a moving particle.
+    const rest = this.fall[i] < 0 ? (y > 0 ? i - w : -1) : (y + 1 < this.height ? i + w : -1);
+    if (flew && (rest < 0 || !this.kind[rest])) return;
+    // Weightless settling: with no column weight behind it, a particle that
+    // drifts slower than one cell per tick rides its banked residual alone.
+    // The gravity-driven slide below would otherwise drag it cell by cell
+    // down to the floor even with zero velocity.
+    if (weightless && Math.abs(this.fall[i]) < 1) return;
+    // Contact phase: density swaps, buoyancy and spreading. The flight above
+    // already consumed the empty-space travel, so multi-cell jumps stay at 1
+    // once the free-flight pass has run.
+    const dy = this.fall[i] < 0 ? -1 : 1;
+    const nextY = y + dy;
+    if (this.voidEdges && (nextY < 0 || nextY >= this.height)) { this.set(i, M.empty); return; }
+    if (nextY >= 0 && nextY < this.height) {
+      const below = i + dy * w;
+      const belowKind = this.kind[below];
+      // Landing straight on a liquid surface (no free-flight step this tick)
+      // still splashes: throw the exposed surface cells on either side up.
+      // A gel surface never splashes — nothing displaces it, not even itself.
+      if (dy === 1 && !gas && belowKind && phase[belowKind] === 'liquid' && !noDisplace.has(belowKind) &&
+          this.fall[i] > .5 && this.drift[i] * this.drift[i] + this.fall[i] * this.fall[i] > 1.85 * 1.85) {
+        for (const side of [-1, 1]) {
+          if (x + side < 0 || x + side >= w) continue;
+          const surface = below + side;
+          if (phase[this.kind[surface]] === 'liquid' && !this.kind[surface - w]) {
+            this.fall[surface] = clampSpeed(-this.fall[i] * .58);
+            this.drift[surface] = clampSpeed(this.drift[surface] + side * this.fall[i] * .26);
+          }
+        }
+        this.fall[i] = .2;
+        this.residualY[i] = 0;
+      }
+      // Resting on mesh, a fluid keeps sinking (or a bubble keeps rising)
+      // straight through the grate into the space below.
+      if (belowKind === M.grate && this.grateJump(i, 0, dy, false)) return;
+      // Empty-space travel past this cell already happened in free flight.
+      if (this.canMove(i, below, dy) && (!flew || belowKind)) {
+        const distance = gas || flew ? 1 : Math.max(1, Math.floor(Math.abs(this.fall[i])));
+        let target = below;
+        // Only cross empty cells. A density swap must involve direct neighbours.
+        if (!this.kind[below]) {
+          for (let step = 2; step <= distance && y + dy * step >= 0 && y + dy * step < this.height; step++) {
+            const candidate = i + dy * step * w;
+            if (this.kind[candidate]) break;
+            target = candidate;
+          }
+        }
+        if (!gas && !this.kind[below]) {
+          const b = this.air.map[i];
+          this.air.v[b] = Math.min(3, Math.max(-3, this.air.v[b] + this.fall[i] * .004));
+        }
+        this.swap(i, target);
+        return;
+      }
+      // Damp sideways slip in cohesive dry clay and snow banks.
+      if ((type === M.clay || type === M.snow) && this.kind[below] === type && this.random() < .62) {
+        this.fall[i] = 0;
+        return;
+      }
+      for (const side of [dir, -dir]) {
+        if (x + side < 0 || x + side >= w) {
+          // A heap against a passage spills over into the neighbour.
+          const pass = this.passage(x + side, nextY);
+          if (pass !== -1) { this.depart(i, pass, nextY); return; }
+          continue;
+        }
+        // Two closed faces make an impermeable corner.
+        if (phase[this.kind[i + side]] === 'solid' && phase[this.kind[below]] === 'solid') continue;
+        if (this.canMove(i, below + side, dy)) {
+          this.fall[i] = 0;
+          this.swap(i, below + side);
+          return;
+        }
+      }
+    }
+    this.fall[i] = 0;
+    if (state === 'powder' && Math.abs(windX) < 1) return;
+    const range = waterLike.has(type) ? 4 : type === M.gel ? 1 + (this.content[i] >> 2) : 1;
+    for (const side of [dir, -dir]) {
+      // A liquid at a passage spreads on into the neighbour's chamber.
+      if (x + side < 0 || x + side >= w) {
+        const pass = this.passage(x + side, y);
+        if (pass !== -1 && state === 'liquid') { this.depart(i, pass, y); return; }
+        continue;
+      }
+      let target = i;
+      for (let d = 1; d <= range && x + side * d >= 0 && x + side * d < w; d++) {
+        const cell = i + side * d;
+        if (this.kind[cell]) {
+          // Spreading along a channel closed by mesh: seep through it instead.
+          if (this.kind[cell] === M.grate && (state === 'liquid' || gas) &&
+              this.grateJump(i, side, 0, true)) return;
+          break;
+        }
+        target = cell;
+        if (nextY >= 0 && nextY < this.height && !this.kind[cell + dy * w]) break;
+      }
+      if (target !== i) {
+        this.swap(i, target);
+        return;
+      }
+    }
+  }
+
+          exchange(i        , j        ) {
+    const other = this.kind[j];
+    if (!other) return;
+    const ci = this.capacityAt(i), cj = this.capacityAt(j);
+    // One step may approach the capacity-weighted equilibrium of the pair,
+    // but never cross it.
+    const gain = Math.min(this.conductivityAt(i), this.conductivityAt(j), (ci * cj) / (ci + cj));
+    const diff = (this.temp[i] - this.temp[j]) * gain;
+    this.temp[i] -= diff / ci;
+    this.temp[j] += diff / cj;
+  }
+
+  // A powered platinum or gold electrode splits the neighbouring water cell:
+  // the content counter cycles 0→1→2, so exactly two hydrogen cells form for
+  // every oxygen cell. Brine gives up its gas into a free neighbour and keeps
+  // the salt behind as solid M.salt.
+          electrolysis(i        ) {
+    for (let side = 0; side < 4; side++) {
+      const j = this.neighbour(i, side);
+      if (j < 0) continue;
+      const k = this.kind[j];
+      if (k !== M.water && k !== M.distilled && k !== M.brine) continue;
+      let outlet = j;
+      if (k === M.brine) {
+        outlet = -1;
+        for (let escape = 0; escape < 4; escape++) {
+          const gap = this.neighbour(j, escape);
+          if (gap >= 0 && !this.kind[gap]) { outlet = gap; break; }
+        }
+        if (outlet < 0) continue;
+      }
+      this.content[i] = (this.content[i] + 1) % 3;
+      const gas = this.content[i] === 0 ? M.oxygen : M.hydrogen;
+      if (k === M.brine) this.set(j, M.salt, this.temp[j]);
+      this.set(outlet, gas, this.temp[j]);
+      const a = this.air.map[outlet];
+      this.air.pressure[a] = Math.min(12, this.air.pressure[a] + .15);
+      return;
+    }
+  }
+
+  // A pulse entering a lamp through the wall on `fromSide` leaves through the
+  // opposite wall, exactly like ARAY in TPT. The brush has no side, so a hand
+  // sparked lamp keeps shining to the right.
+          spark(i        , fromSide = -1) {
+    if (this.kind[i] === M.gravPump) {
+      // Only the hand spark switches a stabiliser matrix on; a pulse that
+      // arrives through the wiring must never disturb a set cluster.
+      if (fromSide < 0) this.setPump(i, 1);
+      return;
+    }
+    if (this.kind[i] === M.pump || this.kind[i] === M.cloner || this.kind[i] === M.drain || this.kind[i] === M.piston) {
+      // Same etiquette as for the stabilisers: the hand spark closes the
+      // pump / dispenser / drain cluster and drives the piston ram out, the
+      // wiring never touches its state.
+      if (fromSide < 0) this.setCluster(i, this.kind[i], 1);
+      return;
+    }
+    if (this.kind[i] === M.rime) { this.disperseRime(i); return; }
+    if (this.kind[i] === M.nobleGas) {
+      this.set(i, M.plasma, Math.max(this.temp[i], celsius(3500)));
+      this.life[i] = 50 + this.random() * 150;
+      this.meltProduct[i] = M.nobleGas;
+      const a = this.air.map[i];
+      this.air.pressure[a] = Math.min(12, this.air.pressure[a] + 1);
+      return;
+    }
+    // Hydrogen is not a passive conductor, so its combustion must be handled
+    // right here, before the conductor gate below.
+    if (this.kind[i] === M.hydrogen) { burnHydrogen(this, i); return; }
+    if (this.kind[i] === M.gunpowder) { deflagrate(this, i); return; }
+    if (this.kind[i] === M.thermite) {
+      // Three electric pulses (3 * 320 °C) can lift thermite past its ignition
+      // point, so the spark alone lights it.
+      this.temp[i] = clampTemperature(this.temp[i] + 320);
+      return;
+    }
+    const live = conducts(this.kind[i], this.temp[i]) ||
+      (this.kind[i] === M.switch && this.content[i] === 1);
+    if (!live || this.chargeUntil[i] > this.tick) return;
+    this.chargeUntil[i] = this.tick + PULSE_CYCLE;
+    // An accepted pulse is what drives the electrodes, never a rejected one.
+    if (this.kind[i] === M.platinum || this.kind[i] === M.gold) this.electrolysis(i);
+    if (this.kind[i] === M.lamp) {
+      const x = i % this.width, y = Math.floor(i / this.width);
+      const side = fromSide < 0 ? 1 : (fromSide + 2) & 3;
+      const out = this.neighbour(i, side);
+      if (out >= 0 && this.kind[out] !== M.lamp) {
+        const px = x + .5 + (side === 1 ? .501 : side === 3 ? -.501 : 0);
+        const py = y + .5 + (side === 2 ? .501 : side === 0 ? -.501 : 0);
+        for (const angle of [-.27, 0, .27]) {
+          if (side & 1) this.light.emit(px, py, side === 1 ? 1 : -1, angle);
+          else this.light.emit(px, py, angle, side === 2 ? 1 : -1);
+        }
+      }
+    }
+    // The force emitter fires an invisible corridor along the cardinal the
+    // pulse arrived from — exactly like the lamp shines back through its
+    // entry wall; the brush has no side, so a hand sparked emitter fires to
+    // the right. Warm housings shove every free particle away down the beam,
+    // a sub-zero one reverses the corridor into a tractor beam.
+    if (this.kind[i] === M.forceEmitter) {
+      const side = fromSide < 0 ? 1 : (fromSide + 2) & 3;
+      const bx = side === 1 ? 1 : side === 3 ? -1 : 0;
+      const by = side === 2 ? 1 : side === 0 ? -1 : 0;
+      const shove = this.temp[i] < 0 ? -1.5 : 1.5;
+      let c = i;
+      for (let d = 1; d <= 14; d++) {
+        const j = this.neighbour(c, side);
+        if (j < 0) break;
+        const k = this.kind[j];
+        if (k === M.wall || k === M.gravWall) break;
+        if (k && (phase[k] === 'powder' || phase[k] === 'liquid' || phase[k] === 'gas')) {
+          this.drift[j] = clampSpeed(this.drift[j] + shove * bx);
+          this.fall[j] = clampSpeed(this.fall[j] + shove * by);
+        }
+        const a = this.air.map[j];
+        this.air.u[a] = Math.min(4, Math.max(-4, this.air.u[a] + shove * .2 * bx));
+        this.air.v[a] = Math.min(4, Math.max(-4, this.air.v[a] + shove * .2 * by));
+        c = j;
+      }
+    }
+    this.temp[i] = clampTemperature(this.temp[i] + (this.kind[i] === M.heater ? 150 : .7));
+  }
+
+  // A closed switch passes a working pulse on; an open one only listens to the
+  // doped-silicon gate, which must never leak into the switched line.
+          sendsPower(j        , receiver        ) {
+    const src = this.kind[j];
+    if (src === M.nSilicon && receiver === M.pSilicon) return false;
+    if (src === M.switch && (receiver === M.pSilicon || receiver === M.nSilicon)) return false;
+    if (!canLink(src, receiver)) return false;
+    if (src === M.battery) return this.tick % PULSE_CYCLE === 0;
+    if (src === M.switch) return this.content[j] === 1 && this.chargeUntil[j] - this.tick === PULSE_CYCLE - 1;
+    const delay = src === M.brine ? 3 : 1;
+    // A pulse can only propagate on a later tick, regardless of scan order.
+    return conducts(src, this.temp[j]) && this.chargeUntil[j] - this.tick === PULSE_CYCLE - delay;
+  }
+
+  // Insulated wiring hops over a one-cell wall of bare metal or insulator: the
+  // pulse jumps two cells in a straight line. That is how a flat grid gets a
+  // crossing that never shorts into the line it crosses.
+          hoppable(wall        , far        ) {
+    const k = this.kind[wall];
+    return (k === M.metal || k === M.insulator) && this.kind[far] === M.wire;
+  }
+
+          bridge(i        , x        , y        , receiver        ) {
+    const w = this.width;
+    if (x >= 2 && this.hoppable(i - 1, i - 2) && this.sendsPower(i - 2, receiver)) return 3;
+    if (x + 2 < w && this.hoppable(i + 1, i + 2) && this.sendsPower(i + 2, receiver)) return 1;
+    if (y >= 2 && this.hoppable(i - w, i - 2 * w) && this.sendsPower(i - 2 * w, receiver)) return 0;
+    if (y + 2 < this.height && this.hoppable(i + w, i + 2 * w) && this.sendsPower(i + 2 * w, receiver)) return 2;
+    return -1;
+  }
+
+  // One cluster flip walks every surface-connected cell of a switchable
+  // component: the contact plate, a matrix of stabilisers painted with one
+  // brush, a row of pumps, dispensers or drains — a thick element drawn with
+  // a big brush always flips as a single circuit. The walk rides the
+  // preallocated stack; on an unusually giant plate it batches through
+  // whole-grid resweeps instead. onFlip observes every cell right before its
+  // state changes, so each component can keep its derived counters honest.
+          setCluster(i        , material          , state       , onFlip                      ) {
+    const w = this.width, kind = this.kind, content = this.content, stack = this.switchStack;
+    let top = 0, overflowed = false;
+    const flip = (j        ) => {
+      if (content[j] === state) return;
+      onFlip?.(j);
+      content[j] = state;
+      if (top < stack.length) stack[top++] = j;
+      else overflowed = true;
+    };
+    flip(i);
+    for (;;) {
+      overflowed = false;
+      while (top > 0) {
+        const c = stack[--top];
+        const x = c % w;
+        if (x > 0 && kind[c - 1] === material && content[c - 1] !== state) flip(c - 1);
+        if (x + 1 < w && kind[c + 1] === material && content[c + 1] !== state) flip(c + 1);
+        if (c >= w && kind[c - w] === material && content[c - w] !== state) flip(c - w);
+        if (c + w < kind.length && kind[c + w] === material && content[c + w] !== state) flip(c + w);
+      }
+      if (!overflowed) break;
+      // The stack filled up mid-plate: re-scan the grid for cells of the same
+      // component that now touch the flipped cluster and keep going in batches.
+      for (let j = 0, n = kind.length; j < n; j++) {
+        if (kind[j] !== material || content[j] === state) continue;
+        const x = j % w;
+        const live = (x > 0 && kind[j - 1] === material && content[j - 1] === state) ||
+          (x + 1 < w && kind[j + 1] === material && content[j + 1] === state) ||
+          (j >= w && kind[j - w] === material && content[j - w] === state) ||
+          (j + w < n && kind[j + w] === material && content[j + w] === state);
+        if (live) flip(j);
+      }
+      if (!overflowed && top === 0) break;
+    }
+  }
+
+  // An open contact loses whatever charge it still carried.
+          setSwitch(i        , state       ) {
+    this.setCluster(i, M.switch, state, !state ? j => { this.chargeUntil[j] = 0; } : undefined);
+  }
+
+  // Every ON/OFF edge of the stabiliser matrix books straight into the
+  // gravity field's pump counter.
+          setPump(i        , state       ) {
+    this.setCluster(i, M.gravPump, state, j => { this.gravity.pumpCount += this.content[j] ? -1 : 1; });
+  }
+
+  // The doped-silicon gate commands the whole cluster: a pulse from krzem P
+  // drives it on / into the above-threshold mode (1), one from krzem N off /
+  // into the sub-threshold mode (0). Bare metal or insulated wire passing
+  // beside it is ignored on purpose. -1 = nobody is calling this tick.
+          clusterGate(i        ) {
+    for (let side = 0; side < 4; side++) {
+      const j = this.neighbour(i, side);
+      if (j < 0) continue;
+      const k = this.kind[j];
+      if ((k === M.pSilicon || k === M.nSilicon) && this.sendsPower(j, this.kind[i]))
+        return k === M.nSilicon ? 0 : 1;
+    }
+    return -1;
+  }
+
+  // Carry one beam or swept particle between two cells, keeping the Air
+  // block's solid tally honest: swap() never relocates solids on its own, so
+  // a frame cell stepping across a 4 × 4 block border books itself there.
+          shiftInto(from        , to        ) {
+    const a = this.air.map[from], b = this.air.map[to];
+    const k = this.kind[from], other = this.kind[to];
+    const moving = phase[k] === 'solid' && k !== M.grate ? 1 : 0;
+    const displaced = phase[other] === 'solid' && other !== M.grate ? 1 : 0;
+    this.swap(from, to);
+    this.air.solid[a] += displaced - moving;
+    this.air.solid[b] += moving - displaced;
+  }
+
+  // The piston is a fixed actuator: its ram grows out of the port face that
+  // touches its M.frame beam (recorded in meltProduct, so a snapshot restores
+  // a mid-stroke piston). While switched on, the whole rigid column — beam
+  // plus any loose file swept along in front of it — steps exactly one cell
+  // per tick. A solid across the lane jams the ram dead; a gas pocket crushed
+  // against that wall instead takes the work as pressure until it resists the
+  // ram, and powders or liquids simply stop it. Switched off, the ram hooks
+  // the beam through a clear lane and reels it home one cell at a time,
+  // seating it back in the port. No allocations, no coin flips: fully
+  // deterministic.
+          drivePiston(i        ) {
+    let dir = this.meltProduct[i] - 1;
+    if (dir < 0) {
+      // The port is the side that touches a frame beam; sides 0..3 = up,
+      // right, down, left, stored +1 so a virgin piston reads as 0.
+      for (let side = 0; side < 4; side++) {
+        const j = this.neighbour(i, side);
+        if (j >= 0 && this.kind[j] === M.frame) { this.meltProduct[i] = side + 1; dir = side; break; }
+      }
+      if (dir < 0) return;
+    }
+    const front = this.neighbour(i, dir);
+    if (front < 0) return;
+    const kind = this.kind;
+    const loose = (k        ) => phase[k] === 'powder' || phase[k] === 'liquid' || phase[k] === 'gas';
+    if (!this.content[i]) {
+      if (kind[front]) return; // beam already seated, or debris clogs the port
+      // Hook the beam tail: the lane from the port up to it must lie clear.
+      let tail = front;
+      for (;;) {
+        const next = this.neighbour(tail, dir);
+        if (next < 0 || (kind[next] && kind[next] !== M.frame)) return;
+        tail = next;
+        if (kind[next] === M.frame) break;
+      }
+      // Drag the beam one cell home: the hole walks ahead of it.
+      let hole = this.neighbour(tail, (dir + 2) & 3);
+      for (let c = tail; c >= 0 && kind[c] === M.frame; ) {
+        this.shiftInto(c, hole);
+        hole = c;
+        c = this.neighbour(c, dir);
+      }
+      return;
+    }
+    // Extend: find the beam tail down the lane — loose matter rides along
+    // with the ram, any other solid across the lane stops it.
+    let tail = front;
+    if (kind[tail] !== M.frame) {
+      if (kind[tail] && !loose(kind[tail])) return; // solid jammed in the port
+      for (;;) {
+        const next = this.neighbour(tail, dir);
+        if (next < 0 || (kind[next] && !loose(kind[next]) && kind[next] !== M.frame)) return;
+        if (kind[next] === M.frame) { tail = next; break; }
+        tail = next;
+      }
+    }
+    let end = tail;
+    for (;;) {
+      const next = this.neighbour(end, dir);
+      if (next < 0 || kind[next] !== M.frame) break;
+      end = next;
+    }
+    const ahead = this.neighbour(end, dir);
+    if (ahead < 0) return;
+    let far = ahead;
+    const head = kind[ahead];
+    if (head) {
+      if (!loose(head)) return; // a solid face right ahead stops the ram dead
+      let hasGas = phase[head] === 'gas';
+      for (;;) {
+        const next = this.neighbour(far, dir);
+        if (next < 0) return; // no room to sweep at the world edge
+        if (!kind[next]) { far = next; break; }
+        if (phase[kind[next]] === 'gas') hasGas = true;
+        else if (!loose(kind[next])) {
+          // The file is crushed against a wall: gas gives way as pressure —
+          // as much as the ram can hold — while anything else jams it.
+          if (hasGas && this.air.pressure[this.air.map[far]] < 6)
+            this.air.pressure[this.air.map[far]] = Math.min(12, this.air.pressure[this.air.map[far]] + .1);
+          return;
+        }
+        far = next;
+      }
+    }
+    // Everything from the port up to that leading empty cell travels one
+    // step forward: the chain walks the hole from the port to `far`.
+    for (let c = far; c !== front; ) {
+      const p = this.neighbour(c, (dir + 2) & 3);
+      this.shiftInto(p, c);
+      c = p;
+    }
+  }
+
+  ignite(i        ) {
+    const fuel = this.kind[i];
+    this.set(i, M.fire, Math.max(this.temp[i], materials[M.fire].temperature));
+    // A flame remembers burning wood, sawdust, a plant or coal: it may leave ash.
+    if (ASHES.has(fuel)) this.meltProduct[i] = fuel;
+  }
+
+  changeFlamePhase(i        , next                                 ) {
+    const remaining = this.life[i];
+    this.set(i, next, this.temp[i]);
+    this.life[i] = remaining;
+  }
+
+  waterPhase(i        , next          , temperature = this.temp[i]) {
+    const source = (this.meltProduct[i] || this.kind[i])            ;
+    const liquid = waterLike.has(source) ? source : M.water;
+    this.set(i, next === M.water ? liquid : next, temperature);
+    if (next !== M.water && liquid !== M.water) this.meltProduct[i] = liquid;
+  }
+
+  // Sensible heat pays for freezing, melting and boiling in the `latent`
+  // buffer, so small heat steps accumulate across ticks. waterPhase keeps
+  // the meltProduct identity, so distilled water and brine survive the cycle.
+  waterLatent(i        , next          , threshold        , cost        , sign        , impulse = 0) {
+    const excess = (this.temp[i] - threshold) * sign;
+    const stored = this.latent[i] * sign;
+    if (stored < 0 || (excess <= 0 && !stored)) return false;
+    const ci = this.capacityAt(i);
+    const energy = stored + excess * ci;
+    if (energy <= 0) {
+      this.latent[i] = 0;
+      this.temp[i] = clampTemperature(threshold + (sign * energy) / ci);
+      return false;
+    }
+    if (energy < cost) {
+      this.latent[i] = energy * sign;
+      this.temp[i] = threshold;
+      return true;
+    }
+    this.waterPhase(i, next, threshold + (sign * (energy - cost)) / capacity[next]);
+    if (impulse) {
+      const a = this.air.map[i];
+      this.air.pressure[a] = Math.min(12, this.air.pressure[a] + impulse);
+    }
+    return true;
+  }
+
+  disperseRime(i        , life = 60 + Math.floor(this.random() * 60)) {
+    this.waterPhase(i, M.fog);
+    this.life[i] = life;
+  }
+
+          age(i        ) {
+    // The clock runs before displacement, including for particles later moved by neighbours.
+    if (--this.life[i] !== 0) return;
+    switch (this.kind[i]) {
+      case M.fire:
+        // Only extreme overheating burns the flame away; a dying flame leaves
+        // cool smoke behind so it cannot flash back into fire.
+        if (this.temp[i] >= FIRE_IONIZATION) this.set(i, M.empty);
+        else if (this.meltProduct[i] && this.random() < .35) this.set(i, M.ash, Math.min(this.temp[i] * .45, 220));
+        else this.set(i, M.smoke, Math.min(this.temp[i] * .45, 220));
+        break;
+      case M.spark: this.set(i, M.empty); break;
+      // Cement that took up water has set.
+      case M.cement: this.set(i, M.concrete, this.temp[i]); break;
+      case M.magnesium: this.set(i, M.ash, this.temp[i]); break;
+      case M.fusePowder: {
+        // The glow runs on to every cold fuse next door, then turns to smoke.
+        for (let side = 0; side < 4; side++) {
+          const j = this.neighbour(i, side);
+          if (j >= 0 && this.kind[j] === M.fusePowder && !this.life[j]) {
+            this.life[j] = 12;
+            this.content[j] = 1;
+            this.temp[j] = Math.max(this.temp[j], 450);
+          }
+        }
+        this.set(i, M.smoke, 300);
+        break;
+      }
+      case M.firework: this.burst(i); break;
+      case M.plasma:
+        if (this.meltProduct[i] === M.nobleGas) this.set(i, M.nobleGas, this.temp[i]);
+        else this.set(i, M.empty);
+        break;
+      case M.smoke: this.set(i, M.empty); break;
+      case M.coal:
+      case M.crushedCoal: this.ignite(i); break;
+      // Fog's timer only controls deposition. The gas itself persists.
+    }
+  }
+
+          react(i        , x        , y        ) {
+    const type = this.kind[i];
+    const t = this.temp[i];
+    const a = this.air.map[i];
+    const localPressure = this.pressureAt(i);
+    const boiling = 100 + localPressure * 1.5;
+    const w = this.width;
+    if (type === M.switch) {
+      // The gate is read even while the contact is mid-pulse, so a control
+      // signal is never swallowed by a working pulse that arrived a tick ago.
+      // A control pulse is never carried further than the contact itself.
+      let gate = -1, from = -1;
+      for (let side = 0; side < 4; side++) {
+        const j = this.neighbour(i, side);
+        if (j < 0 || !this.sendsPower(j, type)) continue;
+        const k = this.kind[j];
+        if (k === M.pSilicon || k === M.nSilicon) { if (gate < 0) gate = side; }
+        else if (from < 0) from = side;
+      }
+      if (gate >= 0) this.setSwitch(i, this.kind[this.neighbour(i, gate)] === M.nSilicon ? 0 : 1);
+      else if (from >= 0 && this.content[i] === 1 && this.chargeUntil[i] <= this.tick) {
+        this.spark(i, from);
+        if (this.kind[i] !== type) return;
+      }
+    } else if (type === M.gravPump) {
+      // The doped-silicon gate commands the whole stabiliser cluster.
+      const gate = this.clusterGate(i);
+      if (gate >= 0) this.setPump(i, gate         );
+    } else if (type === M.pump) {
+      // Krzem P (or the hand spark) starts the pump, krzem N stops it; while
+      // it runs, the block's pressure relaxes towards the setpoint the pump's
+      // own temperature encodes: 20 °C holds the ambient 0, heat compresses,
+      // cold pulls a vacuum.
+      const gate = this.clusterGate(i);
+      if (gate >= 0) this.setCluster(i, M.pump, gate         );
+      if (this.content[i]) {
+        const target = Math.max(-10, Math.min(10, (t - 20) * .05));
+        this.air.pressure[a] += (target - this.air.pressure[a]) * .35;
+      }
+    } else if (type === M.cloner || type === M.drain) {
+      const gate = this.clusterGate(i);
+      if (gate >= 0) this.setCluster(i, type, gate         );
+      if (!this.content[i]) return;
+      if (type === M.cloner) {
+        // First latch whatever feed material touches an empty hopper, share
+        // the pattern with still-blind neighbouring hoppers, then — every
+        // sixth tick — drop one portion into a free cardinal neighbour.
+        if (!this.meltProduct[i]) {
+          for (let side = 0; side < 4; side++) {
+            const j = this.neighbour(i, side);
+            if (j < 0) continue;
+            const k = this.kind[j];
+            if (!k || fireproof.has(k            ) || k === M.insulator || k === M.pSilicon || k === M.nSilicon ||
+              k === M.switch || k === M.wire || k === M.photocell) continue;
+            this.meltProduct[i] = k;
+            for (let s2 = 0; s2 < 4; s2++) {
+              const p = this.neighbour(i, s2);
+              if (p >= 0 && this.kind[p] === M.cloner && !this.meltProduct[p]) this.meltProduct[p] = k;
+            }
+            break;
+          }
+        } else {
+          for (let side = 0; side < 4; side++) {
+            const p = this.neighbour(i, side);
+            if (p >= 0 && this.kind[p] === M.cloner && !this.meltProduct[p])
+              this.meltProduct[p] = this.meltProduct[i];
+          }
+        }
+        if (this.meltProduct[i] && this.tick % 6 === 0) {
+          let spots = 0;
+          for (let side = 0; side < 4; side++) {
+            const j = this.neighbour(i, side);
+            if (j >= 0 && !this.kind[j]) spots++;
+          }
+          if (spots) {
+            const pick = Math.floor(this.random() * spots);
+            for (let side = 0, seen = 0; side < 4; side++) {
+              const j = this.neighbour(i, side);
+              if (j < 0 || this.kind[j]) continue;
+              if (seen++ === pick) { this.set(j, this.meltProduct[i]            ); break; }
+            }
+          }
+        }
+      } else {
+        // An open drain swallows every mobile neighbour and gently vents the
+        // air block it stands in.
+        for (let side = 0; side < 4; side++) {
+          const j = this.neighbour(i, side);
+          if (j < 0) continue;
+          const p = phase[this.kind[j]];
+          if (p === 'powder' || p === 'liquid' || p === 'gas') this.set(j, M.empty);
+        }
+        this.air.pressure[a] *= .85;
+      }
+    } else if (type === M.tempSensor || type === M.pressureSensor) {
+      // One-way sources like the photocell: they feed the insulated line but
+      // never take working current back; only the doped-silicon gate retrims
+      // them. content 0 watches for samples above the setpoint, 1 below it.
+      const gate = this.clusterGate(i);
+      if (gate >= 0) this.content[i] = gate;
+      const threshold = type === M.tempSensor ? t : (t - 20) * .05;
+      const above = this.content[i] === 0;
+      let fire = false;
+      for (let side = 0; side < 4 && !fire; side++) {
+        const j = this.neighbour(i, side);
+        if (j < 0) continue;
+        const k = this.kind[j];
+        if (k === M.wall || k === M.gravWall || k === M.insulator || k === M.tempSensor ||
+          k === M.pressureSensor || k === M.photocell) continue;
+        const sample = !k ? (type === M.tempSensor ? this.air.heat[this.air.map[j]] : this.air.pressure[this.air.map[j]])
+          : type === M.tempSensor ? this.temp[j] : this.pressureAt(j);
+        fire = above ? sample > threshold : sample < threshold;
+      }
+      if (!fire) {
+        // Nothing but skipped components around: fall back to the sensor's own
+        // air block, so a probe buried in the wall still reads the room.
+        const sample = type === M.tempSensor ? this.air.heat[a] : this.air.pressure[a];
+        fire = above ? sample > threshold : sample < threshold;
+      }
+      if (fire && this.chargeUntil[i] <= this.tick) this.chargeUntil[i] = this.tick + PULSE_CYCLE;
+    } else if (type === M.piston) {
+      // Krzem P (or the hand spark) sends the ram out, krzem N reels the beam
+      // back until it seats in the port again.
+      const gate = this.clusterGate(i);
+      if (gate >= 0) this.setCluster(i, M.piston, gate         );
+      this.drivePiston(i);
+    } else if (type === M.frame) {
+      // A rigid beam cell: it only ever travels when its piston drives it.
+    } else if (this.chargeUntil[i] <= this.tick &&
+        type !== M.photocell && (conducts(type, t) || sparkable.has(type))) {
+      // 0 top, 1 right, 2 bottom, 3 left: the wall the pulse came through.
+      let from = -1;
+      if (x > 0 && this.sendsPower(i - 1, type)) from = 3;
+      else if (x + 1 < w && this.sendsPower(i + 1, type)) from = 1;
+      else if (y > 0 && this.sendsPower(i - w, type)) from = 0;
+      else if (y + 1 < this.height && this.sendsPower(i + w, type)) from = 2;
+      else if (type === M.wire) from = this.bridge(i, x, y, type);
+      if (from >= 0) {
+        this.spark(i, from);
+        if (this.kind[i] !== type) return;
+      }
+    }
+    const melt = melting[type            ];
+    if (melt && phaseChange(this, i, M.lava, meltingPoint(type            , localPressure), 6, 1)) {
+      if (this.kind[i] === M.lava) this.meltProduct[i] = melt.result;
+      return;
+    }
+    if (type === M.quartz || type === M.ice || type === M.glass || type === M.tungsten || type === M.concrete) {
+      // A shock is a jump in the air pressure alone. The static head of a
+      // resting liquid never counts, so a tank filled in one go keeps its
+      // walls however deep it is.
+      const pressure = this.air.pressure[this.air.map[i]];
+      const jump = Math.abs(pressure - this.previousPressure[i]);
+      this.previousPressure[i] = pressure;
+      if (type === M.tungsten && jump > .5) { this.set(i, M.tungstenGrit, t); return; }
+      if (type === M.concrete && jump > 1.5) { this.set(i, M.gravel, t); return; }
+      if (type === M.glass && (jump > .42 || this.liftsLid(i, y))) { this.set(i,M.shards,t); return; }
+      if (type === M.quartz && jump > Math.max(.28,1.7 + t * .014)) {
+        const feed = this.content[i];
+        this.set(i, M.quartzDust, t);
+        this.content[i] = feed;
+        return;
+      }
+      if (type === M.ice && jump > 1.15 && this.meltProduct[i] === 0) { this.set(i,M.snow,t); return; }
+    }
+    if (type >= M.clay) {
+      reactSubstance(this, i, type            , t, localPressure);
+      return;
+    }
+    switch (type) {
+      case M.water:
+        if (this.waterLatent(i, M.ice, 0, 6, -1)) break;
+        this.waterLatent(i, M.steam, boiling, 12, 1, .6);
+        break;
+      case M.ice: {
+        const meltingAt = this.meltProduct[i] === M.brine ? BRINE_FREEZING : 0;
+        this.waterLatent(i, M.water, meltingAt, 6, 1);
+        break;
+      }
+      case M.steam: {
+        // PT's WTRV rides cool air without flashing back to water: heat only
+        // leaves through real contact. So the cloud clings until it touches a
+        // cold surface or droplet, and deep cold finally rains it out. Unlike
+        // fire it drives no updraft of its own — just buoyancy and the wind.
+        if (t < -5) this.waterPhase(i, M.rime);
+        else if (t < boiling - 6) {
+          let rain = t < 45 || this.air.heat[a] < 10;
+          if (!rain) for (let side = 0; side < 4; side++) {
+            const j = this.neighbour(i, side);
+            if (j >= 0 && this.kind[j] && phase[this.kind[j]] !== 'gas' && this.temp[j] < boiling - 6) { rain = true; break; }
+          }
+          if (rain) this.waterPhase(i, M.water);
+        }
+        break;
+      }
+      case M.lava: {
+        const product = this.meltProduct[i]            ;
+        if (phaseChange(this, i, product || M.rock, meltingPoint(product, localPressure), 6, -1)) break;
+        reactMolten(this, i, product, localPressure);
+        if (y > 0 && !this.kind[i - this.width]) {
+          this.air.v[a] = Math.max(-2, this.air.v[a] - .035);
+          this.air.pressure[a] += .012;
+        }
+        break;
+      }
+      case M.battery:
+        if (t >= celsius(2273)) this.set(i, M.plasma, t);
+        break;
+      case M.wood:
+        if (t > 245) {
+          // Flame needs an oxidiser or extreme heat at its side. Hot wood
+          // sealed inside a beam or form pyrolyses into charcoal instead.
+          let exposed = t > 1200;
+          for (let side = 0; side < 4 && !exposed; side++) {
+            const j = this.neighbour(i, side);
+            if (j < 0) continue;
+            const k = this.kind[j];
+            exposed = !k || k === M.oxygen || k === M.fire || k === M.plasma;
+          }
+          if (exposed) this.ignite(i);
+          else if (t > 380) this.set(i, M.coal, t);
+        }
+        break;
+      case M.oil:
+        if (t > 180) this.ignite(i);
+        break;
+      case M.fire:
+        if (t >= FIRE_IONIZATION) {
+          this.changeFlamePhase(i, M.plasma);
+          break;
+        }
+        if (t < 145) this.set(i, M.smoke, t);
+        else {
+          this.air.v[a] = Math.max(-3, this.air.v[a] - .07);
+          this.air.pressure[a] += .015;
+        }
+        break;
+      case M.smoke:
+        // Real smoke auto-ignition near 625 °C; a dying flame stays below it.
+        if (t >= 625) this.set(i, M.fire, t);
+        break;
+      case M.salt:
+      case M.brine: {
+        if (type === M.brine) {
+          if (this.waterLatent(i, M.ice, BRINE_FREEZING, 6, -1)) break;
+          if (t < boiling + 3) break;
+        }
+        const offsets = [x > 0 ? -1 : 0, x + 1 < this.width ? 1 : 0,
+          y > 0 ? -this.width : 0, y + 1 < this.height ? this.width : 0];
+        const first = Math.floor(this.random() * 4);
+        for (let n = 0; n < 4; n++) {
+          const d = offsets[(first + n) % 4];
+          if (!d) continue;
+          const j = i + d;
+          if (type === M.salt && (this.kind[j] === M.water || this.kind[j] === M.distilled)) {
+            this.set(j, M.brine, (t + this.temp[j]) / 2);
+            this.set(i, M.empty);
+            break;
+          }
+          if (type === M.brine && !this.kind[j]) {
+            this.set(j, M.steam, t);
+            this.set(i, M.salt, t);
+            this.air.pressure[a] += .6;
+            break;
+          }
+        }
+        break;
+      }
+    }
+  }
+
+  // A grate soaked with resting liquid — touching the mesh from any side —
+  // conducts Pascal's head through its eyes, so a filter set into a pipe or
+  // between vessels does not break the law of communicating columns.
+          meshWet(n        ) {
+    const { kind, fall, width: w } = this;
+    const x = n % w;
+    return (x > 0 && phase[kind[n - 1]] === 'liquid' && fall[n - 1] < 1) ||
+      (x + 1 < w && phase[kind[n + 1]] === 'liquid' && fall[n + 1] < 1) ||
+      (n >= w && phase[kind[n - w]] === 'liquid' && fall[n - w] < 1) ||
+      (n + w < kind.length && phase[kind[n + w]] === 'liquid' && fall[n + w] < 1);
+  }
+
+  // Pascal's law along one row: connected resting liquid equalises its head
+  // sideways, so water under an overhang or a shared ceiling feels the full
+  // pressure at its own depth. A submerged grate conducts the head too.
+          balanceLiquidRow(y        ) {
+    const w = this.width, kind = this.kind, load = this.columnLoad, fall = this.fall;
+    for (let x = 1, i = y * w + 1; x < w; x++, i++) {
+      const left = i - 1;
+      if ((phase[kind[left]] === 'liquid' && fall[left] < 1 || kind[left] === M.grate && this.meshWet(left)) &&
+          (phase[kind[i]] === 'liquid' && fall[i] < 1 || kind[i] === M.grate && this.meshWet(i)) &&
+          load[left] > load[i]) load[i] = load[left];
+    }
+    for (let x = w - 2, i = y * w + w - 2; x >= 0; x--, i--) {
+      const right = i + 1;
+      if ((phase[kind[right]] === 'liquid' && fall[right] < 1 || kind[right] === M.grate && this.meshWet(right)) &&
+          (phase[kind[i]] === 'liquid' && fall[i] < 1 || kind[i] === M.grate && this.meshWet(i)) &&
+          load[right] > load[i]) load[i] = load[right];
+    }
+  }
+
+  step() {
+    this.tick++;
+    this.land();
+    for (const e of this.emitters) {
+      // PT's ParticleCreate: the newborn pushes into its cell, whatever sat
+      // there steps aside. Only frames, anchored solids or a walled-in mouth
+      // hold a spawner back — a clogged spawner no longer just idles.
+      if (this.tick % e.every !== 0) continue;
+      const mouth = this.displace(e.x + e.y * this.width);
+      if (mouth >= 0) this.set(mouth, e.material);
+    }
+    // Air modes: "frozen" keeps the last state, the others hold parts at zero.
+    const airMode = this.settings.air;
+    if (airMode !== 'frozen') this.air.step();
+    if (airMode === 'no-pressure' || airMode === 'off') this.air.pressure.fill(0);
+    if (airMode === 'no-velocity' || airMode === 'off') { this.air.u.fill(0); this.air.v.fill(0); }
+    // Zero-G cages and the screened pump field refresh before kinematics.
+    this.gravity.step(this.kind, this.content, this.temp);
+    this.light.step(this.kind, this.temp, this.shade);
+    // A photocell turns the light that reached it into one fresh pulse, exactly
+    // like a battery: it feeds the line but never takes current back from it.
+    if (this.light.absorbed) {
+      const hit = this.light.hit;
+      for (let i = 0, n = this.kind.length; i < n; i++) {
+        if (this.kind[i] === M.photocell && hit[i] && this.chargeUntil[i] <= this.tick) {
+          this.chargeUntil[i] = this.tick + PULSE_CYCLE;
+        }
+      }
+    }
+    const { width: w, height: h, kind, temp } = this;
+    let surface = -1, surfaces = 0;
+    const balance = this.tick % 2 === 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0, i = y * w; x < w; x++, i++) {
+        // Quasi-static head from the contiguous column above. A fixed shelf
+        // takes the load. A void breaks the column, and free fall unloads it.
+        // For powders this stays the pure silo-arch column; for resting
+        // liquids Pascal then spreads the head sideways across the row.
+        this.columnLoad[i] = 0;
+        if (this.life[i] > 0 && this.updated[i] !== this.tick) this.age(i);
+        if (!kind[i]) continue;
+        // In free fall a liquid column carries no weight at all.
+        if (y > 0 && phase[kind[i]] !== 'gas' && !this.weightless && !this.gravity.zeroG[i]) {
+          const above = i - w, k = kind[above];
+          if ((phase[k] === 'liquid' || phase[k] === 'powder' || k === M.pressedPaste) && this.fall[above] < 1) {
+            this.columnLoad[i] = Math.min(8, this.columnLoad[above] + density[k] * .0035);
+          } else if (k === M.grate && y >= 2) {
+            // A submerged filter mesh presses on the cell below with the full
+            // head of the resting liquid that bears on it from above.
+            const sup = above - w, ks = kind[sup];
+            if (phase[ks] === 'liquid' && this.fall[sup] < 1)
+              this.columnLoad[i] = Math.min(8, this.columnLoad[above] + density[ks] * .0035);
+          }
+        }
+        if (balance && !this.weightless && !this.gravity.zeroG[i] && (waterLike.has(kind[i]) || kind[i] === M.oil)) {
+          const over = y > 0 ? kind[i - w] : 0;
+          if (!over || (phase[over] !== 'solid' && density[over] < density[kind[i]])) {
+            if (this.random() * ++surfaces < 1) surface = i;
+          }
+        }
+        if (x + 1 < w) this.exchange(i, i + 1);
+        if (y + 1 < h) this.exchange(i, i + w);
+        if (conduct[kind[i]] && (phase[kind[i]] === 'gas' || y === 0 || !kind[i - w] ||
+            (x > 0 && !kind[i - 1]) || (x + 1 < w && !kind[i + 1]) || (y + 1 < h && !kind[i + w]))) {
+          const a = this.air.map[i];
+          // Molten matter (lava, and every metal or glass melt, which is lava
+          // carrying a meltProduct) loses heat to the air much more slowly, so
+          // a brushed lava flow runs for seconds instead of crusting at once.
+          const flux = (temp[i] - this.air.heat[a]) * this.conductivityAt(i) * (kind[i] === M.lava ? .02 : .075);
+          temp[i] -= flux / this.capacityAt(i);
+          // One Air block averages AIR_CELL * AIR_CELL = 16 cell fluxes.
+          this.air.heat[a] = clampTemperature(this.air.heat[a] + flux / (AIR_CELL * AIR_CELL));
+          // Book the same physical gain for the isochoric pressure term.
+          this.air.thermalFlux[a] += flux / (AIR_CELL * AIR_CELL);
+        }
+      }
+      this.balanceLiquidRow(y);
+    }
+    // Pass two, bottom-up: the connected resting liquid pushes the head back
+    // up a siphon, minus the weight of the liquid column it must lift, then
+    // equalises the row again.
+    for (let y = h - 2; y >= 0; y--) {
+      for (let x = 0, i = y * w; x < w; x++, i++) {
+        const k = kind[i];
+        if (phase[k] !== 'liquid' || this.fall[i] >= 1 || this.weightless || this.gravity.zeroG[i]) continue;
+        const below = i + w, kb = kind[below];
+        if (phase[kb] === 'liquid' && this.fall[below] < 1) {
+          const siphon = this.columnLoad[below] - density[k] * .0035;
+          if (siphon > this.columnLoad[i]) this.columnLoad[i] = siphon;
+        }
+      }
+      this.balanceLiquidRow(y);
+    }
+    // A solid or porous cell touching a pressurised resting liquid (a pressure
+    // chamber's glass ceiling, a sponge, a grate) feels that head too — but a
+    // solid never relays it on, so a rock partition keeps isolating what sits
+    // under it.
+    for (let y = 0; y < h; y++) {
+      for (let x = 0, i = y * w; x < w; x++, i++) {
+        const k = kind[i];
+        if (!k || phase[k] === 'liquid' || phase[k] === 'gas') continue;
+        for (let side = 0; side < 4; side++) {
+          const j = this.neighbour(i, side);
+          if (j >= 0 && phase[kind[j]] === 'liquid' && this.fall[j] < 1 &&
+              this.columnLoad[j] > this.columnLoad[i]) this.columnLoad[i] = this.columnLoad[j];
+        }
+      }
+    }
+    if (surface >= 0) {
+      const outlet = this.levels.outlet(kind, w, surface);
+      if (outlet >= 0) {
+        // Rotate the lighter column above the outlet up by one cell into the
+        // free space, so the surface liquid takes its place without any
+        // particle crossing the wall.
+        for (let c = this.levels.top; c < outlet; c += w) this.swap(c, c + w);
+        this.swap(surface, outlet);
+      }
+    }
+    for (let y = h - 1; y >= 0; y--) {
+      const dir = this.random() < .5 ? -1 : 1;
+      let x = dir === 1 ? 0 : w - 1;
+      for (let n = 0; n < w; n++, x += dir) {
+        const i = y * w + x;
+        if (!kind[i] || this.updated[i] === this.tick) continue;
+        this.updated[i] = this.tick;
+        this.react(i, x, y);
+        if (kind[i]) this.move(i, x, y);
+      }
+    }
+  }
+
+  // Bucket fill: replace the whole 4-connected region that shares the start
+  // cell's material with `material`, using the preallocated BFS queue. The
+  // walk stops at any cell of a different kind, so a one-cell wall seals the
+  // chamber. Filling M.empty erases an area; filling it with a liquid or a
+  // gas floods the room. Temperatures of the touched cells survive the swap.
+  fill(startX        , startY        , material          ) {
+    const w = this.width;
+    const x0 = Math.floor(startX), y0 = Math.floor(startY);
+    if (x0 < 0 || y0 < 0 || x0 >= w || y0 >= this.height) return;
+    const start = y0 * w + x0;
+    const target = this.kind[start];
+    if (target === material) return;
+    const { kind, fillQueue: queue, fillSeen: seen } = this;
+    const serial = ++this.fillGeneration;
+    let read = 0, write = 1;
+    queue[0] = start;
+    seen[start] = serial;
+    while (read < write) {
+      const i = queue[read++];
+      this.set(i, material, this.temp[i]);
+      const x = i % w;
+      if (x > 0 && kind[i - 1] === target && seen[i - 1] !== serial) {
+        seen[i - 1] = serial; queue[write++] = i - 1;
+      }
+      if (x + 1 < w && kind[i + 1] === target && seen[i + 1] !== serial) {
+        seen[i + 1] = serial; queue[write++] = i + 1;
+      }
+      if (i >= w && kind[i - w] === target && seen[i - w] !== serial) {
+        seen[i - w] = serial; queue[write++] = i - w;
+      }
+      if (i + w < kind.length && kind[i + w] === target && seen[i + w] !== serial) {
+        seen[i + w] = serial; queue[write++] = i + w;
+      }
+    }
+  }
+
+  /**
+   * Apply a tool over a brush shape. Field tools (heat, cool, wind, press,
+   * vacuum) also act once on every Air block the shape touches. `strength`
+   * scales field tools (0.5 weak, 1 normal, 2 strong); `replace` limits
+   * drawing to cells of that material (0 = draw into empty cells).
+   */
+  brush(cx        , cy        , radius        , tool      , material          , dx = 0, dy = 0,
+    shape             = 'circle', strength = 1, replace = 0) {
+    if (tool === 'erase') this.emitters = this.emitters.filter(e => !inShape(e.x - cx, e.y - cy, radius, shape));
+    const blocks = tool === 'wind' || tool === 'heat' || tool === 'cool' || tool === 'press' || tool === 'vacuum'
+      ? new Set        () : null;
+    shapeCells(cx, cy, radius, shape, this.width, this.height, (x, y) => {
+      const i = y * this.width + x;
+      this.applyTool(i, x, y, tool, material, cx, cy, strength, replace, false);
+      if (blocks) blocks.add(this.air.map[i]);
+    });
+    if (!blocks) return;
+    const { air } = this;
+    for (const a of blocks) {
+      if (tool === 'heat' || tool === 'cool') {
+        const before = air.heat[a];
+        air.heat[a] = brushTemperature(air.heat[a], (tool === 'heat' ? 10 : -8) * strength);
+        // The brushed degrees count as a physical temperature gain for PV = nRT.
+        air.thermalFlux[a] += air.heat[a] - before;
+      } else if (tool === 'wind') {
+        const len = Math.sqrt(dx * dx + dy * dy) || 1;
+        air.u[a] = Math.min(5, Math.max(-5, air.u[a] + dx / len * 1.4 * strength));
+        air.v[a] = Math.min(5, Math.max(-5, air.v[a] + dy / len * 1.4 * strength));
+        air.pressure[a] = Math.min(8, air.pressure[a] + .8);
+      } else {
+        const push = (tool === 'press' ? .7 : -.7) * strength;
+        air.pressure[a] = Math.max(-12, Math.min(12, air.pressure[a] + push));
+      }
+    }
+  }
+
+  /** One cell of a tool stroke. `solid` fills every cell (rectangles, no grain gaps). */
+          applyTool(i        , x        , y        , tool      , material          ,
+    cx        , cy        , strength        , replace        , solid         ) {
+    const kind = this.kind[i];
+    switch (tool) {
+      case 'erase':
+        if (kind) this.set(i, M.empty);
+        return;
+      case 'draw':
+        if (replace) {
+          if (kind === replace && replace !== material) this.set(i, material);
+        } else if (!kind && (solid || phase[material] === 'solid' || this.random() < .37)) this.set(i, material);
+        return;
+      case 'heat':
+      case 'cool':
+        if (kind) this.temp[i] = brushTemperature(this.temp[i], (tool === 'heat' ? 25 : -18) * strength);
+        return;
+      case 'spark':
+        this.spark(i);
+        return;
+      case 'mix': {
+        // Stir: a loose cell trades places with a random loose or empty
+        // neighbour up to two cells away. Solids stay put.
+        if (!kind || phase[kind] === 'solid' || this.random() > .35 * strength) return;
+        const nx = x + Math.floor(this.random() * 5) - 2, ny = y + Math.floor(this.random() * 5) - 2;
+        if (nx < 0 || ny < 0 || nx >= this.width || ny >= this.height) return;
+        const j = ny * this.width + nx;
+        if (j !== i && phase[this.kind[j]] !== 'solid') this.swap(i, j);
+        return;
+      }
+      case 'grav': {
+        // Pull every free particle towards the brush centre, like the force
+        // emitter's corridor but radial; the gravity solver is not touched.
+        if (!kind || phase[kind] === 'solid') return;
+        const ox = cx - x, oy = cy - y;
+        const d = Math.sqrt(ox * ox + oy * oy);
+        if (!d) return;
+        this.drift[i] = clampSpeed(this.drift[i] + ox / d * .9 * strength);
+        this.fall[i] = clampSpeed(this.fall[i] + oy / d * .9 * strength);
+        return;
+      }
+      default:
+        return;
+    }
+  }
+
+  /**
+   * Retrim a component cluster from the inspector: its housing temperature
+   * (which is the setpoint of sensors and pumps) and/or its state, exactly
+   * what heating the housing or a doped-silicon gate would do.
+   */
+  component(x        , y        , change                                  ) {
+    if (x < 0 || y < 0 || x >= this.width || y >= this.height) return;
+    const i = y * this.width + x, k = this.kind[i]            ;
+    if (!COMPONENTS.has(k)) return;
+    if (change.state === 0 || change.state === 1) {
+      if (k === M.gravPump) this.setPump(i, change.state);
+      else if (k === M.switch) this.setCluster(i, M.switch, change.state, !change.state ? j => { this.chargeUntil[j] = 0; } : undefined);
+      else this.setCluster(i, k, change.state);
+    }
+    if (change.temp !== undefined && Number.isFinite(change.temp)) {
+      const temp = clampTemperature(change.temp);
+      const w = this.width, { kind, fillQueue: queue, fillSeen: seen } = this;
+      const serial = ++this.fillGeneration;
+      let read = 0, write = 1;
+      queue[0] = i;
+      seen[i] = serial;
+      while (read < write) {
+        const c = queue[read++];
+        this.temp[c] = temp;
+        const cx = c % w;
+        for (const n of [cx > 0 ? c - 1 : -1, cx + 1 < w ? c + 1 : -1, c - w, c + w]) {
+          if (n >= 0 && n < kind.length && kind[n] === k && seen[n] !== serial) { seen[n] = serial; queue[write++] = n; }
+        }
+      }
+    }
+  }
+
+  /** Paint (color != 0) or wipe (color 0) the decoration of particles under a brush. */
+  decorate(cx        , cy        , radius        , shape            , color        ) {
+    shapeCells(cx, cy, radius, shape, this.width, this.height, (x, y) => {
+      const i = y * this.width + x;
+      if (this.kind[i]) this.decor[i] = color >>> 0;
+    });
+  }
+
+  /** Add a label or replace the one with the same id; empty text removes it. */
+  writeLabel(label       ) {
+    this.labels = this.labels.filter(l => l.id !== label.id);
+    const text = String(label.text).slice(0, 120).trim();
+    if (!text) return;
+    const size = label.size === 0 || label.size === 2 ? label.size : 1;
+    this.labels.push({ id: label.id | 0, x: Math.max(0, Math.min(this.width - 1, label.x | 0)), y: Math.max(0, Math.min(this.height - 1, label.y | 0)), text, size });
+  }
+
+  // ---- Linked chambers ------------------------------------------------------
+
+  /** The passage side (0 left, 1 right) a move to (x, y) would cross, or -1. */
+          passage(x        , y        )             {
+    if (y < 0 || y >= this.height) return -1;
+    if (x < 0) return this.portals.left && !this.blockedLeft[y] ? 0 : -1;
+    if (x >= this.width) return this.portals.right && !this.blockedRight[y] ? 1 : -1;
+    return -1;
+  }
+
+          depart(i        , side       , y        ) {
+    this.outbox.push({
+      side, y, kind: this.kind[i], temp: this.temp[i], shade: this.shade[i], life: this.life[i],
+      meltProduct: this.meltProduct[i], content: this.content[i], fall: this.fall[i], drift: this.drift[i],
+      latent: this.latent[i], decor: this.decor[i],
+    });
+    this.set(i, M.empty);
+  }
+
+  /** Particles from a neighbour; they land at the start of the next step. */
+  inject(list             ) {
+    for (const t of list) this.arrivals.push(t);
+    // A neighbour that keeps pushing into a full edge loses the oldest.
+    if (this.arrivals.length > 4000) this.arrivals.splice(0, this.arrivals.length - 4000);
+  }
+
+  /** How many arrivals still wait for room at the edge. */
+  get waiting() {
+    return this.arrivals.length;
+  }
+
+  // Each arrival takes the first free cell at its edge near its row, at most
+  // two cells in; the rest wait for the next step.
+          land() {
+    if (!this.arrivals.length) return;
+    const w = this.width, left              = [];
+    for (const t of this.arrivals) {
+      if (!(t.kind > 0 && t.kind < materials.length) || !Number.isFinite(t.y)) continue;
+      let placed = false;
+      for (let d = 0; d < 3 && !placed; d++) {
+        const x = t.side === 0 ? d : w - 1 - d;
+        for (const dy of [0, -1, 1, -2, 2]) {
+          const y = Math.round(t.y) + dy;
+          if (y < 0 || y >= this.height) continue;
+          const i = y * w + x;
+          if (this.kind[i]) continue;
+          this.set(i, t.kind            , clampTemperature(t.temp), t.shade & 255);
+          this.life[i] = t.life;
+          this.meltProduct[i] = t.meltProduct;
+          this.content[i] = t.content;
+          this.fall[i] = clampSpeed(t.fall);
+          this.drift[i] = clampSpeed(t.drift);
+          this.latent[i] = t.latent;
+          this.decor[i] = t.decor >>> 0;
+          placed = true;
+          break;
+        }
+      }
+      if (!placed) left.push(t);
+    }
+    this.arrivals = left;
+  }
+
+  /**
+   * Rows of an edge that cannot take arrivals now: any particle in the edge
+   * cell (two pools meeting at an edge level out through the rows above the
+   * lower surface instead of trading columns every step), or a long queue.
+   */
+  edgeMask(side       , paused = false) {
+    const mask = new Uint8Array(this.height);
+    const x = side === 0 ? 0 : this.width - 1;
+    const full = paused || this.arrivals.length > 300;
+    for (let y = 0; y < this.height; y++) mask[y] = full || this.kind[y * this.width + x] ? 1 : 0;
+    return mask;
+  }
+
+  // A firework at the top of its flight bursts into 10–16 coloured sparks.
+          burst(i        ) {
+    const w = this.width, x0 = i % w, y0 = (i - x0) / w;
+    const sparks = 10 + Math.floor(this.random() * 7);
+    for (let n = 0, tries = 0; n < sparks && tries < 60; tries++) {
+      const x = x0 + Math.floor(this.random() * 7) - 3, y = y0 + Math.floor(this.random() * 7) - 3;
+      if (x < 0 || y < 0 || x >= w || y >= this.height) continue;
+      const j = y * w + x;
+      if (this.kind[j]) continue;
+      this.set(j, M.spark, 900);
+      this.drift[j] = clampSpeed((this.random() - .5) * 6);
+      this.fall[j] = clampSpeed((this.random() - .5) * 6);
+      n++;
+    }
+    this.set(i, M.spark, 900);
+    const a = this.air.map[i];
+    this.air.pressure[a] = Math.min(12, this.air.pressure[a] + .8);
+  }
+
+  /** A filled or outlined rectangle of material (or erasure), every cell solid. */
+  rect(x0        , y0        , x1        , y1        , erase         , material          , filled = true, replace = 0) {
+    const left = Math.max(0, Math.min(x0, x1)), right = Math.min(this.width - 1, Math.max(x0, x1));
+    const top = Math.max(0, Math.min(y0, y1)), bottom = Math.min(this.height - 1, Math.max(y0, y1));
+    const outer = { left: Math.min(x0, x1), right: Math.max(x0, x1), top: Math.min(y0, y1), bottom: Math.max(y0, y1) };
+    if (erase) this.emitters = this.emitters.filter(e => e.x < left || e.x > right || e.y < top || e.y > bottom);
+    for (let y = top; y <= bottom; y++) {
+      for (let x = left; x <= right; x++) {
+        if (!filled && x !== outer.left && x !== outer.right && y !== outer.top && y !== outer.bottom) continue;
+        this.applyTool(y * this.width + x, x, y, erase ? 'erase' : 'draw', material, 0, 0, 1, replace, true);
+      }
+    }
+  }
+
+}

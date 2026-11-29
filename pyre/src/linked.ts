@@ -1,0 +1,241 @@
+// Linked chambers: everyone simulates their own chamber, and the side edges
+// of neighbouring chambers touch. Twenty times a second each chamber tells
+// each neighbour what crosses their shared edge: the particles that left
+// through it, which rows can take arrivals, and the air column along it.
+// No lockstep: the chambers run at their own pace, the edge is the contract.
+import type { EdgeAir } from './air.ts';
+import type { Traveller, World } from './world.ts';
+
+/** One edge's report to the neighbour across it. `side` is the sender's edge. */
+export interface EdgeMessage {
+  side: 0 | 1;
+  paused: boolean;
+  mask: Uint8Array;
+  air: EdgeAir;
+  travellers: Traveller[];
+}
+
+const MAGIC = [0x4f, 0x53, 0x4c, 0x4b]; // "OSLK"
+const VERSION = 1;
+const HEAD = 16;
+const PER_TRAVELLER = 28;
+/** At most this many particles per message: 42 KB, well inside 64 KiB. */
+export const MAX_TRAVELLERS = 1500;
+const align4 = (n: number) => (n + 3) & ~3;
+
+export function encodeEdge(m: EdgeMessage): Uint8Array {
+  const rows = m.mask.length, airRows = m.air.pressure.length, count = Math.min(MAX_TRAVELLERS, m.travellers.length);
+  const maskBytes = align4(Math.ceil(rows / 8));
+  const out = new Uint8Array(HEAD + maskBytes + airRows * 8 + count * PER_TRAVELLER);
+  const view = new DataView(out.buffer);
+  out.set(MAGIC);
+  out[4] = VERSION;
+  out[5] = m.side;
+  out[6] = m.paused ? 1 : 0;
+  view.setUint16(8, rows, true);
+  view.setUint16(10, airRows, true);
+  view.setUint16(12, count, true);
+  for (let y = 0; y < rows; y++) if (m.mask[y]) out[HEAD + (y >> 3)] |= 1 << (y & 7);
+  let off = HEAD + maskBytes;
+  for (let y = 0; y < airRows; y++, off += 4) view.setFloat32(off, m.air.pressure[y], true);
+  for (let y = 0; y < airRows; y++, off += 4) view.setFloat32(off, m.air.heat[y], true);
+  for (let n = 0; n < count; n++, off += PER_TRAVELLER) {
+    const t = m.travellers[n];
+    view.setUint16(off, Math.max(0, Math.min(65535, Math.round(t.y))), true);
+    out[off + 2] = t.kind;
+    out[off + 3] = t.shade;
+    view.setUint16(off + 4, t.life, true);
+    out[off + 6] = t.meltProduct;
+    out[off + 7] = t.content;
+    view.setFloat32(off + 8, t.temp, true);
+    view.setFloat32(off + 12, t.fall, true);
+    view.setFloat32(off + 16, t.drift, true);
+    view.setFloat32(off + 20, t.latent, true);
+    view.setUint32(off + 24, t.decor >>> 0, true);
+  }
+  return out;
+}
+
+/** A message from the wire, or null when it is not one (or cut short). */
+export function decodeEdge(bytes: Uint8Array): EdgeMessage | null {
+  if (!(bytes instanceof Uint8Array) || bytes.length < HEAD || MAGIC.some((b, i) => bytes[i] !== b) || bytes[4] !== VERSION) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const side = bytes[5] === 1 ? 1 : 0;
+  const rows = view.getUint16(8, true), airRows = view.getUint16(10, true), count = view.getUint16(12, true);
+  const maskBytes = align4(Math.ceil(rows / 8));
+  if (count > MAX_TRAVELLERS || bytes.length !== HEAD + maskBytes + airRows * 8 + count * PER_TRAVELLER) return null;
+  const mask = new Uint8Array(rows);
+  for (let y = 0; y < rows; y++) mask[y] = (bytes[HEAD + (y >> 3)] >> (y & 7)) & 1;
+  let off = HEAD + maskBytes;
+  const pressure = new Float32Array(airRows), heat = new Float32Array(airRows);
+  for (let y = 0; y < airRows; y++, off += 4) pressure[y] = view.getFloat32(off, true);
+  for (let y = 0; y < airRows; y++, off += 4) heat[y] = view.getFloat32(off, true);
+  const travellers: Traveller[] = [];
+  for (let n = 0; n < count; n++, off += PER_TRAVELLER) {
+    travellers.push({
+      side, y: view.getUint16(off, true), kind: bytes[off + 2], shade: bytes[off + 3], life: view.getUint16(off + 4, true),
+      meltProduct: bytes[off + 6], content: bytes[off + 7], temp: view.getFloat32(off + 8, true),
+      fall: view.getFloat32(off + 12, true), drift: view.getFloat32(off + 16, true), latent: view.getFloat32(off + 20, true),
+      decor: view.getUint32(off + 24, true),
+    });
+  }
+  return { side, paused: bytes[6] === 1, mask, air: { pressure, heat }, travellers };
+}
+
+/**
+ * Who is beside me: the seated, connected players in join order make a ring;
+ * my left edge meets the previous chamber's right edge. With two players the
+ * other one is on both sides (the two chambers make a cylinder); alone, both
+ * edges stay walls.
+ */
+export function ring(order: readonly string[], me: string): { left: string | null, right: string | null } {
+  const at = order.indexOf(me), n = order.length;
+  if (at < 0 || n < 2) return { left: null, right: null };
+  return { left: order[(at - 1 + n) % n], right: order[(at + 1) % n] };
+}
+
+/**
+ * The ring order everyone agrees on: the seated, connected players by sorted
+ * id — seats when anyone holds one, otherwise everyone connected. Sorting (not
+ * join order) keeps the ring identical on every client no matter who hears
+ * about a participant first; `receive()` drops messages from unexpected ids.
+ */
+export function linkOrder(seats: readonly string[], connected: readonly string[]): string[] {
+  const pool = seats.length ? seats : connected;
+  return [...new Set(pool.filter(id => connected.includes(id)))].sort();
+}
+
+/** The most common material among arrivals newer than `windowMs`, or 0. */
+export function incomingKind(arrivals: readonly { kind: number, at: number }[], now: number, windowMs: number): number {
+  const counts = new Map<number, number>();
+  let best = 0, bestN = 0;
+  for (const a of arrivals) {
+    if (now - a.at > windowMs) continue;
+    const n = (counts.get(a.kind) ?? 0) + 1;
+    counts.set(a.kind, n);
+    if (n > bestN) { best = a.kind; bestN = n; }
+  }
+  return best;
+}
+
+export interface LinkTransport { send(data: Uint8Array, to: string): boolean }
+
+/** An edge falls silent after this long without a message; it is a wall then. */
+export const SILENCE_MS = 1500;
+/** How often each edge reports to its neighbour. */
+export const REPORT_MS = 50;
+
+export type EdgeState = 'none' | 'waiting' | 'open' | 'paused' | 'silent';
+
+// The edges of my chamber in linked mode. It owns no world: it sets the
+// current one up before each step (worlds are replaced on undo and loads).
+export class LinkedEdges {
+  neighbours: [string | null, string | null] = [null, null];
+  private heard: [number, number] = [-Infinity, -Infinity];
+  private ever: [boolean, boolean] = [false, false];
+  private peerPaused: [boolean, boolean] = [false, false];
+  private masks: [Uint8Array | null, Uint8Array | null] = [null, null];
+  private airs: [EdgeAir | null, EdgeAir | null] = [null, null];
+  private reportedAt = -Infinity;
+  /** Particles that came in, per edge, for the "Nadpływa…" signal. */
+  onArrive: ((side: 0 | 1, from: string, travellers: Traveller[]) => void) | null = null;
+  private readonly transport: LinkTransport;
+
+  constructor(transport: LinkTransport) {
+    this.transport = transport;
+  }
+
+  setNeighbours(left: string | null, right: string | null) {
+    const next: [string | null, string | null] = [left, right];
+    for (const side of [0, 1] as const) {
+      if (this.neighbours[side] === next[side]) continue;
+      this.heard[side] = -Infinity;
+      this.ever[side] = false;
+      this.masks[side] = this.airs[side] = null;
+      this.peerPaused[side] = false;
+    }
+    this.neighbours = next;
+  }
+
+  state(side: 0 | 1, now: number): EdgeState {
+    if (!this.neighbours[side]) return 'none';
+    if (!this.ever[side]) return 'waiting';
+    if (now - this.heard[side] > SILENCE_MS) return 'silent';
+    return this.peerPaused[side] ? 'paused' : 'open';
+  }
+
+  private open(side: 0 | 1, now: number) {
+    return this.state(side, now) === 'open';
+  }
+
+  receive(bytes: Uint8Array, from: string, world: World, now: number) {
+    const m = decodeEdge(bytes);
+    if (!m) return;
+    // The sender's right edge is my left one, and the other way round.
+    const side = (1 - m.side) as 0 | 1;
+    if (this.neighbours[side] !== from) return;
+    this.heard[side] = now;
+    this.ever[side] = true;
+    this.peerPaused[side] = m.paused;
+    this.masks[side] = m.mask.length === world.height ? m.mask : null;
+    this.airs[side] = m.air.pressure.length === world.air.rows ? m.air : null;
+    if (m.travellers.length) {
+      const list = m.travellers.map(t => ({ ...t, side }));
+      world.inject(list);
+      this.onArrive?.(side, from, list);
+    }
+  }
+
+  // Before a step: passages, blocked rows and the neighbours' air.
+  prepare(world: World, now: number) {
+    for (const side of [0, 1] as const) {
+      const open = this.open(side, now);
+      if (side === 0) world.portals.left = open; else world.portals.right = open;
+      const blocked = side === 0 ? world.blockedLeft : world.blockedRight;
+      const mask = this.masks[side];
+      if (mask) blocked.set(mask); else blocked.fill(0);
+      const air = open ? this.airs[side] : null;
+      if (side === 0) world.air.ghostLeft = air; else world.air.ghostRight = air;
+    }
+  }
+
+  /**
+   * Every REPORT_MS: tell each neighbour about my edge and send what crossed.
+   * Particles bound for an edge that closed meanwhile come back in.
+   */
+  report(world: World, paused: boolean, now: number, force = false) {
+    if (!force && now - this.reportedAt < REPORT_MS) return;
+    this.reportedAt = now;
+    const out: [Traveller[], Traveller[]] = [[], []];
+    for (const t of world.outbox.splice(0)) out[t.side].push(t);
+    const back: Traveller[] = [];
+    for (const side of [0, 1] as const) {
+      const to = this.neighbours[side];
+      const list = out[side];
+      if (!to) { back.push(...list); continue; }
+      // A closed edge still reports, without particles: the report is what
+      // opens (or reopens) the passage on the other side.
+      const open = this.open(side, now);
+      const now1 = open ? list.slice(0, MAX_TRAVELLERS) : [];
+      if (open) world.outbox.push(...list.slice(MAX_TRAVELLERS));
+      else back.push(...list);
+      // With two players both my edges face the same chamber; each message
+      // names its edge, so the receiver knows which one it is.
+      const ok = this.transport.send(encodeEdge({
+        side, paused, mask: world.edgeMask(side, paused), air: world.air.edgeColumn(side), travellers: now1,
+      }), to);
+      if (!ok) back.push(...now1);
+    }
+    if (back.length) world.inject(back);
+  }
+
+  /** Leaving the mode: every edge is a wall again. */
+  close(world: World) {
+    world.portals.left = world.portals.right = false;
+    world.air.ghostLeft = world.air.ghostRight = null;
+    world.blockedLeft.fill(0);
+    world.blockedRight.fill(0);
+    if (world.outbox.length) world.inject(world.outbox.splice(0));
+    this.setNeighbours(null, null);
+  }
+}
