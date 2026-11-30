@@ -200,6 +200,16 @@ const salted: Rule = (w, i, t, p) => {
   const type = w.kind[i];
   if (type === M.brine) {
     if (w.waterLatent(i, M.ice, BRINE_FREEZING, WATER_MELT, -1)) return;
+    // The salt slowly wanders into fresh or distilled water beside it (TPT
+    // mixes SLTW into DSTW 1 in 2000 a step); the two cells trade places,
+    // so no salt is made or lost.
+    const fresh = find(w, i, M.water, M.distilled);
+    if (fresh >= 0 && w.random() < 1 / 2000) {
+      const other = w.kind[fresh] as Material, ti = w.temp[i];
+      w.changeType(i, other, ti);
+      w.changeType(fresh, M.brine, w.temp[fresh]);
+      return;
+    }
     // No early boiling gate: ventLatent below is the single threshold, so
     // heat spent charging is never stranded by a cooling tick.
   }
@@ -243,6 +253,7 @@ const salted: Rule = (w, i, t, p) => {
   if (!w.ventLatent(i, boiling, WATER_BOIL)) return;
   if (hole < 0) hole = w.openRoomAbove(i, top);
   w.set(hole, M.steam, t);
+  w.meltProduct[hole] = M.distilled; // the salt stays behind: it condenses pure
   w.changeType(i, M.salt, w.temp[i]);
   w.air.push(w.air.map[i], .6);
 };
@@ -349,8 +360,10 @@ rules[M.soda] = (w, i, t, p) => {
   }
 };
 rules[M.distilled] = (w, i, _t, p) => {
-  if (w.waterLatent(i, M.ice, 0, WATER_MELT, -1)) return;
+  if (w.waterLatent(i, M.ice, find(w, i, M.brine) >= 0 ? BRINE_FREEZING : 0, WATER_MELT, -1)) return;
   if (w.waterLatent(i, M.steam, boilingAt(p), WATER_BOIL, 1, 0.6)) return;
+  // Tap water beside it spoils it (TPT: DSTW + WATR → WATR, 1 in 100).
+  if (find(w, i, M.water) >= 0 && w.random() < 1 / 100) change(w, i, M.water);
 };
 rules[M.clay] = (w, i, t, p) => {
   const j = find(w, i, M.water, M.distilled);
