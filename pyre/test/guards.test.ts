@@ -554,3 +554,29 @@ test('ice crushes into snow under sustained pressure, and the snow remembers wha
   holdPressure(calm, 27, .5, 3);
   assert.equal(calm.kind[27], M.ice, 'light pressure does not');
 });
+
+test('brine and fresh water mix slowly, salt counted; distilled water beside water is spoiled', () => {
+  const pair = (a: Material, b: Material, steps: number) => {
+    const w = new World(2, 1);
+    w.set(0, a); w.set(1, b);
+    let flips = 0, last = w.kind[0];
+    for (let n = 0; n < steps; n++) {
+      w.step();
+      if (w.kind[0] !== last) { flips++; last = w.kind[0]; }
+      assert.equal(count(w, M.brine) + count(w, M.salt), a === M.brine || b === M.brine ? 1 : 0, 'no salt made or lost');
+    }
+    return { flips, kinds: [w.kind[0], w.kind[1]] };
+  };
+  assert.ok(pair(M.brine, M.water, 12000).flips >= 1, 'the salt wanders into the fresh water');
+  assert.ok(pair(M.brine, M.distilled, 12000).flips >= 1, 'and into distilled water');
+  assert.deepEqual(pair(M.distilled, M.water, 600).kinds, [M.water, M.water], 'tap water spoils distilled water (TPT 1 in 100)');
+});
+
+test('the vapour boiled off brine condenses as distilled water', () => {
+  const w = new World(1, 4);
+  w.set(3, M.brine, 140);
+  let steam = -1;
+  for (let n = 0; n < 40 && steam < 0; n++) { w.temp[w.kind.indexOf(M.brine) >= 0 ? w.kind.indexOf(M.brine) : 3] = 140; w.step(); steam = w.kind.indexOf(M.steam); }
+  assert.ok(steam >= 0, 'the brine boils');
+  assert.equal(w.meltProduct[steam], M.distilled, 'its vapour carries no salt');
+});
