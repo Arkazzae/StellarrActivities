@@ -34,7 +34,7 @@ export const EN                                         = [
   ['Gel', 'Dry, it flows slowly. Saturated, it spreads faster and conducts heat better. Nothing displaces it — grains and liquids stay on its surface.'],
   ['CO₂', 'A cool gas that sinks, douses fire and dissolves in water.'],
   ['Dry ice', 'Takes heat as it sublimes and releases the heavy gas.'],
-  ['Soda water', 'Heat and falling pressure speed up the release of dissolved CO₂.'],
+  ['Soda water', 'Heat and falling pressure speed up the release of dissolved CO₂. A grain dropped in sets off a fizz that runs through the whole vessel. It boils like water.'],
   ['Snow', 'A light drift. Melts when warmed; salt touching it makes brine.'],
   ['Rime', 'Forms from fog on a cold surface. An electric pulse turns rime back into fog.'],
   ['Fog', 'Drifts with the air, settles on cold barriers, evaporates once warmed.'],
