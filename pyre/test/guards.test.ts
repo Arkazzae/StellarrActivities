@@ -603,3 +603,46 @@ test('running water wears rock into sand and gravel; still water does not', () =
   assert.ok(worn === M.sand || worn === M.gravel, 'TPT: moving water erodes rock, 1 in 1000 a step');
   assert.equal(stream(0), M.rock, 'standing water leaves it');
 });
+
+// ---- Electricity and light after TPT ------------------------------------------
+
+test('insulated wire and both thermistors melt at 1687 K and set back into themselves', () => {
+  for (const k of [M.wire, M.ntc, M.ptc] as const) {
+    const w = new World(3, 3);
+    for (let i = 0; i < 9; i++) w.set(i, M.rock, 1500);
+    w.set(4, k, 1500);
+    advance(w, 4);
+    assert.equal(w.kind[4], M.lava, `${materials[k].name} melts at 1500 °C`);
+    assert.equal(w.meltProduct[4], k);
+    for (let i = 0; i < 9; i++) if (i !== 4) w.temp[i] = 20;
+    advance(w, 300);
+    assert.equal(w.kind[4], k, `and sets back into ${materials[k].name}`);
+  }
+});
+
+test('quartz carries a pulse only when colder than −100 °C', () => {
+  const line = (t: number) => {
+    const w = new World(6, 1);
+    w.set(0, M.battery, t); w.set(1, M.metal, t); w.set(2, M.quartz, t); w.set(3, M.quartz, t); w.set(4, M.metal, t); w.set(5, M.wall);
+    w.air.heat.fill(t);
+    let far = false;
+    for (let n = 0; n < 60; n++) { w.step(); if (w.chargeUntil[4] > w.tick) far = true; }
+    return far;
+  };
+  assert.equal(line(-150), true, 'TPT QRTZ conducts below 173 K');
+  assert.equal(line(20), false, 'at room heat it insulates');
+});
+
+test('light passes a bed of glass shards or quartz dust', () => {
+  for (const bed of [M.shards, M.quartzDust] as const) {
+    const W = 9, w = new World(W, 10);
+    const at = (x: number, y: number) => y * W + x;
+    w.set(at(4, 1), M.battery);
+    w.set(at(4, 2), M.lamp);
+    for (const y of [5, 6]) { w.set(at(3, y), M.glass); w.set(at(5, y), M.glass); w.set(at(4, y), bed); }
+    w.set(at(4, 7), M.photocell);
+    let caught = 0;
+    for (let n = 0; n < 60; n++) { w.step(); if (w.light.hit[at(4, 7)]) caught++; }
+    assert.ok(caught > 0, `the beam crosses ${materials[bed].name} (TPT: broken glass and powdered quartz pass photons)`);
+  }
+});

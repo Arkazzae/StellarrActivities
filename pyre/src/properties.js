@@ -29,6 +29,8 @@ const insulatedPeers = new Set        ([M.wire, M.battery, M.pSilicon, M.nSilico
   M.lamp, M.heater, M.ntc, M.ptc, M.forceEmitter, M.tempSensor, M.pressureSensor, M.pump, M.cloner, M.drain]);
 
 export function conducts(k        , temperature        ) {
+  // TPT's QRTZ takes a pulse only below 173.15 K.
+  if (k === M.quartz) return temperature < -100;
   if (k === M.ntc) return temperature > 100;
   if (k === M.ptc) return temperature < 100;
   return conductors.has(k);
@@ -83,6 +85,10 @@ export const melting                                  = {
   [M.silicon]: { at: celsius(3538.15), result: M.silicon },
   [M.pSilicon]: { at: celsius(1687), result: M.pSilicon },
   [M.nSilicon]: { at: celsius(1687), result: M.nSilicon },
+  // TPT's INWR, NTCT and PTCT melt at 1687 K and set back into themselves.
+  [M.wire]: { at: celsius(1687), result: M.wire },
+  [M.ntc]: { at: celsius(1687), result: M.ntc },
+  [M.ptc]: { at: celsius(1687), result: M.ptc },
   [M.platinum]: { at: celsius(2041.15), result: M.platinum },
   // TPT LITH melts at 453.65 K. Its own rule melts it, after the ignition
   // check, so a lump in the open burns and only a sealed one melts.
