@@ -26,7 +26,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 41;
+export const SIM_REVISION = 42;
                                                                                     
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -518,7 +518,11 @@ export class World {
     // to cross, exactly like the SAWD and GEL rows of Powder Toy's can_move.
     if (noDisplace.has(other)) return false;
     if (noPowderDisplace.has(other) && phase[this.kind[i]] === 'powder') return false;
-    return dy * (density[this.kind[i]] - density[other]) > 0;
+    // Antipowder weighs less than nothing: it falls up through whatever
+    // lies above it, the lightest gas too, as TPT's ANAR does.
+    const mine = this.kind[i] === M.antiPowder ? -density[M.antiPowder] : density[this.kind[i]];
+    const theirs = other === M.antiPowder ? -density[M.antiPowder] : density[other];
+    return dy * (mine - theirs) > 0;
   }
 
   // A resting or falling liquid or gas soaks straight through a grate filter:
@@ -611,16 +615,21 @@ export class World {
     // at all, and the screened pump field pushes on every free particle —
     // powder, liquid and gas alike.
     const weightless = this.weightless || this.gravity.zeroG[i] === 1;
-    const fieldX = this.gravity.gx[a];
-    const fieldY = this.gravity.gy[a];
+    // Antipowder answers the air and the gravity field backwards (TPT ANAR:
+    // advection −0.7, Newtonian gravity −1): it drifts against the wind and
+    // is pushed away from a well.
+    const anti = type === M.antiPowder ? -1 : 1;
+    const fieldX = this.gravity.gx[a] * anti;
+    const fieldY = this.gravity.gy[a] * anti;
     let dir = this.random() < .5 ? -1 : 1;
     if (Math.abs(windX) > .13 && this.random() < Math.min(.96, Math.abs(windX))) dir = Math.sign(windX);
     const mobile = state !== 'liquid' || this.random() <= liquidMobility(type, this.content[i]);
-    const exposed = gas || (y > 0 && !this.kind[i - w]);
+    // Exposed: the face it would rest on is open (below it for antipowder).
+    const exposed = gas || (anti > 0 ? y > 0 && !this.kind[i - w] : y + 1 < this.height && !this.kind[i + w]);
     // Air drags the particle, pressure pushes against its gradient. Both
     // velocity components persist across ticks until something absorbs them.
     this.drift[i] = clampSpeed(this.drift[i] * (ember ? .9 : exposed ? .87 : .55) +
-      windX * (gas ? .38 : exposed ? .13 : .025) - gradX + fieldX);
+      windX * anti * (gas ? .38 : exposed ? .13 : .025) - gradX + fieldX);
     if (ember) {
       this.fall[i] = clampSpeed(this.fall[i] * .9 + (weightless ? 0 : .07) + windY * .38 - gradY + fieldY);
     } else if (gas) {
@@ -632,7 +641,7 @@ export class World {
       const buoyancy = weightless ? 0 : submerged ? -.65 : Math.max(-1.15, Math.min(1.15, 1.25 * (light - 1)));
       this.fall[i] = clampSpeed(windY + buoyancy - gradY + fieldY);
     } else if (mobile) {
-      const lift = exposed ? windY * .52 / Math.max(1, density[type]) : 0;
+      const lift = exposed ? anti * windY * .52 / Math.max(1, density[type]) : 0;
       // Antipowder weighs less than nothing: it "falls" towards the ceiling.
       const weight = weightless ? 0 : type === M.antiPowder ? -.32 : .32;
       // Under weight the speed limit stands in for air drag; weightless, the
