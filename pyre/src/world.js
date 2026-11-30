@@ -26,7 +26,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 47;
+export const SIM_REVISION = 48;
                                                                                     
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -1474,43 +1474,47 @@ export class World {
       if (gate >= 0) this.setCluster(i, type, gate         );
       if (!this.content[i]) return;
       if (type === M.cloner) {
-        // First latch whatever feed material touches an empty hopper, share
-        // the pattern with still-blind neighbouring hoppers, then — every
-        // sixth tick — drop one portion into a free cardinal neighbour.
+        // After TPT's CLNE: latch whatever feed material touches an empty
+        // hopper, diagonals included, and what a melt is made of (kept in
+        // latent: a fireproof hopper never melts, so the field is free);
+        // share the pattern with still-blind neighbouring hoppers; then,
+        // every second tick, drop one portion into a free neighbour of the
+        // eight.
+        const W = this.width, H = this.height;
+        const around = (visit                        ) => {
+          for (let dy = -1; dy <= 1; dy++) {
+            if (y + dy < 0 || y + dy >= H) continue;
+            for (let dx = -1; dx <= 1; dx++)
+              if ((dx || dy) && x + dx >= 0 && x + dx < W && visit(i + dy * W + dx)) return;
+          }
+        };
         if (!this.meltProduct[i]) {
-          for (let side = 0; side < 4; side++) {
-            const j = this.neighbour(i, side);
-            if (j < 0) continue;
+          around(j => {
             const k = this.kind[j];
-            if (!k || fireproof.has(k            ) || k === M.insulator || k === M.pSilicon || k === M.nSilicon ||
-              k === M.switch || k === M.wire || k === M.photocell) continue;
+            if (!k || k === M.cloner || fireproof.has(k            ) || k === M.insulator || k === M.pSilicon || k === M.nSilicon ||
+              k === M.switch || k === M.wire || k === M.photocell) return false;
             this.meltProduct[i] = k;
-            for (let s2 = 0; s2 < 4; s2++) {
-              const p = this.neighbour(i, s2);
-              if (p >= 0 && this.kind[p] === M.cloner && !this.meltProduct[p]) this.meltProduct[p] = k;
-            }
-            break;
-          }
-        } else {
-          for (let side = 0; side < 4; side++) {
-            const p = this.neighbour(i, side);
-            if (p >= 0 && this.kind[p] === M.cloner && !this.meltProduct[p])
-              this.meltProduct[p] = this.meltProduct[i];
-          }
+            this.latent[i] = this.meltProduct[j];
+            return true;
+          });
         }
-        if (this.meltProduct[i] && this.tick % 6 === 0) {
+        if (this.meltProduct[i]) {
+          around(p => {
+            if (this.kind[p] === M.cloner && !this.meltProduct[p]) { this.meltProduct[p] = this.meltProduct[i]; this.latent[p] = this.latent[i]; }
+            return false;
+          });
+        }
+        if (this.meltProduct[i] && this.tick % 2 === 0) {
           let spots = 0;
-          for (let side = 0; side < 4; side++) {
-            const j = this.neighbour(i, side);
-            if (j >= 0 && !this.kind[j]) spots++;
-          }
+          around(j => { if (!this.kind[j]) spots++; return false; });
           if (spots) {
-            const pick = Math.floor(this.random() * spots);
-            for (let side = 0, seen = 0; side < 4; side++) {
-              const j = this.neighbour(i, side);
-              if (j < 0 || this.kind[j]) continue;
-              if (seen++ === pick) { this.set(j, this.meltProduct[i]            ); break; }
-            }
+            let pick = Math.floor(this.random() * spots);
+            around(j => {
+              if (this.kind[j] || pick--) return false;
+              this.set(j, this.meltProduct[i]            );
+              if (this.latent[i]) this.meltProduct[j] = this.latent[i];
+              return true;
+            });
           }
         }
       } else {
