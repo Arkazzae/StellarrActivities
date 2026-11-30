@@ -26,7 +26,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 33;
+export const SIM_REVISION = 34;
                                                                                     
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -994,8 +994,10 @@ export class World {
     if (src === M.battery) return this.tick % PULSE_CYCLE === 0;
     if (src === M.switch) return this.content[j] === 1 && this.chargeUntil[j] - this.tick === PULSE_CYCLE - 1;
     const delay = src === M.brine || src === M.water || src === M.soda ? 3 : 1;
-    // Ionised noble gas carries the discharge on to the gas beside it.
-    const live = conducts(src, this.temp[j]) || (src === M.plasma && this.meltProduct[j] === M.nobleGas && receiver === M.nobleGas);
+    // Ionised noble gas carries the discharge on to the gas beside it and
+    // into any conductor, so metal | neon | metal closes a circuit. (Only a
+    // receiver that conducts at its own temperature ever asks.)
+    const live = conducts(src, this.temp[j]) || (src === M.plasma && this.meltProduct[j] === M.nobleGas);
     // A pulse can only propagate on a later tick, regardless of scan order.
     return live && this.chargeUntil[j] - this.tick === PULSE_CYCLE - delay;
   }
@@ -1006,6 +1008,19 @@ export class World {
           hoppable(wall        , far        ) {
     const k = this.kind[wall];
     return (k === M.metal || k === M.insulator) && this.kind[far] === M.wire;
+  }
+
+  // Gold, platinum and cool silicon take a pulse from a live conductor
+  // exactly four cells off in a straight line, whatever lies between (TPT
+  // GOLD and PTNM look for a spark there).
+          leap(i        , x        , y        , receiver        ) {
+    const w = this.width;
+    const live = (j        ) => this.kind[j] !== M.battery && this.sendsPower(j, receiver);
+    if (x >= 4 && live(i - 4)) return 3;
+    if (x + 4 < w && live(i + 4)) return 1;
+    if (y >= 4 && live(i - 4 * w)) return 0;
+    if (y + 4 < this.height && live(i + 4 * w)) return 2;
+    return -1;
   }
 
           bridge(i        , x        , y        , receiver        ) {
@@ -1538,6 +1553,7 @@ export class World {
       else if (y > 0 && this.feeds(i - w, type, echo)) from = 0;
       else if (y + 1 < this.height && this.feeds(i + w, type, echo)) from = 2;
       else if (type === M.wire && !echo) from = this.bridge(i, x, y, type);
+      else if (!echo && (type === M.gold || type === M.platinum || type === M.silicon && t < 100)) from = this.leap(i, x, y, type);
       if (from >= 0) {
         this.spark(i, from);
         if (this.kind[i] !== type) return;
