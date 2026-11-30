@@ -230,7 +230,7 @@ export const materials: Definition[] = [
   { name: 'Martwe drożdże', phase: 'powder', density: 5, conduct: .1, temperature: 20,
     colors: ['#7d6a4a', '#937e5b', '#a8936e', '#c2ad88'], info: 'Martwe drożdże. Już się nie mnożą, a żywe obok nich też giną. Palą się w płomieniu, a powyżej 200 °C rozsypują się w pył.' },
   { name: 'Proszek mrożący', phase: 'powder', density: 4.5, conduct: .3, temperature: -60,
-    colors: ['#9fc4d8', '#b9d8e8', '#d2e8f3', '#eef7fc'], info: 'Zamraża sąsiednią wodę i solankę w lód przy −40 °C. Starcza na około 8 komórek, potem zostaje śniegiem.' },
+    colors: ['#9fc4d8', '#b9d8e8', '#d2e8f3', '#eef7fc'], info: 'Zamraża sąsiednią wodę i solankę w lód przy −40 °C. Starcza na około 8 komórek, potem zostaje śniegiem. Jego lód dalej się ochładza i mrozi wodę wokół siebie. Ogrzany powyżej 0 °C traci chłód, a ściśnięty kruszy się na śnieg.' },
   { name: 'Popiół', phase: 'powder', density: 2, conduct: .05, temperature: 20,
     colors: ['#5c5a57', '#76736f', '#908d88', '#b0ada8'], info: 'Lekki proszek, który zostaje czasem po spaleniu drewna, trocin, roślin i węgla.' },
   { name: 'Gleba', phase: 'powder', density: 6.6, conduct: .07, temperature: 20,

@@ -131,7 +131,23 @@ function saltThaws(w: World, i: number) {
   }
   return find(w, i, M.brine) >= 0 && w.waterLatent(i, M.water, BRINE_FREEZING, WATER_MELT, 1);
 }
+// Ice made by freeze powder carries the frost on (TPT's freeze water and
+// its ice): it keeps cooling, a degree a step down to −200 °C, and now and
+// then (1 in 14) freezes the water at its side into frost ice one
+// generation weaker, 200 °C colder than the water was, as TPT's FRZW does.
+const FROST = 12;
+function frost(w: World, i: number) {
+  const left = w.content[i];
+  if (w.kind[i] !== M.ice || !left) return;
+  if (w.temp[i] > -200) w.temp[i] = Math.max(-200, w.temp[i] - 1);
+  if (left < 2 || w.random() > 1 / 14) return;
+  const j = findIn(w, i, waterLike);
+  if (j < 0) return;
+  w.waterPhase(j, M.ice, Math.max(-200, w.temp[j] - 200));
+  w.content[j] = left - 1;
+}
 const thaw = (w: World, i: number) => {
+  frost(w, i);
   if (saltThaws(w, i)) return;
   w.waterLatent(i, M.water, w.meltProduct[i] === M.brine ? BRINE_FREEZING : 0, WATER_MELT, 1);
 };
@@ -992,12 +1008,21 @@ rules[M.yeast] = (w, i, t) => {
 };
 // Freezing powder turns neighbouring water or brine into −40 °C ice until its
 // cold (eight cells' worth) is spent; then it is just snow.
-rules[M.freezePowder] = (w, i) => {
+// After TPT's FRZZ: warmed past 0 °C the powder loses its cold a cell's
+// worth a step, and pressed past 1.8 it crushes into snow.
+rules[M.freezePowder] = (w, i, t) => {
+  if (w.air.pressure[w.air.map[i]] > 1.8) { change(w, i, M.snow); return; }
+  if (t > 0) {
+    if (--w.content[i] <= 0) change(w, i, M.snow);
+    return;
+  }
   // Any water: the ice remembers what it froze from, so brine thaws back
-  // into brine and distilled water into distilled water.
+  // into brine and distilled water into distilled water. The ice carries
+  // the frost on (content, see frost).
   const j = findIn(w, i, waterLike);
   if (j < 0) return;
   w.waterPhase(j, M.ice, -40);
+  w.content[j] = FROST;
   if (--w.content[i] <= 0) change(w, i, M.snow);
 };
 
