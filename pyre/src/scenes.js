@@ -375,28 +375,40 @@ function stabilizer(world       ) {
   rect(world, gx, floor - 7, gx + 1, floor - 7, M.sand); // the feed pad it latches onto
 }
 
-// Piston compressor: a sealed wall chamber whose ceiling carries an M.piston
-// ram port. A hand-sparked piston walks its M.frame beam down through the
-// vacuum above a heavy CO₂ pool; once the beam tip dips into the gas, every
-// further stroke has nowhere to go and crushes the pocket against the floor —
-// the pressure view shows the chamber lighting up as the gas pushes back.
+// ---- Tłok i sprężarka ---------------------------------------------------------
+// Two sealed cylinders with a pool of heavy CO₂ at the foot of each and a
+// ram of pistons in each head. Two pressure sensors in the head run each
+// cylinder with no hand on it: while it is below +0.1 the low one pulses
+// krzem P and the ram walks down; when the ram crushes the gas against the
+// floor and the pressure passes +0.5 the high one pulses krzem N and the
+// ram reels home. The pressure leaks away and the low sensor calls again —
+// a compressor that keeps cycling, the two cylinders out of step. The head
+// row shares its air block with the bore, and the ram is half the bore
+// wide, so the sensors and the gates read the gas, not the cold wall.
 function compressor(world       ) {
-  const { width: w, height: h } = world;
-  const x0 = Math.max(1, Math.round(w * .2));
-  const x1 = Math.min(w - 2, x0 + Math.max(10, Math.round(w * .55)));
-  const bot = Math.min(h - 2, Math.round(h * .84));
-  const top = Math.max(1, bot - 13);
-  rect(world, x0, top, x1, top, M.wall);
-  rect(world, x0, bot, x1, bot, M.wall);
-  rect(world, x0, top, x0, bot, M.wall);
-  rect(world, x1, top, x1, bot, M.wall);
-  const cx = (x0 + x1) >> 1;
-  rect(world, cx, top, cx, top, M.piston); // ram port sealed into the ceiling
-  rect(world, cx, top + 1, cx, top + 3, M.frame);
-  for (let y = Math.max(top + 4, bot - 5); y < bot; y++)
-    for (let x = x0 + 1; x < x1; x++)
-      if (world.kind[y * w + x] === M.empty) world.set(y * w + x, M.co2);
-  world.brush(cx, top, 0, 'spark', M.empty); // the ram goes to work at once
+  const s = new Sketch(world);
+  const T = 92, B = 145;
+  const cylinder = (x0        , extended         ) => {
+    const x1 = x0 + 35; // walls 2 thick around a 32-wide bore aligned to the air grid
+    s.fill(x0, T, x1, T + 3, M.wall);
+    s.fill(x0, B - 1, x1, B, M.wall);
+    s.fill(x0, T, x0 + 1, B, M.wall);
+    s.fill(x1 - 1, T, x1, B, M.wall);
+    const row = T + 4, ram0 = x0 + 10, ram1 = x0 + 25;
+    s.fill(x0 + 2, row, x1 - 2, row, M.wall);
+    s.fill(ram0, row, ram1, row, M.piston);
+    s.fill(ram0, row + 1, ram1, row + (extended ? 28 : 12), M.frame);
+    s.put(ram0 - 1, row, M.pSilicon);
+    s.put(ram1 + 1, row, M.nSilicon);
+    // Setpoints are housing temperatures: (t − 20) × 0.05 j.u.
+    const low = s.put(ram0 - 2, row, M.pressureSensor, 22); // +0.1 j.u.
+    world.content[low] = 1; // below-threshold mode
+    s.put(ram1 + 2, row, M.pressureSensor, 30); // +0.5 j.u., above-threshold mode
+    s.pour(x0 + 2, 128, x1 - 2, B - 2, M.co2);
+    if (extended) s.spark(ram0, row);
+  };
+  cylinder(166, false);
+  cylinder(246, true);
 }
 
 function legacy(world       , scene       ) {
