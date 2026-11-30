@@ -755,3 +755,22 @@ test('a powered tungsten filament heats up, and flash-melts in oxygen once white
   sealed.step();
   assert.equal(sealed.kind[0], M.tungsten, 'without oxygen it holds');
 });
+
+test('hydrogen past 2000 °C under heavy pressure fuses into noble gas with a flash of heat', () => {
+  const fuse = (p: number) => {
+    const w = new World(5, 5);
+    for (let i = 0; i < 25; i++) w.set(i, M.wall);
+    for (let y = 1; y < 4; y++) for (let x = 1; x < 4; x++) w.set(y * 5 + x, M.hydrogen, 2500);
+    w.air.heat.fill(2500);
+    let hottest = -Infinity;
+    for (let n = 0; n < 20; n++) {
+      w.air.pressure.fill(p); w.step();
+      for (let i = 0; i < 25; i++) if (w.kind[i] === M.nobleGas) hottest = Math.max(hottest, w.temp[i]);
+    }
+    return { noble: count(w, M.nobleGas), hottest };
+  };
+  const hot = fuse(10);
+  assert.equal(hot.noble, 9, `pressed past 8 it all fuses (TPT H2: past 2273 K and heavy pressure): ${hot.noble} of 9`);
+  assert.ok(hot.hottest > 3000, `each fusion flashes the gas hotter (${hot.hottest.toFixed(0)} °C)`);
+  assert.equal(fuse(2).noble, 0, 'lightly pressed it does not');
+});

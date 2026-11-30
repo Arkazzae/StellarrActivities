@@ -710,6 +710,17 @@ export function burnHydrogen(w       , i        ) {
   }
 }
 rules[M.hydrogen] = (w, i, t) => {
+  // Fusion after TPT's H2: past 2000 °C under heavy pressure (past 8, of
+  // Pyre's 12; TPT asks 50 of 256) it fuses into noble gas with a flash of
+  // heat and a bang.
+  // While those hold it only waits to fuse; it does not burn instead.
+  if (t > 2000 && w.air.pressure[w.air.map[i]] > 8) {
+    if (w.random() < .3) {
+      w.changeType(i, M.nobleGas, t + 750 + w.random() * 500);
+      vent(w, i, 4);
+    }
+    return;
+  }
   if (kindles(w, i, t, 560)) w.kindle(i, KINDLE_HYDROGEN);
 };
 

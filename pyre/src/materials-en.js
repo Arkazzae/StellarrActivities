@@ -66,7 +66,7 @@ export const EN                                         = [
   ['Noble gas', 'A pulse ionises the gas, and the glowing plasma passes it on, into the metal past the tube too. When the discharge dies the plasma falls back to noble gas.'],
   ['Coal', 'Glows from a flame, a spark or above 700 °C with air, and throws fire around. Crushes under pressure. In lava and molten iron it does not burn but smelts.'],
   ['Crushed coal', 'Loose carbon. From lava it yields silicon, from molten iron — metal.'],
-  ['Hydrogen', 'The lightest gas — it shoots upward. With oxygen it forms oxyhydrogen, which explodes into steam on a spark.'],
+  ['Hydrogen', 'The lightest gas — it shoots upward. With oxygen it forms oxyhydrogen, which a flame or the hand spark explodes into steam; a pulse from a wire does not. Past 2000 °C under heavy pressure it fuses into noble gas.'],
   ['Gunpowder', 'A granular explosive. A spark, a flame or 320 °C sets off a violent deflagration.'],
   ['Thermite', 'Aluminium and iron oxide. Igniting above 850 °C yields molten iron — even under water.'],
   ['Switch', 'A semiconductor-driven bridge: a pulse from P-silicon closes it, from N-silicon opens it. The control signal itself never passes through.'],
