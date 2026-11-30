@@ -176,3 +176,80 @@ test('a snapshot taken mid-stroke resumes the exact same extension', () => {
   assert.deepEqual(beamRow(copy, 8), [19, 20], 'the restored piston keeps stroking out');
   assert.equal(copy.count, w.count);
 });
+
+// ---- The beam as one rigid body (after TPT's PSTN and FRME) ----------------
+
+const frameCells = (w: World) => {
+  const cells: [number, number][] = [];
+  for (let i = 0; i < w.kind.length; i++) if (w.kind[i] === M.frame) cells.push([i % w.width, Math.floor(i / w.width)]);
+  return cells;
+};
+
+test('a plate of rams drives its beam as one block: one blocked lane stops it all', () => {
+  const W = 9, H = 16, w = new World(W, H);
+  const at = (x: number, y: number) => y * W + x;
+  for (let x = 3; x <= 5; x++) {
+    w.set(at(x, 13), M.piston);
+    for (let y = 10; y <= 12; y++) w.set(at(x, y), M.frame);
+  }
+  w.set(at(4, 6), M.wall);
+  w.brush(4, 13, 0, 'spark', M.empty);
+  advance(w, 8);
+  const rows = new Set(frameCells(w).map(([, y]) => y));
+  assert.equal(frameCells(w).length, 9, 'no frame lost');
+  assert.deepEqual([...rows].sort((a, b) => a - b), [7, 8, 9], 'the block stopped whole under the wall, no lane sheared off');
+});
+
+test('a T-shaped beam carries its crossbar with it', () => {
+  const W = 15, H = 14, w = new World(W, H);
+  const at = (x: number, y: number) => y * W + x;
+  w.set(at(7, 11), M.piston);
+  for (let y = 8; y <= 10; y++) w.set(at(7, y), M.frame);
+  for (let x = 4; x <= 10; x++) w.set(at(x, 7), M.frame);
+  w.brush(7, 11, 0, 'spark', M.empty);
+  advance(w, 3);
+  const cells = frameCells(w);
+  assert.equal(cells.length, 10);
+  assert.deepEqual(new Set(cells.filter(([x]) => x !== 7).map(([, y]) => y)), new Set([4]), 'the whole crossbar rose three rows with the stem');
+});
+
+test('the beam pushes a loose solid ahead of it, but a wall stops it', () => {
+  const W = 20, w = new World(W, 3);
+  const at = (x: number, y: number) => y * W + x;
+  w.set(at(2, 1), M.piston);
+  w.set(at(3, 1), M.frame);
+  w.set(at(5, 1), M.wood);
+  w.set(at(6, 1), M.glass);
+  w.set(at(14, 1), M.wall);
+  w.brush(2, 1, 0, 'spark', M.empty);
+  advance(w, 20);
+  assert.equal(w.kind[at(13, 1)], M.glass, 'the wood and glass were shoved up against the wall');
+  assert.equal(w.kind[at(12, 1)], M.wood);
+  assert.equal(w.kind[at(11, 1)], M.frame, 'where the beam stopped');
+});
+
+test('a retracting beam drags home the grains stuck to its face', () => {
+  const W = 16, w = new World(W, 3);
+  const at = (x: number, y: number) => y * W + x;
+  for (let x = 0; x < W; x++) w.set(at(x, 2), M.rock);
+  w.set(at(1, 1), M.piston);
+  w.set(at(2, 1), M.frame);
+  w.brush(1, 1, 0, 'spark', M.empty);
+  advance(w, 4); // beam at x 6
+  w.set(at(7, 1), M.sand);
+  w.set(at(1, 0), M.nSilicon); w.set(at(0, 0), M.battery);
+  advance(w, 40);
+  assert.equal(w.kind[at(2, 1)], M.frame, 'the beam sat home');
+  assert.equal(w.kind[at(3, 1)], M.sand, 'and the grain on its face came with it (TPT sticky frame)');
+});
+
+test('a seated piston finds a beam painted on another face', () => {
+  const W = 9, w = new World(W, 9);
+  const at = (x: number, y: number) => y * W + x;
+  w.set(at(4, 4), M.piston);
+  w.meltProduct[at(4, 4)] = 2; // it remembers a right-hand port, where nothing is now
+  w.set(at(4, 3), M.frame);     // the beam sits on top instead
+  w.brush(4, 4, 0, 'spark', M.empty);
+  advance(w, 3);
+  assert.equal(w.kind[at(4, 0)], M.frame, 'the ram drove the new beam up');
+});
