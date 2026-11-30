@@ -37,7 +37,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 54;
+export const SIM_REVISION = 55;
                                                                                     
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -597,7 +597,8 @@ export class World {
     // average both sides of the block. The right and bottom columns of blocks
     // feel the gust through their inner face too.
     const windX = .5 * (this.air.u[a] + (ax > 0 ? this.air.u[a - 1] : this.air.u[a]));
-    const windY = .5 * (this.air.v[a] + (ay > 0 ? this.air.v[a - cols] : this.air.v[a]));
+    const { v: airV, lift } = this.air;
+    const windY = .5 * (airV[a] + lift[a] + (ay > 0 ? airV[a - cols] + lift[a - cols] : airV[a] + lift[a]));
     // A neighbour block packed with solids (solid >= 12), or a face sealed by
     // a wall running along it, is a wall: reflect this block's own pressure
     // instead of reading through, so a shock wave never leaks into the sealed
@@ -1222,7 +1223,15 @@ export class World {
     }
     const front = this.neighbour(i, dir);
     const retract = !this.content[i];
-    if (retract && anchor === front) return; // seated home
+    if (retract && anchor === front) {
+      // Seated home: whatever crushing work is still banked goes back into
+      // the gas beyond the beam's far face, a little each step.
+      if (this.latent[i] > 0 && this.beamDone.length === kind.length) {
+        const n = this.gatherBeam(anchor);
+        if (n > 0) this.giveBack(n, dir, i);
+      }
+      return;
+    }
     const size = kind.length;
     if (this.beamDone.length !== size) {
       this.beamMark = new Uint32Array(size); this.beamCells = new Int32Array(size);
@@ -1304,8 +1313,12 @@ export class World {
         if (f === piston || !pushable || length >= FILE_LIMIT) {
           // Debris packed against the port mouth is squeezed out sideways.
           if (retract && f === piston && prev >= 0 && this.squeezeOut(prev, dir)) break;
-          // Gas crushed against the blocker takes the work as pressure.
-          if (gas && !retract && prev >= 0 && this.air.pressure[this.air.map[prev]] < 6) this.air.push(this.air.map[prev], .1);
+          // Gas crushed against the blocker takes the work as pressure; the
+          // ram keeps count of it (latent) to give it back on the way home.
+          if (gas && !retract && prev >= 0 && this.air.pressure[this.air.map[prev]] < 6) {
+            this.air.push(this.air.map[prev], .1);
+            this.latent[piston] += .1;
+          }
           blocked = true;
           break;
         }
@@ -1319,6 +1332,10 @@ export class World {
       }
     }
     if (blocked) return false;
+    // Backing off, the ram lets the gas it squeezed expand into the room its
+    // far face leaves: it hands back the work it banked (the rest once it
+    // seats, see drivePiston).
+    if (retract) this.giveBack(n, back, piston);
     // Farthest along the motion first, so every cell steps into room that is
     // already free: a counting sort on the position along the motion.
     const w = this.width, h = this.height, range = dir & 1 ? w : h;
@@ -1340,6 +1357,31 @@ export class World {
       if (to >= 0) cells[q] = to;
     }
     return true;
+  }
+
+  // The crushing work a ram banked (latent) flows back into the gas beyond
+  // the gathered beam's far face (the side `away` points to), at most 0.1 a
+  // lane per step.
+          giveBack(n        , away        , piston        ) {
+    if (this.latent[piston] <= 0) return;
+    const cells = this.beamCells, mark = this.beamMark, stamp = this.beamStamp;
+    let lanes = 0;
+    for (let q = 0; q < n; q++) { const t = this.neighbour(cells[q], away); if (t >= 0 && mark[t] !== stamp) lanes++; }
+    if (!lanes) return;
+    const give = Math.min(this.latent[piston], .1 * lanes);
+    this.latent[piston] -= give;
+    for (let q = 0; q < n; q++) {
+      let t = this.neighbour(cells[q], away);
+      if (t < 0 || mark[t] === stamp) continue;
+      // Into the first block past the face that the air can flow through: a
+      // block the beam mostly fills would sink it and keep it.
+      for (let k = 0; k < AIR_CELL && this.air.solid[this.air.map[t]] >= 8; k++) {
+        const next = this.neighbour(t, away);
+        if (next < 0) break;
+        t = next;
+      }
+      this.air.push(this.air.map[t], -give / lanes);
+    }
   }
 
   // A cell of lane debris at the port mouth slips out to either side.
@@ -1492,8 +1534,10 @@ export class World {
       }
       case M.firework: this.burst(i); break;
       case M.plasma:
-        if (this.meltProduct[i] === M.nobleGas) this.changeType(i, M.nobleGas, this.temp[i]);
-        else this.set(i, M.empty);
+        if (this.meltProduct[i] === M.nobleGas) {
+          this.changeType(i, M.nobleGas, this.temp[i]);
+          this.air.push(this.air.map[i], -.2); // the pop of the discharge, given back
+        } else this.set(i, M.empty);
         break;
       case M.smoke: this.set(i, M.empty); break;
       case M.coal:
@@ -1757,7 +1801,7 @@ export class World {
     this.gravity.refreshShield(this.kind);
     if (airMode !== 'frozen') this.air.step();
     if (airMode === 'no-pressure' || airMode === 'off') this.air.pressure.fill(0);
-    if (airMode === 'no-velocity' || airMode === 'off') { this.air.u.fill(0); this.air.v.fill(0); }
+    if (airMode === 'no-velocity' || airMode === 'off') { this.air.u.fill(0); this.air.v.fill(0); this.air.lift.fill(0); }
     // Zero-G cages and the screened pump field refresh before kinematics.
     this.gravity.step(this.kind, this.content, this.temp);
     this.light.step(this.kind, this.temp, this.shade, this.content);

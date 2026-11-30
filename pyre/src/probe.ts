@@ -78,7 +78,7 @@ export function inspect(world: World, x: number, y: number): Inspection {
   const i = y * world.width + x, a = world.air.map[i];
   const k = world.kind[i] as Material;
   const temp = k ? world.temp[i] : world.air.heat[a];
-  const vx = k ? world.drift[i] : world.air.u[a], vy = k ? world.fall[i] : world.air.v[a];
+  const vx = k ? world.drift[i] : world.air.u[a], vy = k ? world.fall[i] : world.air.v[a] + world.air.lift[a];
   const life = (k === M.fire || k === M.smoke || k === M.plasma) && world.life[i] ? world.life[i] / HZ : null;
   return {
     kind: k, name: materials[k].name, phase: phaseWord(materials[k].phase), temp,

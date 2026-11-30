@@ -97,11 +97,14 @@ test('warm air does not convect inside a weightless cage', () => {
       if (x === 4 || x === 35 || y === 4 || y === 35) w.set(y * W + x, shell);
     advance(w, 2);
     const hot = w.air.map[20 * W + 20];
-    for (let n = 0; n < 40; n++) { w.air.heat[hot] = 400; w.step(); }
+    // Held hot the way the brush heats air: booked as heat the block gained.
+    for (let n = 0; n < 40; n++) { w.air.thermalFlux[hot] += 400 - w.air.heat[hot]; w.air.heat[hot] = 400; w.step(); }
     let sum = 0;
     for (let a = 0; a < w.air.v.length; a++) {
       const bx = a % w.air.cols, by = (a / w.air.cols) | 0;
-      if (bx >= 2 && bx <= 7 && by >= 2 && by <= 7) sum -= w.air.v[a];
+      // The buoyant updraft alone: the warmed gas also expands evenly both
+      // ways, and that is not convection.
+      if (bx >= 2 && bx <= 7 && by >= 2 && by <= 7) sum -= w.air.lift[a];
     }
     return sum;
   };

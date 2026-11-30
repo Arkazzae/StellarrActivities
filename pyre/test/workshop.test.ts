@@ -182,7 +182,8 @@ test('a pressureSensor trips nSilicon and stops the pump at its setpoint', () =>
   const peak = w.air.pressure[a];
   assert(peak > 2, `the chamber really went over the +3 j.u. threshold (${peak})`);
   advance(w, 120);
-  assert(w.air.pressure[a] < peak * .5, `the stopped pump lets the chamber relax (${w.air.pressure[a]})`);
+  // A sealed chamber keeps what the pump put in; the stopped pump adds no more.
+  assert(w.air.pressure[a] > peak * .8 && w.air.pressure[a] < peak + .5, `the stopped pump holds the chamber where it stopped (${peak.toFixed(2)} → ${w.air.pressure[a].toFixed(2)})`);
 });
 
 test('the force emitter drives grains down the corridor, cold reverses it, walls stop it', () => {

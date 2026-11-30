@@ -417,7 +417,7 @@ export class Renderer {
         for (let x = 1; x < air.cols; x += 2) {
           const a = y * air.cols + x;
           const vx = (air.u[a] + air.u[a - 1]) * .5;
-          const vy = (air.v[a] + air.v[a - air.cols]) * .5;
+          const vy = (air.v[a] + air.lift[a] + air.v[a - air.cols] + air.lift[a - air.cols]) * .5;
           const speed = Math.sqrt(vx * vx + vy * vy);
           if (speed < .018) continue;
           const scale = Math.min(7 / speed, 5);

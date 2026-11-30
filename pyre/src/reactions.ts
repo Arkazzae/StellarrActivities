@@ -161,14 +161,15 @@ rules[M.ice] = rules[M.snow] = thaw;
 rules[M.steam] = (w, i, t, p) => {
   const boiling = boilingAt(p);
   if (t < 0) {
-    w.waterLatent(i, M.rime, 0, WATER_SUBLIME, -1);
+    w.waterLatent(i, M.rime, 0, WATER_SUBLIME, -1, -.6);
   } else if (t < boiling - 6) {
     let rain = t < 45 || w.air.heat[w.air.map[i]] < 10;
     if (!rain) for (let side = 0; side < 4; side++) {
       const j = w.neighbour(i, side);
       if (j >= 0 && w.kind[j] && phase[w.kind[j]] !== 'gas' && w.temp[j] < boiling - 6) { rain = true; break; }
     }
-    if (rain) w.waterLatent(i, M.water, boiling, WATER_BOIL, -1);
+    // Rain gives back the pressure the boiling made.
+    if (rain) w.waterLatent(i, M.water, boiling, WATER_BOIL, -1, -.6);
   }
 };
 rules[M.lava] = (w, i, _t, p) => {
@@ -195,8 +196,7 @@ rules[M.lava] = (w, i, _t, p) => {
   if (i >= w.width && !w.kind[i - w.width]) {
     const a = w.air.map[i];
     // Hot rock stirs an updraft only where there is weight to rise against.
-    if (!w.weightlessAt(i)) w.air.nudgeV(a, -.035, -2, Infinity);
-    w.air.push(a, .012);
+    if (!w.weightlessAt(i)) w.air.rise(a, -.035, -2, Infinity);
   }
 };
 rules[M.battery] = (w, i, t) => {
@@ -221,7 +221,7 @@ rules[M.oil] = (w, i, t, p) => {
 rules[M.oilVapour] = (w, i, t, p) => {
   if (kindles(w, i, t, 300)) { w.kindle(i, KINDLE_DUST_FLASH); return; }
   if (p > 3) { w.changeType(i, M.oil, t); return; }
-  phaseChange(w, i, M.oil, oilBoilsAt(p) - 5, 8, -1, -.3);
+  phaseChange(w, i, M.oil, oilBoilsAt(p) - 5, 8, -1, -.4);
 };
 rules[M.fire] = (w, i, t) => {
   if (t >= FIRE_IONIZATION) {
@@ -231,8 +231,7 @@ rules[M.fire] = (w, i, t) => {
   if (t < 145) w.changeType(i, w.meltProduct[i] === M.hydrogen ? M.steam : M.smoke, t);
   else {
     const a = w.air.map[i];
-    if (!w.weightlessAt(i)) w.air.nudgeV(a, -.07, -3, Infinity);
-    w.air.push(a, .015);
+    if (!w.weightlessAt(i)) w.air.rise(a, -.07, -3, Infinity);
   }
 };
 // Real smoke auto-ignition near 625 °C; a dying flame stays below it.
@@ -325,10 +324,10 @@ rules[M.solidNitrogen] = (w, i) => {
   phaseChange(w, i, M.liquidNitrogen, -210, 10, 1);
 };
 rules[M.liquidNitrogen] = (w, i, t, p) => {
-  if (!phaseChange(w, i, M.solidNitrogen, -210, 10, -1)) phaseChange(w, i, M.nitrogen, -196 + p, 38, 1, 0.38);
+  if (!phaseChange(w, i, M.solidNitrogen, -210, 10, -1)) phaseChange(w, i, M.nitrogen, -196 + p, 38, 1, .35);
 };
 rules[M.nitrogen] = (w, i, t, p) => {
-  phaseChange(w, i, M.liquidNitrogen, -196 + p, 38, -1, -0.32);
+  phaseChange(w, i, M.liquidNitrogen, -196 + p, 38, -1, -.35);
 };
 // A flame within two cells: TPT's fire reaches that far for what burns.
 // Two cells away it must see through: the cell between is not a solid, so
@@ -352,7 +351,7 @@ rules[M.liquidOxygen] = (w, i, t, p) => {
   phaseChange(w, i, M.oxygen, -183 + p, 35, 1, 0.35);
 };
 rules[M.oxygen] = (w, i, t, p) => {
-  if (phaseChange(w, i, M.liquidOxygen, -183 + p, 35, -1, -0.3)) return;
+  if (phaseChange(w, i, M.liquidOxygen, -183 + p, 35, -1, -.35)) return;
   const flame = find(w, i, M.fire);
   if (flame >= 0) {
     w.life[flame] = Math.min(200, w.life[flame] + 8);
@@ -363,7 +362,7 @@ rules[M.dryIce] = (w, i, t, p) => {
   phaseChange(w, i, M.co2, -78.5 + p, 52, 1, 0.45);
 };
 rules[M.co2] = (w, i, t, p) => {
-  if (phaseChange(w, i, M.dryIce, -78.5 + p, 52, -1, -0.4)) return;
+  if (phaseChange(w, i, M.dryIce, -78.5 + p, 52, -1, -.45)) return;
   const fire = find(w, i, M.fire);
   if (fire >= 0) {
     w.changeType(fire, M.smoke, Math.min(90, w.temp[fire]));
@@ -374,7 +373,7 @@ rules[M.co2] = (w, i, t, p) => {
   if (water >= 0) {
     w.changeType(water, M.soda, (w.temp[water] * capacity[M.water] + t) / (capacity[M.water] + 1));
     w.set(i, M.empty);
-    vent(w, i, -0.1);
+    vent(w, i, -.22); // what the soda gives back when it degasses
   }
 };
 const POWDER = Uint8Array.from(materials, m => m.phase === 'powder' ? 1 : 0);
@@ -466,7 +465,7 @@ const absorb: Rule = (w, i, t, p) => {
         const top = w.roomAbove(i);
         if (top >= 0) hole = w.openRoomAbove(i, top);
         // Packed in all round: the vapour can only press on its prison.
-        else if (t > 101) vent(w, i, .05);
+        else if (t > boilingAt(p)) vent(w, i, .05);
       }
       if (hole >= 0) {
         const vapour = t > 101;
@@ -474,7 +473,7 @@ const absorb: Rule = (w, i, t, p) => {
         if (vapour) {
           // The escaping vapour pays its 12-unit boiling debt off the sponge.
           w.temp[i] -= WATER_BOIL / w.capacityAt(i);
-          vent(w, i, 0.25);
+          vent(w, i, .6);
         }
         w.set(hole, vapour ? M.steam : M.water, t);
       }
@@ -810,9 +809,8 @@ rules[M.insulator] = (w, i) => {
 
 // Plasma does not fall back into fire as it cools: with no fuel behind it,
 // it fades at the end of its life (noble-gas plasma back into the gas).
-rules[M.plasma] = (w, i) => {
-  vent(w, i, .03);
-};
+// Its pressure comes from the heat it gives the air (PV), like a flame's.
+rules[M.plasma] = () => {};
 
 rules[M.platinum] = (w, i, t) => {
   // Catalysis after TPT's PTNM. Unpowered, it joins hydrogen and oxygen at
@@ -822,6 +820,7 @@ rules[M.platinum] = (w, i, t) => {
     if (o >= 0) {
       w.changeType(h, M.distilled, w.temp[h] + 5);
       w.changeType(o, M.distilled, w.temp[o] + 5);
+      vent(w, i, -.3); // two cells of gas gone, what electrolysis gave
       return;
     }
   }
