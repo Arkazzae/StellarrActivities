@@ -106,7 +106,7 @@ export const materials: Definition[] = [
   { name: 'Suchy lód', phase: 'solid', density: 8, conduct: 0.03, temperature: -92,
     colors: ['#94a9b3', '#aabec8', '#c1d4dd', '#e9f2f2'], info: 'Podczas sublimacji pobiera ciepło i uwalnia ciężki gaz.' },
   { name: 'Woda gazowana', phase: 'liquid', density: 4, conduct: 0.18, temperature: 20,
-    colors: ['#256884', '#3c859c', '#54a3b4', '#a4dae2'], info: 'Ciepło i spadek ciśnienia przyspieszają wydzielanie rozpuszczonego CO₂.' },
+    colors: ['#256884', '#3c859c', '#54a3b4', '#a4dae2'], info: 'Ciepło i spadek ciśnienia przyspieszają wydzielanie rozpuszczonego CO₂. Wrzucone ziarno wywołuje musowanie, które obejmuje całe naczynie. Wrze jak woda.' },
   { name: 'Śnieg', phase: 'powder', density: 1.7, conduct: 0.05, temperature: -9,
     colors: ['#adc7d7', '#c1d6e0', '#d6e6ea', '#f0f9fa'], info: 'Lekki osad. Topnieje przy ogrzaniu, a w kontakcie z solą tworzy solankę.' },
   { name: 'Szron', phase: 'solid', density: 2, conduct: 0.12, temperature: -17,
