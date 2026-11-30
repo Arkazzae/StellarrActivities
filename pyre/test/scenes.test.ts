@@ -123,10 +123,10 @@ test('little planet: the grains drift to the core of the weightless cage and pil
   assert.ok(heap > 15, 'outside, under weight, the sand piles in its cup');
 });
 
-test('compressor: both cylinders keep cycling on their pressure sensors alone', () => {
+test('compressor: every cylinder keeps cycling on their pressure sensors alone', () => {
   const w = chamber('piston');
   const co2 = count(w, M.co2), frame = count(w, M.frame);
-  const rams = [96 * W + 184, 96 * W + 264], flips = [0, 0], last = rams.map(i => w.content[i]);
+  const rams = [159, 203, 247, 291].map(x => 96 * W + x), flips = [0, 0, 0, 0], last = rams.map(i => w.content[i]);
   advance(w, 500, () => rams.forEach((i, k) => { if (w.content[i] !== last[k]) { flips[k]++; last[k] = w.content[i]; } }));
   for (const n of flips) assert.ok(n >= 3, `each ram has turned round at least three times (${flips})`);
   assert.equal(count(w, M.co2), co2, 'not a breath of gas escapes a cylinder');

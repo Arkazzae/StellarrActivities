@@ -211,6 +211,13 @@ function density(world: World) {
   // Sand and gravel share one stream, so the heavier gravel visibly sinks
   // through the sand; magnesium (as dense as water) comes to rest on the
   // water under the oil; sawdust floats on top of it all.
+  // Starter beds, so the tower shows its layers from the first frame.
+  s.each(L + 2, B - 12, R - 2, B - 2, (x, y, i) => {
+    const d = Math.abs(x - 205);
+    if (y >= B - 2 - Math.max(0, 10 - d / 4)) world.set(i, y > B - 6 - Math.max(0, 6 - d / 4) ? M.gravel : M.sand);
+  });
+  s.each(214, 132, 254, 147, (x, y, i) => { if (y >= 147 - Math.max(0, 6 - Math.abs(x - 234) / 3)) world.set(i, M.magnesium); });
+  s.each(240, 80, 276, 97, (x, y, i) => { if (y >= 97 - Math.max(0, 5 - Math.abs(x - 258) / 3) && !world.kind[i]) world.set(i, M.sawdust); });
   s.emitter(204, 10, M.sand, 9);
   s.emitter(205, 10, M.gravel, 13);
   s.emitter(234, 10, M.magnesium, 22);
@@ -218,18 +225,17 @@ function density(world: World) {
 }
 
 // ---- Obieg wody ----------------------------------------------------------------
-// A sealed terrarium: a sea on the left, a stone mountain on the right. A
-// heater under the sea floor, held below a few hundred degrees by a PTC
-// thermistor, keeps the sea simmering. The steam rises and spreads under the
-// lid; over the sea the lid is laboratory wall that takes no heat, over the
-// mountain it is a cold metal plate, so the cloud rains out over the land.
-// The rain runs down the mountain back into the sea, and wears a little
-// sand and gravel off the rock on the way. No water enters or leaves.
+// A sealed terrarium: a warm sea at the foot of a stone mountain. A heater
+// under the sea floor, held below a few hundred degrees by a PTC thermistor,
+// keeps the sea simmering. The steam climbs, cools under the cold metal lid
+// over the sea and falls back as rain. No water enters or leaves. (Pyre's
+// air carries vapour sideways only by diffusion, so the cloud does not drift
+// over the mountain: the rain falls where the sea gave the steam up.)
 function cycle(world: World) {
   const s = new Sketch(world);
   const L = 40, R = 408, T = 72, B = 212;
   s.fill(L, T, R, T + 1, M.wall);
-  s.fill(204, T, R, T + 1, M.metal);
+  s.fill(L, T, 204, T + 1, M.metal);
   s.fill(L, B - 1, R, B, M.wall);
   s.fill(L, T, L + 1, B, M.wall);
   s.fill(R - 1, T, R, B, M.wall);
@@ -390,6 +396,11 @@ function stabilizer(world: World) {
   s.ring(L, T, R, B, M.gravWall);
   s.ring(L - 1, T - 1, R + 1, B + 1, M.gravWall);
   const cx = 224, cy = 126;
+  // A starter planet: water round a rocky core.
+  s.each(cx - 10, cy - 10, cx + 10, cy + 10, (x, y, i) => {
+    const r = (x - cx + .5) * (x - cx + .5) + (y - cy + .5) * (y - cy + .5);
+    if (r < 100) world.set(i, r < 30 ? M.gravel : r < 60 ? M.sand : M.water);
+  });
   s.fill(cx - 2, cy - 2, cx + 1, cy + 1, M.gravPump, 300);
   s.spark(cx, cy);
   // Six feeds on a ring round the core, so the planet grows from all sides;
@@ -405,19 +416,19 @@ function stabilizer(world: World) {
 }
 
 // ---- Tłok i sprężarka ---------------------------------------------------------
-// Two sealed cylinders with a pool of heavy CO₂ at the foot of each and a
+// Four sealed cylinders with a pool of heavy CO₂ at the foot of each and a
 // ram of pistons in each head. Two pressure sensors in the head run each
 // cylinder with no hand on it: while it is below +0.1 the low one pulses
 // krzem P and the ram walks down; when the ram crushes the gas against the
 // floor and the pressure passes +0.5 the high one pulses krzem N and the
 // ram reels home. The pressure leaks away and the low sensor calls again —
-// a compressor that keeps cycling, the two cylinders out of step. The head
+// a compressor that keeps cycling, the cylinders out of step. The head
 // row shares its air block with the bore, and the ram is half the bore
 // wide, so the sensors and the gates read the gas, not the cold wall.
 function compressor(world: World) {
   const s = new Sketch(world);
   const T = 92, B = 145;
-  const cylinder = (x0: number, extended: boolean) => {
+  const cylinder = (x0: number, beam: number, running: boolean) => {
     const x1 = x0 + 35; // walls 2 thick around a 32-wide bore aligned to the air grid
     s.fill(x0, T, x1, T + 3, M.wall);
     s.fill(x0, B - 1, x1, B, M.wall);
@@ -426,7 +437,7 @@ function compressor(world: World) {
     const row = T + 4, ram0 = x0 + 10, ram1 = x0 + 25;
     s.fill(x0 + 2, row, x1 - 2, row, M.wall);
     s.fill(ram0, row, ram1, row, M.piston);
-    s.fill(ram0, row + 1, ram1, row + (extended ? 28 : 12), M.frame);
+    s.fill(ram0, row + 1, ram1, row + beam, M.frame);
     s.put(ram0 - 1, row, M.pSilicon);
     s.put(ram1 + 1, row, M.nSilicon);
     // Setpoints are housing temperatures: (t − 20) × 0.05 j.u.
@@ -434,10 +445,13 @@ function compressor(world: World) {
     world.content[low] = 1; // below-threshold mode
     s.put(ram1 + 2, row, M.pressureSensor, 30); // +0.5 j.u., above-threshold mode
     s.pour(x0 + 2, 128, x1 - 2, B - 2, M.co2);
-    if (extended) s.spark(ram0, row);
+    if (running) s.spark(ram0, row);
   };
-  cylinder(166, false);
-  cylinder(246, true);
+  // Four cylinders, started at different points of the stroke.
+  cylinder(142, 12, false);
+  cylinder(186, 28, true);
+  cylinder(230, 20, true);
+  cylinder(274, 14, false);
 }
 
 const BUILDERS: Record<Exclude<Scene, 'empty'>, (world: World) => void> = {
