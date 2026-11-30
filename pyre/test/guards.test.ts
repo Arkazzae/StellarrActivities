@@ -529,3 +529,28 @@ test('brine boils near 110 °C, not at water\'s 100', () => {
   for (let n = 0; n < 20; n++) { const b = w.kind.indexOf(M.brine); w.temp[b >= 0 ? b : 0] = 106; w.step(); }
   assert.equal(count(w, M.steam), 0, 'held at 106 °C it does not boil');
 });
+
+test('salt melts ice below zero into brine and is used up; brine melts ice into fresh water', () => {
+  const held = (a: Material, b: Material) => {
+    const w = new World(2, 1);
+    w.set(0, a, -10); w.set(1, b, -10);
+    w.air.heat.fill(-10);
+    for (let n = 0; n < 200; n++) { w.temp[0] = Math.max(w.temp[0], -10); w.temp[1] = Math.max(w.temp[1], -10); w.step(); }
+    return [w.kind[0], w.kind[1]];
+  };
+  assert.deepEqual(held(M.ice, M.salt), [M.brine, M.empty], 'at −10 °C the salt melts the ice and goes into it');
+  assert.deepEqual(held(M.ice, M.brine), [M.water, M.brine], 'brine melts the ice beside it; the salt stays in the brine');
+  assert.deepEqual(held(M.snow, M.brine), [M.water, M.brine], 'and the snow');
+});
+
+test('ice crushes into snow under sustained pressure, and the snow remembers what water it was', () => {
+  const w = onFloor(M.ice, -30); // frozen brine holds only below −21 °C
+  w.meltProduct[27] = M.brine;
+  w.air.heat.fill(-30);
+  holdPressure(w, 27, 1, 3);
+  assert.equal(w.kind[27], M.snow, 'TPT ICEI gives way past 0.8');
+  assert.equal(w.meltProduct[27], M.brine, 'frozen brine crushes into brine snow');
+  const calm = onFloor(M.ice, -10);
+  holdPressure(calm, 27, .5, 3);
+  assert.equal(calm.kind[27], M.ice, 'light pressure does not');
+});

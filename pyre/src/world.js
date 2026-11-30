@@ -26,7 +26,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 29;
+export const SIM_REVISION = 30;
                                                                                     
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -1566,7 +1566,9 @@ export class World {
         this.content[i] = feed;
         return;
       }
-      if (type === M.ice && jump > 1.15 && this.meltProduct[i] === 0) { this.changeType(i, M.snow, t); return; }
+      // A shock, or a sustained push past TPT ICEI's 0.8, crushes ice into
+      // snow that remembers which water it froze from.
+      if (type === M.ice && (jump > 1.15 || pressure > .8)) { this.waterPhase(i, M.snow, t); return; }
     }
     reactSubstance(this, i, type            , t, localPressure);
   }
