@@ -26,7 +26,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 46;
+export const SIM_REVISION = 47;
 export interface Emitter { x: number; y: number; material: Material; every: number }
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -1540,18 +1540,22 @@ export class World {
       if (gate >= 0) this.setCluster(i, type, gate === 1 ? 0 : 1);
       const threshold = type === M.tempSensor ? t : (t - 20) * .05;
       const above = this.content[i] === 0;
-      let fire = false;
+      let fire = false, sampled = false;
       for (let side = 0; side < 4 && !fire; side++) {
         const j = this.neighbour(i, side);
         if (j < 0) continue;
         const k = this.kind[j];
+        // Walls, shields, other instruments and the wiring a sensor feeds
+        // or is trimmed through are not what it measures.
         if (k === M.wall || k === M.gravWall || k === M.insulator || k === M.tempSensor ||
-          k === M.pressureSensor || k === M.photocell) continue;
+          k === M.pressureSensor || k === M.photocell || k === M.wire || k === M.pSilicon ||
+          k === M.nSilicon || k === M.switch) continue;
         const sample = !k ? (type === M.tempSensor ? this.air.heat[this.openAir(i, j)] : this.air.pressure[this.openAir(i, j)])
           : type === M.tempSensor ? this.temp[j] : this.pressureAt(j);
+        sampled = true;
         fire = above ? sample > threshold : sample < threshold;
       }
-      if (!fire) {
+      if (!sampled) {
         // Nothing but skipped components around: fall back to the sensor's own
         // air block, so a probe buried in the wall still reads the room.
         const sample = type === M.tempSensor ? this.air.heat[a] : this.air.pressure[a];
