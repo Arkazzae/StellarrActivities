@@ -899,3 +899,23 @@ test('a vine climbs a dotted trellis: wood at a diagonal counts', () => {
   advance(w, 2000);
   assert.ok(count(w, M.vine) >= 4, `the vine followed the dots (${count(w, M.vine)} cells)`);
 });
+
+test('freeze powder ice keeps cooling and freezes the water around it; warm or pressed powder gives out', () => {
+  const W = 15, w = new World(W, W);
+  for (let i = 0; i < W * W; i++) w.set(i, M.water, 5);
+  w.air.heat.fill(5);
+  w.set(7 * W + 7, M.freezePowder);
+  let coldest = Infinity;
+  for (let n = 0; n < 200; n++) { w.step(); for (let i = 0; i < W * W; i++) if (w.kind[i] === M.ice) coldest = Math.min(coldest, w.temp[i]); }
+  assert.ok(count(w, M.ice) > 12, `the frost runs on through the water (TPT FRZW): ${count(w, M.ice)} cells of ice from a grain worth 8`);
+  assert.ok(coldest < -60, `and its ice keeps getting colder (${coldest.toFixed(0)} °C)`);
+  const warm = new World(3, 3);
+  warm.set(4, M.freezePowder, 30);
+  warm.air.heat.fill(30);
+  advance(warm, 30);
+  assert.equal(count(warm, M.freezePowder), 0, 'above 0 °C it loses its cold and gives out');
+  const pressed = new World(3, 3);
+  pressed.set(4, M.freezePowder);
+  for (let n = 0; n < 2; n++) { pressed.air.pressure.fill(2); pressed.step(); }
+  assert.equal(count(pressed, M.freezePowder), 0, 'pressed past 1.8 it crushes into snow (TPT FRZZ)');
+});
