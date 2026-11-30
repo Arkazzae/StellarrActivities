@@ -144,3 +144,67 @@ test('compressor: every cylinder keeps cycling on its pressure sensors alone', (
   assert.equal(count(w, M.co2), co2, 'not a breath of gas escapes a cylinder');
   assert.equal(count(w, M.frame), frame, 'the beams stay whole');
 });
+
+const mean = (a: number[]) => a.reduce((s, v) => s + v, 0) / a.length;
+
+test('antipowder: it runs up the hourglass neck, and the warm stabiliser throws it out', () => {
+  const w = chamber('antipowder');
+  let rising = 0;
+  advance(w, 300, () => { if (cells(w, M.antiPowder).some(([x, y]) => x >= 166 && x <= 174 && y > 50 && y < 120)) rising++; });
+  assert.ok(rising > 250, `a stream of antipowder climbs through the neck (${rising} of 300 steps)`);
+  const hanging = cells(w, M.antiPowder).filter(([x, y]) => x > 132 && x < 208 && y < 60).length;
+  const heap = cells(w, M.sand).filter(([x, y]) => x > 26 && x < 102 && y > 190).length;
+  assert.ok(hanging > 200, `it hangs from the top of its hourglass (${hanging})`);
+  assert.ok(heap > 400, `while the sand piles at the bottom of the other (${heap})`);
+  const r = ([x, y]: [number, number]) => Math.hypot(x - 332, y - 126);
+  const inCage = ([x, y]: [number, number]) => x > 278 && x < 386 && y > 72 && y < 180;
+  const sand = cells(w, M.sand).filter(inCage).map(r), anti = cells(w, M.antiPowder).filter(inCage).map(r);
+  assert.ok(mean(sand) < 15, `the sand gathers round the core (${mean(sand).toFixed(1)})`);
+  assert.ok(mean(anti) > 40 && Math.min(...anti) > 20, `the antipowder is thrown out to the walls (${mean(anti).toFixed(1)})`);
+});
+
+test('fireworks: the fuse burns as one slow front and the mortars keep bursting', () => {
+  const w = chamber('fireworks');
+  const fuse = count(w, M.fusePowder);
+  let bursts = 0, sparks = 0, front = 0, stray = 0;
+  advance(w, 300, () => {
+    const now = count(w, M.spark);
+    if (now > sparks + 10) bursts++;
+    sparks = now;
+    let glowing = 0;
+    w.kind.forEach((k, i) => {
+      if (k === M.fusePowder && w.life[i]) glowing++;
+      if (k === M.fire && i % W > 152) stray++;
+    });
+    front = Math.max(front, glowing);
+  });
+  const burnt = fuse - count(w, M.fusePowder);
+  assert.ok(burnt > 15 && burnt < 45, `about a cell every eleven steps (${burnt} in 300)`);
+  assert.equal(front, 1, 'only one cell glows at a time: the glow never runs ahead');
+  assert.ok(bursts >= 5, `shells keep bursting over the columns (${bursts})`);
+  assert.equal(stray, 0, 'no flame reaches the stage');
+});
+
+test('crystal grotto: the stalagmites grow towards the drips and the water does not pile up', () => {
+  const w = chamber('crystals');
+  const tops = () => [78, 126, 164, 284, 322, 370].map(x => Math.min(...cells(w, M.quartz).filter(([cx]) => Math.abs(cx - x) <= 12).map(([, y]) => y)));
+  const before = tops(), quartz = count(w, M.quartz);
+  advance(w, 300);
+  const after = tops();
+  assert.ok(count(w, M.quartz) > quartz + 150, `the drops become quartz (${quartz} → ${count(w, M.quartz)})`);
+  assert.ok(after.every((y, k) => y < before[k]), `every stalagmite grew taller (${before} → ${after})`);
+  const needles = Math.min(...cells(w, M.quartz).filter(([x]) => x > 186 && x < 262).map(([, y]) => y));
+  assert.ok(needles <= 216, `the needles in the pool reach its surface (row ${needles})`);
+  assert.ok(count(w, M.water) < 400, `the drains take the fresh water (${count(w, M.water)})`);
+});
+
+test('garden: seeds on the damp bed grow into trees and the vine climbs its tower', () => {
+  const w = chamber('garden');
+  const vine = count(w, M.vine), wood = count(w, M.wood);
+  advance(w, 400);
+  const crown = (x: number) => cells(w, M.plant).filter(([cx, cy]) => Math.abs(cx - x) <= 14 && cy > 150 && cy < 212).length;
+  assert.ok(crown(84) > 20 && crown(364) > 20, `the two seeds on the bed grew crowns (${crown(84)}, ${crown(364)})`);
+  assert.ok(count(w, M.wood) > wood + 20, 'with wooden trunks and branches');
+  assert.ok(count(w, M.vine) > vine + 60, `the vine spreads over the lattice (${vine} → ${count(w, M.vine)})`);
+  assert.equal(cells(w, M.vine).filter(([x]) => x > 64).length, 0, 'and has not reached the arch yet: that takes minutes');
+});

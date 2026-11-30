@@ -75,7 +75,9 @@ export const pl = {
   scenes: {
     section: 'Przekrój wulkanu', density: 'Wieża gęstości', cycle: 'Obieg wody',
     circuit: 'Grzałka z termistorem', optics: 'Pierścień światła', electrolysis: 'Elektroliza',
-    stabilizer: 'Mała planeta', piston: 'Sprężarka', empty: 'Pusta komora',
+    stabilizer: 'Mała planeta', piston: 'Sprężarka', antipowder: 'Antypył',
+    fireworks: 'Pokaz fajerwerków', crystals: 'Grota kryształów', garden: 'Ogród',
+    empty: 'Pusta komora',
   },
   picker: {
     experiments: 'Eksperymenty', other: 'Inne', current: 'obecna',
@@ -98,6 +100,10 @@ export const pl = {
     electrolysis: 'Bateria pod zbiornikiem pulsuje przez platynowe płytki i rozkłada wodę destylowaną na dwa razy więcej wodoru niż tlenu. Pęcherzyki zbierają się w szklanych dzwonach i wypychają z nich wodę, a zawory pływakowe dolewają świeżej. Gdy dzwon się zapełni, podpal gaz iskrą i zobacz, co z niego zostanie.',
     stabilizer: 'Klatka z ekranu grawitacyjnego odcina ciężar, a ciepłe stabilizatory w środku przyciągają wszystko, co w niej jest. Sześć źródeł wokół rdzenia wypuszcza piasek, wodę i żwir, które dryfują do środka i oblepiają małą planetę. Obok, w zwykłej grawitacji, ten sam piasek usypuje kopczyk. Schłodź stabilizatory poniżej zera, a przyciąganie zmieni się w odpychanie.',
     piston: 'Cztery szczelne cylindry z CO₂ i rzędem tłoków w każdej głowicy. Czujniki ciśnienia same nimi sterują: przy niskim ciśnieniu krzem P wysuwa tłoczysko, przy wysokim krzem N je cofa. Włącz widok ciśnienia (3) i patrz, jak cylindry pompują, a potem wytnij gumką dziurę w ścianie jednego z nich: ciśnienie ucieknie przez nią i tłok utknie na dole.',
+    antipowder: 'Dwie jednakowe klepsydry. W lewej piasek przesypuje się w dół, w prawej antypył płynie przez szyjkę w górę i zwisa u góry odwróconym kopczykiem. Obok, w klatce bez ciężaru, ciepły stabilizator trzyma kulę piasku, a antypył odpycha promieniami aż do ścian. Schłodź stabilizator poniżej zera, a piasek i antypył zamienią się miejscami.',
+    fireworks: 'Długi lont pełznie rowkami tablicy komórka po komórce, przeskakuje jednokomórkowe przerwy, a po kilku minutach odpala szczyptę prochu. Na kolumnach obok moździerze same się ładują: iskrownik na dnie lufy zapala pocisk, który wylatuje i rozpryskuje się w iskry jednego koloru. Postaw obok moździerza coś drewnianego i zobacz, co zrobią z tym iskry.',
+    crystals: 'Ze sklepienia jaskini kapie solanka. Każda kropla, którą zabierze kryształ kwarcu, dokłada mu komórkę i zostawia słodką wodę, więc stalagmity rosną ku kroplom, każdy w kolorze swojego zarodka. Reszta solanki spływa do jeziorka, w którym igły kwarcu sięgają tafli. Dosyp do jeziorka pyłu kwarcowego i patrz, jak odrasta z niego kryształ.',
+    garden: 'Pnącze z lewej wieży oplata kratownicę, przechodzi po łuku i po kilku minutach dociera do prawej wieży. Na grządkę co jakiś czas spada nowe nasiono: pije wodę z wilgotnej gleby, chwilę czeka i wyrasta w rozgałęzione drzewko. Rzuć własne nasiono i podlej je kilkoma kroplami wody: im więcej wypije, tym większe wyrośnie drzewo.',
     empty: 'Czysta komora z samą ramą. Zbuduj własny eksperyment od zera.',
   },
   settings: {

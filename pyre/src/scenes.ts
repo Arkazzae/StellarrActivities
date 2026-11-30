@@ -10,6 +10,10 @@ export const scenes = [
   ['electrolysis', 'Elektroliza'],
   ['stabilizer', 'Mała planeta'],
   ['piston', 'Sprężarka'],
+  ['antipowder', 'Antypył'],
+  ['fireworks', 'Pokaz fajerwerków'],
+  ['crystals', 'Grota kryształów'],
+  ['garden', 'Ogród'],
   ['empty', 'Pusta komora'],
 ] as const;
 export type Scene = typeof scenes[number][0];
@@ -457,8 +461,233 @@ function compressor(world: World) {
   cylinder(274, 14, false);
 }
 
+// ---- Antypył ------------------------------------------------------------------
+// Two hourglasses on wooden stands. In the left one sand runs down through
+// the neck as usual; the right one stands the same way up, yet its
+// antipowder runs from the bottom bulb up through the neck and hangs from
+// the top as an upside-down heap. A feed in each full bulb keeps it topped
+// up, an overflow drain at its fill line takes the surplus, and drains at
+// the far end of the other bulb stop the heap at its size. On the right,
+// a weightless cage with a warm stabiliser in its heart: the sand and the
+// antipowder its feeds release part ways, the sand gathering into a ball
+// round the core and the antipowder pushed off into the corners.
+function antipowder(world: World) {
+  const s = new Sketch(world);
+  const hourglass = (cx: number, grain: Material) => {
+    const top = 24, bottom = 228, neck = 126, half = 102, bulb = 38;
+    // Half-width of the bore: rounded bulbs pinched to a one-cell neck.
+    const reach = (y: number) => {
+      const t = Math.abs(y - neck) / half;
+      const g = t < .6 ? 1 - ((.6 - t) / .6) * ((.6 - t) / .6) : 1 - ((t - .6) / .4) * ((t - .6) / .4) * .3;
+      return bulb * g;
+    };
+    const inside = (x: number, y: number) => y >= top && y <= bottom && Math.abs(x - cx) <= reach(y);
+    s.each(cx - bulb - 3, top - 2, cx + bulb + 3, bottom + 2, (x, y, i) => {
+      if (inside(x, y)) return;
+      for (let dy = -2; dy <= 2; dy++)
+        for (let dx = -2; dx <= 2; dx++)
+          if (inside(x + dx, y + dy)) { world.set(i, M.glass); return; }
+    });
+    // The wooden stand: caps and two posts.
+    s.fill(cx - bulb - 8, top - 8, cx + bulb + 8, top - 3, M.wood);
+    s.fill(cx - bulb - 8, bottom + 3, cx + bulb + 8, bottom + 8, M.wood);
+    s.fill(cx - bulb - 8, top - 2, cx - bulb - 6, bottom + 2, M.wood);
+    s.fill(cx + bulb + 6, top - 2, cx + bulb + 8, bottom + 2, M.wood);
+    // The full bulb (top for sand, bottom for antipowder) and a small heap
+    // already in the other one.
+    const up = grain === M.antiPowder;
+    s.each(cx - bulb, top, cx + bulb, bottom, (x, y, i) => {
+      if (!inside(x, y)) return;
+      const d = up ? neck - y : y - neck; // distance from the neck into the heap's bulb
+      const full = up ? y > neck + 8 && y < neck + 78 : y < neck - 8 && y > neck - 78;
+      const heap = d > 0 && Math.abs(d) > half - 14 + Math.abs(x - cx) / 3 - 10;
+      if (full || heap) world.set(i, grain);
+    });
+    // Feed at the outer end of the full bulb, overflow at its fill line,
+    // and drains in the far corners of the other bulb.
+    const sign = up ? 1 : -1;
+    s.emitter(cx - 6, neck + sign * 96, grain, 2);
+    s.emitter(cx + 6, neck + sign * 96, grain, 2);
+    for (const side of [-1, 1]) {
+      s.put(cx + side * Math.floor(reach(neck + sign * 80)), neck + sign * 80, M.drain);
+      s.put(cx + side * Math.floor(reach(neck - sign * 100)), neck - sign * 100, M.drain);
+    }
+  };
+  hourglass(64, M.sand);
+  hourglass(170, M.antiPowder);
+  // The weightless cage.
+  const L = 278, R = 386, T = 72, B = 180, cx = 332, cy = 126;
+  s.ring(L, T, R, B, M.gravWall);
+  s.ring(L + 1, T + 1, R - 1, B - 1, M.gravWall);
+  s.fill(cx - 2, cy - 2, cx + 1, cy + 1, M.gravPump, 300);
+  s.spark(cx, cy);
+  // A ball of sand already held round the core.
+  s.each(cx - 16, cy - 16, cx + 15, cy + 15, (x, y, i) => {
+    const r = (x - cx + .5) * (x - cx + .5) + (y - cy + .5) * (y - cy + .5);
+    if (r < 200 && !world.kind[i]) world.set(i, M.sand);
+  });
+  // Eight antipowder feeds just off the ball: every grain is thrown out to
+  // the cage, whose inner face is lined with drains that take only
+  // antipowder. Two slow sand feeds further out show the same pull drawing
+  // sand in.
+  for (const [dx, dy] of [[24, 0], [17, 17], [0, 24], [-17, 17], [-24, 0], [-17, -17], [0, -24], [17, -17]])
+    s.emitter(cx + dx, cy + dy, M.antiPowder, 2);
+  s.each(L + 2, T + 2, R - 2, B - 2, (x, y, i) => {
+    if (x !== L + 2 && x !== R - 2 && y !== T + 2 && y !== B - 2) return;
+    world.set(i, M.drain);
+    world.meltProduct[i] = M.antiPowder;
+  });
+  s.emitter(cx - 38, cy - 30, M.sand, 60);
+  s.emitter(cx + 40, cy + 28, M.sand, 60);
+}
+
+// ---- Pokaz fajerwerków ---------------------------------------------------------
+// A long fuse winds down a board of stone shelves inside a dark housing, row
+// by row, glowing a cell at a time and jumping the one-cell gaps left in it:
+// the countdown. Its last cell flares into a pinch of gunpowder, which goes
+// off with a bang. Meanwhile the mortars on the stepped stage keep firing:
+// each drops its own shell to the foot of the bore, where an igniter of
+// sparks lights it (a spark sinks and goes out, so unlike a flame it never
+// blocks the bore), and the shell climbs out and bursts into sparks of one
+// colour.
+function fireworks(world: World) {
+  const s = new Sketch(world);
+  const tone = strata(world, .05);
+  // The ground.
+  s.fill(8, 232, 439, 243, M.rock, 20, tone);
+  // The fuse board, housed in the dark wall so the falling sparks never
+  // reach it.
+  const L = 14, R = 150, T = 100, B = 231;
+  s.fill(L, T, R, T + 1, M.wall);
+  s.fill(L, T, L + 1, B, M.wall);
+  s.fill(R - 1, T, R, B, M.wall);
+  // Each row of fuse lies in a stone groove, a shelf under it and a cover
+  // over it: on an open shelf the updraft of its own flares would blow the
+  // grains apart into gaps too wide for the glow. The rows run left and
+  // right in turn, joined by short fuse columns in stone slots.
+  const rows = 7, pitch = 16, first = T + 13, lo = L + 6, hi = R - 6;
+  for (let k = 0; k < rows; k++) {
+    const y = first + k * pitch;
+    const rightward = k % 2 === 0, end = rightward ? hi : lo;
+    const into = k ? (rightward ? lo : hi) : -1; // where the column from above comes in
+    s.fill(L + 2, y + 1, R - 2, y + 1, M.rock);
+    s.fill(L + 2, y - 1, R - 2, y - 1, M.rock);
+    if (into >= 0) s.put(into, y - 1, M.fusePowder);
+    // The fuse; every 23rd cell is left out, a gap the glow jumps.
+    s.each(lo, y, hi, y, (x, _y, i) => { if ((x - L) % 23 !== 11) world.set(i, M.fusePowder); });
+    // Close the groove beyond the fuse's ends.
+    s.fill(L + 2, y, lo - 1, y, M.rock);
+    s.fill(hi + 1, y, R - 2, y, M.rock);
+    if (k === rows - 1) {
+      // The last row ends in a pinch of gunpowder instead.
+      s.fill(hi + 1, y, hi + 4, y, M.gunpowder);
+      break;
+    }
+    // The column down to the next row, through a hole in the shelf.
+    s.fill(end - 1, y + 1, end + 1, y + pitch - 1, M.rock);
+    s.fill(end, y + 1, end, y + pitch - 1, M.fusePowder);
+  }
+  // The match: the first cell of the top row is already glowing.
+  s.put(lo, first, M.fusePowder, 450);
+  // Mortars: short ceramic tubes on stone columns of different heights,
+  // each with a shell feed and a spark igniter at the foot of the bore.
+  const mortar = (x: number, floor: number, every: number) => {
+    s.fill(x - 4, floor + 1, x + 4, 231, M.rock, 20, tone);
+    s.fill(x - 3, floor - 9, x - 2, floor, M.ceramic);
+    s.fill(x + 2, floor - 9, x + 3, floor, M.ceramic);
+    s.emitter(x, floor - 6, M.firework, every);
+    s.emitter(x - 1, floor, M.spark, 2);
+  };
+  [[178, 196, 181], [214, 156, 167], [250, 118, 149], [286, 86, 137],
+    [322, 92, 143], [358, 126, 157], [394, 162, 173], [430, 200, 191]].forEach(([x, floor, every]) => mortar(x, floor, every));
+}
+
+// ---- Grota kryształów ------------------------------------------------------------
+// A cave in bedded rock. Brine drips from six points in the roof onto seed
+// crystals of quartz on the floor: every drop a crystal takes adds a cell of
+// quartz and leaves fresh water behind, so the stalagmites grow towards the
+// drips for minutes, each in the colour of its own seed. The rest of the
+// brine runs down into a pool in the floor, where needles of quartz stand
+// up from the bottom as far as the brine reaches. Drains in the floor and at
+// the rim of the pool take away the fresh water the crystals leave behind.
+function crystals(world: World) {
+  const s = new Sketch(world);
+  const tone = strata(world, -.08);
+  const roof: Profile = [[30, 170], [44, 110], [80, 78], [150, 62], [224, 56], [298, 62], [368, 78], [404, 110], [418, 170]];
+  const ground: Profile = [[30, 170], [44, 196], [90, 204], [150, 208], [180, 212], [188, 230], [260, 230], [268, 212],
+    [298, 208], [358, 204], [404, 196], [418, 170]];
+  const bump = s.ridge(DESIGN_W, 11);
+  const roofAt = (x: number) => profile(x, roof) + bump(x) * 5;
+  const floorAt = (x: number) => profile(x, ground);
+  s.each(8, 8, DESIGN_W - 9, DESIGN_H - 9, (x, y, i) => {
+    if (!(x > 30 && x < 418 && y > roofAt(x) && y < floorAt(x))) world.set(i, M.rock, 20, tone(x, y));
+  });
+  // Drains in the floor between the crystals take the water they leave and
+  // the brine they let run off.
+  for (const x of [50, 102, 145, 303, 346, 398]) {
+    const y = Math.ceil(floorAt(x));
+    s.fill(x, y - 3, x, y, M.drain);
+  }
+  // The pool, already seeded with needles.
+  s.pour(182, 214, 266, 232, M.brine);
+  for (let x = 192; x <= 256; x += 6) s.put(x, 229, M.quartz);
+  for (const x of [183, 265]) s.put(x, 213, M.drain);
+  // The drips: a rock nub in the roof with a feed just under its tip, and a
+  // seed crystal on the floor under each, every one its own shade.
+  [[78, 11, 30], [126, 9, 90], [164, 12, 150], [284, 10, 200], [322, 9, 120], [370, 11, 250]].forEach(([x, every, shade]) => {
+    const top = Math.floor(roofAt(x));
+    s.fill(x - 2, top - 2, x + 2, top + 3, M.rock, 20, tone);
+    s.fill(x - 1, top + 4, x + 1, top + 6, M.rock, 20, tone);
+    s.fill(x, top + 7, x, top + 7, M.rock, 20, tone);
+    s.emitter(x, top + 9, M.brine, every);
+    const floor = Math.ceil(floorAt(x));
+    s.fill(x - 4, floor - 4, x + 4, floor + 1, M.quartz, 20, () => shade);
+  });
+}
+
+// ---- Ogród ---------------------------------------------------------------------
+// A brick planter of damp soil between two trellis towers joined by an arch.
+// A vine planted at the foot of the left tower spreads over its lattice,
+// crosses the arch a cell at a time and reaches the right tower some four
+// minutes in. Below, the first seeds already lie on the bed, and every
+// three-quarters of a minute another drops from a chute: each drinks from
+// the damp soil, waits a few seconds and grows into a small branching tree,
+// whose trunk then closes its chute.
+function garden(world: World) {
+  const s = new Sketch(world);
+  // The planter: damp soil in a brick box.
+  s.fill(14, 229, 433, 233, M.brick);
+  s.fill(14, 206, 17, 233, M.brick);
+  s.fill(430, 206, 433, 233, M.brick);
+  s.each(18, 212, 429, 228, (_x, _y, i) => { world.set(i, M.soil); world.content[i] = 4; });
+  // Two trellis towers: a frame and a lattice of crossed laths, every lath
+  // gapped every few cells, because a vine never crosses a whole lath and
+  // a closed diamond would trap it.
+  const top = 120, foot = 211;
+  for (const [x0, x1] of [[24, 64], [384, 424]]) {
+    s.each(x0, top, x1, foot, (x, y, i) => {
+      const edge = (x === x0 || x === x1) && y % 6 !== 3 || y === top && x % 6 !== 3;
+      const lath = ((x + y) % 12 === 0 || (x - y + 1200) % 12 === 0) && y % 4 !== 1;
+      if (edge || lath) world.set(i, M.wood);
+    });
+  }
+  // The arch between them, one lath thick.
+  const crown = 96;
+  const arch = (x: number) => Math.floor(crown + (top - crown) * ((x - 224) / 160) * ((x - 224) / 160));
+  for (let x = 64; x < 384; x++) {
+    const a = arch(x), b = arch(x + 1);
+    s.fill(x, Math.min(a, b), x, Math.max(a, b), M.wood);
+  }
+  // The vine, planted at the foot of the left tower.
+  s.fill(27, foot - 3, 29, foot, M.vine);
+  // Two seeds on the bed sprout within seconds; the chutes drop the rest one
+  // at a time, the first almost at once, the last after four minutes.
+  for (const x of [84, 364]) s.put(x, 211, M.seed);
+  [124, 164, 204, 244, 284, 324].forEach((x, k) => s.emitter(x, 205, M.seed, 300 + k * 1900));
+}
+
 const BUILDERS: Record<Exclude<Scene, 'empty'>, (world: World) => void> = {
-  section, density, cycle, circuit, optics, electrolysis, stabilizer, piston: compressor,
+  section, density, cycle, circuit, optics, electrolysis, stabilizer, piston: compressor, antipowder, fireworks, crystals, garden,
 };
 
 export function loadScene(world: World, scene: Scene) {

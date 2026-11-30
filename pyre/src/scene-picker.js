@@ -18,6 +18,10 @@ export const SCENE_INFO                        = {
   get electrolysis() { return s.sceneInfo.electrolysis; },
   get stabilizer() { return s.sceneInfo.stabilizer; },
   get piston() { return s.sceneInfo.piston; },
+  get antipowder() { return s.sceneInfo.antipowder; },
+  get fireworks() { return s.sceneInfo.fireworks; },
+  get crystals() { return s.sceneInfo.crystals; },
+  get garden() { return s.sceneInfo.garden; },
   get empty() { return s.sceneInfo.empty; },
 };
 
