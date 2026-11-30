@@ -44,7 +44,7 @@ test('water poured against a passage flows into the neighbour and none is lost',
   // The crossing cells keep what they carried: temperature and paint.
   const hot = new World(10, 10), cold = new World(10, 10);
   hot.portals.right = true;
-  hot.set(5 * 10 + 9, M.oil, 80);
+  hot.set(5 * 10 + 9, M.oil, 50); // warm, below oil's 60 °C boil
   hot.decor[5 * 10 + 9] = 0xff3366ff;
   hot.drift[5 * 10 + 9] = 2;
   hot.configure({ gravity: 'off' });
@@ -55,7 +55,7 @@ test('water poured against a passage flows into the neighbour and none is lost',
   cold.step();
   const at = cold.kind.indexOf(M.oil);
   assert.ok(at >= 0 && at % 10 < 3, 'it lands at the near edge');
-  assert.ok(Math.abs(cold.temp[at] - 80) < 5);
+  assert.ok(Math.abs(cold.temp[at] - 50) < 5);
   assert.equal(cold.decor[at], 0xff3366ff);
 });
 

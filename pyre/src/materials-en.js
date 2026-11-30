@@ -7,7 +7,7 @@ export const EN                                         = [
   ['Gravel', 'Heavy grains displace liquids and lighter powders. Layers with sand.'],
   ['Salt', 'Dissolves in water. Evaporate the brine to recover the salt.'],
   ['Water', 'Spreads, carries heat and evaporates. Oil floats on its surface. It carries a pulse, slower than metal. Running, it wears rock into sand and gravel.'],
-  ['Oil', 'Lighter than water. High heat can set it alight.'],
+  ['Oil', 'Lighter than water. Above 60 °C it boils off into flammable oil vapour; a flame lights it at once.'],
   ['Lava', 'Flows slowly and gives heat to its neighbours. Cooling, it sets into what it melted from; painted on its own it sets as gravel, and under heavy pressure as rock. Under the heaviest pressure molten rock now and then grows quartz or gold.'],
   ['Rock', 'A rigid barrier. Stops grains and liquid, conducts heat. Only the heaviest pressure crushes it into gravel.'],
   ['Wood', 'Forms rigid supports. When hot it burns and gives off smoke. A grain hurled by a blast shreds it into sawdust.'],
@@ -100,4 +100,5 @@ export const EN                                         = [
   ['Ash', 'The light powder occasionally left when wood, sawdust, plants or coal burn.'],
   ['Soil', 'Humus: born from ash or dead yeast on damp sand. It soaks water like a sponge; seeds sprout on it without a droplet nearby. In winter it sheds ice from its pores, dry it smoulders above 320 °C, and melted in lava it sets as sterile gravel.'],
   ['Vine', 'Climbs over wood, diagonally and across gaps in a trellis too, and grows into water. Takes in CO₂ and gives off oxygen, like a plant. Brine beside it kills it.'],
+  ['Oil vapour', 'Oil boils off into it above 60 °C. Highly flammable: a flame turns a whole cloud into a fireball, and above 300 °C with air it lights by itself. Cooled or pressed, it condenses back into oil.'],
 ];
