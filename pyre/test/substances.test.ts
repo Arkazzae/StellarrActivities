@@ -86,6 +86,16 @@ test('a pool of liquid oxygen goes up in one front at the touch of a flame', () 
   for (let n = 0; n < 12; n++) { w.step(); fire = Math.max(fire, count(w, M.fire)); }
   assert.equal(count(w, M.liquidOxygen), 0, 'the whole pool burned');
   assert.ok(fire >= 4, `as a flash of flame (${fire} cells at once)`);
+  // The reach does not pass a vessel wall: a flame two cells off, behind glass.
+  const flask = new World(7, 5);
+  for (let y = 1; y < 4; y++) for (let x = 1; x < 4; x++) flask.set(y * 7 + x, M.glass, -200); // a chilled flask
+  flask.set(2 * 7 + 2, M.liquidOxygen, -200);
+  flask.air.heat.fill(-200);
+  for (const j of [1 * 7 + 4, 3 * 7 + 4, 2 * 7 + 5]) flask.set(j, M.wall); // the flame is held in place
+  flask.set(2 * 7 + 4, M.fire);
+  flask.life[2 * 7 + 4] = 100;
+  flask.step();
+  assert.equal(flask.kind[2 * 7 + 2], M.liquidOxygen, 'the flame outside the glass does not reach the liquid oxygen');
 });
 
 test('cryogenic nitrogen has three phases and vaporization creates pressure', () => {
