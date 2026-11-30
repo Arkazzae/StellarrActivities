@@ -538,14 +538,14 @@ test("Pascal's law: a tall water column presses a connected sealed chamber sidew
   assert.equal(count(w, M.water), water, 'the hydraulics conserve the inventory');
 });
 
-test('a static liquid head never cracks glass walls: the vessels scene and a bucket-filled tank hold', () => {
-  const vessels = new World(WORLD_WIDTH, WORLD_HEIGHT);
-  loadScene(vessels, 'vessels');
-  const water = count(vessels, M.water), glass = count(vessels, M.glass);
-  advance(vessels, 400);
-  assert.equal(count(vessels, M.shards), 0, 'the scene loads its full head in one step without a crack');
-  assert.equal(count(vessels, M.glass), glass);
-  assert.equal(count(vessels, M.water), water, 'no water leaks out of the connected vessels');
+test('a static liquid head never cracks glass walls: the density tower and a bucket-filled tank hold', () => {
+  const tower = new World(WORLD_WIDTH, WORLD_HEIGHT);
+  loadScene(tower, 'density');
+  const water = count(tower, M.water), glass = count(tower, M.glass);
+  advance(tower, 400);
+  assert.equal(count(tower, M.shards), 0, 'the scene loads its full head in one step without a crack');
+  assert.equal(count(tower, M.glass), glass);
+  assert.equal(count(tower, M.water), water, 'no water leaks out of the tall tank');
   // A one-cell glass tank 80 cells deep, flooded by the bucket in one go.
   const W = 12, H = 81;
   const tank = new World(W, H);

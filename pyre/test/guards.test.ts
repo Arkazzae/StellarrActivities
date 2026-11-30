@@ -473,14 +473,17 @@ test('the water cycle chamber neither makes nor loses water in 10 s', () => {
   assert.equal(water(), before);
 });
 
-test('the electrolysis chamber keeps every grain of salt, dissolved or not', () => {
+test('the electrolysis chamber turns water into gas cell for cell in 10 s', () => {
   const w = new World(WORLD_WIDTH, WORLD_HEIGHT);
   loadScene(w, 'electrolysis');
-  const salt = () => count(w, M.salt) + count(w, M.brine) +
-    w.kind.reduce((n, k, i) => n + Number(k === M.ice && w.meltProduct[i] === M.brine), 0);
-  const before = salt();
+  const inventory = () => count(w, M.distilled) + count(w, M.hydrogen) + count(w, M.oxygen);
+  const before = inventory();
   advance(w, 400);
-  assert.equal(salt(), before);
+  assert.ok(count(w, M.hydrogen) > 0, 'the plates split the water');
+  // Every split cell of water became one cell of gas; only the float valves
+  // add a drop now and then when a ripple bares the cell beside them.
+  assert.ok(inventory() >= before, 'no water or gas vanished');
+  assert.ok(inventory() - before < 30, `the float valves only top up (${inventory() - before})`);
 });
 
 test('a heavy grain splashing into water throws the surface up on both sides', () => {

@@ -5,12 +5,11 @@ export const scenes = [
   ['section', 'Przekrój wulkanu'],
   ['density', 'Wieża gęstości'],
   ['cycle', 'Obieg wody'],
-  ['vessels', 'Naczynia połączone'],
-  ['circuit', 'Grzałka impulsowa'],
-  ['optics', 'Most optoelektroniczny'],
-  ['electrolysis', 'Elektroliza i sito'],
-  ['stabilizer', 'Pułapka grawitacyjna'],
-  ['piston', 'Tłok i sprężarka'],
+  ['circuit', 'Grzałka z termistorem'],
+  ['optics', 'Pierścień światła'],
+  ['electrolysis', 'Elektroliza'],
+  ['stabilizer', 'Mała planeta'],
+  ['piston', 'Sprężarka'],
   ['empty', 'Pusta komora'],
 ]         ;
                                              
@@ -135,55 +134,56 @@ function strata(world       , dip        ) {
 }
 
 // ---- Przekrój wulkanu -------------------------------------------------------
-// A coastal volcano in cross-section. Its magma chamber and conduit glow in a
-// skin of baked rock that keeps them molten; a lava tube carries the melt
-// out to the sea cliff, where it pours from an overhang into the bay. Each
-// drop that meets the water sets into new rock at once and boils a puff of
-// steam: a new island of black rock rises out of the bay for minutes, while
-// the steam drifts up, cools under the sky and rains back into the sea.
+// A volcano by the sea, in cross-section. The magma chamber and the conduit
+// glow inside a dark skin of baked rock that passes no heat, so they stay
+// molten for as long as the scene runs. At the summit the conduit feeds a
+// lava lake: fresh melt spatters into it from the vent and a sink in the
+// crater wall swallows the overflow, so the lake neither crusts over nor
+// buries the mountain. Rain keeps falling into the crater; every drop that
+// lands on the lava flashes into a puff of steam, which drifts off, cools
+// and rains down the cold flanks into the bay.
 function section(world       ) {
   const s = new Sketch(world);
   const tone = strata(world, .12);
-  const ground          = [[0, 200], [30, 194], [60, 184], [96, 150], [126, 116], [150, 96],
-    [160, 92], [176, 93], [188, 98], [270, 172], [282, 176], [300, 214], [340, 226], [448, 230]];
+  const ground          = [[0, 178], [12, 184], [30, 212], [56, 214], [74, 196], [100, 158], [130, 120],
+    [154, 100], [162, 96], [184, 96], [194, 102], [232, 134], [270, 170], [290, 184], [320, 214], [360, 228],
+    [412, 228], [432, 206], [448, 194]];
   const bump = s.ridge(DESIGN_W, 9);
-  const conduit = (y        ) => 168 + (y - 180) * .04;
+  const conduit = (y        ) => 173 + (y - 180) * .04;
   const chamber = (x        , y        , grow        ) =>
-    ((x - 160) / (52 + grow)) * ((x - 160) / (52 + grow)) + ((y - 216) / (14 + grow)) * ((y - 216) / (14 + grow)) < 1;
-  const vent = (x        , y        , grow        ) => y > 104 - grow && y < 212 && Math.abs(x - conduit(y)) < 3.5 + grow;
+    ((x - 168) / (54 + grow)) * ((x - 168) / (54 + grow)) + ((y - 218) / (13 + grow)) * ((y - 218) / (13 + grow)) < 1;
+  const vent = (x        , y        , grow        ) => y > 104 - grow && y < 214 && Math.abs(x - conduit(y)) < 3.5 + grow;
   // Baked rock: a dark skin that passes no heat, so the melt never freezes.
   const skin = () => 140 + Math.floor(world.random() * 100);
-  // The lava channel: a groove down the seaward flank, 5 cells deep, lined
-  // with the same skin, from the crater lip to the shore pool.
-  const flank = (x        ) => profile(x, ground);
+  // The crater bowl, lined with the same skin.
+  const bowl = (x        , y        , grow        ) =>
+    ((x - 173) / (16 + grow)) * ((x - 173) / (16 + grow)) + ((y - 94) / (11 + grow)) * ((y - 94) / (11 + grow)) < 1 && y >= 94;
   s.each(0, 0, DESIGN_W - 1, DESIGN_H - 1, (x, y, i) => {
-    const top = profile(x, ground) + bump(x) * (x > 186 && x < 300 ? 0 : 3);
-    if (y < top) return;
-    const groove = x >= 186 && x <= 282 && y < flank(x) + 6;
-    const lining = x >= 184 && x <= 284 && y < flank(x) + 9;
+    const top = profile(x, ground) + bump(x) * 3;
+    if (bowl(x, y, 0)) {
+      if (y >= 98) world.set(i, M.lava, 1500);
+      return;
+    }
+    if (y < top && !bowl(x, y, 2)) return;
     if (chamber(x, y, 0) || vent(x, y, 0)) world.set(i, M.lava, 1500);
-    else if (groove) return;
-    else if (chamber(x, y, 3) || vent(x, y, 2) || lining) world.set(i, M.wall, 20, skin());
+    else if (chamber(x, y, 3) || vent(x, y, 2) || bowl(x, y, 2)) world.set(i, M.wall, 20, skin());
     else world.set(i, M.rock, 20, tone(x, y));
   });
-  // The crater: a skin-lined bowl, open over the conduit.
-  s.fill(152, 96, 188, 108, M.wall, 20);
-  s.erase(158, 92, 186, 102);
-  // Dunes on the inland side.
-  s.each(0, 150, 110, 210, (x, y, i) => {
+  // Dunes round a small lake on the inland side, and the bay.
+  s.each(60, 150, 110, 212, (x, y, i) => {
     const top = profile(x, ground) + bump(x) * 3;
     if (y >= top - 5 && y < top && !world.kind[i]) world.set(i, M.sand);
   });
-  // The bay.
-  s.each(284, 184, DESIGN_W - 1, DESIGN_H - 1, (_x, _y, i) => {
-    if (!world.kind[i]) world.set(i, M.water);
-  });
-  // The shore pool where the channel ends: the melt meets the bay through
-  // its open side, and a sink in its back wall swallows what arrives, so the
-  // flow runs on without ever filling the scene with rock.
-  s.put(280, 182, M.drain);
-  s.put(280, 180, M.drain);
-  s.emitter(172, 96, M.lava, 2);
+  s.each(10, 200, 80, DESIGN_H - 1, (_x, _y, i) => { if (!world.kind[i]) world.set(i, M.water); });
+  s.each(270, 186, 430, DESIGN_H - 1, (_x, _y, i) => { if (!world.kind[i]) world.set(i, M.water); });
+  // The vent spatters fresh melt into the lake; the sink in the crater wall
+  // keeps its level.
+  s.emitter(173, 96, M.lava, 3);
+  s.put(158, 98, M.drain);
+  s.put(188, 98, M.drain);
+  // Rain over the crater.
+  s.emitter(164, 20, M.water, 21);
+  s.emitter(182, 20, M.water, 25);
 }
 
 // ---- Wieża gęstości ---------------------------------------------------------
@@ -217,6 +217,39 @@ function density(world       ) {
   s.emitter(258, 10, M.sawdust, 26);
 }
 
+// ---- Obieg wody ----------------------------------------------------------------
+// A sealed terrarium: a sea on the left, a stone mountain on the right. A
+// heater under the sea floor, held below a few hundred degrees by a PTC
+// thermistor, keeps the sea simmering. The steam rises and spreads under the
+// lid; over the sea the lid is laboratory wall that takes no heat, over the
+// mountain it is a cold metal plate, so the cloud rains out over the land.
+// The rain runs down the mountain back into the sea, and wears a little
+// sand and gravel off the rock on the way. No water enters or leaves.
+function cycle(world       ) {
+  const s = new Sketch(world);
+  const L = 40, R = 408, T = 72, B = 212;
+  s.fill(L, T, R, T + 1, M.wall);
+  s.fill(204, T, R, T + 1, M.metal);
+  s.fill(L, B - 1, R, B, M.wall);
+  s.fill(L, T, L + 1, B, M.wall);
+  s.fill(R - 1, T, R, B, M.wall);
+  const tone = strata(world, -.2);
+  const ground          = [[42, 204], [198, 204], [214, 188], [250, 156], [290, 126], [318, 114],
+    [344, 120], [376, 140], [406, 150]];
+  const bump = s.ridge(DESIGN_W, 7);
+  s.each(L + 2, T + 2, R - 2, B - 2, (x, y, i) => {
+    if (y >= profile(x, ground) + bump(x) * 4) world.set(i, M.rock, 20, tone(x, y));
+  });
+  // The sea floor: a thin stone plate over the heater strip.
+  s.fill(L + 2, 204, 204, 207, M.rock, 20, tone);
+  s.fill(L + 2, 168, 200, 203, M.water, 90); // a warm sea, so the cycle runs from the start
+  s.fill(48, 208, 196, 209, M.heater);
+  // Battery and thermistor outside the frame, the line through the wall.
+  s.fill(8, 200, 22, 216, M.battery);
+  s.line([[23, 208], [43, 208]], M.metal);
+  s.fill(44, 208, 47, 208, M.ptc);
+}
+
 // ---- Grzałka i garnek -------------------------------------------------------
 // A battery sends pulses down a bare metal line through a PTC thermistor into
 // a heater strip under the stone floor of a ceramic pot. The pot simmers:
@@ -231,7 +264,7 @@ function circuit(world       ) {
   s.fill(276, 104, 280, 200, M.ceramic);
   s.fill(168, 196, 280, 200, M.rock);
   s.fill(162, 100, 286, 103, M.metal);
-  s.fill(173, 132, 275, 195, M.water);
+  s.fill(173, 132, 275, 195, M.water, 90); // hot from the tap, so it simmers at once
   // The heater strip under the floor, on a dark stand.
   s.fill(178, 201, 270, 202, M.heater);
   s.fill(160, 203, 288, 208, M.wall);
@@ -257,9 +290,14 @@ function optics(world       ) {
   // plate of five photocells whose bus runs on round the corner to the next
   // bank.
   s.fill(L + 4, T - 2, L + 4, T + 2, M.lamp); // top bank, shines right
-  s.fill(R - 2, T + 4, R + 2, T + 4, M.lamp); // right bank, shines down
   s.fill(R - 4, B - 2, R - 4, B + 2, M.lamp); // bottom bank, shines left
-  s.fill(L - 2, B - 4, L + 2, B - 4, M.lamp); // left bank, shines up
+  // A lamp fed from a lamp beside it shines into that neighbour and is lost,
+  // and the side feed wins over the bus behind; the banks that shine up or
+  // down keep a gap between their lamps.
+  for (const dx of [-2, 0, 2]) {
+    s.put(R + dx, T + 4, M.lamp); // right bank, shines down
+    s.put(L + dx, B - 4, M.lamp); // left bank, shines up
+  }
   s.fill(R - 4, T - 2, R - 4, T + 2, M.photocell);
   s.fill(R - 2, B - 4, R + 2, B - 4, M.photocell);
   s.fill(L + 4, B - 2, L + 4, B + 2, M.photocell);
@@ -339,40 +377,31 @@ function electrolysis(world       ) {
   for (let x = 216; x <= 232; x += 4) s.put(x, T + 1, M.drain);
 }
 
-// Gravity trap: a sealed zero-G chamber of M.gravWall with four switched-on,
-// deeply cooled M.gravPump stabilisers in its corners. They hold a drop of
-// molten gold (lava carrying M.gold) and a cloud of ionised noble gas in the
-// heart of the cage, while outside — in honest Earth gravity — an M.cloner
-// hops sand from its pad down into an open M.drain.
+// ---- Pułapka grawitacyjna --------------------------------------------------
+// A sealed cage of gravity shield: inside there is no weight at all. Four
+// switched-on stabilisers in its heart, set warm, pull everything in the
+// cage towards them. Dispensers at the corners of the cage keep releasing
+// sand, water and gravel, which drift inwards and pile up into a round
+// little planet that grows for minutes. Outside the cage, in ordinary
+// gravity, a dispenser pours sand into a plain heap for comparison.
 function stabilizer(world       ) {
-  const { width: w, height: h } = world;
-  const x0 = Math.max(2, Math.round(w * .32)), x1 = Math.min(w - 3, Math.round(w * .72));
-  const y0 = Math.max(2, Math.round(h * .12)), y1 = Math.min(h - 3, Math.round(h * .8));
-  rect(world, x0, y0, x1, y0, M.gravWall);
-  rect(world, x0, y1, x1, y1, M.gravWall);
-  rect(world, x0, y0, x0, y1, M.gravWall);
-  rect(world, x1, y0, x1, y1, M.gravWall);
-  for (const [px, py] of [[x0 + 2, y0 + 2], [x1 - 2, y0 + 2], [x0 + 2, y1 - 2], [x1 - 2, y1 - 2]]) {
-    world.set(px + py * w, M.gravPump, -165); // repelling stabilisers
-    world.brush(px, py, 0, 'spark', M.empty);
-  }
-  const cx = (x0 + x1) >> 1, cy = (y0 + y1) >> 1;
-  for (const [ox, oy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
-    const i = cx + ox + (cy + oy) * w;
-    world.set(i, M.lava, 1450);
-    world.meltProduct[i] = M.gold;
-  }
-  for (const [ox, oy] of [[-3, -3], [0, -4], [3, -3], [-2, -2], [2, -2], [0, -2]]) {
-    const i = cx + ox + (cy + oy) * w;
-    world.set(i, M.plasma);
-    world.meltProduct[i] = M.nobleGas; // the ionised cloud condenses back to gas
-  }
-  const floor = h - 2;
-  rect(world, 1, floor, Math.max(1, x0 - 2), floor, M.rock);
-  const gx = Math.max(2, x0 - 8);
-  rect(world, gx + 4, floor - 1, gx + 4, floor - 1, M.drain);
-  rect(world, gx, floor - 6, gx, floor - 6, M.cloner);
-  rect(world, gx, floor - 7, gx + 1, floor - 7, M.sand); // the feed pad it latches onto
+  const s = new Sketch(world);
+  const L = 150, R = 298, T = 52, B = 200;
+  s.ring(L, T, R, B, M.gravWall);
+  s.ring(L - 1, T - 1, R + 1, B + 1, M.gravWall);
+  const cx = 224, cy = 126;
+  s.fill(cx - 2, cy - 2, cx + 1, cy + 1, M.gravPump, 300);
+  s.spark(cx, cy);
+  // Six feeds on a ring round the core, so the planet grows from all sides;
+  // none sits square to the core, or its grains would stack in one line.
+  for (const [dx, dy, m] of [[54, 14, M.sand], [14, 54, M.water], [-40, 40, M.gravel], [-54, -14, M.sand],
+    [-14, -54, M.water], [40, -40, M.water]]                                )
+    s.emitter(cx + dx, cy + dy, m, 24);
+  // Outside: the same sand under plain weight, poured into a stone cup.
+  s.fill(40, 196, 110, 199, M.rock);
+  s.fill(40, 176, 43, 199, M.rock);
+  s.fill(107, 176, 110, 199, M.rock);
+  s.emitter(75, 70, M.sand, 16);
 }
 
 // ---- Tłok i sprężarka ---------------------------------------------------------
@@ -411,48 +440,11 @@ function compressor(world       ) {
   cylinder(246, true);
 }
 
-function legacy(world       , scene       ) {
-  const { width: w, height: h } = world;
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const u = x / w, v = y / h, i = x + y * w;
-      if (scene === 'vessels') {
-        const left = Math.floor(w * .32), right = Math.floor(w * .68), floor = Math.floor(h * .80);
-        const arm = Math.max(5, Math.floor(w * .04)), top = Math.floor(h * .22);
-        if (x < left || x > right || y < top || y > floor) continue;
-        if (x < left + 2 || x > right - 2 || y > floor - 2 ||
-            (x >= left + arm && x <= right - arm && y <= floor - arm)) world.set(i, M.glass);
-        else if (x < left + arm && y > top + 4 || y > floor - arm) world.set(i, M.water);
-      } else if (scene === 'circuit') {
-        const left = Math.floor(w * .43), right = Math.floor(w * .76), floor = Math.floor(h * .74);
-        const wire = Math.floor(h * .55), source = Math.floor(w * .19);
-        const end = Math.floor(w * .62);
-        if (x >= source - 6 && x < source && y >= wire - 4 && y <= wire + 4) world.set(i, M.battery);
-        else if (x >= end && x < end + 6 && y >= wire - 3 && y <= wire + 3) world.set(i, M.heater);
-        else if (x >= source && x < end && (y === wire || y === wire + 1)) world.set(i, M.metal);
-        else if (x >= left && x <= right && y >= h * .44 && y <= floor &&
-            (x < left + 2 || x > right - 2 || y >= floor - 1)) world.set(i, M.glass);
-        else if (x > left && x < right && y > h * .51 && y < floor) world.set(i, M.water);
-      } else {
-        const bottom = .86 + Math.sin(x * .04) * .035;
-        if (v > bottom || (u > .12 && u < .84 && v > .21 + u * .1 && v < .24 + u * .1)) world.set(i, M.rock);
-        else if (u >= .1 && u < .45 && v > .77) world.set(i, M.lava);
-        else if (v > .56 && v < .77) world.set(i, M.water);
-        else if (u > .30 && u < .68 && v > .14 && v < .27) world.set(i, M.ice);
-      }
-    }
-  }
-}
+const BUILDERS                                                          = {
+  section, density, cycle, circuit, optics, electrolysis, stabilizer, piston: compressor,
+};
 
 export function loadScene(world       , scene       ) {
   world.reset(0x3a1d8c6);
-  if (scene === 'empty') return;
-  if (scene === 'section') { section(world); return; }
-  if (scene === 'density') { density(world); return; }
-  if (scene === 'circuit') { circuit(world); return; }
-  if (scene === 'optics') { optics(world); return; }
-  if (scene === 'electrolysis') { electrolysis(world); return; }
-  if (scene === 'stabilizer') { stabilizer(world); return; }
-  if (scene === 'piston') { compressor(world); return; }
-  legacy(world, scene);
+  if (scene !== 'empty') BUILDERS[scene](world);
 }
