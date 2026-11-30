@@ -29,7 +29,7 @@ function findIn(w: World, i: number, kinds: ReadonlySet<number>) {
 
 // ---- Ignition -----------------------------------------------------------
 // One rule for every fuel. A flame, plasma, lava or a spark at its side
-// always lights it. Heat alone lights it only with air at its side (an
+// always lights it (coal excepted: molten rock smelts it, see coal). Heat alone lights it only with air at its side (an
 // empty cell, oxygen or a flame), or past 1200 °C; a fuel that carries its
 // own oxidiser (gunpowder, fuse powder, fireworks, magnesium) needs no air.
 // Lookup tables, not Sets: every fuel cell asks every tick.
@@ -45,6 +45,24 @@ const aired = (w: World, i: number) => touches(w, i, AIR);
 function kindles(w: World, i: number, t: number, ignition: number, ownOxidiser = false) {
   if (touchesFlame(w, i)) return true;
   return t > ignition && (ownOxidiser || t > 1200 || aired(w, i));
+}
+
+// A fresh pulse can light a fuel at its side: TPT runs the fire rule for a
+// spark, Flammable/1000 a frame over its four frames. Insulator is spared,
+// as in TPT, and so is coal, which TPT never lists as flammable.
+const PULSE_LIGHTS = Float32Array.from(materials, (_, k) =>
+  k === M.wood || k === M.oil || k === M.plant || k === M.vine || k === M.sponge ? .08 :
+  k === M.deadYeast ? .08 : k === M.yeast ? .06 :
+  k === M.sawdust || k === M.dust ? .04 : k === M.meltedWax ? .02 : 0);
+export function pulseLights(w: World, i: number) {
+  for (let side = 0; side < 4; side++) {
+    const j = w.neighbour(i, side);
+    if (j < 0) continue;
+    const chance = PULSE_LIGHTS[w.kind[j]];
+    // A soaked sponge does not burn; every fuel needs air at its side.
+    if (!chance || w.kind[j] === M.sponge && w.content[j] || !aired(w, j)) continue;
+    if (w.random() < chance) w.ignite(j);
+  }
 }
 
 function change(w: World, i: number, to: Material) {
@@ -203,11 +221,13 @@ rules[M.salt] = rules[M.brine] = salted;
 
 // ---- Later substances -------------------------------------------------------
 
+// TPT's WAX melts at 46 °C and its melt sets at 45 °C; hot molten wax
+// catches from 400 °C.
 rules[M.wax] = (w, i) => {
-  phaseChange(w, i, M.meltedWax, 55, 20, 1);
+  phaseChange(w, i, M.meltedWax, 46, 20, 1);
 };
 rules[M.meltedWax] = (w, i, t) => {
-  if (kindles(w, i, t, 360)) w.ignite(i);
+  if (kindles(w, i, t, 400)) w.ignite(i);
   else phaseChange(w, i, M.wax, 45, 20, -1);
 };
 rules[M.sawdust] = (w, i, t) => {
@@ -222,7 +242,20 @@ rules[M.liquidNitrogen] = (w, i, t, p) => {
 rules[M.nitrogen] = (w, i, t, p) => {
   phaseChange(w, i, M.liquidNitrogen, -196 + p, 38, -1, -0.32);
 };
+// A flame within two cells: TPT's fire reaches that far for what burns.
+function flameNear(w: World, i: number) {
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  for (let dy = -2; dy <= 2; dy++) {
+    if (y + dy < 0 || y + dy >= H) continue;
+    for (let dx = -2; dx <= 2; dx++)
+      if ((dx || dy) && x + dx >= 0 && x + dx < W && FLAME[w.kind[i + dy * W + dx]]) return true;
+  }
+  return false;
+}
 rules[M.liquidOxygen] = (w, i, t, p) => {
+  // TPT's LO2 (Flammable 5000) goes up when a flame comes within two cells,
+  // instead of waiting to boil, so a sloshing pool still burns as one front.
+  if (flameNear(w, i)) { w.ignite(i); return; }
   phaseChange(w, i, M.oxygen, -183 + p, 35, 1, 0.35);
 };
 rules[M.oxygen] = (w, i, t, p) => {
@@ -542,7 +575,18 @@ const toSoil = (w: World, i: number, t: number) => {
   if (find(w, i, M.water, M.distilled) < 0) return;
   change(w, i, M.soil);
 };
-rules[M.deadYeast] = rules[M.ash] = toSoil;
+rules[M.ash] = toSoil;
+// Dead yeast (TPT DYST) burns at a flame and bakes into dust above 200 °C.
+rules[M.deadYeast] = (w, i, t) => {
+  if (t > 200) { change(w, i, M.dust); return; }
+  if (touchesFlame(w, i)) { w.ignite(i); return; }
+  toSoil(w, i, t);
+};
+// Insulator (TPT INSL, Flammable 7) burns, but slowly: a flame at its side
+// takes about a hundred steps to catch it.
+rules[M.insulator] = (w, i) => {
+  if (touchesFlame(w, i) && aired(w, i) && w.random() < .01) w.ignite(i);
+};
 
 // Plasma does not fall back into fire as it cools: with no fuel behind it,
 // it fades at the end of its life (noble-gas plasma back into the gas).
@@ -641,6 +685,11 @@ rules[M.thermite] = (w, i, t) => {
   }
 };
 
+// Coal (TPT COAL/BCOL) starts glowing from a flame, plasma or spark, or from
+// heat past 700 °C where air reaches it. Molten rock and iron do not light
+// it: they smelt it (reactMolten). A glowing lump throws fire into a random
+// neighbour, diagonals included, nearly every step until the glow runs out.
+const CARBON_FLAME = Uint8Array.from(materials, (_, k) => k === M.fire || k === M.plasma || k === M.spark ? 1 : 0);
 const coal: Rule = (w, i, t, p) => {
   if (w.kind[i] === M.coal) {
     if (!w.content[i] && p > 4.3) w.content[i] = 40;
@@ -651,11 +700,14 @@ const coal: Rule = (w, i, t, p) => {
     }
   }
   if (!w.life[i]) {
-    if (touchesFlame(w, i)) w.life[i] = 99;
-  } else if (w.life[i] % 8 === 0) {
-    const gap = find(w, i, M.empty);
-    if (gap >= 0) w.set(gap, M.fire, Math.max(t, materials[M.fire].temperature));
+    if (touches(w, i, CARBON_FLAME) || t > 700 && aired(w, i)) w.life[i] = 99;
+    return;
   }
+  const W = w.width, x = i % W, y = (i - x) / W;
+  const dx = Math.floor(w.random() * 3) - 1, dy = Math.floor(w.random() * 3) - 1;
+  if (!(dx || dy) || x + dx < 0 || x + dx >= W || y + dy < 0 || y + dy >= w.height) return;
+  const gap = i + dy * W + dx;
+  if (!w.kind[gap]) w.set(gap, M.fire, Math.max(t, materials[M.fire].temperature));
 };
 rules[M.coal] = rules[M.crushedCoal] = coal;
 
@@ -689,16 +741,39 @@ rules[M.cement] = (w, i) => {
 };
 // Lithium splits the water beside it into hydrogen and heats up; past 180 °C
 // it catches fire, and the fresh hydrogen goes up with it.
-rules[M.lithium] = (w, i, t) => {
-  if (kindles(w, i, t, 180)) { w.ignite(i); return; }
-  const water = find(w, i, M.water, M.distilled);
-  const j = water >= 0 ? water : find(w, i, M.brine);
-  if (j < 0 || w.random() > .2) return;
-  w.changeType(j, M.hydrogen, Math.max(w.temp[j], 60));
-  // Each drop it splits warms it a little: it fizzes a few times before
-  // the heat that builds up sets it alight.
-  w.temp[i] = clampTemperature(t + 120);
-  vent(w, i, .4);
+const wet = (w: World, i: number) => {
+  for (let side = 0; side < 4; side++) {
+    const j = w.neighbour(i, side);
+    if (j >= 0 && waterLike.has(w.kind[j])) return true;
+  }
+  return false;
+};
+rules[M.lithium] = (w, i, t, p) => {
+  // Hot lithium takes its oxygen from the water it splits, as in TPT.
+  if (kindles(w, i, t, 180, wet(w, i))) { w.ignite(i); return; }
+  // Dry and sealed away from air it melts instead (TPT LITH → LAVA at
+  // 180.5 °C).
+  if (phaseChange(w, i, M.lava, meltingPoint(M.lithium, p), 6, 1)) {
+    if (w.kind[i] === M.lava) w.meltProduct[i] = M.lithium;
+    return;
+  }
+  // Like TPT's LITH it works on every drop at its sides at once; each one
+  // it splits warms it, so it fizzes a few times, faster than the water can
+  // cool it, before the heat that builds up sets it alight. Ten drops coat
+  // the lump in hydroxide and it stops reacting (TPT's hydrogenation factor).
+  let split = false;
+  for (let side = 0; side < 4 && w.content[i] < 10; side++) {
+    const j = w.neighbour(i, side);
+    if (j < 0 || !waterLike.has(w.kind[j]) || w.random() > .5) continue;
+    w.changeType(j, M.hydrogen, Math.max(w.temp[j], 60));
+    w.content[i]++;
+    w.temp[i] = clampTemperature(w.temp[i] + 60);
+    vent(w, i, .4);
+    split = true;
+  }
+  // Heated past its ignition point by the splitting itself, it lights on
+  // the spot (TPT: above 440 K while it splits water).
+  if (split && w.temp[i] > 180) w.ignite(i);
 };
 // Magnesium: once lit it burns in place at about 2800 °C for 4 s, throwing
 // white light in three directions and lighting what is next to it; water
@@ -737,12 +812,9 @@ rules[M.uranium] = (w, i, t) => {
   const p = w.air.pressure[w.air.map[i]];
   if (p > 0) w.temp[i] = clampTemperature(t + p * 1.5);
 };
-// Fuse powder smoulders for 12 steps (World.age passes it on, then smokes).
+// Fuse powder smoulders for 12 steps (World.age passes it on, then flares up).
 rules[M.fusePowder] = (w, i, t) => {
-  if (w.life[i] || !kindles(w, i, t, 300, true)) return;
-  w.life[i] = 12;
-  w.content[i] = 1;
-  w.temp[i] = Math.max(t, 450);
+  if (!w.life[i] && kindles(w, i, t, 300, true)) w.lightFuse(i);
 };
 // A lit firework shoots up for 20 steps, then World.age bursts it.
 rules[M.firework] = (w, i, t) => {
@@ -752,20 +824,25 @@ rules[M.firework] = (w, i, t) => {
   w.fall[i] = -5;
   w.drift[i] = w.random() - .5;
 };
-// A spark heats whatever it touches to 600 °C, which lights anything that
-// burns by its own rule.
+// A spark is a flying ember (TPT EMBR): it lights a fuel it touches like any
+// flame, and goes out a step after it hits anything that is not a gas, so
+// every neighbour still sees it once.
+const settles = Uint8Array.from(materials, (m, k) => k && k !== M.spark && m.phase !== 'gas' ? 1 : 0);
 rules[M.spark] = (w, i) => {
-  for (let side = 0; side < 4; side++) {
-    const j = w.neighbour(i, side);
-    if (j < 0) continue;
-    const k = w.kind[j];
-    if (!k || k === M.spark || k === M.fire || heatInert[k]) continue;
-    if (w.temp[j] < 600) w.temp[j] = 600;
+  if (w.life[i] <= 1) return;
+  const W = w.width, x = i % W, y = (i - x) / W, H = w.height;
+  for (let dy = -1; dy <= 1; dy++) {
+    if (y + dy < 0 || y + dy >= H) continue;
+    for (let dx = -1; dx <= 1; dx++) {
+      if ((dx || dy) && x + dx >= 0 && x + dx < W && settles[w.kind[i + dy * W + dx]]) { w.life[i] = 1; return; }
+    }
   }
 };
 // Yeast grows into neighbouring water between 30 and 45 °C and dies above 60.
 rules[M.yeast] = (w, i, t) => {
-  if (t > 60) { change(w, i, M.deadYeast); return; }
+  // TPT's YEST burns at a flame and dies beside dead yeast (1 in 6 a step).
+  if (touchesFlame(w, i)) { w.ignite(i); return; }
+  if (t > 60 || find(w, i, M.deadYeast) >= 0 && w.random() < 1 / 6) { change(w, i, M.deadYeast); return; }
   if (t < 30 || t > 45 || w.random() > .01) return;
   const water = find(w, i, M.water, M.distilled);
   if (water >= 0) w.changeType(water, M.yeast, w.temp[water]);
@@ -784,7 +861,7 @@ rules[M.freezePowder] = (w, i) => {
 export function reactMolten(w: World, i: number, product: Material, pressure: number) {
   if (product === M.iron || product === M.gravel || product === M.empty) {
     const carbon = find(w, i, M.coal, M.crushedCoal);
-    if (carbon >= 0 && w.random() < (product === M.iron ? 1 / 500 : 1 / 60)) {
+    if (carbon >= 0 && w.random() < (product === M.iron ? 1 / 100 : 1 / 60)) {
       w.meltProduct[i] = product === M.iron ? M.metal : M.silicon;
       w.set(carbon, M.empty);
     }

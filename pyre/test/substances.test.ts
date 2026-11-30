@@ -40,24 +40,52 @@ test('clay consumes water, stiffens under a water column and fires into brick an
 });
 
 test('wax stores latent heat, pays it back on partial cooling and freezes after melting', () => {
+  // TPT's WAX melts at 46 °C and its melt sets at 45 °C.
   const w = new World(1, 1);
-  w.set(0, M.wax, 62);
-  w.air.heat[0] = 55;
+  w.set(0, M.wax, 53);
+  w.air.heat[0] = 46;
   w.step();
   assert.equal(w.kind[0], M.wax);
-  assert.equal(w.temp[0], 55);
+  assert.equal(w.temp[0], 46);
   assert(w.latent[0] > 6 && w.latent[0] < 8);
-  w.temp[0] = 52;
+  w.temp[0] = 43;
   w.step();
-  assert.equal(w.temp[0], 55);
+  assert.equal(w.temp[0], 46);
   assert(w.latent[0] > 3 && w.latent[0] < 5);
-  w.temp[0] = 82;
+  w.temp[0] = 73;
   w.step();
   assert.equal(w.kind[0], M.meltedWax);
   w.temp[0] = 10;
   w.step();
   assert.equal(w.kind[0], M.wax);
   assert(w.temp[0] > 10);
+});
+
+test('molten wax in the open waits for 400 °C before it catches', () => {
+  // The air and the floor share the heat, so nothing cools the melt.
+  const hot = (t: number) => {
+    const w = new World(5, 4);
+    for (let x = 0; x < 5; x++) w.set(3 * 5 + x, M.rock, t);
+    w.set(2 * 5 + 2, M.meltedWax, t);
+    w.air.heat.fill(t);
+    w.step();
+    return w.kind.includes(M.fire);
+  };
+  assert.equal(hot(380), false, 'at 380 °C it only steams');
+  assert.equal(hot(430), true, 'past 400 °C it burns');
+});
+
+test('a pool of liquid oxygen goes up in one front at the touch of a flame', () => {
+  // TPT's LO2 (Flammable 5000) burns at once; it does not wait to boil.
+  const W = 10, H = 10, w = new World(W, H);
+  for (let x = 0; x < W; x++) w.set((H - 1) * W + x, M.wall);
+  for (let x = 2; x < 8; x++) w.set((H - 2) * W + x, M.liquidOxygen);
+  w.set((H - 3) * W + 5, M.fire);
+  w.life[(H - 3) * W + 5] = 100;
+  let fire = 0;
+  for (let n = 0; n < 12; n++) { w.step(); fire = Math.max(fire, count(w, M.fire)); }
+  assert.equal(count(w, M.liquidOxygen), 0, 'the whole pool burned');
+  assert.ok(fire >= 4, `as a flash of flame (${fire} cells at once)`);
 });
 
 test('cryogenic nitrogen has three phases and vaporization creates pressure', () => {
@@ -364,6 +392,22 @@ test('hydrogen is lighter than air and shoots up faster than ordinary gases', ()
   assert.equal(w.kind[4], M.hydrogen, 'hydrogen gains a full cell every tick');
 });
 
+test('a grain hurled into wood faster than 5 cells a step shreds it into sawdust', () => {
+  const hit = (drift: number, fall: number) => {
+    const w = new World(20, 20);
+    for (let y = 0; y < 20; y++) w.set(y * 20 + 15, M.wood);
+    for (let x = 0; x < 15; x++) w.set(14 * 20 + x, M.wood);
+    const at = 10 * 20 + 11; // the air takes an eighth of the speed before the grain moves
+    w.set(at, M.sand);
+    w.drift[at] = drift; w.fall[at] = fall;
+    w.step(); w.step();
+    return count(w, M.sawdust);
+  };
+  assert.ok(hit(6, 0) >= 1, 'a blast-fast grain splinters the wall');
+  assert.equal(hit(3, 0), 0, 'a slow one only bumps it');
+  assert.equal(hit(0, 6), 0, 'a grain falling under its own weight never does');
+});
+
 test('gunpowder deflagration hurls the sand grain off the lid and aside', () => {
   const W = 27, H = 24;
   const w = new World(W, H);
@@ -534,6 +578,37 @@ test('an insulated wire crosses a bare bus in both directions without a short', 
   const insulated = [6, 7, 8, 9, 10, 11];
   assert.equal(liveTicks(side, insulated, 20), 0, 'touching is not shorting: the insulated row stays dead');
   assert(liveTicks(side, [5], 40) > 0, 'while the bare bus still carries its own pulse');
+});
+
+test('a live wire now and then lights a fuel at its side, if air reaches it', () => {
+  // Battery, a metal wire along the floor, wood on top of the wire.
+  const open = (sealed: boolean) => {
+    const W = 12, w = new World(W, 4);
+    for (let x = 0; x < W; x++) w.set(3 * W + x, M.rock);
+    w.set(2 * W, M.battery);
+    for (let x = 1; x < W; x++) w.set(2 * W + x, M.metal);
+    for (let x = 3; x < 9; x++) w.set(1 * W + x, M.wood);
+    if (sealed) for (let x = 0; x < W; x++) { w.set(x, M.rock); if (x < 3 || x >= 9) w.set(W + x, M.rock); }
+    let lit = -1;
+    for (let n = 0; n < 400 && lit < 0; n++) { w.step(); if (count(w, M.wood) < 6) lit = n; }
+    return lit;
+  };
+  const at = open(false);
+  assert.ok(at > 5, `not on the first pulse (${at})`);
+  assert.ok(at >= 0, 'the wire set the wood alight in the end');
+  assert.equal(open(true), -1, 'sealed off from the air the wood only warms');
+});
+
+test('insulator burns, but slowly, in a flame', () => {
+  const W = 22, w = new World(W, 4);
+  for (let x = 0; x < W; x++) w.set(3 * W + x, M.rock);
+  for (let x = 1; x < W - 1; x++) w.set(2 * W + x, M.insulator);
+  const feed = () => { for (let x = 1; x < W - 1; x++) if (w.kind[W + x] !== M.fire) { w.set(W + x, M.fire); w.life[W + x] = 100; } };
+  for (let n = 0; n < 10; n++) { feed(); w.step(); }
+  const early = 20 - count(w, M.insulator);
+  assert.ok(early >= 1 && early < 10, `under a sheet of flame only a few cells caught in 10 steps (${early} of 20)`);
+  for (let n = 0; n < 290; n++) { feed(); w.step(); }
+  assert.ok(count(w, M.insulator) <= 5, `in the end most of it burned (${count(w, M.insulator)} left)`);
 });
 
 test('a battery and a wire detonate a charge and light a tube of noble gas at a distance', () => {

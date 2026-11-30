@@ -11,7 +11,7 @@ const conductors = new Set        ([M.metal, M.heater, M.brine, M.iron, M.rust, 
   M.tungsten, M.tungstenGrit, M.platinum, M.silicon, M.pSilicon, M.nSilicon, M.nobleGas,
   M.wire, M.photocell, M.forceEmitter, M.tempSensor, M.pressureSensor]);
 // Materials an electric pulse lights up even though they are not conductors.
-export const sparkable = new Set        ([M.nobleGas, M.hydrogen, M.gunpowder, M.thermite]);
+export const sparkable = new Set        ([M.nobleGas, M.hydrogen, M.gunpowder, M.thermite, M.fusePowder]);
 // Instrument shells and laboratory walls (conduct 0): their housing
 // temperature is a setpoint, so no reaction, beam, spark or pulse may change
 // it. Only the heat/cool brush and the inspector retrim them, on purpose.
@@ -80,7 +80,12 @@ export const melting                                  = {
   [M.pSilicon]: { at: celsius(1687), result: M.pSilicon },
   [M.nSilicon]: { at: celsius(1687), result: M.nSilicon },
   [M.platinum]: { at: celsius(2041.15), result: M.platinum },
+  // TPT LITH melts at 453.65 K. Its own rule melts it, after the ignition
+  // check, so a lump in the open burns and only a sealed one melts.
+  [M.lithium]: { at: celsius(453.65), result: M.lithium },
 };
+/** Materials whose rule does the melting itself (see melting above). */
+export const meltsInRule = Uint8Array.from({ length: 256 }, (_, k) => k === M.lithium ? 1 : 0);
 
 // Laboratory constructions deliberately have no melting entry above: M.wall
 // never melts at any temperature and M.grate stays solid even under lava or

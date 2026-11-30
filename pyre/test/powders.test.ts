@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../src/world.ts';
-import { M, materials } from '../src/materials.ts';
+import { M, materials, type Material } from '../src/materials.ts';
 import { melting } from '../src/properties.ts';
 import { browse, families } from '../src/palette.ts';
 
 const advance = (w: World, steps: number) => { for (let n = 0; n < steps; n++) w.step(); };
 const count = (w: World, k: number) => w.kind.reduce((n, v) => n + Number(v === k), 0);
-const floor = (w: World, k = M.rock) => { for (let x = 0; x < w.width; x++) w.set((w.height - 1) * w.width + x, k); };
+const floor = (w: World, k: Material = M.rock) => { for (let x = 0; x < w.width; x++) w.set((w.height - 1) * w.width + x, k); };
 
 test('"Sypkie" lists every powder of the palette, new ones included', () => {
   const powders = browse(families[0]);
@@ -73,6 +73,41 @@ test('lithium floats, splits water into hydrogen, heats up and catches fire', ()
   assert.ok(burned, 'the heated lithium went up in flames');
 });
 
+test('lithium is spent after about ten drops of water', () => {
+  const W = 20, H = 20, w = new World(W, H);
+  for (let i = 0; i < W * H; i++) w.set(i, M.water);
+  for (let x = 0; x < W; x++) { w.set(x, M.wall); w.set((H - 1) * W + x, M.wall); }
+  for (let y = 0; y < H; y++) { w.set(y * W, M.wall); w.set(y * W + W - 1, M.wall); }
+  w.set(10 * W + 10, M.lithium);
+  w.content[10 * W + 10] = 9; // nine drops already split; it is cold again
+  advance(w, 300);
+  assert.equal(count(w, M.hydrogen), 1, 'one more drop, then the coated lump stops reacting');
+  assert.equal(count(w, M.lithium), 1);
+});
+
+test('lithium sealed above 180.5 °C melts instead of burning, and sets again as it cools', () => {
+  const w = new World(3, 3);
+  for (let i = 0; i < 9; i++) if (i !== 4) w.set(i, M.rock, 300);
+  w.set(4, M.lithium, 300);
+  advance(w, 3);
+  assert.equal(w.kind[4], M.lava, 'with no air it melts');
+  assert.equal(w.meltProduct[4], M.lithium, 'into molten lithium');
+  assert.equal(count(w, M.fire), 0, 'without a flame');
+  for (let i = 0; i < 9; i++) if (i !== 4) w.temp[i] = 20; // the rock is chilled
+  advance(w, 300);
+  assert.equal(w.kind[4], M.lithium, `cooled by the rock it sets back into lithium (${w.temp[4].toFixed(0)} °C)`);
+  const open = new World(5, 4);
+  for (let x = 0; x < 5; x++) open.set(3 * 5 + x, M.wall);
+  open.set(2 * 5 + 2, M.lithium, 300);
+  open.step();
+  assert.ok(open.kind.includes(M.fire) && !open.kind.includes(M.lithium), 'in open air it burns');
+  const wet = new World(3, 3);
+  for (let i = 0; i < 9; i++) wet.set(i, i === 4 ? M.lithium : M.water, i === 4 ? 300 : 20);
+  wet.step();
+  assert.notEqual(wet.kind[4], M.lithium, 'hot and wet it burns with the water\'s oxygen');
+  assert.ok(wet.kind[4] !== M.lava, 'and does not just melt');
+});
+
 test('magnesium burns white-hot, throws light, does not mind water and leaves ash', () => {
   // A one-cell channel of water with the magnesium in the middle.
   const w = new World(20, 12);
@@ -136,6 +171,34 @@ test('fuse powder burns slowly and visibly, cell by cell', () => {
   assert.equal(count(w, M.fusePowder), 0, 'in the end the whole fuse burned');
 });
 
+test('a fuse glow jumps a one-cell gap and every cell ends in a flame', () => {
+  const W = 20;
+  const w = new World(W, 4);
+  floor(w);
+  for (let x = 2; x < 14; x++) if (x !== 8) w.set(2 * W + x, M.fusePowder);
+  w.temp[2 * W + 2] = 500;
+  let flames = 0;
+  for (let n = 0; n < 400 && count(w, M.fusePowder); n++) {
+    const before = count(w, M.fusePowder);
+    w.step();
+    if (count(w, M.fusePowder) < before && w.kind.includes(M.fire)) flames++;
+  }
+  assert.equal(count(w, M.fusePowder), 0, 'the glow crossed the gap and the whole fuse burned');
+  assert.ok(flames >= 8, `burned-out cells flare up as fire (${flames})`);
+});
+
+test('an electric pulse lights fuse powder', () => {
+  const w = new World(5, 2);
+  for (let x = 0; x < 5; x++) w.set(5 + x, M.rock);
+  w.set(0, M.battery);
+  w.set(1, M.metal);
+  w.set(2, M.metal);
+  w.set(3, M.fusePowder);
+  let lit = false;
+  for (let n = 0; n < 40 && !lit; n++) { w.step(); lit = w.kind[3] !== M.fusePowder || w.content[3] === 1; }
+  assert.ok(lit, 'the wire fires the fuse');
+});
+
 test('a lit firework rises, then bursts into coloured sparks that light what they hit', () => {
   const w = new World(30, 40);
   floor(w);
@@ -155,6 +218,74 @@ test('a lit firework rises, then bursts into coloured sparks that light what the
   touch.set(13, M.spark);
   touch.step();
   assert.equal(count(touch, M.wood), 0, 'a spark sets the wood it touches alight');
+});
+
+test('a firework bursts into one colour of about thirty sparks with a real bang', () => {
+  for (const seed of [1, 2, 3, 4, 5]) {
+    const w = new World(60, 60);
+    w.reset(seed);
+    const at = 30 * 60 + 30;
+    w.set(at, M.firework);
+    w.content[at] = 1;
+    w.life[at] = 1; // the flight is over: it bursts on this step
+    const a = w.air.map[at];
+    w.step();
+    const sparks: number[] = [];
+    for (let i = 0; i < w.kind.length; i++) if (w.kind[i] === M.spark) sparks.push(i);
+    assert.ok(sparks.length >= 25 && sparks.length <= 41, `seed ${seed}: ${sparks.length} sparks`);
+    const hues = new Set(sparks.map(i => w.shade[i] >> 6));
+    assert.equal(hues.size, 1, `seed ${seed}: one burst, one colour`);
+    for (const i of sparks) assert.ok(w.life[i] >= 39 && w.life[i] <= 70, `seed ${seed}: spark life ${w.life[i]}`);
+    assert.ok(w.air.pressure[a] >= 2, `seed ${seed}: the burst pushes the air (${w.air.pressure[a].toFixed(2)})`);
+  }
+});
+
+test('a spark flies a ballistic arc: it keeps its launch speed and sinks, it does not rise like a gas', () => {
+  const w = new World(80, 40);
+  const start = 20 * 80 + 5;
+  w.set(start, M.spark);
+  w.drift[start] = 4;
+  w.life[start] = 60;
+  advance(w, 6);
+  const at = w.kind.indexOf(M.spark);
+  assert.ok(at >= 0, 'still flying');
+  const x = at % 80, y = Math.floor(at / 80);
+  assert.ok(x >= 5 + 12, `it carried its speed (x ${x})`);
+  assert.ok(y >= 20, `it did not shoot up like a hot gas (y ${y})`);
+  // Left alone it drops, slowly.
+  const drop = new World(20, 60);
+  drop.set(10 * 20 + 10, M.spark);
+  drop.life[10 * 20 + 10] = 60;
+  advance(drop, 30);
+  const sank = drop.kind.indexOf(M.spark), row = Math.floor(sank / 20);
+  assert.ok(sank >= 0 && row > 15 && row < 35, `a resting spark sinks, slowly (row ${row} after 30 steps from row 10)`);
+});
+
+test('a spark goes out a step after it hits something and does not bake what it touches', () => {
+  const w = new World(20, 20);
+  floor(w, M.glass);
+  const on = 18 * 20 + 10;
+  w.set(on, M.spark);
+  w.life[on] = 60;
+  w.step();
+  assert.ok(w.temp[19 * 20 + 10] < 100, `the glass it landed on stays cool (${w.temp[19 * 20 + 10].toFixed(0)} °C)`);
+  advance(w, 2);
+  assert.equal(count(w, M.spark), 0, 'the spark is gone');
+});
+
+// That a flame lights yeast and dead yeast: regressions, 'lights every fuel'.
+test('yeast dies beside dead yeast, and dead yeast bakes to dust', () => {
+  const heap = new World(12, 6);
+  floor(heap);
+  for (let y = 2; y < 5; y++) for (let x = 2; x < 10; x++) heap.set(y * 12 + x, M.yeast);
+  heap.set(4 * 12 + 2, M.deadYeast);
+  advance(heap, 300);
+  assert.equal(count(heap, M.yeast), 0, 'the death spreads through a cold heap');
+  const oven = new World(3, 3);
+  for (let i = 0; i < 9; i++) oven.set(i, M.rock, 260);
+  oven.set(4, M.deadYeast, 260);
+  oven.step();
+  assert.equal(oven.kind[4], M.dust, 'above 200 °C dead yeast is just dust');
 });
 
 test('yeast grows into warm water and dies when hot', () => {

@@ -351,6 +351,21 @@ export class Renderer {
           this.emit(x, y, (c & 255) * .00033, (c >>> 8 & 255) * .00021, (c >>> 16 & 255) * .0001);
           this.pixels[i] = c;
           continue;
+        } else if ((k === M.coal || k === M.crushedCoal) && temp[i] > 122) {
+          // Hot carbon reddens from 122 °C and glows dull red by 322 °C, as
+          // TPT's COAL does, before it ever catches.
+          const q = Math.min(1, (temp[i] - 122) / 200);
+          const base = palettes[k][bounded(level, 255)], ember = incandescent[bounded(20 + q * 50, 255)];
+          const mix = (shift: number) => ((base >>> shift & 255) * (1 - q) + (ember >>> shift & 255) * q);
+          this.pixels[i] = packed(mix(0), mix(8), mix(16));
+          if (q > .5) this.emit(x, y, (q - .5) * .03, (q - .5) * .008, 0);
+          continue;
+        } else if (k === M.wood && temp[i] > 127) {
+          // Wood scorches darker the hotter it gets (TPT's WOOD, from 400 K),
+          // to a charred brown-black by about 640 °C.
+          const c = palettes[k][bounded(level, 255)], q = Math.min(1, (temp[i] - 127) / 516);
+          this.pixels[i] = packed((c & 255) * (1 - q) + 24 * q, (c >>> 8 & 255) * (1 - q) + 18 * q, (c >>> 16 & 255) * (1 - q) + 15 * q);
+          continue;
         } else if (k === M.lava) {
           level = surface ? 243 : 128 + 57 * Math.sin(x * .11 + y * .29 + tick * .031) + (tone >> 3);
           // Molten alloys shine with their own radiance, plain magma with the
