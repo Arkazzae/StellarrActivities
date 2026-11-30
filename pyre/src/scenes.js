@@ -375,9 +375,12 @@ function electrolysis(world       ) {
   s.fill(220, B + 7, 228, B + 11, M.battery);
   // Float valves: a dispenser in each wall at the waterline drips fresh
   // distilled water in only while the level stands below it.
-  for (const x of [L + 1, R - 1]) {
+  // A dispenser fills diagonal cells too, so a lip of wall over the water
+  // shields the one above the waterline.
+  for (const [x, dx] of [[L + 1, 1], [R - 1, -1]]) {
     const i = s.put(x, surface, M.cloner);
     world.meltProduct[i] = M.distilled;
+    s.put(x + dx, surface - 1, M.wall);
   }
   // The vent in the lid.
   for (let x = 216; x <= 232; x += 4) s.put(x, T + 1, M.drain);
