@@ -126,7 +126,7 @@ export const materials               = [
   { name: 'Pył kwarcowy', phase: 'powder', density: 8.4, conduct: 0.12, temperature: 20,
     colors: ['#8a8096', '#a095ac', '#b7aac3', '#e0d2e8'], info: 'Odłamki mogą odbudować kryształ w kontakcie z solanką. Przepuszczają i rozpraszają światło.' },
   { name: 'Nasiona', phase: 'powder', density: 4.5, conduct: 0.05, temperature: 20,
-    colors: ['#5c5139', '#736340', '#8a7647', '#b49d65'], info: 'Kiełkują na wilgotnym piasku, gąbce lub glebie: podłoże musi leżeć pod ziarnem, a nad nim musi być pusto.' },
+    colors: ['#5c5139', '#736340', '#8a7647', '#b49d65'], info: 'Piją wodę z otoczenia (słona im szkodzi). Napojone, na piasku, gąbce lub glebie i z wolnym miejscem nad sobą kiełkują i wyrastają w rozgałęzione drzewo z drewnianym pniem i koroną liści.' },
   { name: 'Roślina', phase: 'solid', density: 2, conduct: 0.08, temperature: 20,
     colors: ['#416048', '#547b57', '#689667', '#98c787'], info: 'Rośnie w kontakcie z wodą. Pobiera CO₂ i wydziela tlen. Wodę przekazuje sąsiednim roślinom, a odcięta od wody i CO₂ wysycha po kilku sekundach w drewno. Solanka obok ją zabija.' },
   { name: 'Tlen', phase: 'gas', density: 1.1, conduct: 0.09, temperature: 20,
