@@ -527,6 +527,14 @@ rules[M.rime] = (w, i) => {
     }
   }
 };
+// White-hot tungsten (past 2400 K) beside oxygen flash-melts, as TPT's TUNG.
+const tungsten       = (w, i, t) => {
+  if (t <= celsius(2400) || find(w, i, M.oxygen) < 0) return;
+  w.changeType(i, M.lava, meltingPoint(M.tungsten, 0) + 200 + w.random() * 600);
+  w.meltProduct[i] = M.tungsten;
+  vent(w, i, .6);
+};
+rules[M.tungsten] = rules[M.tungstenGrit] = tungsten;
 // Iron rusts as TPT's IRON does: at once in liquid oxygen, fast beside salt
 // or brine, sooner in oxygen (1 in 250 a frame) than in water (1 in 1200).
 rules[M.iron] = (w, i) => {

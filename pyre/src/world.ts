@@ -26,7 +26,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 36;
+export const SIM_REVISION = 37;
 export interface Emitter { x: number; y: number; material: Material; every: number }
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -980,9 +980,12 @@ export class World {
     // an instrument shell's temperature is its setpoint and stays put. A
     // pulse through water, soda or brine leaves no heat (TPT returns sparked
     // water to room temperature), or a battery would boil a lake.
+    // A tungsten filament takes a lot of it, up to 3595 K (TPT TUNG), so a
+    // powered filament glows.
     const k = this.kind[i];
     if (!heatInert[k] && k !== M.water && k !== M.soda && k !== M.brine)
-      this.temp[i] = clampTemperature(this.temp[i] + (k === M.heater ? 150 : .7));
+      this.temp[i] = clampTemperature(this.temp[i] + (k === M.heater ? 150 :
+        (k === M.tungsten || k === M.tungstenGrit) && this.temp[i] < celsius(3595) ? 60 : .7));
   }
 
   // A closed switch passes a working pulse on; an open one only listens to the

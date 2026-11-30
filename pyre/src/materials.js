@@ -152,7 +152,7 @@ export const materials               = [
   { name: 'Plazma', phase: 'gas', density: .13, conduct: .05, temperature: MAX_TEMPERATURE,
     colors: ['#a987ce', '#d8a6ea', '#f3cffa', '#fff5ff'], info: 'Krótkotrwały zjonizowany gaz powstający po silnym ogrzaniu ognia lub baterii.' },
   { name: 'Wolfram', phase: 'solid', density: 18, conduct: .36, temperature: 20,
-    colors: ['#514d50','#666569','#82858a','#b3b6bc'], info: 'Żarzy się przed stopieniem przy 3421,85 °C. Nagły skok ciśnienia kruszy go na ziarna.' },
+    colors: ['#514d50','#666569','#82858a','#b3b6bc'], info: 'Żarzy się przed stopieniem przy 3421,85 °C. Nagły skok ciśnienia kruszy go na ziarna. Impuls mocno go grzeje, a rozżarzony powyżej 2127 °C przy tlenie natychmiast się topi.' },
   { name: 'Ziarna wolframu', phase: 'powder', density: 18, conduct: .28, temperature: 20,
     colors: ['#615c60','#767277','#979398','#c0bec0'], info: 'Ciężkie, przewodzące ziarna. Po przetopieniu i ostudzeniu tworzą lity wolfram.' },
   { name: 'Krzem', phase: 'powder', density: 7, conduct: .23, temperature: 20,
