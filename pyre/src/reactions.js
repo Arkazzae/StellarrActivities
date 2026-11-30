@@ -208,8 +208,20 @@ rules[M.wood] = (w, i, t) => {
   if (kindles(w, i, t, 245)) w.ignite(i);
   else if (t > 380) w.changeType(i, M.coal, t);
 };
-rules[M.oil] = (w, i, t) => {
-  if (kindles(w, i, t, 180)) w.ignite(i);
+// Oil boils off into oil vapour past 60 °C (TPT OIL → GAS at 333 K); like
+// water, pressure lifts the point, so a sealed pot builds pressure instead.
+const oilBoilsAt = (p        ) => 60 + p * 1.5;
+rules[M.oil] = (w, i, t, p) => {
+  if (kindles(w, i, t, 180)) { w.ignite(i); return; }
+  phaseChange(w, i, M.oilVapour, oilBoilsAt(p), 8, 1, .4);
+};
+// The vapour (TPT GAS, Flammable 600) goes up as one fireball at a flame,
+// and by itself past 300 °C with air; cooled below its boiling point or
+// pressed past 3 it condenses back into oil.
+rules[M.oilVapour] = (w, i, t, p) => {
+  if (kindles(w, i, t, 300)) { w.kindle(i, KINDLE_DUST_FLASH); return; }
+  if (p > 3) { w.changeType(i, M.oil, t); return; }
+  phaseChange(w, i, M.oil, oilBoilsAt(p) - 5, 8, -1, -.3);
 };
 rules[M.fire] = (w, i, t) => {
   if (t >= FIRE_IONIZATION) {

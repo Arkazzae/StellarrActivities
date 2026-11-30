@@ -24,7 +24,7 @@ export const M = {
   piston: 80, frame: 81,
   dust: 82, cement: 83, concrete: 84, lithium: 85, magnesium: 86, antiPowder: 87, uranium: 88,
   fusePowder: 89, firework: 90, spark: 91, yeast: 92, deadYeast: 93, freezePowder: 94, ash: 95,
-  soil: 96, vine: 97,
+  soil: 96, vine: 97, oilVapour: 98,
 } as const;
 export type Material = typeof M[keyof typeof M];
 export type Phase = 'empty' | 'powder' | 'liquid' | 'solid' | 'gas';
@@ -39,7 +39,7 @@ export const paletteGroups: readonly [string, readonly Material[]][] = [
   ['Sypkie', [M.sand, M.gravel, M.salt, M.dust, M.ash, M.antiPowder]],
   ['Ciecze', [M.water, M.oil, M.lava]],
   ['Stałe', [M.rock, M.wood, M.ice, M.glass, M.wall, M.grate]],
-  ['Gazy i ogień', [M.steam, M.smoke, M.fire, M.hydrogen]],
+  ['Gazy i ogień', [M.steam, M.smoke, M.fire, M.hydrogen, M.oilVapour]],
   ['Elektryczność', [M.metal, M.battery, M.heater, M.insulator, M.switch, M.wire]],
   ['Glina i minerały', [M.clay, M.paste, M.pressedPaste, M.brick, M.ceramic, M.quartz, M.quartzDust, M.shards, M.cement, M.concrete]],
   ['Woda i sorbenty', [M.sponge, M.gel, M.distilled, M.brine, M.soda, M.co2, M.dryIce]],
@@ -66,7 +66,7 @@ export const materials: Definition[] = [
   { name: 'Żwir', phase: 'powder', density: 10, conduct: .12, temperature: 20, colors: ['#595967','#807c89','#a8a0aa','#c4bac0'], info: 'Ciężkie ziarna wypierają ciecze i lżejsze proszki. Z piaskiem tworzy warstwy.' },
   { name: 'Sól', phase: 'powder', density: 8, conduct: .1, temperature: 20, colors: ['#949ab1','#bfc6d7','#e0e5ec','#f7f7f2'], info: 'Rozpuszcza się w wodzie. Po odparowaniu solanki odzyskasz sól.' },
   { name: 'Woda', phase: 'liquid', density: 4, conduct: .20, temperature: 20, colors: ['#124d95','#1964ad','#278ad1','#78cffa'], info: 'Rozlewa się, przenosi ciepło i paruje. Olej unosi się na jej powierzchni. Przewodzi impuls, wolniej niż metal. Płynąc, ściera skałę w piasek i żwir.' },
-  { name: 'Olej', phase: 'liquid', density: 3, conduct: .06, temperature: 20, colors: ['#5f6936','#878d46','#b0ac60','#d9cd82'], info: 'Lżejszy od wody. Wysoka temperatura może go zapalić.' },
+  { name: 'Olej', phase: 'liquid', density: 3, conduct: .06, temperature: 20, colors: ['#5f6936','#878d46','#b0ac60','#d9cd82'], info: 'Lżejszy od wody. Powyżej 60 °C odparowuje w łatwopalne opary oleju; płomień zapala go od razu.' },
   { name: 'Lawa', phase: 'liquid', density: 6, conduct: .20, temperature: 1500, colors: ['#a4321f','#d84d23','#ff872e','#ffd164'], info: 'Płynie powoli i oddaje ciepło sąsiadom. Stygnąc, zastyga w to, z czego się stopiła; namalowana zastyga w żwir, a pod silnym ciśnieniem w skałę. Pod największym naciskiem stopiona skała rodzi czasem kwarc albo złoto.' },
   { name: 'Skała', phase: 'solid', density: 12, conduct: .16, temperature: 20, colors: ['#3d4053','#555969','#757888','#9395a1'], info: 'Nieruchoma przegroda. Zatrzymuje ziarna i ciecz, przewodzi ciepło. Kruszy się na żwir dopiero pod największym ciśnieniem.' },
   { name: 'Drewno', phase: 'solid', density: 2, conduct: .07, temperature: 20, colors: ['#6a3c29','#8e5332','#bd7950','#dfaa75'], info: 'Tworzy stałe podpory. Po rozgrzaniu płonie i wydziela dym. Ziarno wyrzucone wybuchem rozbija je na trociny.' },
@@ -237,6 +237,8 @@ export const materials: Definition[] = [
     colors: ['#3d2c1e', '#54402b', '#6b5138', '#836a4c'], info: 'Próchnica: powstaje z popiołu albo martwych drożdży na wilgotnym piasku. Chłonie wodę jak gąbka, nasiona kiełkują na niej bez kropli obok. Zimą oddaje lód z porów, sucha tli się powyżej 320 °C, a stopiona w lawie zastyga jałowym żwirem.' },
   { name: 'Pnącze', phase: 'solid', density: 2, conduct: .08, temperature: 20,
     colors: ['#2f5a26', '#3d7231', '#4c8a3d', '#6aa853'], info: 'Pnie się po drewnie, także po skosie i przez przerwy w kratce, i wrasta w wodę. Pobiera CO₂ i wydziela tlen, jak roślina. Solanka obok je zabija.' },
+  { name: 'Opary oleju', phase: 'gas', density: .9, conduct: .06, temperature: 70,
+    colors: ['#6f7330', '#8c913d', '#aab04e', '#cdd36a'], info: 'Olej odparowuje w nie powyżej 60 °C. Bardzo łatwo palne: płomień zamienia całą chmurę w kulę ognia, a powyżej 300 °C z dostępem powietrza zapalają się same. Ochłodzone albo ściśnięte skraplają się z powrotem w olej.' },
 ];
 
 // Bilingual surface: the Polish literals above become live getters that answer
