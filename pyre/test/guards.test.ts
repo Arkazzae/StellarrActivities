@@ -771,3 +771,26 @@ test('hydrogen past 2000 °C under heavy pressure fuses into noble gas with a fl
   assert.ok(hot.hottest > 3000, `each fusion flashes the gas hotter (${hot.hottest.toFixed(0)} °C)`);
   assert.equal(fuse(2).noble, 0, 'lightly pressed it does not');
 });
+
+test('a 45° staircase of metal turns a beam through a right angle', () => {
+  const W = 20, H = 16, y = 4, w = new World(W, H);
+  const at = (x: number, yy: number) => yy * W + x;
+  w.set(at(2, y), M.battery);
+  w.set(at(3, y), M.lamp);
+  for (let d = -3; d <= 3; d++) w.set(at(10 + d, y + d), M.metal); // a one-cell diagonal mirror
+  w.set(at(9, y + 6), M.photocell);
+  let caught = 0;
+  for (let n = 0; n < 60; n++) { w.step(); if (w.light.hit[at(9, y + 6)]) caught++; }
+  assert.ok(caught > 0, 'the beam is turned down onto the photocell (TPT estimates the surface normal)');
+  // A flat wall of metal, three cells thick, reflects the lamp's fan as a
+  // plain mirror: the light stays symmetric about the lamp's row.
+  const flat = new World(W, H);
+  flat.set(at(2, y), M.battery);
+  flat.set(at(3, y), M.lamp);
+  for (let yy = 0; yy < H; yy++) for (let x = 12; x < 15; x++) flat.set(at(x, yy), M.metal);
+  const lit = new Uint16Array(W * H);
+  for (let n = 0; n < 60; n++) { flat.step(); for (let i = 0; i < W * H; i++) if (flat.light.bands[i]) lit[i]++; }
+  let asymmetric = 0;
+  for (let x = 4; x < 12; x++) for (let d = 1; d <= 4; d++) if (Boolean(lit[at(x, y - d)]) !== Boolean(lit[at(x, y + d)])) asymmetric++;
+  assert.equal(asymmetric, 0, 'the flat mirror keeps the fan symmetric');
+});
