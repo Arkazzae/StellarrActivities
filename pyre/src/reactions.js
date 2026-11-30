@@ -616,24 +616,98 @@ rules[M.quartz] = rules[M.quartzDust] = crystal;
 // Like PT's SEED, the grain demands its bed under its feet — sand, sponge or
 // humus — and open air overhead for the sprout. A sponge or soil bed holding
 // stored water (content > 0) sprouts the seed without a free droplet nearby.
+// A seed after TPT's SEED: it drinks the water around it (distilled only a
+// little, brine costs it water and leaves the salt, a damp bed gives up its
+// pores), stored in content. With more than three drinks, its bed of sand,
+// sponge or soil under it and air over it, it waits 120 calm steps (latent
+// counts them; drinking restarts the wait) and sprouts into a growing tree.
 rules[M.seed] = (w, i, t) => {
   if (kindles(w, i, t, 245)) {
     w.ignite(i);
     return;
   }
-  if (t < 5 || t > 55) return;
-  const y = (i / w.width) | 0;
-  if (y > 0 && w.kind[i - w.width]) return;
-  const below = i + w.width;
-  if (y + 1 >= w.height) return;
-  const sub = w.kind[below];
-  if (sub !== M.sand && sub !== M.sponge && sub !== M.soil) return;
-  const water = find(w, i, M.water, M.distilled);
-  if (water >= 0) {
-    change(w, i, M.plant);
-    change(w, water, M.plant);
-  } else if (w.content[below] > 0) change(w, i, M.plant);
+  if (t < 5 || t > 70) { w.content[i] = 0; w.latent[i] = 0; return; }
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  let water = w.content[i];
+  for (let dy = -1; dy <= 1; dy++) {
+    if (y + dy < 0 || y + dy >= H) continue;
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!(dx || dy) || x + dx < 0 || x + dx >= W) continue;
+      const j = i + dy * W + dx, k = w.kind[j];
+      if (k === M.water && water < 31 || k === M.distilled && water < 3) { w.set(j, M.empty); water++; w.latent[i] = 0; }
+      else if (k === M.brine && water > 0) { change(w, j, M.salt); water--; w.latent[i] = 0; }
+      else if ((k === M.sponge || k === M.soil) && w.content[j] > 0 && water < 15) { w.content[j]--; water++; w.latent[i] = 0; }
+    }
+  }
+  w.content[i] = water;
+  const bed = y + 1 < H ? w.kind[i + W] : 0;
+  if (water > 3 && (bed === M.sand || bed === M.sponge || bed === M.soil) && y > 0 && !w.kind[i - W]) {
+    if (++w.latent[i] > 120) {
+      w.changeType(i, M.plant, t);
+      sprout(w, i, 0, water, 2 + (water >> 1));
+    }
+  } else w.latent[i] = 0;
 };
+
+// A growing tree after TPT's PLNT tree code. A growing tip is a plant cell
+// with meltProduct = its direction + 1 (TPT's dir3x3: 0 up, then counter-
+// clockwise), latent = its budget and content = the cells left in its
+// segment. Now and then it steps forward and leaves wood behind; at the end
+// of a segment it forks at ±45° (and sometimes straight on) with two thirds
+// of its budget, half that for a branch pointing down; a spent or blocked
+// tip leafs out into a crown. Tree leaves (meltProduct TREE_LEAF) drink from
+// the tree and never wither.
+const TREE_DX = [0, -1, -1, -1, 0, 1, 1, 1], TREE_DY = [-1, -1, 0, 1, 1, 1, 0, -1];
+const TREE_LEAF = 9;
+function treeStep(w       , i        , d        ) {
+  const W = w.width, x = i % W + TREE_DX[d], y = ((i / W) | 0) + TREE_DY[d];
+  return x < 0 || y < 0 || x >= W || y >= w.height ? -1 : y * W + x;
+}
+function sprout(w       , j        , dir        , budget        , segment        ) {
+  w.meltProduct[j] = dir + 1;
+  w.latent[j] = budget;
+  w.content[j] = Math.min(255, segment);
+}
+function leafOut(w       , i        ) {
+  w.meltProduct[i] = TREE_LEAF;
+  w.latent[i] = 0;
+  w.content[i] = 0;
+  for (let d = 0; d < 8; d++) {
+    const j = treeStep(w, i, d);
+    if (j < 0 || w.kind[j] || w.random() > .55) continue;
+    w.set(j, M.plant, w.temp[i]);
+    w.meltProduct[j] = TREE_LEAF;
+  }
+}
+function growTree(w       , i        , t        , dir        ) {
+  if (t > 100 || t < -50) { w.meltProduct[i] = TREE_LEAF; return; }
+  if (t < 5 || t > 70 || w.random() > .1) return;
+  const budget = w.latent[i], segment = w.content[i];
+  if (segment > 0) {
+    const f = treeStep(w, i, dir);
+    if (f < 0 || w.kind[f]) { leafOut(w, i); return; }
+    w.set(f, M.plant, t);
+    sprout(w, f, dir, budget, segment - 1);
+    w.changeType(i, M.wood, t);
+    return;
+  }
+  if (budget < 3) { leafOut(w, i); return; }
+  const next = Math.floor(budget * 2 / 3);
+  let grown = 0;
+  for (const turn of [1, 7, 0]) {
+    if (turn === 0 && w.random() < .5) continue;
+    const d = (dir + turn) & 7;
+    const f = treeStep(w, i, d);
+    if (f < 0 || w.kind[f]) continue;
+    const b = d >= 3 && d <= 5 ? next >> 1 : next;
+    w.set(f, M.plant, t);
+    sprout(w, f, d, b, Math.max(1, Math.round(b * (d & 1 ? .35 : .5))));
+    grown++;
+  }
+  if (grown) w.changeType(i, M.wood, t);
+  else leafOut(w, i);
+}
+
 // A plant cut off from water and CO₂ dries out in about six seconds of
 // sandbox time: content counts the thirsty ticks and the parched stem
 // lignifies into wood — which is also how a trimmed hedge turns into fuel.
@@ -642,10 +716,14 @@ rules[M.plant] = (w, i, t) => {
     w.ignite(i);
     return;
   }
+  const tree = w.meltProduct[i];
+  if (tree >= 1 && tree <= 8) { growTree(w, i, t, tree - 1); return; }
   if (t < 5 || t > 55) return;
   const gas = find(w, i, M.co2, M.smoke);
   const water = find(w, i, M.water, M.distilled);
   if (gas < 0 && water < 0) {
+    // A tree's leaves drink from the tree.
+    if (tree === TREE_LEAF) return;
     // Plants pass water on: a plant's thirst is at most one more than its
     // best-watered neighbour's, so a chain rooted in water lives on.
     let thirst = w.content[i];
