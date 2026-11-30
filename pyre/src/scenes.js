@@ -546,12 +546,12 @@ function antipowder(world       ) {
 // ---- Pokaz fajerwerków ---------------------------------------------------------
 // A long fuse winds down a board of stone shelves inside a dark housing, row
 // by row, glowing a cell at a time and jumping the one-cell gaps left in it:
-// the countdown. Its last cell flares into a pinch of gunpowder, which goes
-// off with a bang. Meanwhile the mortars on the stepped stage keep firing:
-// each drops its own shell to the foot of the bore, where an igniter of
-// sparks lights it (a spark sinks and goes out, so unlike a flame it never
-// blocks the bore), and the shell climbs out and bursts into sparks of one
-// colour.
+// the countdown. Its last cell lights a magnesium flare, which burns
+// white-hot for a few seconds. Meanwhile the mortars on the columns keep
+// firing: each drops its own shell to the foot of the bore, where an
+// igniter of sparks lights it (a spark sinks and goes out, so unlike a
+// flame it never blocks the bore), and the shell climbs out and bursts
+// into sparks of one colour.
 function fireworks(world       ) {
   const s = new Sketch(world);
   const tone = strata(world, .05);
@@ -581,8 +581,10 @@ function fireworks(world       ) {
     s.fill(L + 2, y, lo - 1, y, M.rock);
     s.fill(hi + 1, y, R - 2, y, M.rock);
     if (k === rows - 1) {
-      // The last row ends in a pinch of gunpowder instead.
-      s.fill(hi + 1, y, hi + 4, y, M.gunpowder);
+      // The last row ends in a magnesium flare in the open: the groove's
+      // cover stops short of it.
+      s.erase(hi + 1, y - 1, R - 2, y - 1);
+      s.fill(hi + 1, y - 2, R - 2, y, M.magnesium);
       break;
     }
     // The column down to the next row, through a hole in the shelf.
@@ -689,22 +691,25 @@ function garden(world       ) {
 }
 
 // ---- Odlewnia ------------------------------------------------------------------
-// Four thermite casts on timers. Over each crucible a fuse is coiled in
-// stone grooves, each coil longer than the one before, and all four were
-// lit together. When a fuse burns down, its last flare lights a magnesium
-// igniter; the magnesium burns white-hot and sets off the thermite charge,
-// which turns into molten iron. The melt runs through the grate in the
-// crucible's floor into a ceramic mould below and sets there into an
-// ingot. The casts follow one another for about four minutes.
+// Four thermite casts on timers. Over each crucible hangs a fuse coiled in
+// stone grooves, each coil longer than the one before, all four lit
+// together. When a fuse burns down, its last flare lights a layer of
+// magnesium; the magnesium burns white-hot and sets off the thermite
+// charge, which turns into molten iron. The melt runs through the grate in
+// the crucible's floor into a ceramic mould below and sets there into an
+// ingot. The casts follow one another for five minutes. (The fuse reaches
+// the magnesium through a short drop only: a long fuse column, once lit
+// from below by stray heat, flares up its whole length at once.)
 function foundry(world       ) {
   const s = new Sketch(world);
   const tone = strata(world, .05);
-  s.fill(8, 228, 439, 243, M.rock, 20, tone);
-  [[20, 1], [127, 5], [234, 9], [341, 12]].forEach(([x0, rows]) => {
-    const x1 = x0 + 86, cx = x0 + 43, cup = 186;
+  s.fill(8, 200, 439, 243, M.rock, 20, tone);
+  [[20, 1], [127, 5], [234, 10], [341, 15]].forEach(([x0, rows]) => {
+    const x1 = x0 + 86, cx = x0 + 43, cup = 150;
     // The coil: rows of fuse in grooves two cells apart, joined at
-    // alternate ends; the first cell is already glowing.
-    const top = 80, lo = x0 + 6, hi = x1 - 6, last = top + 2 * (rows - 1);
+    // alternate ends, the last row four cells over the crucible; the
+    // first cell is already glowing.
+    const last = cup - 4, top = last - 2 * (rows - 1), lo = x0 + 6, hi = x1 - 6;
     s.fill(x0 + 2, top - 1, x1 - 2, last + 1, M.rock, 20, tone);
     for (let k = 0; k < rows; k++) {
       const y = top + 2 * k;
@@ -712,25 +717,24 @@ function foundry(world       ) {
       if (k < rows - 1) s.put(k % 2 ? lo : hi, y + 1, M.fusePowder);
     }
     s.put(lo, top, M.fusePowder, 450);
-    // From the middle of the last row a fuse runs down a stone slot into
-    // the crucible, onto a magnesium igniter.
+    // From the middle of the last row a short drop of fuse in a stone slot
+    // reaches the magnesium (the slot goes down to it, or the fuse would
+    // run out of its open foot like sand out of an hourglass).
     s.fill(cx - 1, last + 2, cx + 1, cup + 1, M.rock, 20, tone);
     s.fill(cx, last + 1, cx, cup + 1, M.fusePowder);
-    // The crucible: a ceramic cup with a grate for a floor, full of
-    // thermite under a level layer of magnesium. The slot reaches down to
-    // the magnesium, or the fuse would run out of it like sand out of an
-    // hourglass and the column would sink away from the coil.
+    // The crucible: a lidded ceramic cup with a grate for a floor, full of
+    // thermite under a level layer of magnesium. The lid keeps the sparks
+    // of a neighbour's cast off this one's magnesium.
     s.fill(cx - 18, cup - 1, cx - 17, cup + 16, M.ceramic);
     s.fill(cx + 17, cup - 1, cx + 18, cup + 16, M.ceramic);
-    // A lid, so sparks from a neighbour's cast cannot set this one off.
     s.fill(cx - 16, cup - 1, cx - 2, cup, M.ceramic);
     s.fill(cx + 2, cup - 1, cx + 16, cup, M.ceramic);
     s.fill(cx - 16, cup + 15, cx + 16, cup + 16, M.grate);
     s.fill(cx - 16, cup + 4, cx + 16, cup + 14, M.thermite);
     s.fill(cx - 16, cup + 2, cx + 16, cup + 3, M.magnesium);
-    // The mould under it.
-    s.fill(cx - 22, cup + 18, cx - 21, 227, M.ceramic);
-    s.fill(cx + 21, cup + 18, cx + 22, 227, M.ceramic);
+    // The mould under it, standing on the foundry floor.
+    s.fill(cx - 22, cup + 20, cx - 21, 199, M.ceramic);
+    s.fill(cx + 21, cup + 20, cx + 22, 199, M.ceramic);
   });
 }
 

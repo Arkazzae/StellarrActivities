@@ -201,7 +201,7 @@ test('crystal grotto: the stalagmites grow towards the drips and the water does 
 test('foundry: the shortest fuse casts the first ingot and the other charges wait their turn', () => {
   const w = chamber('foundry');
   const station = (k: Material, cx: number, below = false) =>
-    cells(w, k).filter(([x, y]) => Math.abs(x - cx) <= 22 && (!below || y > 202)).length;
+    cells(w, k).filter(([x, y]) => Math.abs(x - cx) <= 22 && (!below || y > 166)).length;
   const charges = () => [63, 170, 277, 384].map(cx => station(M.thermite, cx));
   const ceramic = count(w, M.ceramic), fuse = count(w, M.fusePowder);
   assert.deepEqual(charges(), [363, 363, 363, 363]);
@@ -234,5 +234,5 @@ test('garden: seeds on the damp bed grow into trees and the vine climbs its towe
   assert.ok(crown(84) > 20 && crown(364) > 20, `the two seeds on the bed grew crowns (${crown(84)}, ${crown(364)})`);
   assert.ok(count(w, M.wood) > wood + 20, 'with wooden trunks and branches');
   assert.ok(count(w, M.vine) > vine + 60, `the vine spreads over the lattice (${vine} → ${count(w, M.vine)})`);
-  assert.equal(cells(w, M.vine).filter(([x]) => x > 64).length, 0, 'and has not reached the arch yet: that takes minutes');
+  assert.equal(cells(w, M.vine).filter(([, y]) => y < 118).length, 0, 'and has not reached the arch yet: that takes minutes');
 });
