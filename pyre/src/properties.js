@@ -7,11 +7,15 @@ export const waterLike = new Set        ([M.water, M.distilled, M.soda, M.brine]
 // all displaces gel (GEL) — grains and liquids come to rest on its surface.
 export const noPowderDisplace = new Set        ([M.sawdust]);
 export const noDisplace = new Set        ([M.gel]);
-const conductors = new Set        ([M.metal, M.heater, M.brine, M.iron, M.rust, M.filings, M.gold, M.lamp,
+// Water and soda water conduct like brine (TPT WATR, CBNW, SLTW); only
+// distilled water insulates.
+const conductors = new Set        ([M.metal, M.heater, M.brine, M.water, M.soda, M.iron, M.rust, M.filings, M.gold, M.lamp,
   M.tungsten, M.tungstenGrit, M.platinum, M.silicon, M.pSilicon, M.nSilicon, M.nobleGas,
   M.wire, M.photocell, M.forceEmitter, M.tempSensor, M.pressureSensor]);
 // Materials an electric pulse lights up even though they are not conductors.
-export const sparkable = new Set        ([M.nobleGas, M.hydrogen, M.gunpowder, M.thermite, M.fusePowder]);
+// Not hydrogen: TPT's H2 (Flammable 0) takes fire only from a flame, plasma
+// or lava, so a pulse through wet wiring never sets off its bubbles.
+export const sparkable = new Set        ([M.nobleGas, M.gunpowder, M.thermite, M.fusePowder]);
 // Instrument shells and laboratory walls (conduct 0): their housing
 // temperature is a setpoint, so no reaction, beam, spark or pulse may change
 // it. Only the heat/cool brush and the inspector retrim them, on purpose.
@@ -19,7 +23,7 @@ export const heatInert = Uint8Array.from(materials, m => m.conduct === 0 ? 1 : 0
 // Bare conductors: an insulated line never trades current with them, so two
 // parallel buses can touch without shorting.
 const bareWires = new Set        ([M.metal, M.iron, M.rust, M.filings, M.gold, M.tungsten, M.tungstenGrit,
-  M.platinum, M.brine, M.silicon]);
+  M.platinum, M.brine, M.water, M.soda, M.silicon]);
 // Everything an insulated wire is allowed to talk to.
 const insulatedPeers = new Set        ([M.wire, M.battery, M.pSilicon, M.nSilicon, M.switch, M.photocell,
   M.lamp, M.heater, M.ntc, M.ptc, M.forceEmitter, M.tempSensor, M.pressureSensor, M.pump, M.cloner, M.drain]);
