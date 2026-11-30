@@ -616,7 +616,7 @@ test('the laboratory wall shrugs off extreme heat, pressure jumps, thermite and 
 });
 
 test('a grate sieve drains every drop under the mesh and keeps every grain on top', () => {
-  for (const thick of [1, 2]) {
+  for (const thick of [1, 2, 4]) {
     const W = 24, H = 32;
     const w = new World(W, H);
     const at = (x: number, y: number) => y * W + x;
