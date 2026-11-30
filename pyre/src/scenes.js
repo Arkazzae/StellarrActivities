@@ -2,7 +2,7 @@ import { M, materials,               } from './materials.js';
 import { World } from './world.js';
 
 export const scenes = [
-  ['section', 'Przekrój geologiczny'],
+  ['section', 'Przekrój wulkanu'],
   ['density', 'Wieża gęstości'],
   ['cycle', 'Obieg wody'],
   ['vessels', 'Naczynia połączone'],
@@ -14,6 +14,95 @@ export const scenes = [
   ['empty', 'Pusta komora'],
 ]         ;
                                              
+
+// Every scene is drawn on the 448 × 252 design grid of the chamber. Sketch
+// scales and clips that drawing onto whatever grid the world really has, so
+// a scene loaded into a small test world stays a coarse copy of itself and
+// never wraps a row. Only + − × ÷ and floor decide a cell: every peer of a
+// shared chamber builds the scene locally and must get the same bytes.
+const DESIGN_W = 448, DESIGN_H = 252;
+
+class Sketch {
+           world       ;
+           w        ;
+           h        ;
+                   sx        ;
+                   sy        ;
+  constructor(world       ) {
+    this.world = world;
+    this.w = world.width;
+    this.h = world.height;
+    this.sx = world.width / DESIGN_W;
+    this.sy = world.height / DESIGN_H;
+  }
+
+  /** Inclusive design range → inclusive world range; never empty. */
+          span(a        , b        , scale        , size        )                   {
+    const lo = Math.min(size - 1, Math.max(0, Math.floor(a * scale)));
+    const hi = Math.min(size - 1, Math.max(lo, Math.floor((b + 1) * scale) - 1));
+    return [lo, hi];
+  }
+
+  /** The world cell of a design cell. */
+  at(x        , y        ) {
+    return this.span(y, y, this.sy, this.h)[0] * this.w + this.span(x, x, this.sx, this.w)[0];
+  }
+
+  /** Visit every world cell of a design rectangle with its design coords. */
+  each(x0        , y0        , x1        , y1        , visit                                           ) {
+    const [cx0, cx1] = this.span(x0, x1, this.sx, this.w), [cy0, cy1] = this.span(y0, y1, this.sy, this.h);
+    for (let cy = cy0; cy <= cy1; cy++)
+      for (let cx = cx0; cx <= cx1; cx++) visit(Math.floor(cx / this.sx), Math.floor(cy / this.sy), cy * this.w + cx);
+  }
+
+  /** A filled rectangle; tone may follow the design position. */
+  fill(x0        , y0        , x1        , y1        , m          , temp         , tone                                   ) {
+    this.each(x0, y0, x1, y1, (x, y, i) => this.world.set(i, m, temp ?? materials[m].temperature, tone?.(x, y)));
+  }
+
+  /** Only the empty cells of a rectangle. */
+  pour(x0        , y0        , x1        , y1        , m          , temp         ) {
+    this.each(x0, y0, x1, y1, (_x, _y, i) => { if (!this.world.kind[i]) this.world.set(i, m, temp ?? materials[m].temperature); });
+  }
+
+  /** A one-cell outline. */
+  ring(x0        , y0        , x1        , y1        , m          ) {
+    this.fill(x0, y0, x1, y0, m);
+    this.fill(x0, y1, x1, y1, m);
+    this.fill(x0, y0, x0, y1, m);
+    this.fill(x1, y0, x1, y1, m);
+  }
+
+  erase(x0        , y0        , x1        , y1        ) {
+    this.each(x0, y0, x1, y1, (_x, _y, i) => { if (this.world.kind[i]) this.world.set(i, M.empty); });
+  }
+
+  put(x        , y        , m          , temp         ) {
+    const i = this.at(x, y);
+    this.world.set(i, m, temp ?? materials[m].temperature);
+    return i;
+  }
+
+  emitter(x        , y        , material          , every        ) {
+    const i = this.at(x, y);
+    this.world.emitters.push({ x: i % this.w, y: (i / this.w) | 0, material, every });
+  }
+
+  spark(x        , y        ) {
+    const i = this.at(x, y);
+    this.world.brush(i % this.w, (i / this.w) | 0, 0, 'spark', M.empty);
+  }
+
+  /** A seeded value noise in [0, 1): smooth along x, fixed per scene seed. */
+  ridge(length        , step        ) {
+    const knots = Array.from({ length: Math.ceil(length / step) + 2 }, () => this.world.random());
+    return (x        ) => {
+      const k = Math.max(0, x) / step, n = Math.floor(k), f = k - n;
+      const s = f * f * (3 - 2 * f);
+      return knots[n] + (knots[n + 1] - knots[n]) * s;
+    };
+  }
+}
 
                                   
 function profile(x        , points         ) {
@@ -27,82 +116,97 @@ function profile(x        , points         ) {
   return points[points.length - 1][1];
 }
 
-function rockTone(world       , x        , y        ) {
-  // Deformed strata cut by two small faults, with grain inside each bed.
-  const bend = 4 * Math.sin(x * .042) + 1.3 * Math.sin(x * .12) + x * .045;
-  const fault = Number(x + y * .35 > 176) * 5 + Number(x - y * .18 > 208) * 7;
-  const bed = Math.floor((y + bend + fault) * .62);
-  const vein = Math.sin(bed * 2.75) * 28 + Math.sin(bed * .51) * 38;
-  return Math.round(104 + vein + world.random() * 55);
+// Bedded rock: gently dipping strata, each bed its own shade band, with a
+// little grain inside the bed.
+function strata(world       , dip        ) {
+  return (x        , y        ) => {
+    const bed = Math.floor((y + x * dip) / 5);
+    const band = (bed * 37) % 7;
+    return Math.min(255, 70 + band * 22 + Math.floor(world.random() * 40));
+  };
 }
 
+// ---- Przekrój wulkanu -------------------------------------------------------
+// A volcano in cross-section. A lava pump deep in the magma chamber shoves
+// fresh melt up the conduit; it brims over the crater's low seaward lip, runs
+// down the flank into the bay, boils the water into steam and sets into new
+// black rock — a delta that grows for minutes. The steam drifts up, cools
+// under the cold sky and rains back into the sea.
 function section(world       ) {
-  const { width: w, height: h } = world;
-  const floor          = [[0,.47],[.07,.5],[.16,.64],[.29,.79],[.41,.89],[.53,.90],
-    [.60,.83],[.65,.67],[.69,.61],[.72,.63],[.76,.79],[.81,.87],[.87,.85],[.90,.72],[.923,.56],[.946,.53],[.957,.43],[.981,.42],[1,.355]];
-  const dune          = [[0,.29],[.065,.33],[.14,.43],[.21,.50],[.275,.61],[.38,.76],
-    [.43,.83],[.50,.89],[.56,.92],[1,1.2]];
-  const corniceTop          = [[0,.105],[.06,.13],[.10,.15],[.135,.20],[.19,.225],[.23,.245],[.26,.255]];
-  const corniceBase          = [[0,.225],[.08,.240],[.13,.268],[.16,.26],[.185,.31],[.198,.277],[.23,.286],[.26,.26]];
-  // The geotherm: the crust below the aquifer floor is reheated towards
-  // magma temperature, so the sill sits in its own contact aureole and the
-  // chamber below stays molten. Under the lake the knee stays below the
-  // water line — rock touching the aquifer never passes boiling. Right of
-  // the water the crust can already be hot at reservoir depth.
-  const geotherm = (y        , u        ) =>
-    Math.min(1160, 20 + Math.max(0, y / h - (u > .72 ? .76 : .9)) * 12000);
-  for (let x = 0; x < w; x++) {
-    const u = x / (w - 1);
-    const crag = 1.5 * Math.sin(x * .25) + .8 * Math.sin(x * 1.32) + 1.1 * Math.sin(x * .71);
-    const bed = Math.floor(profile(u, floor) * h + crag);
-    const top = Math.floor(profile(u, dune) * h + Math.sin(x * .5) * .65);
-    // An underground magma sill emerges beneath the lake. Its roof is a
-    // band of impermeable insulator — the cold crust above may not drain the
-    // magma's heat, and the aquifer above stays a lake instead of flashing
-    // into steam. The vent is left open: its plume boils until it freezes shut.
-    const sill = h * (.923 - (u - .48) * .18) + 1.7 * Math.sin(x * .15);
-    const vent = Math.abs(x - w * .536 - 1.3 * Math.sin(bed * .22)) < 2.3;
-    const ledgeTop = Math.floor(profile(u, corniceTop) * h + crag * .5);
-    const ledgeBase = Math.floor(profile(u, corniceBase) * h + crag * .85);
-    for (let y = 0; y < h; y++) {
-      const i = x + y * w;
-      if (y >= bed || (u < .26 && y >= ledgeTop && y <= ledgeBase)) {
-        const thickness = 2 + 2.4 * Math.sin((u - .36) / .5 * Math.PI) + Math.sin(x * .23);
-        if ((u > .37 && u < .85 && y >= sill && y < sill + thickness) || (vent && y < sill + 2 && y >= bed)) {
-          world.set(i, M.lava, 1190);
-        } else if (u > .35 && u < .86 && y >= sill - 7 && y < sill && !vent) {
-          world.set(i, M.insulator, geotherm(y, u), rockTone(world, x, y));
-        } else {
-          world.set(i, M.rock, geotherm(y, u), rockTone(world, x, y));
-        }
-      } else if (y >= top && u < .56 || u < .26 && y >= ledgeTop - 3 && y < ledgeTop) {
-        const seam = Math.sin(y * .67 - x * .13 + 2.8 * Math.sin(x * .052));
-        world.set(i, M.sand, 20, Math.round(104 + seam * 44 + world.random() * 103));
-      } else if (u > .86 && y >= bed - 2 && y < bed) {
-        world.set(i, M.lava, 1190);
-      } else if (u < .68 && y >= h * .715) {
-        world.set(i, M.water);
-      } else if (u > .72 && y >= h * .73) {
-        world.set(i, M.lava, 1190);
-      }
-    }
-  }
-  const inlet = Math.floor(w * .26);
-  const lip = Math.floor(h * .25);
-  const magmaX = w - 2;
-  const magmaY = Math.floor(profile(magmaX / (w - 1), floor) * h) - 4;
-  // The surface drip only paints a flow on the hillside now; the sill itself
-  // is fed by a PT-style magma pump with its mouth inside the sill. Since
-  // ParticleCreate shoves into occupied cells, it injects fresh lava by
-  // pushing its neighbours aside instead of waiting for an empty cell.
-  world.emitters.push({ x: magmaX, y: magmaY, material: M.lava, every: 8 });
-  const feedX = Math.round(w * .536);
-  const feedSill = h * (.923 - (feedX / (w - 1) - .48) * .18) + 1.7 * Math.sin(feedX * .15);
-  world.emitters.push({ x: feedX, y: Math.floor(feedSill) + 1, material: M.lava, every: 4 });
-  world.emitters.push({ x: inlet, y: lip, material: M.sand, every: 5 });
-  for (let y = lip; y < h * .62; y += 2 + Math.floor(world.random() * 3)) {
-    world.set(y * w + inlet + Math.floor(world.random() * 3), M.sand);
-  }
+  const s = new Sketch(world);
+  const tone = strata(world, .12);
+  const ground          = [[0, 196], [24, 190], [52, 184], [88, 150], [122, 104], [150, 74],
+    [158, 72], [172, 76], [186, 80], [216, 112], [240, 134], [254, 140], [256, 160], [258, 196],
+    [270, 212], [300, 222], [360, 226], [448, 224]];
+  const bump = s.ridge(DESIGN_W, 9);
+  const conduit = (y        ) => 164 + (y - 180) * .06;
+  // The melt sits in an insulating skin of baked rock, so the chamber and
+  // the conduit stay molten however long the scene runs.
+  const chamber = (x        , y        , grow        ) =>
+    ((x - 160) / (52 + grow)) * ((x - 160) / (52 + grow)) + ((y - 212) / (16 + grow)) * ((y - 212) / (16 + grow)) < 1;
+  const vent = (x        , y        , grow        ) => y > 70 - grow && y < 210 && Math.abs(x - conduit(y)) < 4 + grow;
+  // A lava tube branches off the conduit and runs down inside the seaward
+  // flank to a sea cliff: its skin keeps the melt molten all the way, and it
+  // pours out of the cliff face into the bay.
+  const [ax, ay, bx, by] = [168, 100, 255, 146];
+  const tube = (x        , y        ) => {
+    const dx = bx - ax, dy = by - ay;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
+    const ex = x - ax - t * dx, ey = y - ay - t * dy;
+    return Math.sqrt(ex * ex + ey * ey);
+  };
+  s.each(0, 0, DESIGN_W - 1, DESIGN_H - 1, (x, y, i) => {
+    const top = profile(x, ground) + bump(x) * 3;
+    if (y < top || x > 256 && y < 160) return;
+    const d = tube(x, y);
+    if (chamber(x, y, 0) || vent(x, y, 0) || d < 2.5 && x < bx - 3) world.set(i, M.lava, 1500);
+    else if (chamber(x, y, 3) || vent(x, y, 2) || d < 4.5) world.set(i, M.insulator, 600, 60 + Math.floor(world.random() * 60));
+    else world.set(i, M.rock, 20, tone(x, y));
+  });
+  // The summit: a crusted plug over the conduit.
+  s.erase(156, 64, 172, 71);
+  // A beach and a sand bar on the inland side.
+  s.each(0, 150, 100, 200, (x, y, i) => {
+    const top = profile(x, ground) + bump(x) * 3;
+    if (y >= top - 6 && y < top && !world.kind[i]) world.set(i, M.sand);
+  });
+  // The bay.
+  s.each(230, 150, DESIGN_W - 1, 230, (x, y, i) => {
+    if (y >= 168 && !world.kind[i]) world.set(i, M.water);
+  });
+  // The magma pump works just past the mouth of the tube, in the open air
+  // under the overhang: every new drop falls free into the bay, so the
+  // flow can never crust over its own source.
+  s.fill(bx - 2, by + 2, bx + 6, by + 3, M.insulator, 600);
+  s.emitter(bx + 7, by + 1, M.lava, 5);
+}
+
+// ---- Wieża gęstości ---------------------------------------------------------
+// A tall glass tank of water under oil. Three feeds rain sand, gravel and
+// sawdust into it without end: the mixture sorts itself — sawdust rides the
+// oil, sand settles on the bottom and gravel sinks through the sand. The oil
+// the grains displace spills over a weir into a drain.
+function density(world       ) {
+  const s = new Sketch(world);
+  const L = 146, R = 301, T = 52, B = 232;
+  s.fill(L, T, L + 1, B, M.glass);
+  s.fill(R - 1, T, R, B, M.glass);
+  s.fill(L, B - 1, R, B, M.glass);
+  // Weir: a notch in the right wall at the oil line, a lip and a gutter
+  // that runs down into a drain.
+  const weir = 104;
+  s.erase(R - 1, weir - 6, R, weir - 1);
+  s.fill(R + 1, weir, R + 14, weir, M.glass);
+  s.fill(R + 14, weir - 4, R + 14, weir, M.glass);
+  s.fill(R + 10, weir + 1, R + 10, 220, M.glass);
+  s.fill(R + 22, weir - 12, R + 22, 220, M.glass);
+  s.fill(R + 10, 221, R + 22, 222, M.glass);
+  for (let x = R + 12; x <= R + 20; x += 2) s.put(x, 220, M.drain);
+  s.fill(L + 2, 146, R - 2, B - 2, M.water);
+  s.fill(L + 2, weir + 2, R - 2, 145, M.oil);
+  s.emitter(196, 18, M.sand, 12);
+  s.emitter(224, 18, M.gravel, 16);
+  s.emitter(252, 18, M.sawdust, 20);
 }
 
 // Filled rectangle with the material's default temperature, clamped to the
@@ -234,14 +338,7 @@ function compressor(world       ) {
   world.brush(cx, top, 0, 'spark', M.empty); // the ram goes to work at once
 }
 
-export function loadScene(world       , scene       ) {
-  world.reset(0x3a1d8c6);
-  if (scene === 'empty') return;
-  if (scene === 'section') { section(world); return; }
-  if (scene === 'optics') { optics(world); return; }
-  if (scene === 'electrolysis') { electrolysis(world); return; }
-  if (scene === 'stabilizer') { stabilizer(world); return; }
-  if (scene === 'piston') { compressor(world); return; }
+function legacy(world       , scene       ) {
   const { width: w, height: h } = world;
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
@@ -263,11 +360,6 @@ export function loadScene(world       , scene       ) {
         else if (x >= left && x <= right && y >= h * .44 && y <= floor &&
             (x < left + 2 || x > right - 2 || y >= floor - 1)) world.set(i, M.glass);
         else if (x > left && x < right && y > h * .51 && y < floor) world.set(i, M.water);
-      } else if (scene === 'density') {
-        if (u > .24 && u < .76 && v > .12 && (u <= .26 || u >= .74 || v > .88)) world.set(i, M.rock);
-        else if (u > .26 && u < .74 && v >= .62 && v < .89) world.set(i, M.oil);
-        else if (u > .26 && u < .74 && v >= .45 && v < .62) world.set(i, M.water);
-        else if ((x - w * .46) ** 2 + (y - h * .28) ** 2 < (h * .11) ** 2) world.set(i, M.sand);
       } else {
         const bottom = .86 + Math.sin(x * .04) * .035;
         if (v > bottom || (u > .12 && u < .84 && v > .21 + u * .1 && v < .24 + u * .1)) world.set(i, M.rock);
@@ -277,4 +369,16 @@ export function loadScene(world       , scene       ) {
       }
     }
   }
+}
+
+export function loadScene(world       , scene       ) {
+  world.reset(0x3a1d8c6);
+  if (scene === 'empty') return;
+  if (scene === 'section') { section(world); return; }
+  if (scene === 'density') { density(world); return; }
+  if (scene === 'optics') { optics(world); return; }
+  if (scene === 'electrolysis') { electrolysis(world); return; }
+  if (scene === 'stabilizer') { stabilizer(world); return; }
+  if (scene === 'piston') { compressor(world); return; }
+  legacy(world, scene);
 }
