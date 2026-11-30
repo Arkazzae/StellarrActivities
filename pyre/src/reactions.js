@@ -527,10 +527,12 @@ rules[M.rime] = (w, i) => {
     }
   }
 };
+// Iron rusts as TPT's IRON does: at once in liquid oxygen, fast beside salt
+// or brine, sooner in oxygen (1 in 250 a frame) than in water (1 in 1200).
 rules[M.iron] = (w, i) => {
-  const saline = find(w, i, M.brine, M.salt) >= 0;
-  if (w.random() < (saline ? 0.032 : 0.002) && (saline || find(w, i, M.water, M.oxygen) >= 0))
-    change(w, i, M.rust);
+  if (find(w, i, M.liquidOxygen) >= 0) { change(w, i, M.rust); return; }
+  const chance = find(w, i, M.brine, M.salt) >= 0 ? .032 : find(w, i, M.oxygen) >= 0 ? .006 : find(w, i, M.water) >= 0 ? .002 : 0;
+  if (chance && w.random() < chance) change(w, i, M.rust);
 };
 rules[M.rust] = (w, i, t, p) => {
   if (find(w, i, M.gold) >= 0) change(w, i, M.iron);
@@ -655,6 +657,24 @@ rules[M.plasma] = (w, i) => {
 };
 
 rules[M.platinum] = (w, i, t) => {
+  // Catalysis after TPT's PTNM. Unpowered, it joins hydrogen and oxygen at
+  // its sides into distilled water.
+  if (w.chargeUntil[i] <= w.tick) {
+    const h = find(w, i, M.hydrogen), o = h >= 0 ? find(w, i, M.oxygen) : -1;
+    if (o >= 0) {
+      w.changeType(h, M.distilled, w.temp[h] + 5);
+      w.changeType(o, M.distilled, w.temp[o] + 5);
+      return;
+    }
+  }
+  // Steam and crushed coal at its sides, both past 200 °C and pressed past
+  // 7, give oil.
+  const steam = find(w, i, M.steam), coal = steam >= 0 ? find(w, i, M.crushedCoal) : -1;
+  if (coal >= 0 && w.temp[steam] > 200 && w.temp[coal] > 200 && w.air.pressure[w.air.map[coal]] > 7) {
+    change(w, coal, M.oil);
+    w.set(steam, M.empty);
+    return;
+  }
   const smoke = find(w, i, M.smoke);
   if (smoke < 0) return;
   const activity = Math.min(1, (t + 273.15) / 1773.15);
@@ -943,6 +963,12 @@ export function reactMolten(w       , i        , product          , pressure    
     if (product === M.quartz && w.meltProduct[j] === M.clay) {
       w.meltProduct[i] = w.meltProduct[j] = M.ceramic;
       w.latent[j] = 0;
+      return;
+    }
+    // Molten salt gives molten silicon its lithium (TPT: 1 in 1000 a frame).
+    if (product === M.silicon && w.meltProduct[j] === M.salt && w.random() < 1 / 600) {
+      w.meltProduct[i] = M.lithium;
+      w.set(j, M.empty);
       return;
     }
     if (product === M.silicon && w.meltProduct[j] === M.metal) {
