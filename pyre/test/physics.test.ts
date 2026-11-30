@@ -392,6 +392,7 @@ test('battery and wire heat water through a resistor; a disconnected heater stay
 
 test('glass remembers local pressure, breaks on a pressure step and melts back to glass', () => {
   const w = new World(1,1);
+  w.configure({ air: 'frozen' }); // a one-cell world is all open sky; hold the pressure as set
   w.air.pressure[0] = 4;
   w.set(0,M.glass); w.step();
   assert.equal(w.kind[0],M.glass);
@@ -417,7 +418,8 @@ test('moving air transports heat downstream and hot air rises', () => {
   assert(moving.heat[3] > still.heat[3] + 10);
   const rising = new Air(4,16);
   rising.heat[2] = 140; rising.step();
-  assert(rising.v[1] < 0 && rising.heat[1] > 20);
+  // Buoyancy lifts the hot air (the updraft field) and carries its heat up.
+  assert(rising.lift[1] < 0 && rising.heat[1] > 20);
 });
 
 test('hot air transfers heat into particles', () => {
@@ -595,10 +597,14 @@ test('the laboratory wall shrugs off extreme heat, pressure jumps, thermite and 
   // columns fully shade the air blocks they cross.
   w.air.pressure.fill(0);
   for (let r = 0; r < w.air.rows; r++) w.air.pressure[r * cols + 1] = 12;
-  advance(w, 40);
-  for (let r = 0; r < w.air.rows; r++) {
-    assert(w.air.pressure[r * cols + 1] > 1, 'the pressed side keeps its shock');
-    assert(Math.abs(w.air.pressure[r * cols + 3]) < .5, 'no shock crosses the sealed wall');
+  advance(w, 3);
+  let pressed = 0;
+  for (let r = 1; r < w.air.rows; r++) pressed += w.air.pressure[r * cols] + w.air.pressure[r * cols + 1];
+  assert(pressed > 15, `the pressed side keeps its shock (${pressed.toFixed(1)})`);
+  // Over time it leaks away through the open sky row, never through the wall.
+  for (let n = 0; n < 37; n++) {
+    w.step();
+    for (let r = 0; r < w.air.rows; r++) assert(Math.abs(w.air.pressure[r * cols + 3]) < .5, 'no shock crosses the sealed wall');
   }
   assert.equal(wall(), 64, 'pressure jumps do not crack the wall');
   assert.equal(w.temp[at(8, 8)], MAX_TEMPERATURE, 'conduct 0 and no melting entry: it holds the extreme');
@@ -650,15 +656,17 @@ test('a grate sieve drains every drop under the mesh and keeps every grain on to
 });
 
 test('wind, pressure waves and light cross the grate mesh as if it were not there', () => {
-  const w = new World(20, 8);
+  const w = new World(20, 12);
   const at = (x: number, y: number) => y * 20 + x;
-  for (let y = 0; y < 8; y++) w.set(at(8, y), M.grate);
+  for (let y = 0; y < 12; y++) w.set(at(8, y), M.grate);
   assert(w.air.solid.every(s => s === 0), 'a grate never shades an air block');
-  w.air.pressure[0] = 4;
+  // The pulse starts below the open sky row, which would let it out upwards.
+  const cols = w.air.cols;
+  w.air.pressure[2 * cols] = 4;
   let peak = 0;
   for (let n = 0; n < 30; n++) {
     w.step();
-    peak = Math.max(peak, w.air.pressure[2], w.air.pressure[3]);
+    peak = Math.max(peak, w.air.pressure[2 * cols + 2], w.air.pressure[2 * cols + 3]);
   }
   assert(peak > .5, `the pressure wave walks through the mesh (peak ${peak.toFixed(2)})`);
   const before = w.temp[at(8, 1)];
