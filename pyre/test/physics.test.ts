@@ -692,9 +692,10 @@ test('a spawner shoves into a packed cell like PT, and anchored mouths stop it',
   const sand = count(w, M.sand);
   w.emitters.push({ x: 20, y: 10, material: M.lava, every: 1 });
   advance(w, 60);
-  // The cold sand quenches the newborns into rock, but they must be born:
-  // the old spawner idled forever on its first occupied cell and made none.
-  assert.ok(count(w, M.lava) + count(w, M.rock) > 10, 'a clogged spawner still births lava, shifting the sand aside');
+  // The cold sand quenches the newborns into gravel (plain lava sets as
+  // TPT's stone), but they must be born: the old spawner idled forever on
+  // its first occupied cell and made none.
+  assert.ok(count(w, M.lava) + count(w, M.gravel) > 10, 'a clogged spawner still births lava, shifting the sand aside');
   assert.equal(count(w, M.sand), sand, 'the shove moves sand, it never destroys it');
   const w2 = new World(20, 10);
   w2.set(5 + 5 * 20, M.metal);

@@ -86,6 +86,8 @@ export const melting                                  = {
   [M.pSilicon]: { at: celsius(1687), result: M.pSilicon },
   [M.nSilicon]: { at: celsius(1687), result: M.nSilicon },
   // TPT's INWR, NTCT and PTCT melt at 1687 K and set back into themselves.
+  // TPT's CNCT (Pyre's cement powder) melts at 1123 K.
+  [M.cement]: { at: celsius(1123), result: M.cement },
   [M.wire]: { at: celsius(1687), result: M.wire },
   [M.ntc]: { at: celsius(1687), result: M.ntc },
   [M.ptc]: { at: celsius(1687), result: M.ptc },
