@@ -383,13 +383,13 @@ function electrolysis(world       ) {
   for (let x = 216; x <= 232; x += 4) s.put(x, T + 1, M.drain);
 }
 
-// ---- Pułapka grawitacyjna --------------------------------------------------
-// A sealed cage of gravity shield: inside there is no weight at all. Four
-// switched-on stabilisers in its heart, set warm, pull everything in the
-// cage towards them. Dispensers at the corners of the cage keep releasing
-// sand, water and gravel, which drift inwards and pile up into a round
-// little planet that grows for minutes. Outside the cage, in ordinary
-// gravity, a dispenser pours sand into a plain heap for comparison.
+// ---- Mała planeta -------------------------------------------------------------
+// A sealed cage of gravity shield: inside there is no weight at all. A 4 × 4
+// block of switched-on stabilisers in its heart, set warm, pulls everything
+// in the cage towards it. Six sources on a ring round the core keep
+// releasing sand, water and gravel, which drift inwards onto a starter
+// planet and make it grow for minutes. Outside the cage, in ordinary
+// gravity, a source pours sand into a stone cup for comparison.
 function stabilizer(world       ) {
   const s = new Sketch(world);
   const L = 150, R = 298, T = 52, B = 200;
