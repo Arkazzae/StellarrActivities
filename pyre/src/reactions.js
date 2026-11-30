@@ -109,13 +109,28 @@ export function phaseChange(
 // ---- The founding materials -------------------------------------------------
 
 rules[M.water] = (w, i, _t, p) => {
-  if (w.waterLatent(i, M.ice, 0, WATER_MELT, -1)) return;
+  // Beside brine it freezes only at the brine point, so ice that brine
+  // melted does not freeze straight back.
+  if (w.waterLatent(i, M.ice, find(w, i, M.brine) >= 0 ? BRINE_FREEZING : 0, WATER_MELT, -1)) return;
   w.waterLatent(i, M.steam, boilingAt(p), WATER_BOIL, 1, .6);
 };
-rules[M.ice] = (w, i) => {
-  const meltingAt = w.meltProduct[i] === M.brine ? BRINE_FREEZING : 0;
-  w.waterLatent(i, M.water, meltingAt, WATER_MELT, 1);
+// Salt melts ice or snow at the brine point and goes into it (one grain a
+// cell); brine beside it melts it into fresh water, keeping its own salt.
+// TPT's ICEI and SNOW turn to brine beside salt or brine; Pyre keeps the
+// salt counted.
+function saltThaws(w       , i        ) {
+  const salt = find(w, i, M.salt);
+  if (salt >= 0 && w.waterLatent(i, M.brine, BRINE_FREEZING, WATER_MELT, 1)) {
+    if (w.kind[i] === M.brine) w.set(salt, M.empty);
+    return true;
+  }
+  return find(w, i, M.brine) >= 0 && w.waterLatent(i, M.water, BRINE_FREEZING, WATER_MELT, 1);
+}
+const thaw = (w       , i        ) => {
+  if (saltThaws(w, i)) return;
+  w.waterLatent(i, M.water, w.meltProduct[i] === M.brine ? BRINE_FREEZING : 0, WATER_MELT, 1);
 };
+rules[M.ice] = rules[M.snow] = thaw;
 // PT's WTRV rides cool air without flashing back to water: heat only leaves
 // through real contact. So the cloud clings until it touches a cold surface
 // or droplet, and deep cold finally rains it out. Unlike fire it drives no
@@ -460,16 +475,6 @@ rules[M.soil] = (w, i, t, p) => {
   }
 };
 
-rules[M.snow] = (w, i) => {
-  // Snow melts like ice — out of its own sensible heat. Salt drags the
-  // threshold down to the brine point and is consumed once the debt is paid.
-  const j = find(w, i, M.salt);
-  if (j >= 0 && w.waterLatent(i, M.brine, BRINE_FREEZING, WATER_MELT, 1)) {
-    if (w.kind[i] === M.brine) w.set(j, M.empty);
-    return;
-  }
-  w.waterLatent(i, M.water, 0, WATER_MELT, 1);
-};
 rules[M.fog] = (w, i, t) => {
   if (t >= 100) {
     w.waterPhase(i, M.steam);
