@@ -156,8 +156,20 @@ rules[M.steam] = (w, i, t, p) => {
   }
 };
 rules[M.lava] = (w, i, _t, p) => {
-  const product = w.meltProduct[i]            ;
-  if (phaseChange(w, i, product || M.rock, meltingPoint(product, p), 6, -1)) return;
+  let product = w.meltProduct[i]            ;
+  // Geology after TPT's lava: plain or gravel melt pressed past 8 turns to
+  // rock melt; rock melt in a deep vacuum (below −9) to gravel melt; under
+  // the heaviest pressure (past 10) rock melt now and then grows an ore,
+  // mostly quartz, sometimes gold. (TPT's thresholds 30, −9 and 25 sit on a
+  // scale up to 256; Pyre's air stops at 12.)
+  const air = w.air.pressure[w.air.map[i]];
+  if ((!product || product === M.gravel) && air > 8) product = w.meltProduct[i] = M.rock;
+  else if (product === M.rock) {
+    if (air < -9) product = w.meltProduct[i] = M.gravel;
+    else if (air > 10 && w.random() < 1 / 8000) product = w.meltProduct[i] = w.random() < 1 / 8 ? M.gold : M.quartz;
+  }
+  // Lava painted on its own sets as gravel, TPT's stone.
+  if (phaseChange(w, i, product || M.gravel, meltingPoint(product, p), 6, -1)) return;
   // Molten lithium is past lithium's ignition point: air sets it burning.
   if (product === M.lithium) {
     if (aired(w, i)) w.ignite(i);
@@ -527,10 +539,20 @@ rules[M.rime] = (w, i) => {
     }
   }
 };
+// White-hot tungsten (past 2400 K) beside oxygen flash-melts, as TPT's TUNG.
+const tungsten       = (w, i, t) => {
+  if (t <= celsius(2400) || find(w, i, M.oxygen) < 0) return;
+  w.changeType(i, M.lava, meltingPoint(M.tungsten, 0) + 200 + w.random() * 600);
+  w.meltProduct[i] = M.tungsten;
+  vent(w, i, .6);
+};
+rules[M.tungsten] = rules[M.tungstenGrit] = tungsten;
+// Iron rusts as TPT's IRON does: at once in liquid oxygen, fast beside salt
+// or brine, sooner in oxygen (1 in 250 a frame) than in water (1 in 1200).
 rules[M.iron] = (w, i) => {
-  const saline = find(w, i, M.brine, M.salt) >= 0;
-  if (w.random() < (saline ? 0.032 : 0.002) && (saline || find(w, i, M.water, M.oxygen) >= 0))
-    change(w, i, M.rust);
+  if (find(w, i, M.liquidOxygen) >= 0) { change(w, i, M.rust); return; }
+  const chance = find(w, i, M.brine, M.salt) >= 0 ? .032 : find(w, i, M.oxygen) >= 0 ? .006 : find(w, i, M.water) >= 0 ? .002 : 0;
+  if (chance && w.random() < chance) change(w, i, M.rust);
 };
 rules[M.rust] = (w, i, t, p) => {
   if (find(w, i, M.gold) >= 0) change(w, i, M.iron);
@@ -655,6 +677,24 @@ rules[M.plasma] = (w, i) => {
 };
 
 rules[M.platinum] = (w, i, t) => {
+  // Catalysis after TPT's PTNM. Unpowered, it joins hydrogen and oxygen at
+  // its sides into distilled water.
+  if (w.chargeUntil[i] <= w.tick) {
+    const h = find(w, i, M.hydrogen), o = h >= 0 ? find(w, i, M.oxygen) : -1;
+    if (o >= 0) {
+      w.changeType(h, M.distilled, w.temp[h] + 5);
+      w.changeType(o, M.distilled, w.temp[o] + 5);
+      return;
+    }
+  }
+  // Steam and crushed coal at its sides, both past 200 °C and pressed past
+  // 7, give oil.
+  const steam = find(w, i, M.steam), coal = steam >= 0 ? find(w, i, M.crushedCoal) : -1;
+  if (coal >= 0 && w.temp[steam] > 200 && w.temp[coal] > 200 && w.air.pressure[w.air.map[coal]] > 7) {
+    change(w, coal, M.oil);
+    w.set(steam, M.empty);
+    return;
+  }
   const smoke = find(w, i, M.smoke);
   if (smoke < 0) return;
   const activity = Math.min(1, (t + 273.15) / 1773.15);
@@ -682,6 +722,17 @@ export function burnHydrogen(w       , i        ) {
   }
 }
 rules[M.hydrogen] = (w, i, t) => {
+  // Fusion after TPT's H2: past 2000 °C under heavy pressure (past 8, of
+  // Pyre's 12; TPT asks 50 of 256) it fuses into noble gas with a flash of
+  // heat and a bang.
+  // While those hold it only waits to fuse; it does not burn instead.
+  if (t > 2000 && w.air.pressure[w.air.map[i]] > 8) {
+    if (w.random() < .3) {
+      w.changeType(i, M.nobleGas, t + 750 + w.random() * 500);
+      vent(w, i, 4);
+    }
+    return;
+  }
   if (kindles(w, i, t, 560)) w.kindle(i, KINDLE_HYDROGEN);
 };
 
@@ -943,6 +994,12 @@ export function reactMolten(w       , i        , product          , pressure    
     if (product === M.quartz && w.meltProduct[j] === M.clay) {
       w.meltProduct[i] = w.meltProduct[j] = M.ceramic;
       w.latent[j] = 0;
+      return;
+    }
+    // Molten salt gives molten silicon its lithium (TPT: 1 in 1000 a frame).
+    if (product === M.silicon && w.meltProduct[j] === M.salt && w.random() < 1 / 600) {
+      w.meltProduct[i] = M.lithium;
+      w.set(j, M.empty);
       return;
     }
     if (product === M.silicon && w.meltProduct[j] === M.metal) {

@@ -26,7 +26,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 32;
+export const SIM_REVISION = 40;
                                                                                     
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -936,7 +936,8 @@ export class World {
     this.pulseFrom[i] = fromSide + 1;
     pulseLights(this, i);
     // An accepted pulse is what drives the electrodes, never a rejected one.
-    if (this.kind[i] === M.platinum || this.kind[i] === M.gold) this.electrolysis(i);
+    // Iron splits water too, now and then (TPT: 3 in 100 a spark frame).
+    if (this.kind[i] === M.platinum || this.kind[i] === M.gold || this.kind[i] === M.iron && this.random() < .12) this.electrolysis(i);
     if (this.kind[i] === M.lamp) {
       const x = i % this.width, y = Math.floor(i / this.width);
       const side = fromSide < 0 ? 1 : (fromSide + 2) & 3;
@@ -979,9 +980,12 @@ export class World {
     // an instrument shell's temperature is its setpoint and stays put. A
     // pulse through water, soda or brine leaves no heat (TPT returns sparked
     // water to room temperature), or a battery would boil a lake.
+    // A tungsten filament takes a lot of it, up to 3595 K (TPT TUNG), so a
+    // powered filament glows.
     const k = this.kind[i];
     if (!heatInert[k] && k !== M.water && k !== M.soda && k !== M.brine)
-      this.temp[i] = clampTemperature(this.temp[i] + (k === M.heater ? 150 : .7));
+      this.temp[i] = clampTemperature(this.temp[i] + (k === M.heater ? 150 :
+        (k === M.tungsten || k === M.tungstenGrit) && this.temp[i] < celsius(3595) ? 60 : .7));
   }
 
   // A closed switch passes a working pulse on; an open one only listens to the
@@ -994,26 +998,43 @@ export class World {
     if (src === M.battery) return this.tick % PULSE_CYCLE === 0;
     if (src === M.switch) return this.content[j] === 1 && this.chargeUntil[j] - this.tick === PULSE_CYCLE - 1;
     const delay = src === M.brine || src === M.water || src === M.soda ? 3 : 1;
-    // Ionised noble gas carries the discharge on to the gas beside it.
-    const live = conducts(src, this.temp[j]) || (src === M.plasma && this.meltProduct[j] === M.nobleGas && receiver === M.nobleGas);
+    // Ionised noble gas carries the discharge on to the gas beside it and
+    // into any conductor, so metal | neon | metal closes a circuit. (Only a
+    // receiver that conducts at its own temperature ever asks.)
+    const live = conducts(src, this.temp[j]) || (src === M.plasma && this.meltProduct[j] === M.nobleGas);
     // A pulse can only propagate on a later tick, regardless of scan order.
     return live && this.chargeUntil[j] - this.tick === PULSE_CYCLE - delay;
   }
 
-  // Insulated wiring hops over a one-cell wall of bare metal or insulator: the
-  // pulse jumps two cells in a straight line. That is how a flat grid gets a
-  // crossing that never shorts into the line it crosses.
-          hoppable(wall        , far        ) {
+  // Insulated wiring hops over a one-cell wall of bare metal or insulator,
+  // and bare metal hops over a one-cell insulated wire: the pulse jumps two
+  // cells in a straight line. That is how a flat grid gets a crossing that
+  // never shorts into the line it crosses, whichever line runs on top.
+          hoppable(wall        , far        , receiver        ) {
     const k = this.kind[wall];
+    if (receiver === M.metal) return k === M.wire && this.kind[far] === M.metal;
     return (k === M.metal || k === M.insulator) && this.kind[far] === M.wire;
+  }
+
+  // Gold, platinum and cool silicon take a pulse from a live conductor
+  // exactly four cells off in a straight line, whatever lies between (TPT
+  // GOLD and PTNM look for a spark there).
+          leap(i        , x        , y        , receiver        ) {
+    const w = this.width;
+    const live = (j        ) => this.kind[j] !== M.battery && this.sendsPower(j, receiver);
+    if (x >= 4 && live(i - 4)) return 3;
+    if (x + 4 < w && live(i + 4)) return 1;
+    if (y >= 4 && live(i - 4 * w)) return 0;
+    if (y + 4 < this.height && live(i + 4 * w)) return 2;
+    return -1;
   }
 
           bridge(i        , x        , y        , receiver        ) {
     const w = this.width;
-    if (x >= 2 && this.hoppable(i - 1, i - 2) && this.sendsPower(i - 2, receiver)) return 3;
-    if (x + 2 < w && this.hoppable(i + 1, i + 2) && this.sendsPower(i + 2, receiver)) return 1;
-    if (y >= 2 && this.hoppable(i - w, i - 2 * w) && this.sendsPower(i - 2 * w, receiver)) return 0;
-    if (y + 2 < this.height && this.hoppable(i + w, i + 2 * w) && this.sendsPower(i + 2 * w, receiver)) return 2;
+    if (x >= 2 && this.hoppable(i - 1, i - 2, receiver) && this.sendsPower(i - 2, receiver)) return 3;
+    if (x + 2 < w && this.hoppable(i + 1, i + 2, receiver) && this.sendsPower(i + 2, receiver)) return 1;
+    if (y >= 2 && this.hoppable(i - w, i - 2 * w, receiver) && this.sendsPower(i - 2 * w, receiver)) return 0;
+    if (y + 2 < this.height && this.hoppable(i + w, i + 2 * w, receiver) && this.sendsPower(i + 2 * w, receiver)) return 2;
     return -1;
   }
 
@@ -1537,7 +1558,8 @@ export class World {
       else if (x + 1 < w && this.feeds(i + 1, type, echo)) from = 1;
       else if (y > 0 && this.feeds(i - w, type, echo)) from = 0;
       else if (y + 1 < this.height && this.feeds(i + w, type, echo)) from = 2;
-      else if (type === M.wire && !echo) from = this.bridge(i, x, y, type);
+      else if ((type === M.wire || type === M.metal) && !echo) from = this.bridge(i, x, y, type);
+      else if (!echo && (type === M.gold || type === M.platinum || type === M.silicon && t < 100)) from = this.leap(i, x, y, type);
       if (from >= 0) {
         this.spark(i, from);
         if (this.kind[i] !== type) return;
@@ -1550,7 +1572,7 @@ export class World {
       if (this.kind[i] === M.lava) this.meltProduct[i] = melt.result;
       return;
     }
-    if (type === M.quartz || type === M.ice || type === M.glass || type === M.tungsten || type === M.concrete) {
+    if (type === M.quartz || type === M.ice || type === M.glass || type === M.tungsten || type === M.concrete || type === M.rock) {
       // A shock is a jump in the air pressure alone. The static head of a
       // resting liquid never counts, so a tank filled in one go keeps its
       // walls however deep it is.
@@ -1559,6 +1581,8 @@ export class World {
       this.previousPressure[i] = pressure;
       if (type === M.tungsten && jump > .5) { this.changeType(i, M.tungstenGrit, t); return; }
       if (type === M.concrete && jump > 1.5) { this.changeType(i, M.gravel, t); return; }
+      // Rock gives way only to the heaviest air pressure (TPT ROCK, 120).
+      if (type === M.rock && pressure > 10) { this.changeType(i, M.gravel, t); return; }
       if (type === M.glass && (jump > .42 || this.liftsLid(i, y))) { this.changeType(i, M.shards, t); return; }
       if (type === M.quartz && jump > Math.max(.28,1.7 + t * .014)) {
         const feed = this.content[i];

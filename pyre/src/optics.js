@@ -30,9 +30,12 @@ const index = Float32Array.from(materials, (_, k) => {
       // Opaque laboratory components: the ray dies inside them.
       return 0;
     case M.glass:
+    case M.shards:
     case M.filter:
       return 1.5;
+    // TPT's broken glass and powdered quartz pass light like the solid.
     case M.quartz:
+    case M.quartzDust:
       return 1.55;
     default:
       return 0;
@@ -143,6 +146,42 @@ export class Light {
 
   // A photocell reads the band packet and swallows the ray, giving back a
   // token amount of warmth for the absorbed light.
+
+          normalX = 0;
+          normalY = 0;
+  // The surface normal of a mirror at (cx, cy), facing the incoming ray,
+  // from the reflective cells around it: away from their mass on a thick
+  // surface, across the line on a one-cell one. 0 for a lone cell (the
+  // caller falls back to the face it hit), 1 with normalX/normalY set.
+          mirrorNormal(cx        , cy        , kind            , vx        , vy        ) {
+    let gx = 0, gy = 0, sxx = 0, syy = 0, sxy = 0, cells = 0;
+    for (let dy = -2; dy <= 2; dy++) {
+      const y = cy + dy;
+      if (y < 0 || y >= this.height) continue;
+      for (let dx = -2; dx <= 2; dx++) {
+        const x = cx + dx;
+        if (!(dx || dy) || x < 0 || x >= this.width || !reflective.has(kind[y * this.width + x])) continue;
+        gx += dx; gy += dy; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; cells++;
+      }
+    }
+    if (!cells) return 0;
+    let nx = -gx, ny = -gy;
+    const length = Math.hypot(nx, ny);
+    if (length < 1.5) {
+      // A thin line: its main axis from the spread of its cells.
+      const angle = .5 * Math.atan2(2 * sxy, sxx - syy);
+      nx = -Math.sin(angle);
+      ny = Math.cos(angle);
+    } else {
+      nx /= length;
+      ny /= length;
+    }
+    if (nx * vx + ny * vy > 0) { nx = -nx; ny = -ny; }
+    this.normalX = nx;
+    this.normalY = ny;
+    return 1;
+  }
+
           catchesLight(i        , kind            , bands        , temp                             ) {
     if (kind[i] !== M.photocell || !bands) return false;
     this.hit[i] |= bands;
@@ -194,7 +233,19 @@ export class Light {
         n2 = index[next];
       if (this.catchesLight(j, kind, bands, temp)) return false;
       const tangent = n2 ? ((hitX ? vy : vx) * n1) / n2 : 0;
-      if (reflective.has(next) || Math.abs(tangent) > 1) {
+      const normal = reflective.has(next) ? this.mirrorNormal(nx, ny, kind, vx, vy) : 0;
+      if (normal) {
+        // A mirror reflects about its surface normal (as TPT's photons do),
+        // so a 45° staircase turns a beam through a right angle. The ray never
+        // turns back into the face it hit.
+        const dot = vx * this.normalX + vy * this.normalY;
+        vx -= 2 * dot * this.normalX;
+        vy -= 2 * dot * this.normalY;
+        if (hitX ? Math.sign(vx) === sx : Math.sign(vy) === sy) {
+          if (hitX) vx *= -1;
+          else vy *= -1;
+        }
+      } else if (reflective.has(next) || Math.abs(tangent) > 1) {
         if (hitX) vx *= -1;
         else vy *= -1;
       } else {
@@ -212,7 +263,7 @@ export class Light {
             vy = sy * normal;
             vx = tangent;
           }
-          if (next === M.quartz) {
+          if (next === M.quartz || next === M.quartzDust) {
             const cos = SCATTER_COS[shade[j]], sin = SCATTER_SIN[shade[j]];
             const ux = vx * cos - vy * sin;
             const uy = vx * sin + vy * cos;

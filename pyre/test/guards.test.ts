@@ -606,3 +606,232 @@ test('running water wears rock into sand and gravel; still water does not', () =
   assert.ok(worn === M.sand || worn === M.gravel, 'TPT: moving water erodes rock, 1 in 1000 a step');
   assert.equal(stream(0), M.rock, 'standing water leaves it');
 });
+
+// ---- Electricity and light after TPT ------------------------------------------
+
+test('insulated wire and both thermistors melt at 1687 K and set back into themselves', () => {
+  for (const k of [M.wire, M.ntc, M.ptc] as const) {
+    const w = new World(3, 3);
+    for (let i = 0; i < 9; i++) w.set(i, M.rock, 1500);
+    w.set(4, k, 1500);
+    advance(w, 4);
+    assert.equal(w.kind[4], M.lava, `${materials[k].name} melts at 1500 °C`);
+    assert.equal(w.meltProduct[4], k);
+    for (let i = 0; i < 9; i++) if (i !== 4) w.temp[i] = 20;
+    advance(w, 300);
+    assert.equal(w.kind[4], k, `and sets back into ${materials[k].name}`);
+  }
+});
+
+test('quartz carries a pulse only when colder than −100 °C', () => {
+  const line = (t: number) => {
+    const w = new World(6, 1);
+    w.set(0, M.battery, t); w.set(1, M.metal, t); w.set(2, M.quartz, t); w.set(3, M.quartz, t); w.set(4, M.metal, t); w.set(5, M.wall);
+    w.air.heat.fill(t);
+    let far = false;
+    for (let n = 0; n < 60; n++) { w.step(); if (w.chargeUntil[4] > w.tick) far = true; }
+    return far;
+  };
+  assert.equal(line(-150), true, 'TPT QRTZ conducts below 173 K');
+  assert.equal(line(20), false, 'at room heat it insulates');
+});
+
+test('light passes a bed of glass shards or quartz dust', () => {
+  for (const bed of [M.shards, M.quartzDust] as const) {
+    const W = 9, w = new World(W, 10);
+    const at = (x: number, y: number) => y * W + x;
+    w.set(at(4, 1), M.battery);
+    w.set(at(4, 2), M.lamp);
+    for (const y of [5, 6]) { w.set(at(3, y), M.glass); w.set(at(5, y), M.glass); w.set(at(4, y), bed); }
+    w.set(at(4, 7), M.photocell);
+    let caught = 0;
+    for (let n = 0; n < 60; n++) { w.step(); if (w.light.hit[at(4, 7)]) caught++; }
+    assert.ok(caught > 0, `the beam crosses ${materials[bed].name} (TPT: broken glass and powdered quartz pass photons)`);
+  }
+});
+
+test('gold, platinum and cool silicon take a pulse across a three-cell gap', () => {
+  const gap = (k: Material, t = 20) => {
+    const w = new World(10, 1);
+    w.set(0, M.battery); w.set(1, M.metal); w.set(2, M.metal);
+    w.set(6, k, t); // cells 3, 4, 5 are empty: four cells from the last metal
+    w.air.heat.fill(t);
+    let live = false;
+    for (let n = 0; n < 60; n++) { w.step(); if (w.chargeUntil[6] > w.tick) live = true; }
+    return live;
+  };
+  for (const k of [M.gold, M.platinum, M.silicon] as const) assert.equal(gap(k), true, `${materials[k].name} picks up the pulse (TPT GOLD/PTNM)`);
+  assert.equal(gap(M.silicon, 150), false, 'hot silicon does not');
+  assert.equal(gap(M.metal), false, 'plain metal does not');
+});
+
+test('a glowing neon tube carries the pulse on into the metal beyond it', () => {
+  const W = 9, w = new World(W, 3);
+  for (let x = 0; x < W; x++) { w.set(x, M.glass); w.set(2 * W + x, M.glass); }
+  w.set(W, M.battery); w.set(W + 1, M.metal);
+  for (let x = 2; x < 6; x++) w.set(W + x, M.nobleGas);
+  w.set(W + 6, M.metal); w.set(W + 7, M.metal); w.set(W + 8, M.glass);
+  let far = false;
+  for (let n = 0; n < 80; n++) { w.step(); if (w.chargeUntil[W + 7] > w.tick) far = true; }
+  assert.ok(far, 'metal | neon | metal closes the circuit (TPT: ionised gas conducts)');
+});
+
+test('a bare metal line hops a one-cell insulated wire that crosses it', () => {
+  const W = 7, w = new World(W, 3);
+  w.set(W, M.battery); w.set(W + 1, M.metal); w.set(W + 2, M.metal);
+  for (let y = 0; y < 3; y++) w.set(y * W + 3, M.wire); // a wire runs across the metal line
+  w.set(W + 4, M.metal); w.set(W + 5, M.metal);
+  let far = false, wire = false;
+  for (let n = 0; n < 60; n++) { w.step(); if (w.chargeUntil[W + 5] > w.tick) far = true; if (w.chargeUntil[3] > w.tick) wire = true; }
+  assert.ok(far, 'the metal beyond the crossing is live');
+  assert.equal(wire, false, 'and the crossing wire stays dead: no short');
+});
+
+test('platinum joins hydrogen and oxygen into distilled water, and makes oil of hot pressed steam and coal', () => {
+  const cell = new World(3, 1);
+  cell.set(0, M.hydrogen); cell.set(1, M.platinum); cell.set(2, M.oxygen);
+  cell.step();
+  assert.deepEqual([cell.kind[0], cell.kind[2]], [M.distilled, M.distilled], 'TPT PTNM + H2 + O2 → 2 DSTW');
+  const press = (p: number) => {
+    const w = new World(3, 1);
+    w.set(0, M.steam, 300); w.set(1, M.platinum, 300); w.set(2, M.crushedCoal, 300);
+    w.air.heat.fill(300);
+    w.air.pressure.fill(p);
+    w.step();
+    return w.kind[2];
+  };
+  assert.equal(press(8), M.oil, 'past 200 °C and pressure 7 the coal turns to oil');
+  assert.equal(press(0), M.crushedCoal, 'unpressed it does not');
+});
+
+test('molten silicon and molten salt make molten lithium', () => {
+  const W = 3, H = 6, w = new World(W, H);
+  for (let y = 0; y < H; y++) { w.set(y * W, M.wall); w.set(y * W + 2, M.wall); }
+  for (let x = 0; x < W; x++) { w.set(x, M.wall); w.set((H - 1) * W + x, M.wall); }
+  for (let y = 1; y < H - 1; y++) { w.set(y * W + 1, M.lava, 3500); w.meltProduct[y * W + 1] = y === H - 2 ? M.silicon : M.salt; }
+  let lithium = false;
+  for (let n = 0; n < 4000 && !lithium; n++) {
+    for (let i = 0; i < w.kind.length; i++) if (w.kind[i] === M.lava) w.temp[i] = 3500;
+    w.step();
+    lithium = [...w.meltProduct].some((m, i) => w.kind[i] === M.lava && m === M.lithium);
+  }
+  assert.ok(lithium, 'TPT LAVA(SLCN) + LAVA(SALT) → LAVA(LITH)');
+});
+
+test('powered iron splits water now and then; iron rusts at once in liquid oxygen, sooner in oxygen', () => {
+  const W = 6, w = new World(W, 3);
+  for (let x = 0; x < W; x++) { w.set(x, M.glass); w.set(2 * W + x, M.glass); }
+  w.set(W, M.battery); w.set(W + 1, M.metal); w.set(W + 2, M.iron);
+  for (let x = 3; x < W; x++) w.set(W + x, M.distilled); // distilled, so the pulse stops at the iron
+  advance(w, 18 * 40);
+  assert.ok(count(w, M.hydrogen) + count(w, M.oxygen) > 0, 'TPT: sparked iron electrolyses water');
+  const rusts = (gas: Material, steps: number) => {
+    const r = new World(2, 1);
+    r.set(0, M.iron); r.set(1, gas, gas === M.liquidOxygen ? -190 : 20);
+    r.air.heat.fill(gas === M.liquidOxygen ? -190 : 20);
+    for (let n = 0; n < steps && r.kind[0] === M.iron; n++) r.step();
+    return r.kind[0] === M.rust;
+  };
+  assert.equal(rusts(M.liquidOxygen, 1), true, 'liquid oxygen rusts it on the spot');
+  assert.equal(rusts(M.oxygen, 1500), true, 'oxygen rusts it within seconds');
+});
+
+test('a powered tungsten filament heats up, and flash-melts in oxygen once white-hot', () => {
+  const W = 6, w = new World(W, 3);
+  for (let x = 0; x < W; x++) { w.set(x, M.wall); w.set(2 * W + x, M.wall); }
+  w.set(W, M.battery); w.set(W + 1, M.metal); w.set(W + 2, M.tungsten); w.set(W + 3, M.metal); w.set(W + 4, M.wall);
+  let peak = -Infinity;
+  for (let n = 0; n < 18 * 20; n++) { w.step(); peak = Math.max(peak, w.temp[W + 2]); }
+  assert.ok(peak > 300, `twenty pulses heat the filament well past a plain wire (${peak.toFixed(0)} °C)`);
+  const burn = new World(2, 1);
+  burn.set(0, M.tungsten, 2300); burn.set(1, M.oxygen, 2300);
+  burn.air.heat.fill(2300);
+  burn.step();
+  assert.equal(burn.kind[0], M.lava, 'TPT TUNG: past 2400 K beside oxygen it flash-melts');
+  assert.equal(burn.meltProduct[0], M.tungsten);
+  const sealed = new World(1, 1);
+  sealed.set(0, M.tungsten, 2300);
+  sealed.air.heat.fill(2300);
+  sealed.step();
+  assert.equal(sealed.kind[0], M.tungsten, 'without oxygen it holds');
+});
+
+test('hydrogen past 2000 °C under heavy pressure fuses into noble gas with a flash of heat', () => {
+  const fuse = (p: number) => {
+    const w = new World(5, 5);
+    for (let i = 0; i < 25; i++) w.set(i, M.wall);
+    for (let y = 1; y < 4; y++) for (let x = 1; x < 4; x++) w.set(y * 5 + x, M.hydrogen, 2500);
+    w.air.heat.fill(2500);
+    let hottest = -Infinity;
+    for (let n = 0; n < 20; n++) {
+      w.air.pressure.fill(p); w.step();
+      for (let i = 0; i < 25; i++) if (w.kind[i] === M.nobleGas) hottest = Math.max(hottest, w.temp[i]);
+    }
+    return { noble: count(w, M.nobleGas), hottest };
+  };
+  const hot = fuse(10);
+  assert.equal(hot.noble, 9, `pressed past 8 it all fuses (TPT H2: past 2273 K and heavy pressure): ${hot.noble} of 9`);
+  assert.ok(hot.hottest > 3000, `each fusion flashes the gas hotter (${hot.hottest.toFixed(0)} °C)`);
+  assert.equal(fuse(2).noble, 0, 'lightly pressed it does not');
+});
+
+test('a 45° staircase of metal turns a beam through a right angle', () => {
+  const W = 20, H = 16, y = 4, w = new World(W, H);
+  const at = (x: number, yy: number) => yy * W + x;
+  w.set(at(2, y), M.battery);
+  w.set(at(3, y), M.lamp);
+  for (let d = -3; d <= 3; d++) w.set(at(10 + d, y + d), M.metal); // a one-cell diagonal mirror
+  w.set(at(9, y + 6), M.photocell);
+  let caught = 0;
+  for (let n = 0; n < 60; n++) { w.step(); if (w.light.hit[at(9, y + 6)]) caught++; }
+  assert.ok(caught > 0, 'the beam is turned down onto the photocell (TPT estimates the surface normal)');
+  // A flat wall of metal, three cells thick, reflects the lamp's fan as a
+  // plain mirror: the light stays symmetric about the lamp's row.
+  const flat = new World(W, H);
+  flat.set(at(2, y), M.battery);
+  flat.set(at(3, y), M.lamp);
+  for (let yy = 0; yy < H; yy++) for (let x = 12; x < 15; x++) flat.set(at(x, yy), M.metal);
+  const lit = new Uint16Array(W * H);
+  for (let n = 0; n < 60; n++) { flat.step(); for (let i = 0; i < W * H; i++) if (flat.light.bands[i]) lit[i]++; }
+  let asymmetric = 0;
+  for (let x = 4; x < 12; x++) for (let d = 1; d <= 4; d++) if (Boolean(lit[at(x, y - d)]) !== Boolean(lit[at(x, y + d)])) asymmetric++;
+  assert.equal(asymmetric, 0, 'the flat mirror keeps the fan symmetric');
+});
+
+// ---- Minerals and organics after TPT ------------------------------------------
+
+test('seeds, freeze powder and yeast weigh what TPT gives them', () => {
+  assert.equal(materials[M.seed].density, 4.5, 'a seed sinks in water (TPT SEED)');
+  assert.equal(materials[M.freezePowder].density, 4.5);
+  assert.equal(materials[M.yeast].density, 5.5);
+});
+
+test('lava painted on its own sets as gravel; pressed hard it sets as rock; rock melt in a vacuum as gravel', () => {
+  const cool = (product: Material, p: number) => {
+    const w = new World(3, 3);
+    for (let i = 0; i < 9; i++) w.set(i, M.rock, 300);
+    w.set(4, M.lava, 900);
+    w.meltProduct[4] = product;
+    for (let n = 0; n < 400 && w.kind[4] === M.lava; n++) { w.air.pressure.fill(p); w.step(); }
+    return w.kind[4];
+  };
+  assert.equal(cool(M.empty, 0), M.gravel, 'TPT: lava without a source sets as stone');
+  assert.equal(cool(M.empty, 9), M.rock, 'pressed past 8 it sets as rock');
+  assert.equal(cool(M.rock, -10), M.gravel, 'rock melt in a deep vacuum sets as gravel');
+  assert.equal(cool(M.rock, 0), M.rock);
+});
+
+test('rock crushes into gravel under the heaviest pressure; cement melts at 850 °C', () => {
+  const w = onFloor(M.rock);
+  holdPressure(w, 27, 11, 3);
+  assert.equal(w.kind[27], M.gravel, 'TPT ROCK gives way to its top pressure');
+  const calm = onFloor(M.rock);
+  holdPressure(calm, 27, 8, 3);
+  assert.equal(calm.kind[27], M.rock);
+  const kiln = new World(3, 3);
+  for (let i = 0; i < 9; i++) kiln.set(i, M.rock, 900);
+  kiln.set(4, M.cement, 900);
+  advance(kiln, 4);
+  assert.equal(kiln.kind[4], M.lava, 'cement melts like TPT CNCT at 1123 K');
+  assert.equal(kiln.meltProduct[4], M.cement);
+});
