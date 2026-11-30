@@ -216,7 +216,7 @@ export const materials: Definition[] = [
   { name: 'Magnez', phase: 'powder', density: 4, conduct: .5, temperature: 20,
     colors: ['#9a9ca3', '#b6b8be', '#d2d4d8', '#f0f1f3'], info: 'Zapala się powyżej 650 °C albo od ognia i lawy. Pali się oślepiająco jasno (około 2800 °C), świeci na fotokomórki i nie gaśnie pod wodą, gdzie wydziela wodór.' },
   { name: 'Antypył', phase: 'powder', density: .5, conduct: .1, temperature: 20,
-    colors: ['#4b3a5c', '#64507a', '#8068a0', '#a690c8'], info: 'Opada w górę. Ogień zamiast go grzać chłodzi go o setki stopni i sam gaśnie w dym.' },
+    colors: ['#4b3a5c', '#64507a', '#8068a0', '#a690c8'], info: 'Opada w górę, także przez najlżejszy gaz. Płynie pod wiatr, a pole grawitacji go odpycha. Ogień zamiast go grzać chłodzi go o setki stopni i sam gaśnie w dym.' },
   { name: 'Uran', phase: 'powder', density: 19, conduct: .3, temperature: 20,
     colors: ['#3f4a35', '#566447', '#6f7f5a', '#93a77a'], info: 'Bardzo ciężki. Ściśnięty powietrzem grzeje się tym mocniej, im wyższe ciśnienie w jego bloku.' },
   { name: 'Lont proszkowy', phase: 'powder', density: 5, conduct: .08, temperature: 20,

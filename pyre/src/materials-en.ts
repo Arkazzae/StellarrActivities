@@ -89,7 +89,7 @@ export const EN: readonly (readonly [string, string])[] = [
   ['Concrete', 'Hard as rock. A violent air-pressure jump crushes it to gravel, and in the heat it melts like rock.'],
   ['Lithium', 'A light metal: it floats on water and splits it into hydrogen, spitting and heating up until it catches fire. After ten drops it is coated in hydroxide and stops reacting. Above 180 °C it burns in air; sealed away it melts.'],
   ['Magnesium', 'Ignites above 650 °C or from fire and lava. It burns dazzlingly bright (~2800 °C), lights photocells, and will not go out underwater — where it gives off hydrogen.'],
-  ['Antipowder', 'Falls upward. Fire cools it by hundreds of degrees instead of heating it, and the flame dies in smoke.'],
+  ['Antipowder', 'Falls upward, through the lightest gas too. It drifts against the wind, and a gravity field pushes it away. Fire cools it by hundreds of degrees instead of heating it, and the flame dies in smoke.'],
   ['Uranium', 'Very heavy. Compressed by air it heats the more, the higher the pressure in its block.'],
   ['Fuse powder', 'A flame, a pulse from a wire or 300 °C sets it glowing for a dozen steps; then it lights the next fuse, across a one-cell gap too, and flares into a flame that lights whatever it touches. The fire creeps slowly and visibly.'],
   ['Firework', 'Lit by fire or above 400 °C it shoots upward and bursts into coloured sparks.'],
