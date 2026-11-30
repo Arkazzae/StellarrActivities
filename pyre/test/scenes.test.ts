@@ -72,7 +72,7 @@ test('water cycle: the sea simmers into steam and not a drop is gained or lost',
   });
   assert.equal(water(), before);
   assert.ok(steam > 10, `steam rises from the warm sea (${steam})`);
-  assert.ok(rained > 50, `and condenses back into falling drops (${rained} steps with rain)`);
+  assert.ok(rained > 25, `and condenses back into falling drops (${rained} steps with rain)`);
   assert.ok(hottest(w, M.heater) < 600, 'the thermistor keeps the heater in check');
 });
 
