@@ -797,3 +797,41 @@ test('a 45° staircase of metal turns a beam through a right angle', () => {
   for (let x = 4; x < 12; x++) for (let d = 1; d <= 4; d++) if (Boolean(lit[at(x, y - d)]) !== Boolean(lit[at(x, y + d)])) asymmetric++;
   assert.equal(asymmetric, 0, 'the flat mirror keeps the fan symmetric');
 });
+
+// ---- Minerals and organics after TPT ------------------------------------------
+
+test('seeds, freeze powder and yeast weigh what TPT gives them', () => {
+  assert.equal(materials[M.seed].density, 4.5, 'a seed sinks in water (TPT SEED)');
+  assert.equal(materials[M.freezePowder].density, 4.5);
+  assert.equal(materials[M.yeast].density, 5.5);
+});
+
+test('lava painted on its own sets as gravel; pressed hard it sets as rock; rock melt in a vacuum as gravel', () => {
+  const cool = (product: Material, p: number) => {
+    const w = new World(3, 3);
+    for (let i = 0; i < 9; i++) w.set(i, M.rock, 300);
+    w.set(4, M.lava, 900);
+    w.meltProduct[4] = product;
+    for (let n = 0; n < 400 && w.kind[4] === M.lava; n++) { w.air.pressure.fill(p); w.step(); }
+    return w.kind[4];
+  };
+  assert.equal(cool(M.empty, 0), M.gravel, 'TPT: lava without a source sets as stone');
+  assert.equal(cool(M.empty, 9), M.rock, 'pressed past 8 it sets as rock');
+  assert.equal(cool(M.rock, -10), M.gravel, 'rock melt in a deep vacuum sets as gravel');
+  assert.equal(cool(M.rock, 0), M.rock);
+});
+
+test('rock crushes into gravel under the heaviest pressure; cement melts at 850 °C', () => {
+  const w = onFloor(M.rock);
+  holdPressure(w, 27, 11, 3);
+  assert.equal(w.kind[27], M.gravel, 'TPT ROCK gives way to its top pressure');
+  const calm = onFloor(M.rock);
+  holdPressure(calm, 27, 8, 3);
+  assert.equal(calm.kind[27], M.rock);
+  const kiln = new World(3, 3);
+  for (let i = 0; i < 9; i++) kiln.set(i, M.rock, 900);
+  kiln.set(4, M.cement, 900);
+  advance(kiln, 4);
+  assert.equal(kiln.kind[4], M.lava, 'cement melts like TPT CNCT at 1123 K');
+  assert.equal(kiln.meltProduct[4], M.cement);
+});

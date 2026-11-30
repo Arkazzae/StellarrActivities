@@ -26,7 +26,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 39;
+export const SIM_REVISION = 40;
 export interface Emitter { x: number; y: number; material: Material; every: number }
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -1572,7 +1572,7 @@ export class World {
       if (this.kind[i] === M.lava) this.meltProduct[i] = melt.result;
       return;
     }
-    if (type === M.quartz || type === M.ice || type === M.glass || type === M.tungsten || type === M.concrete) {
+    if (type === M.quartz || type === M.ice || type === M.glass || type === M.tungsten || type === M.concrete || type === M.rock) {
       // A shock is a jump in the air pressure alone. The static head of a
       // resting liquid never counts, so a tank filled in one go keeps its
       // walls however deep it is.
@@ -1581,6 +1581,8 @@ export class World {
       this.previousPressure[i] = pressure;
       if (type === M.tungsten && jump > .5) { this.changeType(i, M.tungstenGrit, t); return; }
       if (type === M.concrete && jump > 1.5) { this.changeType(i, M.gravel, t); return; }
+      // Rock gives way only to the heaviest air pressure (TPT ROCK, 120).
+      if (type === M.rock && pressure > 10) { this.changeType(i, M.gravel, t); return; }
       if (type === M.glass && (jump > .42 || this.liftsLid(i, y))) { this.changeType(i, M.shards, t); return; }
       if (type === M.quartz && jump > Math.max(.28,1.7 + t * .014)) {
         const feed = this.content[i];
