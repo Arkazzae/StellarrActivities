@@ -37,7 +37,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 55;
+export const SIM_REVISION = 56;
                                                                                     
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
