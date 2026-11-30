@@ -239,9 +239,10 @@ test('salt corrodes iron, gold reverses corrosion, pressure breaks weak metal', 
   assert.equal(count(w, M.filings), 1);
 });
 
-test('seeds require wet sand; a plant grows into water and exchanges CO₂ for oxygen', () => {
+test('a plant grows into water and exchanges CO₂ for oxygen', () => {
+  // (Seeds and trees: plants.test.)
   const w = new World(3, 2);
-  w.set(1, M.seed);
+  w.set(1, M.plant);
   w.set(4, M.sand);
   w.set(3, M.rock);
   w.set(5, M.rock);

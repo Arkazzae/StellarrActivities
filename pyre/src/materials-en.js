@@ -44,7 +44,7 @@ export const EN                                         = [
   ['Gold', 'A corrosion-proof conductor. Against corroded metal it reverses the rusting. A pulse leaps to it from a conductor four cells off in a straight line. Powered, it splits the water beside it into hydrogen and oxygen.'],
   ['Quartz', 'Grows from brine. Colder means more brittle. Refracts and scatters light. Below −100 °C it carries a pulse.'],
   ['Quartz dust', 'Splinters can rebuild the crystal in contact with brine. They let light through and scatter it.'],
-  ['Seeds', 'Sprout on damp sand, sponge or soil: the bed must lie under the grain and the space above must be clear.'],
+  ['Seeds', 'They drink the water around them (salt water harms them). Watered, on sand, sponge or soil and with room above, they sprout and grow into a branching tree with a wooden trunk and a crown of leaves.'],
   ['Plant', 'Grows in contact with water. Takes in CO₂ and gives off oxygen. It passes water on to the plants beside it; cut off from water and CO₂ it dries into wood within seconds. Brine beside it kills it.'],
   ['Oxygen', 'Feeds nearby flame. A little heavier than air, it slowly sinks. Deep cooling condenses it.'],
   ['Liquid nitrogen', 'Cools its surroundings as it boils. Chilled further it freezes.'],
