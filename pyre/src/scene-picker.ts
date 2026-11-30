@@ -13,7 +13,6 @@ export const SCENE_INFO: Record<Scene, string> = {
   get section() { return s.sceneInfo.section; },
   get density() { return s.sceneInfo.density; },
   get cycle() { return s.sceneInfo.cycle; },
-  get vessels() { return s.sceneInfo.vessels; },
   get circuit() { return s.sceneInfo.circuit; },
   get optics() { return s.sceneInfo.optics; },
   get electrolysis() { return s.sceneInfo.electrolysis; },

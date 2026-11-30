@@ -73,21 +73,18 @@ test('a tractor force emitter stays a tractor under a running battery', () => {
   assert.ok(w.temp[1] < 0, `housing at ${w.temp[1].toFixed(1)} °C`);
 });
 
-test('the gravity trap holds its repellers and keeps the gold drop at its heart for 10 s', () => {
+test('the little planet keeps its warm stabilisers and gathers the grains at its heart for 10 s', () => {
   const w = new World(WORLD_WIDTH, WORLD_HEIGHT);
   loadScene(w, 'stabilizer');
-  const gold = () => {
-    let n = 0, sx = 0, sy = 0;
-    w.kind.forEach((k, i) => {
-      if (k === M.gold || (k === M.lava && w.meltProduct[i] === M.gold)) { n++; sx += i % w.width; sy += (i / w.width) | 0; }
-    });
-    return [sx / n, sy / n];
-  };
-  const [x0, y0] = gold();
   advance(w, 400);
-  w.kind.forEach((k, i) => { if (k === M.gravPump) assert.ok(w.temp[i] < -2, `repeller at ${w.temp[i].toFixed(1)} °C`); });
-  const [x1, y1] = gold();
-  assert.ok(Math.hypot(x1 - x0, y1 - y0) < 8, `the drop stayed put (moved ${Math.hypot(x1 - x0, y1 - y0).toFixed(1)} cells)`);
+  w.kind.forEach((k, i) => { if (k === M.gravPump) assert.equal(w.temp[i], 300, 'the core keeps its setpoint'); });
+  let n = 0, sx = 0, sy = 0;
+  w.kind.forEach((k, i) => {
+    if ((k === M.sand || k === M.water || k === M.gravel) && w.gravity.zeroG[i]) { n++; sx += i % w.width; sy += (i / w.width) | 0; }
+  });
+  assert.ok(n > 50, `the feeds released grains into the cage (${n})`);
+  const off = Math.hypot(sx / n - 224, sy / n - 126);
+  assert.ok(off < 12, `the grains gather round the core (centroid ${off.toFixed(1)} cells off)`);
 });
 
 test('warm air does not convect inside a weightless cage', () => {
@@ -113,12 +110,19 @@ test('warm air does not convect inside a weightless cage', () => {
   assert.ok(Math.abs(netRise(M.wall, 'off')) < .2, 'nor does a chamber with gravity switched off');
 });
 
-test('the optics bridge filter is still blue after 30 s', () => {
+test('the filters of the ring of light keep their bands after 30 s', () => {
   const w = new World(WORLD_WIDTH, WORLD_HEIGHT);
   loadScene(w, 'optics');
   advance(w, 1200);
   const band = (i: number) => w.content[i] || filterBands(w.temp[i]);
-  w.kind.forEach((k, i) => { if (k === M.filter) assert.equal(band(i), 1); });
+  let filters = 0;
+  w.kind.forEach((k, i) => {
+    if (k !== M.filter) return;
+    filters++;
+    const y = (i / w.width) | 0;
+    assert.equal(band(i), y < 100 ? 1 : y < 150 ? 2 : 4, `the filter at row ${y} kept its colour`);
+  });
+  assert.equal(filters, 15);
 });
 
 // ---- Sensors ---------------------------------------------------------------
