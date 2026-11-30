@@ -30,9 +30,12 @@ const index = Float32Array.from(materials, (_, k) => {
       // Opaque laboratory components: the ray dies inside them.
       return 0;
     case M.glass:
+    case M.shards:
     case M.filter:
       return 1.5;
+    // TPT's broken glass and powdered quartz pass light like the solid.
     case M.quartz:
+    case M.quartzDust:
       return 1.55;
     default:
       return 0;
@@ -212,7 +215,7 @@ export class Light {
             vy = sy * normal;
             vx = tangent;
           }
-          if (next === M.quartz) {
+          if (next === M.quartz || next === M.quartzDust) {
             const cos = SCATTER_COS[shade[j]], sin = SCATTER_SIN[shade[j]];
             const ux = vx * cos - vy * sin;
             const uy = vx * sin + vy * cos;
