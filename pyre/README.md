@@ -29,7 +29,7 @@ Połączone komory (`src/linked.ts`) dają każdemu własną komorę, której bo
 
 ## Eksperymenty
 
-- „Przekrój wulkanu”: komora magmowa i komin są wyłożone ścianą komory (`wall`), która nie przewodzi ciepła, więc lawa pod nią nie stygnie. W kraterze źródło lawy dorzuca świeży stop, a odpływ w ścianie krateru zabiera nadmiar, więc jezioro lawy ani nie zastyga, ani nie zalewa góry. Deszcz z nieba syczy na nim parą. Przebij gumką ścianę krateru od strony morza i patrz, jak wylew zastyga w skałę.
+- „Przekrój wulkanu”: komora magmowa i komin są wyłożone ścianą komory (`wall`), która nie przewodzi ciepła, więc lawa pod nią nie stygnie. W kraterze źródło lawy dorzuca świeży stop, a odpływ w ścianie krateru zabiera nadmiar, więc jezioro lawy ani nie zastyga, ani nie zalewa góry. Deszcz z nieba syczy na nim parą. Przebij gumką ścianę krateru od strony morza i patrz, jak wylew stygnie i rozsypuje się w żwir.
 - „Wieża gęstości”: piasek, żwir, magnez i trociny bez przerwy sypią się do wysokiego szklanego zbiornika z wodą pod olejem i same układają się warstwami; nadmiar oleju odpływa przelewem.
 - W pustej komorze narysuj małe naczynie ze skały, dodaj wodę i sól. Ogrzej solankę, aby odzyskać kryształy i parę.
 - „Obieg wody”: grzałka z termistorem PTC pod dnem morza w szczelnym terrarium; para skrapla się pod zimną metalową pokrywą i spada deszczem z powrotem do morza. Wody nie przybywa ani nie ubywa. Powietrze Pyre przenosi parę w bok tylko dyfuzją, więc chmura nie dryfuje nad górę.

@@ -147,7 +147,7 @@ function section(world: World) {
   const tone = strata(world, .12);
   const ground: Profile = [[0, 178], [12, 184], [30, 212], [56, 214], [74, 196], [100, 158], [130, 120],
     [154, 100], [162, 96], [184, 96], [194, 102], [232, 134], [270, 170], [290, 184], [320, 214], [360, 228],
-    [412, 228], [432, 206], [448, 194]];
+    [410, 228], [428, 200], [440, 174], [448, 168]];
   const bump = s.ridge(DESIGN_W, 9);
   const conduit = (y: number) => 173 + (y - 180) * .04;
   const chamber = (x: number, y: number, grow: number) =>
