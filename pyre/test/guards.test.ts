@@ -580,3 +580,26 @@ test('the vapour boiled off brine condenses as distilled water', () => {
   assert.ok(steam >= 0, 'the brine boils');
   assert.equal(w.meltProduct[steam], M.distilled, 'its vapour carries no salt');
 });
+
+test('brine kills a plant beside it long before thirst would', () => {
+  const pot = (liquid: Material) => {
+    const w = new World(2, 1);
+    w.set(0, M.plant); w.set(1, liquid);
+    advance(w, 150);
+    return w.kind[0];
+  };
+  assert.equal(pot(M.brine), M.wood, 'salted, it dies (TPT SLTW kills PLNT 1 in 40)');
+  assert.equal(pot(M.empty), M.plant, 'dry, it still lives on its reserve');
+});
+
+test('running water wears rock into sand and gravel; still water does not', () => {
+  const stream = (speed: number) => {
+    const w = new World(3, 1);
+    w.set(0, M.rock); w.set(1, M.water); w.set(2, M.wall);
+    for (let n = 0; n < 6000 && w.kind[0] === M.rock; n++) { w.drift[1] = speed; w.residual[1] = 0; w.step(); }
+    return w.kind[0];
+  };
+  const worn = stream(.8);
+  assert.ok(worn === M.sand || worn === M.gravel, 'TPT: moving water erodes rock, 1 in 1000 a step');
+  assert.equal(stream(0), M.rock, 'standing water leaves it');
+});

@@ -65,7 +65,7 @@ export const materials: Definition[] = [
   { name: 'Piasek', phase: 'powder', density: 9, conduct: .08, temperature: 20, colors: ['#ab7136','#d79c49','#f1ba65','#ffe397'], info: 'Opada i usypuje stoki. Ziarna toną w wodzie i oleju, a z żwirem układają się warstwami.' },
   { name: 'Żwir', phase: 'powder', density: 10, conduct: .12, temperature: 20, colors: ['#595967','#807c89','#a8a0aa','#c4bac0'], info: 'Ciężkie ziarna wypierają ciecze i lżejsze proszki. Z piaskiem tworzy warstwy.' },
   { name: 'Sól', phase: 'powder', density: 8, conduct: .1, temperature: 20, colors: ['#949ab1','#bfc6d7','#e0e5ec','#f7f7f2'], info: 'Rozpuszcza się w wodzie. Po odparowaniu solanki odzyskasz sól.' },
-  { name: 'Woda', phase: 'liquid', density: 4, conduct: .20, temperature: 20, colors: ['#124d95','#1964ad','#278ad1','#78cffa'], info: 'Rozlewa się, przenosi ciepło i paruje. Olej unosi się na jej powierzchni. Przewodzi impuls, wolniej niż metal.' },
+  { name: 'Woda', phase: 'liquid', density: 4, conduct: .20, temperature: 20, colors: ['#124d95','#1964ad','#278ad1','#78cffa'], info: 'Rozlewa się, przenosi ciepło i paruje. Olej unosi się na jej powierzchni. Przewodzi impuls, wolniej niż metal. Płynąc, ściera skałę w piasek i żwir.' },
   { name: 'Olej', phase: 'liquid', density: 3, conduct: .06, temperature: 20, colors: ['#5f6936','#878d46','#b0ac60','#d9cd82'], info: 'Lżejszy od wody. Wysoka temperatura może go zapalić.' },
   { name: 'Lawa', phase: 'liquid', density: 6, conduct: .20, temperature: 1500, colors: ['#a4321f','#d84d23','#ff872e','#ffd164'], info: 'Płynie powoli, oddaje ciepło sąsiadom i zastyga w skałę.' },
   { name: 'Skała', phase: 'solid', density: 12, conduct: .16, temperature: 20, colors: ['#3d4053','#555969','#757888','#9395a1'], info: 'Nieruchoma przegroda. Zatrzymuje ziarna i ciecz, przewodzi ciepło.' },
@@ -128,7 +128,7 @@ export const materials: Definition[] = [
   { name: 'Nasiona', phase: 'powder', density: 2.4, conduct: 0.05, temperature: 20,
     colors: ['#5c5139', '#736340', '#8a7647', '#b49d65'], info: 'Kiełkują na wilgotnym piasku, gąbce lub glebie: podłoże musi leżeć pod ziarnem, a nad nim musi być pusto.' },
   { name: 'Roślina', phase: 'solid', density: 2, conduct: 0.08, temperature: 20,
-    colors: ['#416048', '#547b57', '#689667', '#98c787'], info: 'Rośnie w kontakcie z wodą. Pobiera CO₂ i wydziela tlen. Odcięta od wody i CO₂ wysycha po kilku sekundach w drewno.' },
+    colors: ['#416048', '#547b57', '#689667', '#98c787'], info: 'Rośnie w kontakcie z wodą. Pobiera CO₂ i wydziela tlen. Odcięta od wody i CO₂ wysycha po kilku sekundach w drewno. Solanka obok ją zabija.' },
   { name: 'Tlen', phase: 'gas', density: 1.1, conduct: 0.09, temperature: 20,
     colors: ['#6d879e', '#839fb2', '#99b8c7', '#c6dae4'], info: 'Podtrzymuje pobliski płomień. Nieco cięższy od powietrza, powoli opada. Przy głębokim chłodzeniu skrapla się.' },
   { name: 'Ciekły azot', phase: 'liquid', density: 3.3, conduct: 0.22, temperature: -202,
@@ -236,7 +236,7 @@ export const materials: Definition[] = [
   { name: 'Gleba', phase: 'powder', density: 6.6, conduct: .07, temperature: 20,
     colors: ['#3d2c1e', '#54402b', '#6b5138', '#836a4c'], info: 'Próchnica: powstaje z popiołu albo martwych drożdży na wilgotnym piasku. Chłonie wodę jak gąbka, nasiona kiełkują na niej bez kropli obok. Zimą oddaje lód z porów, sucha tli się powyżej 320 °C, a stopiona w lawie zastyga jałowym żwirem.' },
   { name: 'Pnącze', phase: 'solid', density: 2, conduct: .08, temperature: 20,
-    colors: ['#2f5a26', '#3d7231', '#4c8a3d', '#6aa853'], info: 'Pnie się po drewnie i wrasta w wodę. Pobiera CO₂ i wydziela tlen, jak roślina.' },
+    colors: ['#2f5a26', '#3d7231', '#4c8a3d', '#6aa853'], info: 'Pnie się po drewnie i wrasta w wodę. Pobiera CO₂ i wydziela tlen, jak roślina. Solanka obok je zabija.' },
 ];
 
 // Bilingual surface: the Polish literals above become live getters that answer
