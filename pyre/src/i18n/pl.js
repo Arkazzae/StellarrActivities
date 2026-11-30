@@ -162,6 +162,7 @@ export const pl = {
     passes: 'przepuszcza impulsy', breaks: 'przerywa obwód',
     retract: 'Wsuw', extend: 'Wysuw',
     feeds: 'podaje: ',
+    catches: 'łapie: ', catchesAll: 'łapie wszystko, co się porusza',
     particle: (n        )         => n === 1 ? 'cząstka' : n >= 2 && n <= 4 ? 'cząstki' : 'cząstek',
   },
   inspector: {

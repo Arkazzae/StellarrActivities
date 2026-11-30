@@ -5,6 +5,7 @@ import { M, materials, paletteGroups, type Material } from '../src/materials.ts'
 import { MIN_TEMPERATURE, MAX_TEMPERATURE } from '../src/temperature.ts';
 import { loadScene, scenes } from '../src/scenes.ts';
 import { packWorld, unpackWorld, encodeWorld, decodeWorld } from '../src/snapshot.ts';
+import { inspect } from '../src/probe.ts';
 
 const advance = (w: World, ticks: number) => { for (let n = 0; n < ticks; n++) w.step(); };
 const count = (w: World, k: number) => w.kind.reduce((acc, v) => acc + Number(v === k), 0);
@@ -347,4 +348,25 @@ test('every demo scene loads and survives 40 ticks within the temperature range'
       assert(Number.isFinite(w.air.heat[a]) && w.air.heat[a] >= MIN_TEMPERATURE && w.air.heat[a] <= MAX_TEMPERATURE,
         `${id}: air block ${a} temperature ${w.air.heat[a]} left the range`);
   }
+});
+
+test('painting a material onto a drain sets its filter; onto a dispenser, its feed (TPT ctype draw)', () => {
+  const W = 12, w = new World(W, 6);
+  for (let x = 0; x < W; x++) w.set(5 * W + x, M.rock);
+  const dr = 4 * W + 6;
+  w.set(dr, M.drain);
+  w.brush(6, 4, 0, 'draw', M.water);
+  assert.equal(w.kind[dr], M.drain, 'the drain is not painted over');
+  assert.equal(inspect(w, 6, 4).component!.live, 'łapie: Woda', 'the inspector names the filter');
+  w.set(4 * W + 5, M.water); w.set(4 * W + 7, M.sand);
+  advance(w, 10);
+  assert.equal(count(w, M.water), 0, 'the filtered drain swallowed the water');
+  assert.equal(count(w, M.sand), 1, 'and left the sand alone');
+  w.brush(6, 4, 0, 'draw', M.drain);
+  advance(w, 10);
+  assert.equal(count(w, M.sand), 0, 'painting the drain itself clears the filter');
+  const cl = 2 * W + 2;
+  w.set(cl, M.cloner);
+  w.brush(2, 2, 0, 'draw', M.salt);
+  assert.equal(w.meltProduct[cl], M.salt, 'a dispenser painted with salt dispenses salt');
 });

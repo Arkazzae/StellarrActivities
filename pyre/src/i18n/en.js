@@ -162,6 +162,7 @@ export const en          = {
     passes: 'passes pulses', breaks: 'breaks the circuit',
     retract: 'Retract', extend: 'Extend',
     feeds: 'feeds: ',
+    catches: 'catches: ', catchesAll: 'catches everything that moves',
     particle: (n        ) => n === 1 ? 'particle' : 'particles',
   },
   inspector: {
