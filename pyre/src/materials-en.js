@@ -45,7 +45,7 @@ export const EN                                         = [
   ['Quartz', 'Grows from brine. Colder means more brittle. Refracts and scatters light. Below −100 °C it carries a pulse.'],
   ['Quartz dust', 'Splinters can rebuild the crystal in contact with brine. They let light through and scatter it.'],
   ['Seeds', 'Sprout on damp sand, sponge or soil: the bed must lie under the grain and the space above must be clear.'],
-  ['Plant', 'Grows in contact with water. Takes in CO₂ and gives off oxygen. Cut off from water and CO₂ it dries into wood within seconds. Brine beside it kills it.'],
+  ['Plant', 'Grows in contact with water. Takes in CO₂ and gives off oxygen. It passes water on to the plants beside it; cut off from water and CO₂ it dries into wood within seconds. Brine beside it kills it.'],
   ['Oxygen', 'Feeds nearby flame. A little heavier than air, it slowly sinks. Deep cooling condenses it.'],
   ['Liquid nitrogen', 'Cools its surroundings as it boils. Chilled further it freezes.'],
   ['Solid nitrogen', 'Melts into liquid nitrogen, taking heat from its neighbours.'],
@@ -99,5 +99,5 @@ export const EN                                         = [
   ['Freeze powder', 'Freezes neighbouring water and brine into ice at −40 °C. Lasts about 8 cells, then becomes snow.'],
   ['Ash', 'The light powder occasionally left when wood, sawdust, plants or coal burn.'],
   ['Soil', 'Humus: born from ash or dead yeast on damp sand. It soaks water like a sponge; seeds sprout on it without a droplet nearby. In winter it sheds ice from its pores, dry it smoulders above 320 °C, and melted in lava it sets as sterile gravel.'],
-  ['Vine', 'Climbs over wood and grows into water. Takes in CO₂ and gives off oxygen, like a plant. Brine beside it kills it.'],
+  ['Vine', 'Climbs over wood, diagonally and across gaps in a trellis too, and grows into water. Takes in CO₂ and gives off oxygen, like a plant. Brine beside it kills it.'],
 ];
