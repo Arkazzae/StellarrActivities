@@ -26,7 +26,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 48;
+export const SIM_REVISION = 49;
 export interface Emitter { x: number; y: number; material: Material; every: number }
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -527,26 +527,20 @@ export class World {
     return dy * (mine - theirs) > 0;
   }
 
-  // A resting or falling liquid or gas soaks straight through a grate filter:
-  // it hops over 1–2 grate cells in the step direction into the first cell
-  // beyond, while the grate itself never budges. Powders are sieved out and
-  // a three-cell-thick wall of mesh stays sealed.
+  // A resting or falling liquid or gas soaks straight through a grate filter
+  // of any thickness, like TPT's liquid-and-gas wall: it hops over the run of
+  // grate cells in the step direction into the first cell beyond, while the
+  // grate itself never budges. Powders are sieved out.
   private grateJump(i: number, sx: number, sy: number, sideways: boolean) {
     const state = phase[this.kind[i]];
     if (state !== 'liquid' && state !== 'gas') return false;
     const w = this.width, h = this.height;
-    let j = i, mesh = 0;
+    let j = i;
     for (;;) {
       const x = j % w + sx, y = ((j / w) | 0) + sy;
       if (x < 0 || x >= w || y < 0 || y >= h) return false;
       j = y * w + x;
       if (this.kind[j] !== M.grate) break;
-      if (++mesh === 2) {
-        const bx = x + sx, by = y + sy;
-        if (bx < 0 || bx >= w || by < 0 || by >= h) return false;
-        j = by * w + bx;
-        break;
-      }
     }
     // The sieve works both ways: a fluid never trades places with a grain on
     // the far side of the mesh, or the grain would slip through.
