@@ -198,7 +198,7 @@ export const materials               = [
   { name: 'Czujnik ciśnienia', phase: 'solid', density: 11, conduct: 0, temperature: 30,
     colors: ['#3c4c40', '#57705c', '#7b9a80', '#c3e3c4'], info: 'Reaguje na ciśnienie sąsiadów i własnego bloku progiem (temperatura − 20) × 0,05 j.u.: domyślne 30 °C to +0,50 j.u., a temperatury poniżej 20 °C ustawiają podciśnienie. Krzem P śledzi nadciśnienie, krzem N podciśnienie. Niezniszczalny.' },
   { name: 'Dozownik', phase: 'solid', density: 20, conduct: 0, temperature: 20,
-    colors: ['#4a4257', '#6a5f7c', '#948aa8', '#d3c9e2'], info: 'Położony startuje od razu: zapamiętuje pierwszy dotknięty materiał (oprócz komponentów i murów) i co kilka kroków podsypuje go do pustego sąsiada. Krzem N zamyka klaster, krzem P lub iskra pędzla otwierają z powrotem. Niezniszczalny.' },
+    colors: ['#4a4257', '#6a5f7c', '#948aa8', '#d3c9e2'], info: 'Położony startuje od razu: zapamiętuje pierwszy dotknięty materiał, także po skosie (oprócz komponentów i murów), a ze stopu także to, z czego się stopił, i co drugi krok podsypuje go do wolnego sąsiada spośród ośmiu. Krzem N zamyka klaster, krzem P lub iskra pędzla otwierają z powrotem. Niezniszczalny.' },
   { name: 'Odpływ', phase: 'solid', density: 20, conduct: 0, temperature: 20,
     colors: ['#232733', '#343a4b', '#4d5568', '#8a93a8'], info: 'Pochłania każdą ruchomą cząstkę, która go dotknie, i łagodnie odpręża powietrze w swoim bloku. Krzem N go zatyka, krzem P lub iskra pędzla odblokowują. Niezniszczalny.' },
   { name: 'Tłok', phase: 'solid', density: 20, conduct: 0, temperature: 20,
