@@ -116,7 +116,7 @@ export const materials: Definition[] = [
   { name: 'Żelazo', phase: 'solid', density: 12, conduct: 0.28, temperature: 20,
     colors: ['#525765', '#6b7481', '#85919e', '#b8c1c6'], info: 'Przewodzi impulsy i pod impulsem czasem rozkłada sąsiednią wodę. Koroduje przy wodzie, szybciej w tlenie i solance, a w ciekłym tlenie od razu.' },
   { name: 'Skorodowany metal', phase: 'solid', density: 10, conduct: 0.16, temperature: 20,
-    colors: ['#714738', '#865540', '#9c6448', '#b98762'], info: 'Kruchy przewodnik. Pod naciskiem rozpada się na opiłki. Złoto przywraca mu postać żelaza.' },
+    colors: ['#714738', '#865540', '#9c6448', '#b98762'], info: 'Kruchy przewodnik. Świeżo skorodowany przenosi rdzę na stykające się żelazo, a wyczerpany powoli kruszy się na opiłki; pod naciskiem rozpada się od razu. Złoto przywraca mu postać żelaza.' },
   { name: 'Opiłki', phase: 'powder', density: 10, conduct: 0.24, temperature: 20,
     colors: ['#615753', '#786d66', '#90847a', '#bdb2a1'], info: 'Ciężki przewodzący proszek. Po stopieniu i ostudzeniu tworzy żelazo.' },
   { name: 'Złoto', phase: 'solid', density: 15, conduct: 0.38, temperature: 20,
@@ -128,7 +128,7 @@ export const materials: Definition[] = [
   { name: 'Nasiona', phase: 'powder', density: 4.5, conduct: 0.05, temperature: 20,
     colors: ['#5c5139', '#736340', '#8a7647', '#b49d65'], info: 'Kiełkują na wilgotnym piasku, gąbce lub glebie: podłoże musi leżeć pod ziarnem, a nad nim musi być pusto.' },
   { name: 'Roślina', phase: 'solid', density: 2, conduct: 0.08, temperature: 20,
-    colors: ['#416048', '#547b57', '#689667', '#98c787'], info: 'Rośnie w kontakcie z wodą. Pobiera CO₂ i wydziela tlen. Odcięta od wody i CO₂ wysycha po kilku sekundach w drewno. Solanka obok ją zabija.' },
+    colors: ['#416048', '#547b57', '#689667', '#98c787'], info: 'Rośnie w kontakcie z wodą. Pobiera CO₂ i wydziela tlen. Wodę przekazuje sąsiednim roślinom, a odcięta od wody i CO₂ wysycha po kilku sekundach w drewno. Solanka obok ją zabija.' },
   { name: 'Tlen', phase: 'gas', density: 1.1, conduct: 0.09, temperature: 20,
     colors: ['#6d879e', '#839fb2', '#99b8c7', '#c6dae4'], info: 'Podtrzymuje pobliski płomień. Nieco cięższy od powietrza, powoli opada. Przy głębokim chłodzeniu skrapla się.' },
   { name: 'Ciekły azot', phase: 'liquid', density: 3.3, conduct: 0.22, temperature: -202,
@@ -216,7 +216,7 @@ export const materials: Definition[] = [
   { name: 'Magnez', phase: 'powder', density: 4, conduct: .5, temperature: 20,
     colors: ['#9a9ca3', '#b6b8be', '#d2d4d8', '#f0f1f3'], info: 'Zapala się powyżej 650 °C albo od ognia i lawy. Pali się oślepiająco jasno (około 2800 °C), świeci na fotokomórki i nie gaśnie pod wodą, gdzie wydziela wodór.' },
   { name: 'Antypył', phase: 'powder', density: .5, conduct: .1, temperature: 20,
-    colors: ['#4b3a5c', '#64507a', '#8068a0', '#a690c8'], info: 'Opada w górę. Ogień zamiast go grzać chłodzi go o setki stopni i sam gaśnie w dym.' },
+    colors: ['#4b3a5c', '#64507a', '#8068a0', '#a690c8'], info: 'Opada w górę, także przez najlżejszy gaz. Płynie pod wiatr, a pole grawitacji go odpycha. Ogień zamiast go grzać chłodzi go o setki stopni i sam gaśnie w dym.' },
   { name: 'Uran', phase: 'powder', density: 19, conduct: .3, temperature: 20,
     colors: ['#3f4a35', '#566447', '#6f7f5a', '#93a77a'], info: 'Bardzo ciężki. Ściśnięty powietrzem grzeje się tym mocniej, im wyższe ciśnienie w jego bloku.' },
   { name: 'Lont proszkowy', phase: 'powder', density: 5, conduct: .08, temperature: 20,
@@ -236,7 +236,7 @@ export const materials: Definition[] = [
   { name: 'Gleba', phase: 'powder', density: 6.6, conduct: .07, temperature: 20,
     colors: ['#3d2c1e', '#54402b', '#6b5138', '#836a4c'], info: 'Próchnica: powstaje z popiołu albo martwych drożdży na wilgotnym piasku. Chłonie wodę jak gąbka, nasiona kiełkują na niej bez kropli obok. Zimą oddaje lód z porów, sucha tli się powyżej 320 °C, a stopiona w lawie zastyga jałowym żwirem.' },
   { name: 'Pnącze', phase: 'solid', density: 2, conduct: .08, temperature: 20,
-    colors: ['#2f5a26', '#3d7231', '#4c8a3d', '#6aa853'], info: 'Pnie się po drewnie i wrasta w wodę. Pobiera CO₂ i wydziela tlen, jak roślina. Solanka obok je zabija.' },
+    colors: ['#2f5a26', '#3d7231', '#4c8a3d', '#6aa853'], info: 'Pnie się po drewnie, także po skosie i przez przerwy w kratce, i wrasta w wodę. Pobiera CO₂ i wydziela tlen, jak roślina. Solanka obok je zabija.' },
 ];
 
 // Bilingual surface: the Polish literals above become live getters that answer

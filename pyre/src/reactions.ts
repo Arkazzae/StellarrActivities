@@ -549,14 +549,33 @@ const tungsten: Rule = (w, i, t) => {
 rules[M.tungsten] = rules[M.tungstenGrit] = tungsten;
 // Iron rusts as TPT's IRON does: at once in liquid oxygen, fast beside salt
 // or brine, sooner in oxygen (1 in 250 a frame) than in water (1 in 1200).
+// Fresh rust carries a strength (TPT BMTL's tmp, 20–29) in content.
+function corrode(w: World, i: number, strength: number) {
+  change(w, i, M.rust);
+  w.content[i] = strength;
+}
 rules[M.iron] = (w, i) => {
-  if (find(w, i, M.liquidOxygen) >= 0) { change(w, i, M.rust); return; }
+  if (find(w, i, M.liquidOxygen) >= 0) { corrode(w, i, 20 + Math.floor(w.random() * 10)); return; }
   const chance = find(w, i, M.brine, M.salt) >= 0 ? .032 : find(w, i, M.oxygen) >= 0 ? .006 : find(w, i, M.water) >= 0 ? .002 : 0;
-  if (chance && w.random() < chance) change(w, i, M.rust);
+  if (chance && w.random() < chance) corrode(w, i, 20 + Math.floor(w.random() * 10));
 };
+// While its strength lasts, fresh rust creeps into the iron it touches,
+// each cell weaker than the last; spent rust (strength 1) slowly crumbles
+// into filings (TPT BMTL: 1 in 100 for each of 8 neighbours a frame, then
+// 1 in 1000 a frame).
+// Painted rust (strength 0) does neither.
 rules[M.rust] = (w, i, t, p) => {
-  if (find(w, i, M.gold) >= 0) change(w, i, M.iron);
-  else if (p > 1.6) change(w, i, M.filings);
+  if (find(w, i, M.gold) >= 0) { change(w, i, M.iron); return; }
+  if (p > 1.6) { change(w, i, M.filings); return; }
+  const strength = w.content[i];
+  if (strength > 1) {
+    w.content[i] = strength - 1;
+    for (let side = 0; side < 4; side++) {
+      const j = w.neighbour(i, side);
+      if (j >= 0 && w.kind[j] === M.iron && w.random() < 1 / 30)
+        corrode(w, j, strength <= 7 ? 1 : strength - Math.floor(w.random() * 5));
+    }
+  } else if (strength === 1 && w.random() < 1 / 700) change(w, i, M.filings);
 };
 const crystal: Rule = (w, i, t) => {
   if (!w.content[i]) {
@@ -611,8 +630,15 @@ rules[M.plant] = (w, i, t) => {
   const gas = find(w, i, M.co2, M.smoke);
   const water = find(w, i, M.water, M.distilled);
   if (gas < 0 && water < 0) {
-    if (w.content[i] >= 240) change(w, i, M.wood);
-    else w.content[i]++;
+    // Plants pass water on: a plant's thirst is at most one more than its
+    // best-watered neighbour's, so a chain rooted in water lives on.
+    let thirst = w.content[i];
+    for (let side = 0; side < 4; side++) {
+      const j = w.neighbour(i, side);
+      if (j >= 0 && w.kind[j] === M.plant) thirst = Math.min(thirst, w.content[j]);
+    }
+    if (thirst >= 240) change(w, i, M.wood);
+    else w.content[i] = thirst + 1;
     return;
   }
   w.content[i] = 0;
@@ -638,14 +664,20 @@ rules[M.vine] = (w, i, t) => {
     change(w, water, M.vine);
     return;
   }
+  // It climbs into an open cell with wood anywhere around it, diagonals
+  // included, so it follows a dotted or slanted trellis.
+  const W = w.width, H = w.height;
   for (let side = 0; side < 4; side++) {
     const cell = w.neighbour(i, side);
     if (cell < 0 || w.kind[cell]) continue;
-    for (let n = 0; n < 4; n++) {
-      const touching = w.neighbour(cell, n);
-      if (touching >= 0 && w.kind[touching] === M.wood) {
-        change(w, cell, M.vine);
-        return;
+    const cx = cell % W, cy = (cell - cx) / W;
+    for (let dy = -1; dy <= 1; dy++) {
+      if (cy + dy < 0 || cy + dy >= H) continue;
+      for (let dx = -1; dx <= 1; dx++) {
+        if ((dx || dy) && cx + dx >= 0 && cx + dx < W && w.kind[cell + dy * W + dx] === M.wood) {
+          change(w, cell, M.vine);
+          return;
+        }
       }
     }
   }

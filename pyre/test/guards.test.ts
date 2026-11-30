@@ -835,3 +835,67 @@ test('rock crushes into gravel under the heaviest pressure; cement melts at 850 
   assert.equal(kiln.kind[4], M.lava, 'cement melts like TPT CNCT at 1123 K');
   assert.equal(kiln.meltProduct[4], M.cement);
 });
+
+test('fresh rust creeps into the iron it touches, then slowly crumbles into filings', () => {
+  // An iron plate, its corner touched by liquid oxygen, which rusts it at
+  // once. How far a patch creeps varies, so sum six plates.
+  const W = 8;
+  let crept = 0, filings = 0, iron = Infinity;
+  for (let seed = 1; seed <= 6; seed++) {
+    const w = new World(W, W);
+    w.reset(seed);
+    for (let i = 0; i < W * W; i++) w.set(i, M.iron);
+    w.set(0, M.liquidOxygen, -190);
+    w.step();
+    w.set(0, M.wall);
+    let patch = 0;
+    for (let n = 0; n < 600; n++) { w.step(); patch = Math.max(patch, count(w, M.rust) + count(w, M.filings)); }
+    crept += patch;
+    iron = Math.min(iron, count(w, M.iron));
+    advance(w, 4000);
+    filings += count(w, M.filings);
+  }
+  assert.ok(crept >= 15, `patches of rust spread over the plates (${crept} cells in six)`);
+  assert.ok(iron > W * W / 2, 'but each runs out long before eating its plate');
+  assert.ok(filings > 0, 'spent rust crumbles into filings');
+  const painted = new World(2, 1);
+  painted.set(0, M.rust); painted.set(1, M.iron);
+  advance(painted, 2000);
+  assert.deepEqual([painted.kind[0], painted.kind[1]], [M.rust, M.iron], 'painted rust neither spreads nor crumbles');
+});
+
+test('antipowder falls up through a layer of gas and drifts against the wind', () => {
+  const W = 5, H = 20, w = new World(W, H);
+  for (let y = 0; y < 6; y++) for (let x = 0; x < W; x++) w.set(y * W + x, M.hydrogen);
+  w.set(15 * W + 2, M.antiPowder);
+  advance(w, 120);
+  const row = Math.floor(w.kind.indexOf(M.antiPowder) / W);
+  assert.ok(row < 3, `it rose through even the lightest gas to the ceiling (row ${row})`);
+  const gust = (k: Material, y: number) => {
+    const g = new World(40, 10);
+    g.set(y * 40 + 20, k);
+    for (let n = 0; n < 40; n++) { g.air.u.fill(.6); g.step(); }
+    return g.kind.indexOf(k) % 40;
+  };
+  assert.ok(gust(M.sand, 9) > 20, 'sand on the floor goes with the wind');
+  assert.ok(gust(M.antiPowder, 0) < 20, 'antipowder on the ceiling goes against it (TPT ANAR, advection −0.7)');
+});
+
+test('plants pass water down a chain, so a plant far from the water lives on', () => {
+  const W = 7, w = new World(W, 1);
+  for (let x = 1; x < W; x++) w.set(x, M.plant);
+  for (let n = 0; n < 500; n++) { if (w.kind[0] !== M.water) w.set(0, M.water); w.step(); }
+  for (let x = 1; x < W; x++) assert.equal(w.kind[x], M.plant, `the plant ${x} cells from the water still lives`);
+  const cut = new World(3, 1);
+  cut.set(0, M.plant); cut.set(1, M.plant);
+  advance(cut, 400);
+  assert.equal(cut.kind[0], M.wood, 'a chain with no water still dries out');
+});
+
+test('a vine climbs a dotted trellis: wood at a diagonal counts', () => {
+  const W = 14, w = new World(W, 14);
+  for (let k = 2; k <= 10; k += 2) w.set(k * W + k, M.wood);
+  w.set(2 * W + 3, M.vine);
+  advance(w, 2000);
+  assert.ok(count(w, M.vine) >= 4, `the vine followed the dots (${count(w, M.vine)} cells)`);
+});
