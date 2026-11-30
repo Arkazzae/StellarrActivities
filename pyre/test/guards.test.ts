@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../src/world.ts';
-import { M, type Material } from '../src/materials.ts';
+import { M, materials, type Material } from '../src/materials.ts';
 import { loadScene } from '../src/scenes.ts';
 import { WORLD_HEIGHT, WORLD_WIDTH } from '../src/viewport.ts';
 
@@ -494,4 +494,38 @@ test('a heavy grain splashing into water throws the surface up on both sides', (
     const thrown = [3, 5].filter(x => w.fall[8 * W + x] < -1 || w.fall[7 * W + x] < -1);
     assert.equal(thrown.length, 2, `gap ${gap}: both neighbours of the impact were thrown up`);
   }
+});
+
+// ---- Water family after TPT -------------------------------------------------
+
+test('gases layer by their real weight against air: oxygen and fog sink a little, nitrogen rises a little', () => {
+  assert.equal(materials[M.oxygen].density, 1.1);
+  assert.equal(materials[M.fog].density, 1.03);
+  assert.equal(materials[M.nitrogen].density, 0.97);
+  assert.equal(materials[M.soda].density, materials[M.water].density, 'soda water weighs what water does (TPT CBNW)');
+  assert.equal(materials[M.dryIce].conduct, 0.03, 'dry ice barely conducts (TPT DRIC 2)');
+  assert.equal(materials[M.hydrogen].conduct, 0.3, 'hydrogen conducts heat well (TPT H2 251)');
+  // Oxygen released mid-air drifts down, not up.
+  const w = new World(20, 40);
+  const at = 20 * 20 + 10;
+  w.set(at, M.oxygen);
+  advance(w, 120);
+  const row = Math.floor(w.kind.indexOf(M.oxygen) / 20);
+  assert.ok(row >= 20, `oxygen does not climb (row ${row}, from 20)`);
+});
+
+test('steam frosts into rime just below 0 °C', () => {
+  const w = new World(5, 5);
+  w.air.heat.fill(-2);
+  w.set(12, M.steam, -2);
+  let rime = false;
+  for (let n = 0; n < 40 && !rime; n++) { w.temp[w.kind.indexOf(M.steam) >= 0 ? w.kind.indexOf(M.steam) : 12] = -2; w.step(); rime = w.kind.includes(M.rime); }
+  assert.ok(rime, 'at −2 °C the vapour deposits');
+});
+
+test('brine boils near 110 °C, not at water\'s 100', () => {
+  const w = new World(2, 1);
+  w.set(0, M.brine, 106);
+  for (let n = 0; n < 20; n++) { const b = w.kind.indexOf(M.brine); w.temp[b >= 0 ? b : 0] = 106; w.step(); }
+  assert.equal(count(w, M.steam), 0, 'held at 106 °C it does not boil');
 });
