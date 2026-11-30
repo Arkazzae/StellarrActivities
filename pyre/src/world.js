@@ -26,7 +26,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 25;
+export const SIM_REVISION = 32;
                                                                                     
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -918,8 +918,8 @@ export class World {
       this.air.push(a, .2);
       return;
     }
-    // Hydrogen is not a passive conductor, so its combustion must be handled
-    // right here, before the conductor gate below.
+    // Only the hand spark reaches hydrogen (a pulse through the wiring does
+    // not: it is not sparkable), so its combustion is handled right here.
     if (this.kind[i] === M.hydrogen) { this.kindle(i, KINDLE_HYDROGEN); return; }
     if (this.kind[i] === M.gunpowder) { this.kindle(i, KINDLE_DEFLAGRATE); return; }
     if (this.kind[i] === M.fusePowder) { this.lightFuse(i); return; }
@@ -976,8 +976,12 @@ export class World {
       }
     }
     // Joule heat: the heater turns the pulse into heat, a wire warms a little;
-    // an instrument shell's temperature is its setpoint and stays put.
-    if (!heatInert[this.kind[i]]) this.temp[i] = clampTemperature(this.temp[i] + (this.kind[i] === M.heater ? 150 : .7));
+    // an instrument shell's temperature is its setpoint and stays put. A
+    // pulse through water, soda or brine leaves no heat (TPT returns sparked
+    // water to room temperature), or a battery would boil a lake.
+    const k = this.kind[i];
+    if (!heatInert[k] && k !== M.water && k !== M.soda && k !== M.brine)
+      this.temp[i] = clampTemperature(this.temp[i] + (k === M.heater ? 150 : .7));
   }
 
   // A closed switch passes a working pulse on; an open one only listens to the
@@ -989,7 +993,7 @@ export class World {
     if (!canLink(src, receiver)) return false;
     if (src === M.battery) return this.tick % PULSE_CYCLE === 0;
     if (src === M.switch) return this.content[j] === 1 && this.chargeUntil[j] - this.tick === PULSE_CYCLE - 1;
-    const delay = src === M.brine ? 3 : 1;
+    const delay = src === M.brine || src === M.water || src === M.soda ? 3 : 1;
     // Ionised noble gas carries the discharge on to the gas beside it.
     const live = conducts(src, this.temp[j]) || (src === M.plasma && this.meltProduct[j] === M.nobleGas && receiver === M.nobleGas);
     // A pulse can only propagate on a later tick, regardless of scan order.
@@ -1562,7 +1566,9 @@ export class World {
         this.content[i] = feed;
         return;
       }
-      if (type === M.ice && jump > 1.15 && this.meltProduct[i] === 0) { this.changeType(i, M.snow, t); return; }
+      // A shock, or a sustained push past TPT ICEI's 0.8, crushes ice into
+      // snow that remembers which water it froze from.
+      if (type === M.ice && (jump > 1.15 || pressure > .8)) { this.waterPhase(i, M.snow, t); return; }
     }
     reactSubstance(this, i, type            , t, localPressure);
   }

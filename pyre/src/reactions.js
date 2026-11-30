@@ -40,7 +40,15 @@ function touches(w       , i        , table            ) {
   return (i >= W && table[kind[i - W]] === 1) || (x + 1 < W && table[kind[i + 1]] === 1) ||
     (i + W < kind.length && table[kind[i + W]] === 1) || (x > 0 && table[kind[i - 1]] === 1);
 }
-const touchesFlame = (w       , i        ) => touches(w, i, FLAME);
+// Lava lights a fuel only while it is hot. Every melt but lithium is well
+// past this anyway; molten lithium at 200 °C is a liquid metal, not magma.
+const LAVA_LIGHTS = 400;
+const lights = (w       , j        ) => FLAME[w.kind[j]] === 1 && (w.kind[j] !== M.lava || w.temp[j] > LAVA_LIGHTS);
+function touchesFlame(w       , i        ) {
+  const W = w.width, x = i % W;
+  return (i >= W && lights(w, i - W)) || (x + 1 < W && lights(w, i + 1)) ||
+    (i + W < w.kind.length && lights(w, i + W)) || (x > 0 && lights(w, i - 1));
+}
 const aired = (w       , i        ) => touches(w, i, AIR);
 function kindles(w       , i        , t        , ignition        , ownOxidiser = false) {
   if (touchesFlame(w, i)) return true;
@@ -101,13 +109,33 @@ export function phaseChange(
 // ---- The founding materials -------------------------------------------------
 
 rules[M.water] = (w, i, _t, p) => {
-  if (w.waterLatent(i, M.ice, 0, WATER_MELT, -1)) return;
-  w.waterLatent(i, M.steam, boilingAt(p), WATER_BOIL, 1, .6);
+  // Beside brine it freezes only at the brine point, so ice that brine
+  // melted does not freeze straight back.
+  if (w.waterLatent(i, M.ice, find(w, i, M.brine) >= 0 ? BRINE_FREEZING : 0, WATER_MELT, -1)) return;
+  if (w.waterLatent(i, M.steam, boilingAt(p), WATER_BOIL, 1, .6)) return;
+  // Running water wears the rock it rubs into sand or gravel (TPT WATR,
+  // 1 in 1000 a step while it moves at half a cell a step or more).
+  if (Math.abs(w.drift[i]) + Math.abs(w.fall[i]) < .5) return;
+  const rock = find(w, i, M.rock);
+  if (rock >= 0 && w.random() < 1 / 1000) change(w, rock, w.random() < 1 / 3 ? M.sand : M.gravel);
 };
-rules[M.ice] = (w, i) => {
-  const meltingAt = w.meltProduct[i] === M.brine ? BRINE_FREEZING : 0;
-  w.waterLatent(i, M.water, meltingAt, WATER_MELT, 1);
+// Salt melts ice or snow at the brine point and goes into it (one grain a
+// cell); brine beside it melts it into fresh water, keeping its own salt.
+// TPT's ICEI and SNOW turn to brine beside salt or brine; Pyre keeps the
+// salt counted.
+function saltThaws(w       , i        ) {
+  const salt = find(w, i, M.salt);
+  if (salt >= 0 && w.waterLatent(i, M.brine, BRINE_FREEZING, WATER_MELT, 1)) {
+    if (w.kind[i] === M.brine) w.set(salt, M.empty);
+    return true;
+  }
+  return find(w, i, M.brine) >= 0 && w.waterLatent(i, M.water, BRINE_FREEZING, WATER_MELT, 1);
+}
+const thaw = (w       , i        ) => {
+  if (saltThaws(w, i)) return;
+  w.waterLatent(i, M.water, w.meltProduct[i] === M.brine ? BRINE_FREEZING : 0, WATER_MELT, 1);
 };
+rules[M.ice] = rules[M.snow] = thaw;
 // PT's WTRV rides cool air without flashing back to water: heat only leaves
 // through real contact. So the cloud clings until it touches a cold surface
 // or droplet, and deep cold finally rains it out. Unlike fire it drives no
@@ -116,7 +144,7 @@ rules[M.ice] = (w, i) => {
 // drop the boiling 12.
 rules[M.steam] = (w, i, t, p) => {
   const boiling = boilingAt(p);
-  if (t < -5) {
+  if (t < 0) {
     w.waterLatent(i, M.rime, 0, WATER_SUBLIME, -1);
   } else if (t < boiling - 6) {
     let rain = t < 45 || w.air.heat[w.air.map[i]] < 10;
@@ -130,6 +158,11 @@ rules[M.steam] = (w, i, t, p) => {
 rules[M.lava] = (w, i, _t, p) => {
   const product = w.meltProduct[i]            ;
   if (phaseChange(w, i, product || M.rock, meltingPoint(product, p), 6, -1)) return;
+  // Molten lithium is past lithium's ignition point: air sets it burning.
+  if (product === M.lithium) {
+    if (aired(w, i)) w.ignite(i);
+    return;
+  }
   reactMolten(w, i, product, p);
   if (i >= w.width && !w.kind[i - w.width]) {
     const a = w.air.map[i];
@@ -172,6 +205,19 @@ const salted       = (w, i, t, p) => {
   const type = w.kind[i];
   if (type === M.brine) {
     if (w.waterLatent(i, M.ice, BRINE_FREEZING, WATER_MELT, -1)) return;
+    // Brine kills a plant or vine beside it (TPT SLTW kills PLNT, 1 in 40).
+    const plant = find(w, i, M.plant, M.vine);
+    if (plant >= 0 && w.random() < 1 / 40) change(w, plant, M.wood);
+    // The salt slowly wanders into fresh or distilled water beside it (TPT
+    // mixes SLTW into DSTW 1 in 2000 a step); the two cells trade places,
+    // so no salt is made or lost.
+    const fresh = find(w, i, M.water, M.distilled);
+    if (fresh >= 0 && w.random() < 1 / 2000) {
+      const other = w.kind[fresh]            , ti = w.temp[i];
+      w.changeType(i, other, ti);
+      w.changeType(fresh, M.brine, w.temp[fresh]);
+      return;
+    }
     // No early boiling gate: ventLatent below is the single threshold, so
     // heat spent charging is never stranded by a cooling tick.
   }
@@ -203,7 +249,8 @@ const salted       = (w, i, t, p) => {
   // Boiling deep in the pot: the vapour bubble lifts the brine above it. In
   // a vessel full to the lid there is no room for vapour at all, so the
   // brine presses on the walls instead, which lifts its boiling point.
-  const boiling = boilingAt(p) + 3;
+  // TPT's SLTW boils at 383 K: salt lifts the point about 10 °C over water's.
+  const boiling = boilingAt(p) + 9.85;
   const top = hole < 0 ? w.roomAbove(i) : -1;
   if (hole < 0 && top < 0) {
     if (t > boiling) vent(w, i, .05);
@@ -214,6 +261,7 @@ const salted       = (w, i, t, p) => {
   if (!w.ventLatent(i, boiling, WATER_BOIL)) return;
   if (hole < 0) hole = w.openRoomAbove(i, top);
   w.set(hole, M.steam, t);
+  w.meltProduct[hole] = M.distilled; // the salt stays behind: it condenses pure
   w.changeType(i, M.salt, w.temp[i]);
   w.air.push(w.air.map[i], .6);
 };
@@ -243,12 +291,17 @@ rules[M.nitrogen] = (w, i, t, p) => {
   phaseChange(w, i, M.liquidNitrogen, -196 + p, 38, -1, -0.32);
 };
 // A flame within two cells: TPT's fire reaches that far for what burns.
+// Two cells away it must see through: the cell between is not a solid, so
+// a flame outside a one-cell vessel wall does not reach in.
 function flameNear(w       , i        ) {
   const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
   for (let dy = -2; dy <= 2; dy++) {
     if (y + dy < 0 || y + dy >= H) continue;
-    for (let dx = -2; dx <= 2; dx++)
-      if ((dx || dy) && x + dx >= 0 && x + dx < W && FLAME[w.kind[i + dy * W + dx]]) return true;
+    for (let dx = -2; dx <= 2; dx++) {
+      if (!(dx || dy) || x + dx < 0 || x + dx >= W || !lights(w, i + dy * W + dx)) continue;
+      const between = i + Math.trunc(dy / 2) * W + Math.trunc(dx / 2);
+      if (between === i || phase[w.kind[between]] !== 'solid') return true;
+    }
   }
   return false;
 }
@@ -284,9 +337,24 @@ rules[M.co2] = (w, i, t, p) => {
     vent(w, i, -0.1);
   }
 };
+const POWDER = Uint8Array.from(materials, m => m.phase === 'powder' ? 1 : 0);
 rules[M.soda] = (w, i, t, p) => {
   if (w.waterLatent(i, M.ice, 0, WATER_MELT, -1)) return;
-  if (p > 2 || (t < 65 && p > -0.35 && w.random() > 0.001)) return;
+  // It boils like water (TPT CBNW → WTRV), even where it cannot degas.
+  if (w.waterLatent(i, M.steam, boilingAt(p), WATER_BOIL, 1, .6)) return;
+  // A grain at its side (TPT: any powder, 1 in 83 a step) starts a fizz
+  // that runs on through the touching soda like a Mentos geyser: each cell
+  // counts down a few steps, then gives up its CO₂.
+  let fizz = w.content[i];
+  if (!fizz && touches(w, i, POWDER) && w.random() < 1 / 83) fizz = w.content[i] = 1 + Math.floor(w.random() * 24);
+  if (fizz) {
+    for (let side = 0; side < 4; side++) {
+      const j = w.neighbour(i, side);
+      if (j >= 0 && w.kind[j] === M.soda && !w.content[j]) w.content[j] = Math.min(255, fizz + 1);
+    }
+    if (--w.content[i]) return;
+    if (w.random() < .25) return; // a quarter of the cells keep their gas
+  } else if (p > 2 || (t < 65 && p > -0.35 && w.random() > 0.001)) return;
   let j = find(w, i, M.empty);
   if (j < 0) {
     // A bubble deep in the glass lifts the water above it.
@@ -300,8 +368,10 @@ rules[M.soda] = (w, i, t, p) => {
   }
 };
 rules[M.distilled] = (w, i, _t, p) => {
-  if (w.waterLatent(i, M.ice, 0, WATER_MELT, -1)) return;
+  if (w.waterLatent(i, M.ice, find(w, i, M.brine) >= 0 ? BRINE_FREEZING : 0, WATER_MELT, -1)) return;
   if (w.waterLatent(i, M.steam, boilingAt(p), WATER_BOIL, 1, 0.6)) return;
+  // Tap water beside it spoils it (TPT: DSTW + WATR → WATR, 1 in 100).
+  if (find(w, i, M.water) >= 0 && w.random() < 1 / 100) change(w, i, M.water);
 };
 rules[M.clay] = (w, i, t, p) => {
   const j = find(w, i, M.water, M.distilled);
@@ -426,16 +496,6 @@ rules[M.soil] = (w, i, t, p) => {
   }
 };
 
-rules[M.snow] = (w, i) => {
-  // Snow melts like ice — out of its own sensible heat. Salt drags the
-  // threshold down to the brine point and is consumed once the debt is paid.
-  const j = find(w, i, M.salt);
-  if (j >= 0 && w.waterLatent(i, M.brine, BRINE_FREEZING, WATER_MELT, 1)) {
-    if (w.kind[i] === M.brine) w.set(j, M.empty);
-    return;
-  }
-  w.waterLatent(i, M.water, 0, WATER_MELT, 1);
-};
 rules[M.fog] = (w, i, t) => {
   if (t >= 100) {
     w.waterPhase(i, M.steam);
@@ -771,9 +831,9 @@ rules[M.lithium] = (w, i, t, p) => {
     vent(w, i, .4);
     split = true;
   }
-  // Heated past its ignition point by the splitting itself, it lights on
-  // the spot (TPT: above 440 K while it splits water).
-  if (split && w.temp[i] > 180) w.ignite(i);
+  // Heated by the splitting itself past 440 K, it lights on the spot, as
+  // TPT's LITH does.
+  if (split && w.temp[i] > celsius(440)) w.ignite(i);
 };
 // Magnesium: once lit it burns in place at about 2800 °C for 4 s, throwing
 // white light in three directions and lighting what is next to it; water

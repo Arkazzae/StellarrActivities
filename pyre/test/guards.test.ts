@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../src/world.ts';
-import { M, type Material } from '../src/materials.ts';
+import { M, materials, type Material } from '../src/materials.ts';
 import { loadScene } from '../src/scenes.ts';
 import { WORLD_HEIGHT, WORLD_WIDTH } from '../src/viewport.ts';
 
@@ -494,4 +494,112 @@ test('a heavy grain splashing into water throws the surface up on both sides', (
     const thrown = [3, 5].filter(x => w.fall[8 * W + x] < -1 || w.fall[7 * W + x] < -1);
     assert.equal(thrown.length, 2, `gap ${gap}: both neighbours of the impact were thrown up`);
   }
+});
+
+// ---- Water family after TPT -------------------------------------------------
+
+test('gases layer by their real weight against air: oxygen and fog sink a little, nitrogen rises a little', () => {
+  assert.equal(materials[M.oxygen].density, 1.1);
+  assert.equal(materials[M.fog].density, 1.03);
+  assert.equal(materials[M.nitrogen].density, 0.97);
+  assert.equal(materials[M.soda].density, materials[M.water].density, 'soda water weighs what water does (TPT CBNW)');
+  assert.equal(materials[M.dryIce].conduct, 0.03, 'dry ice barely conducts (TPT DRIC 2)');
+  assert.equal(materials[M.hydrogen].conduct, 0.3, 'hydrogen conducts heat well (TPT H2 251)');
+  // Oxygen released mid-air drifts down, not up.
+  const w = new World(20, 40);
+  const at = 20 * 20 + 10;
+  w.set(at, M.oxygen);
+  advance(w, 120);
+  const row = Math.floor(w.kind.indexOf(M.oxygen) / 20);
+  assert.ok(row >= 20, `oxygen does not climb (row ${row}, from 20)`);
+});
+
+test('steam frosts into rime just below 0 °C', () => {
+  const w = new World(5, 5);
+  w.air.heat.fill(-2);
+  w.set(12, M.steam, -2);
+  let rime = false;
+  for (let n = 0; n < 40 && !rime; n++) { w.temp[w.kind.indexOf(M.steam) >= 0 ? w.kind.indexOf(M.steam) : 12] = -2; w.step(); rime = w.kind.includes(M.rime); }
+  assert.ok(rime, 'at −2 °C the vapour deposits');
+});
+
+test('brine boils near 110 °C, not at water\'s 100', () => {
+  const w = new World(2, 1);
+  w.set(0, M.brine, 106);
+  for (let n = 0; n < 20; n++) { const b = w.kind.indexOf(M.brine); w.temp[b >= 0 ? b : 0] = 106; w.step(); }
+  assert.equal(count(w, M.steam), 0, 'held at 106 °C it does not boil');
+});
+
+test('salt melts ice below zero into brine and is used up; brine melts ice into fresh water', () => {
+  const held = (a: Material, b: Material) => {
+    const w = new World(2, 1);
+    w.set(0, a, -10); w.set(1, b, -10);
+    w.air.heat.fill(-10);
+    for (let n = 0; n < 200; n++) { w.temp[0] = Math.max(w.temp[0], -10); w.temp[1] = Math.max(w.temp[1], -10); w.step(); }
+    return [w.kind[0], w.kind[1]];
+  };
+  assert.deepEqual(held(M.ice, M.salt), [M.brine, M.empty], 'at −10 °C the salt melts the ice and goes into it');
+  assert.deepEqual(held(M.ice, M.brine), [M.water, M.brine], 'brine melts the ice beside it; the salt stays in the brine');
+  assert.deepEqual(held(M.snow, M.brine), [M.water, M.brine], 'and the snow');
+});
+
+test('ice crushes into snow under sustained pressure, and the snow remembers what water it was', () => {
+  const w = onFloor(M.ice, -30); // frozen brine holds only below −21 °C
+  w.meltProduct[27] = M.brine;
+  w.air.heat.fill(-30);
+  holdPressure(w, 27, 1, 3);
+  assert.equal(w.kind[27], M.snow, 'TPT ICEI gives way past 0.8');
+  assert.equal(w.meltProduct[27], M.brine, 'frozen brine crushes into brine snow');
+  const calm = onFloor(M.ice, -10);
+  holdPressure(calm, 27, .5, 3);
+  assert.equal(calm.kind[27], M.ice, 'light pressure does not');
+});
+
+test('brine and fresh water mix slowly, salt counted; distilled water beside water is spoiled', () => {
+  const pair = (a: Material, b: Material, steps: number) => {
+    const w = new World(2, 1);
+    w.set(0, a); w.set(1, b);
+    let flips = 0, last = w.kind[0];
+    for (let n = 0; n < steps; n++) {
+      w.step();
+      if (w.kind[0] !== last) { flips++; last = w.kind[0]; }
+      assert.equal(count(w, M.brine) + count(w, M.salt), a === M.brine || b === M.brine ? 1 : 0, 'no salt made or lost');
+    }
+    return { flips, kinds: [w.kind[0], w.kind[1]] };
+  };
+  assert.ok(pair(M.brine, M.water, 12000).flips >= 1, 'the salt wanders into the fresh water');
+  assert.ok(pair(M.brine, M.distilled, 12000).flips >= 1, 'and into distilled water');
+  assert.deepEqual(pair(M.distilled, M.water, 600).kinds, [M.water, M.water], 'tap water spoils distilled water (TPT 1 in 100)');
+});
+
+test('the vapour boiled off brine condenses as distilled water', () => {
+  const w = new World(1, 4);
+  w.set(3, M.brine, 140);
+  let steam = -1;
+  for (let n = 0; n < 40 && steam < 0; n++) { w.temp[w.kind.indexOf(M.brine) >= 0 ? w.kind.indexOf(M.brine) : 3] = 140; w.step(); steam = w.kind.indexOf(M.steam); }
+  assert.ok(steam >= 0, 'the brine boils');
+  assert.equal(w.meltProduct[steam], M.distilled, 'its vapour carries no salt');
+});
+
+test('brine kills a plant beside it long before thirst would', () => {
+  const pot = (liquid: Material) => {
+    const w = new World(2, 1);
+    w.set(0, M.plant); w.set(1, liquid);
+    advance(w, 150);
+    return w.kind[0];
+  };
+  assert.equal(pot(M.brine), M.wood, 'salted, it dies (TPT SLTW kills PLNT 1 in 40)');
+  assert.equal(pot(M.empty), M.plant, 'dry, it still lives on its reserve');
+});
+
+test('running water wears rock into sand and gravel; still water does not', () => {
+  const stream = (speed: number) => {
+    const w = new World(3, 1);
+    w.set(0, M.rock); w.set(1, M.water); w.set(2, M.wall);
+    for (let n = 0; n < 6000 && w.kind[0] === M.rock; n++) { w.drift[1] = speed; w.residual[1] = 0; w.step(); }
+    return w.kind[0];
+  };
+  const worn = stream(.8);
+  assert.ok(worn === M.sand || worn === M.gravel, 'TPT: moving water erodes rock, 1 in 1000 a step');
+  assert.equal(stream(0), M.rock, 'standing water leaves it');
 });

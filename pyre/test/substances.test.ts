@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../src/world.ts';
 import { Light } from '../src/optics.ts';
-import { M, materials } from '../src/materials.ts';
+import { M, materials, type Material } from '../src/materials.ts';
 
 function advance(w: World, steps: number) {
   for (let n = 0; n < steps; n++) w.step();
@@ -86,6 +86,16 @@ test('a pool of liquid oxygen goes up in one front at the touch of a flame', () 
   for (let n = 0; n < 12; n++) { w.step(); fire = Math.max(fire, count(w, M.fire)); }
   assert.equal(count(w, M.liquidOxygen), 0, 'the whole pool burned');
   assert.ok(fire >= 4, `as a flash of flame (${fire} cells at once)`);
+  // The reach does not pass a vessel wall: a flame two cells off, behind glass.
+  const flask = new World(7, 5);
+  for (let y = 1; y < 4; y++) for (let x = 1; x < 4; x++) flask.set(y * 7 + x, M.glass, -200); // a chilled flask
+  flask.set(2 * 7 + 2, M.liquidOxygen, -200);
+  flask.air.heat.fill(-200);
+  for (const j of [1 * 7 + 4, 3 * 7 + 4, 2 * 7 + 5]) flask.set(j, M.wall); // the flame is held in place
+  flask.set(2 * 7 + 4, M.fire);
+  flask.life[2 * 7 + 4] = 100;
+  flask.step();
+  assert.equal(flask.kind[2 * 7 + 2], M.liquidOxygen, 'the flame outside the glass does not reach the liquid oxygen');
 });
 
 test('cryogenic nitrogen has three phases and vaporization creates pressure', () => {
@@ -123,6 +133,29 @@ test('CO₂ sinks, sublimes from dry ice, and carbonates then leaves water', () 
   w.step();
   assert.equal(count(w, M.co2), 1);
   assert.equal(count(w, M.water), 1);
+});
+
+test('soda water sealed with no room to degas boils into steam like water', () => {
+  const w = new World(1, 1);
+  w.set(0, M.soda, 150);
+  for (let n = 0; n < 20 && w.kind[0] === M.soda; n++) { w.temp[0] = Math.max(w.temp[0], 150); w.step(); }
+  assert.equal(w.kind[0], M.steam, 'it boils (TPT CBNW → WTRV)');
+});
+
+test('a grain dropped into soda water sets the whole glass fizzing', () => {
+  const glass = (grain: boolean) => {
+    const W = 9, H = 16, w = new World(W, H);
+    for (let y = 2; y < H; y++) { w.set(y * W + 1, M.glass); w.set(y * W + 7, M.glass); }
+    for (let x = 1; x < 8; x++) w.set((H - 1) * W + x, M.glass);
+    for (let y = 5; y < H - 1; y++) for (let x = 2; x < 7; x++) w.set(y * W + x, M.soda);
+    if (grain) w.set(4 * W + 4, M.sand);
+    let co2 = 0;
+    for (let n = 0; n < 120; n++) { w.step(); co2 = Math.max(co2, count(w, M.co2)); }
+    return 50 - count(w, M.soda);
+  };
+  const still = glass(false), fizzed = glass(true);
+  assert.ok(still <= 10, `left alone it degasses slowly (${still} of 50 cells)`);
+  assert.ok(fizzed >= 25, `a grain of sand sets it off (${fizzed} of 50 cells gave up their CO₂)`);
 });
 
 test('a connected porous bed exchanges water, leaves solute behind and releases water on compression', () => {
@@ -609,6 +642,44 @@ test('insulator burns, but slowly, in a flame', () => {
   assert.ok(early >= 1 && early < 10, `under a sheet of flame only a few cells caught in 10 steps (${early} of 20)`);
   for (let n = 0; n < 290; n++) { feed(); w.step(); }
   assert.ok(count(w, M.insulator) <= 5, `in the end most of it burned (${count(w, M.insulator)} left)`);
+});
+
+test('water and soda water carry a pulse, distilled water does not, and none of them warms from it', () => {
+  // Battery, a trough of liquid six cells long, a heater at the far end.
+  const run = (liquid: Material) => {
+    const W = 10, w = new World(W, 3);
+    for (let x = 0; x < W; x++) { w.set(x, M.glass); w.set(2 * W + x, M.glass); }
+    w.set(W, M.battery);
+    for (let x = 1; x < 7; x++) w.set(W + x, liquid);
+    w.set(W + 7, M.heater);
+    let heater = -Infinity;
+    for (let n = 0; n < 120; n++) { w.step(); heater = Math.max(heater, w.temp[W + 7]); }
+    return heater;
+  };
+  for (const liquid of [M.water, M.soda] as const) {
+    const heater = run(liquid);
+    assert.ok(heater > 120, `${materials[liquid].name} feeds the heater (peak ${heater.toFixed(0)} °C)`);
+  }
+  const distilled = run(M.distilled);
+  assert.ok(distilled < 40, `distilled water insulates (peak ${distilled.toFixed(0)} °C)`);
+  const W = 10, quiet = new World(W, 3);
+  for (let x = 0; x < W; x++) { quiet.set(x, M.glass); quiet.set(2 * W + x, M.glass); }
+  quiet.set(W, M.battery);
+  for (let x = 1; x < W; x++) quiet.set(W + x, M.water);
+  quiet.air.heat.fill(20);
+  advance(quiet, 400);
+  for (let x = 1; x < W; x++) assert.ok(quiet.temp[W + x] < 25, `the pulses leave the water cool (${quiet.temp[W + x].toFixed(1)} °C)`);
+});
+
+test('a hydrogen bubble in live water stays: a pulse never lights hydrogen', () => {
+  const W = 8, H = 6, w = new World(W, H);
+  for (let i = 0; i < W * H; i++) w.set(i, M.glass);
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) w.set(y * W + x, M.water);
+  w.set(2 * W + 1, M.battery);
+  w.set(1 * W + 4, M.hydrogen);
+  w.set(1 * W + 5, M.oxygen);
+  advance(w, 200);
+  assert.equal(count(w, M.hydrogen), 1, 'the knallgas bubble did not go off');
 });
 
 test('a battery and a wire detonate a charge and light a tube of noble gas at a distance', () => {
