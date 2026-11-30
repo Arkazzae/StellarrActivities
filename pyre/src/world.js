@@ -26,7 +26,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 35;
+export const SIM_REVISION = 36;
                                                                                     
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -936,7 +936,8 @@ export class World {
     this.pulseFrom[i] = fromSide + 1;
     pulseLights(this, i);
     // An accepted pulse is what drives the electrodes, never a rejected one.
-    if (this.kind[i] === M.platinum || this.kind[i] === M.gold) this.electrolysis(i);
+    // Iron splits water too, now and then (TPT: 3 in 100 a spark frame).
+    if (this.kind[i] === M.platinum || this.kind[i] === M.gold || this.kind[i] === M.iron && this.random() < .12) this.electrolysis(i);
     if (this.kind[i] === M.lamp) {
       const x = i % this.width, y = Math.floor(i / this.width);
       const side = fromSide < 0 ? 1 : (fromSide + 2) & 3;

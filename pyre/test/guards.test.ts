@@ -686,3 +686,52 @@ test('a bare metal line hops a one-cell insulated wire that crosses it', () => {
   assert.ok(far, 'the metal beyond the crossing is live');
   assert.equal(wire, false, 'and the crossing wire stays dead: no short');
 });
+
+test('platinum joins hydrogen and oxygen into distilled water, and makes oil of hot pressed steam and coal', () => {
+  const cell = new World(3, 1);
+  cell.set(0, M.hydrogen); cell.set(1, M.platinum); cell.set(2, M.oxygen);
+  cell.step();
+  assert.deepEqual([cell.kind[0], cell.kind[2]], [M.distilled, M.distilled], 'TPT PTNM + H2 + O2 → 2 DSTW');
+  const press = (p: number) => {
+    const w = new World(3, 1);
+    w.set(0, M.steam, 300); w.set(1, M.platinum, 300); w.set(2, M.crushedCoal, 300);
+    w.air.heat.fill(300);
+    w.air.pressure.fill(p);
+    w.step();
+    return w.kind[2];
+  };
+  assert.equal(press(8), M.oil, 'past 200 °C and pressure 7 the coal turns to oil');
+  assert.equal(press(0), M.crushedCoal, 'unpressed it does not');
+});
+
+test('molten silicon and molten salt make molten lithium', () => {
+  const W = 3, H = 6, w = new World(W, H);
+  for (let y = 0; y < H; y++) { w.set(y * W, M.wall); w.set(y * W + 2, M.wall); }
+  for (let x = 0; x < W; x++) { w.set(x, M.wall); w.set((H - 1) * W + x, M.wall); }
+  for (let y = 1; y < H - 1; y++) { w.set(y * W + 1, M.lava, 3500); w.meltProduct[y * W + 1] = y === H - 2 ? M.silicon : M.salt; }
+  let lithium = false;
+  for (let n = 0; n < 4000 && !lithium; n++) {
+    for (let i = 0; i < w.kind.length; i++) if (w.kind[i] === M.lava) w.temp[i] = 3500;
+    w.step();
+    lithium = [...w.meltProduct].some((m, i) => w.kind[i] === M.lava && m === M.lithium);
+  }
+  assert.ok(lithium, 'TPT LAVA(SLCN) + LAVA(SALT) → LAVA(LITH)');
+});
+
+test('powered iron splits water now and then; iron rusts at once in liquid oxygen, sooner in oxygen', () => {
+  const W = 6, w = new World(W, 3);
+  for (let x = 0; x < W; x++) { w.set(x, M.glass); w.set(2 * W + x, M.glass); }
+  w.set(W, M.battery); w.set(W + 1, M.metal); w.set(W + 2, M.iron);
+  for (let x = 3; x < W; x++) w.set(W + x, M.distilled); // distilled, so the pulse stops at the iron
+  advance(w, 18 * 40);
+  assert.ok(count(w, M.hydrogen) + count(w, M.oxygen) > 0, 'TPT: sparked iron electrolyses water');
+  const rusts = (gas: Material, steps: number) => {
+    const r = new World(2, 1);
+    r.set(0, M.iron); r.set(1, gas, gas === M.liquidOxygen ? -190 : 20);
+    r.air.heat.fill(gas === M.liquidOxygen ? -190 : 20);
+    for (let n = 0; n < steps && r.kind[0] === M.iron; n++) r.step();
+    return r.kind[0] === M.rust;
+  };
+  assert.equal(rusts(M.liquidOxygen, 1), true, 'liquid oxygen rusts it on the spot');
+  assert.equal(rusts(M.oxygen, 1500), true, 'oxygen rusts it within seconds');
+});
