@@ -124,7 +124,7 @@ rules[M.ice] = (w, i) => {
 // drop the boiling 12.
 rules[M.steam] = (w, i, t, p) => {
   const boiling = boilingAt(p);
-  if (t < -5) {
+  if (t < 0) {
     w.waterLatent(i, M.rime, 0, WATER_SUBLIME, -1);
   } else if (t < boiling - 6) {
     let rain = t < 45 || w.air.heat[w.air.map[i]] < 10;
@@ -216,7 +216,8 @@ const salted       = (w, i, t, p) => {
   // Boiling deep in the pot: the vapour bubble lifts the brine above it. In
   // a vessel full to the lid there is no room for vapour at all, so the
   // brine presses on the walls instead, which lifts its boiling point.
-  const boiling = boilingAt(p) + 3;
+  // TPT's SLTW boils at 383 K: salt lifts the point about 10 °C over water's.
+  const boiling = boilingAt(p) + 9.85;
   const top = hole < 0 ? w.roomAbove(i) : -1;
   if (hole < 0 && top < 0) {
     if (t > boiling) vent(w, i, .05);
@@ -789,9 +790,9 @@ rules[M.lithium] = (w, i, t, p) => {
     vent(w, i, .4);
     split = true;
   }
-  // Heated past its ignition point by the splitting itself, it lights on
-  // the spot (TPT: above 440 K while it splits water).
-  if (split && w.temp[i] > 180) w.ignite(i);
+  // Heated by the splitting itself past 440 K, it lights on the spot, as
+  // TPT's LITH does.
+  if (split && w.temp[i] > celsius(440)) w.ignite(i);
 };
 // Magnesium: once lit it burns in place at about 2800 °C for 4 s, throwing
 // white light in three directions and lighting what is next to it; water

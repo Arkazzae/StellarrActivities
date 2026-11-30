@@ -100,13 +100,13 @@ test('dissolved salt crystallizes when brine boils', () => {
 
 test('escaping vapour pays its latent heat: brine charges up before it vents', () => {
   const w = new World(2, 1);
-  w.set(0, M.brine, 106);
+  w.set(0, M.brine, 113); // brine boils near 110 °C (TPT SLTW, 383 K)
   w.step();
   assert.equal(count(w, M.steam), 0, 'one superheated tick only saves up the boiling debt');
   let vented = -1;
   for (let n = 1; n < 12 && vented < 0; n++) {
     const b = w.kind.indexOf(M.brine);
-    w.temp[b >= 0 ? b : 0] = 106; // keep the hotplate under the brine, wherever it sits
+    w.temp[b >= 0 ? b : 0] = 113; // keep the hotplate under the brine, wherever it sits
     w.step();
     if (count(w, M.steam)) vented = n;
   }
