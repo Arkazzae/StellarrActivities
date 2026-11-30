@@ -693,13 +693,15 @@ function garden(world: World) {
 // ---- Odlewnia ------------------------------------------------------------------
 // Four thermite casts on timers. Over each crucible hangs a fuse coiled in
 // stone grooves, each coil longer than the one before, all four lit
-// together. When a fuse burns down, its last flare lights a layer of
-// magnesium; the magnesium burns white-hot and sets off the thermite
+// together. When the glow reaches the middle of a coil's last row, it
+// lights a magnesium ribbon that runs down a short stone slot into the
+// crucible; the magnesium burns white-hot and sets off the thermite
 // charge, which turns into molten iron. The melt runs through the grate in
 // the crucible's floor into a ceramic mould below and sets there into an
-// ingot. The casts follow one another for five minutes. (The fuse reaches
-// the magnesium through a short drop only: a long fuse column, once lit
-// from below by stray heat, flares up its whole length at once.)
+// ingot. The casts follow one another for five minutes. (Fuse powder is
+// heavier than magnesium: the grains of the row right over the slot sink
+// into it and the ribbon rises to meet the row, so the glow lights the
+// ribbon a cell before the middle.)
 function foundry(world: World) {
   const s = new Sketch(world);
   const tone = strata(world, .05);
@@ -717,11 +719,10 @@ function foundry(world: World) {
       if (k < rows - 1) s.put(k % 2 ? lo : hi, y + 1, M.fusePowder);
     }
     s.put(lo, top, M.fusePowder, 450);
-    // From the middle of the last row a short drop of fuse in a stone slot
-    // reaches the magnesium (the slot goes down to it, or the fuse would
-    // run out of its open foot like sand out of an hourglass).
+    // Under the middle of the last row a magnesium ribbon in a stone slot
+    // reaches down to the magnesium layer in the crucible.
     s.fill(cx - 1, last + 2, cx + 1, cup + 1, M.rock, 20, tone);
-    s.fill(cx, last + 1, cx, cup + 1, M.fusePowder);
+    s.fill(cx, last + 1, cx, cup + 1, M.magnesium);
     // The crucible: a lidded ceramic cup with a grate for a floor, full of
     // thermite under a level layer of magnesium. The lid keeps the sparks
     // of a neighbour's cast off this one's magnesium.
