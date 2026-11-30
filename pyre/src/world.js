@@ -26,7 +26,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 44;
+export const SIM_REVISION = 45;
                                                                                     
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -309,9 +309,11 @@ export class World {
     this.chargeUntil[i] = 0;
     this.pulseFrom[i] = 0;
     this.content[i] = 0;
-    // The dispenser and the drain are laboratory fixtures: painted by hand
-    // they work straight away, and only nSilicon ever shuts them down.
-    if (type === M.cloner || type === M.drain) this.content[i] = 1;
+    // The dispenser, the drain and both pumps are laboratory fixtures:
+    // painted by hand they work straight away (TPT's PUMP and GPMP start
+    // with life 10), and only nSilicon ever shuts them down.
+    if (type === M.cloner || type === M.drain || type === M.pump || type === M.gravPump) this.content[i] = 1;
+    if (type === M.gravPump) this.gravity.pumpCount++;
     // Freezing powder carries enough cold for about eight cells of water.
     if (type === M.freezePowder) this.content[i] = 8;
     // A filter latches the band of the temperature it was made at.

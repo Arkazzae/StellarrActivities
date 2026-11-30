@@ -2,6 +2,7 @@ import { M, materials,                                      } from './materials.
 import { formatTemperature } from './temperature.js';
 import { s } from './i18n.js';
                                         
+import { pumpStrength } from './gravity.js';
 
 // What sits in one cell, read the same way by the cursor probe, the status
 // bar and (later) the pinned inspector.
@@ -69,6 +70,7 @@ export function probe(world       , x        , y        , view      )          {
 // Słowo fazy czytane z katalogu przy każdym odczycie; pustą komórkę inspektor
 // nazywa powietrzem, nie próżnią.
 const phaseWord = (phase       ) => phase === 'empty' ? s.probe.air : s.phases[phase];
+const fieldText = (q        ) => q.toFixed(2).replace('.', s.probe.decimal);
 export const pressureText = (p        ) => Math.abs(p) < .005 ? s.probe.zeroUnits : (p > 0 ? '+' : '−') + Math.abs(p).toFixed(2).replace('.', ',') + s.probe.unit;
 const HZ = 40;
 
@@ -112,7 +114,18 @@ function componentInfo(world       , i        , k          )                    
       return { stateLabel: s.probe.state, states: [s.probe.open, s.probe.closed], state: on         , live: on ? s.probe.passes : s.probe.breaks, setpoint: null };
     case M.piston:
       return { stateLabel: s.probe.state, states: [s.probe.retract, s.probe.extend], state: on         , live: '', setpoint: null };
-    case M.gravPump:
+    case M.gravPump: {
+      // The housing temperature is the field: warm attracts, cold repels.
+      const q = pumpStrength(t);
+      return {
+        stateLabel: s.probe.state, states: [s.probe.offCap, s.probe.onCap], state: on         , live: '',
+        setpoint: {
+          label: s.probe.fieldStrength, value: q, step: .5, note: s.probe.shell(formatTemperature(t)),
+          text: q > 0 ? s.probe.attracts(fieldText(q)) : q < 0 ? s.probe.repels(fieldText(-q)) : s.probe.noField,
+          toTemp: v => v > 0 ? Math.max(2, Math.min(14, v) / .045) : v < 0 ? Math.min(-2, Math.max(-14, v) / .06) : 0,
+        },
+      };
+    }
     case M.cloner:
     case M.drain:
       return {

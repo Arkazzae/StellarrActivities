@@ -29,7 +29,7 @@ test('component setpoints and states change the whole cluster through a session 
   const pump = inspect(w, 3, 2).component!;
   assert.equal(pump.setpoint?.label, 'Nastawa');
   assert.equal(pump.setpoint?.text, '0,00 j.u.', '20 °C housing holds the ambient 0');
-  assert.equal(pump.state, 0, 'a painted pump waits for a spark or krzem P');
+  assert.equal(pump.state, 1, 'a painted pump works at once, as TPT PUMP does');
   session.submit({ type: 'component', x: 3, y: 2, temp: pump.setpoint!.toTemp(.5) });
   session.submit({ type: 'component', x: 5, y: 2, state: 1 });
   session.flush();
@@ -50,4 +50,18 @@ test('component setpoints and states change the whole cluster through a session 
   session.submit({ type: 'component', x: 0, y: 0, temp: 500 });
   session.flush();
   assert.equal(w.temp[0], 20);
+});
+
+test('a painted stabiliser works at once, and the inspector reads its field strength', () => {
+  const w = new World(32, 32);
+  w.set(16 * 32 + 16, M.gravPump, 40);
+  assert.equal(w.content[16 * 32 + 16], 1, 'TPT GPMP starts switched on');
+  for (let n = 0; n < 10; n++) w.step();
+  const a = w.air.map[16 * 32 + 22];
+  assert.ok(Math.hypot(w.gravity.gx[a], w.gravity.gy[a]) > 0, 'its field is there without a spark');
+  const info = inspect(w, 16, 16).component!;
+  assert.equal(info.setpoint?.label, 'Siła pola');
+  assert.equal(info.setpoint?.text, 'przyciąga 1,80');
+  assert.equal(info.setpoint!.toTemp(-1.2), -20, 'a negative strength is a cold, repelling housing');
+  assert.equal(info.setpoint!.toTemp(0), 0);
 });

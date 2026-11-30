@@ -157,6 +157,7 @@ export const en          = {
     shell: (t        ) => `shell ${t}`,
     state: 'State', offCap: 'Off', onCap: 'On',
     block: 'block: ', setpoint: 'Setpoint',
+    fieldStrength: 'Field strength', attracts: (v        ) => `attracts ${v}`, repels: (v        ) => `repels ${v}`, noField: 'no field', decimal: '.',
     open: 'Open', closed: 'Closed',
     passes: 'passes pulses', breaks: 'breaks the circuit',
     retract: 'Retract', extend: 'Extend',
