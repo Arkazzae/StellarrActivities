@@ -54,6 +54,8 @@ alloy([M.iron, M.metal], ['#414c5c', '#7e8d9e', '#c3d0da', '#f6fafc']);
 alloy([M.glass, M.ceramic], ['#8a4634', '#d97a45', '#ffb169', '#ffe9c4']);
 alloy([M.quartz], ['#4c3d68', '#8a6cae', '#c9a8ec', '#f6e9ff']);
 alloy([M.tungsten, M.platinum, M.silicon], ['#6e5f1e', '#bda94a', '#f0e08e', '#fffceb']);
+// Molten lithium is a 180 °C liquid metal: silvery, and too cool to glow.
+alloy([M.lithium], ['#6f737e', '#9a9eaa', '#c4c7d0', '#eceef2']);
 
 // Coarse radiance grid: one bloom cell covers 4x4 pixels, blurred with a
 // separable 3x3 box and added back bilinearly. Every buffer is preallocated
@@ -373,7 +375,7 @@ export class Renderer {
           const tint = moltenTint[world.meltProduct[i]];
           if (tint) {
             const c = tint[bounded(level, 255)];
-            this.emit(x, y, (c & 255) * .00022, (c >>> 8 & 255) * .00018, (c >>> 16 & 255) * .00015);
+            if (world.meltProduct[i] !== M.lithium) this.emit(x, y, (c & 255) * .00022, (c >>> 8 & 255) * .00018, (c >>> 16 & 255) * .00015);
             this.pixels[i] = c;
             continue;
           }

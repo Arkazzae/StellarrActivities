@@ -108,6 +108,22 @@ test('lithium sealed above 180.5 °C melts instead of burning, and sets again as
   assert.ok(wet.kind[4] !== M.lava, 'and does not just melt');
 });
 
+test('molten lithium is a 200 °C metal, not magma: it lights no wood, and burns in air', () => {
+  const sealed = new World(4, 3);
+  for (let i = 0; i < 12; i++) if (i !== 5 && i !== 6) sealed.set(i, M.rock, 200);
+  sealed.set(5, M.lava, 200);
+  sealed.meltProduct[5] = M.lithium;
+  sealed.set(6, M.wood, 200);
+  sealed.step();
+  assert.equal(sealed.kind[6], M.wood, 'the wood beside the melt does not catch');
+  const open = new World(5, 4);
+  for (let x = 0; x < 5; x++) open.set(3 * 5 + x, M.rock, 200);
+  open.set(2 * 5 + 2, M.lava, 200);
+  open.meltProduct[12] = M.lithium;
+  open.step();
+  assert.ok(open.kind.includes(M.fire), 'molten lithium meeting air burns');
+});
+
 test('magnesium burns white-hot, throws light, does not mind water and leaves ash', () => {
   // A one-cell channel of water with the magnesium in the middle.
   const w = new World(20, 12);
