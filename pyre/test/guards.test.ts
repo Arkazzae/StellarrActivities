@@ -823,10 +823,13 @@ test('lava painted on its own sets as gravel; pressed hard it sets as rock; rock
 
 test('rock crushes into gravel under the heaviest pressure; cement melts at 850 °C', () => {
   const w = onFloor(M.rock);
-  holdPressure(w, 27, 11, 3);
-  assert.equal(w.kind[27], M.gravel, 'TPT ROCK gives way to its top pressure');
+  holdPressure(w, 27, 11, 90);
+  assert.equal(w.kind[27], M.gravel, 'TPT ROCK gives way to its top pressure, held');
+  const shock = onFloor(M.rock);
+  holdPressure(shock, 27, 12, 30);
+  assert.equal(shock.kind[27], M.rock, 'a passing blast does not crack it');
   const calm = onFloor(M.rock);
-  holdPressure(calm, 27, 8, 3);
+  holdPressure(calm, 27, 8, 90);
   assert.equal(calm.kind[27], M.rock);
   const kiln = new World(3, 3);
   for (let i = 0; i < 9; i++) kiln.set(i, M.rock, 900);
@@ -918,4 +921,58 @@ test('freeze powder ice keeps cooling and freezes the water around it; warm or p
   pressed.set(4, M.freezePowder);
   for (let n = 0; n < 2; n++) { pressed.air.pressure.fill(2); pressed.step(); }
   assert.equal(count(pressed, M.freezePowder), 0, 'pressed past 1.8 it crushes into snow (TPT FRZZ)');
+});
+
+// ---- Components after TPT --------------------------------------------------------
+
+test('a force emitter pushes as hard as its housing is warm, and passes no pulse on', () => {
+  const shove = (t: number) => {
+    const w = new World(20, 3);
+    w.set(20 + 2, M.forceEmitter, t);
+    w.set(20 + 6, M.sand);
+    w.brush(2, 1, 0, 'spark', M.empty); // the brush fires it to the right
+    return w.drift[20 + 6];
+  };
+  assert.ok(shove(100) > shove(20) * 2.5, `a 100 °C housing pushes harder than a 20 °C one (${shove(100).toFixed(2)} vs ${shove(20).toFixed(2)}; TPT FRAY: °C / 10)`);
+  assert.ok(shove(-40) < 0, 'a cold one pulls');
+  const relay = new World(5, 1);
+  relay.set(0, M.battery); relay.set(1, M.forceEmitter); relay.set(2, M.metal);
+  let metal = false;
+  for (let n = 0; n < 60; n++) { relay.step(); if (relay.chargeUntil[2] > relay.tick) metal = true; }
+  assert.equal(metal, false, 'the emitter takes the pulse and keeps it (TPT FRAY conducts nothing)');
+});
+
+test('a gas keeps part of a push up or down for a few steps', () => {
+  const w = new World(9, 30);
+  const at = 20 * 9 + 4;
+  w.set(at, M.nitrogen);
+  w.fall[at] = -4;
+  advance(w, 3);
+  const row = Math.floor(w.kind.indexOf(M.nitrogen) / 9);
+  assert.ok(row <= 16, `pushed up, it rises well before the push fades (row ${row}, from 20)`);
+});
+
+test('a temperature sensor reads the matter around it, not its own wiring or its own air', () => {
+  const fires = (setup: (w: World) => void, threshold: number, below: boolean, airHeat = 20) => {
+    const w = new World(5, 5);
+    w.set(12, M.tempSensor, threshold);
+    if (below) w.content[12] = 1;
+    setup(w);
+    w.air.heat.fill(airHeat);
+    // Every rock cell is held at the heat it was laid with.
+    const held = [...w.kind].map((k, j) => k === M.rock ? w.temp[j] : NaN);
+    let fired = 0;
+    for (let n = 0; n < 40; n++) {
+      held.forEach((t, j) => { if (!Number.isNaN(t)) w.temp[j] = t; });
+      w.step(); w.temp[12] = threshold;
+      if (w.chargeUntil[12] > w.tick) fired++;
+    }
+    return fired;
+  };
+  // Below 100 °C mode beside 150 °C rock, with an insulated wire on its other side.
+  const wired = fires(w => { w.set(11, M.rock, 150); w.set(13, M.wire); w.set(7, M.wall); w.set(17, M.wall); }, 100, true);
+  assert.equal(wired, 0, 'the wire it feeds is not a sample');
+  // Above 50 °C mode wrapped in −28 °C rock, its own air block hot.
+  const iced = fires(w => { for (const j of [7, 11, 13, 17]) w.set(j, M.rock, -28); }, 50, false, 200);
+  assert.equal(iced, 0, 'with matter all round it reads the matter, not its own air');
 });
