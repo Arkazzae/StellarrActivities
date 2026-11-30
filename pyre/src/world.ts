@@ -26,7 +26,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 34;
+export const SIM_REVISION = 35;
 export interface Emitter { x: number; y: number; material: Material; every: number }
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -1002,11 +1002,13 @@ export class World {
     return live && this.chargeUntil[j] - this.tick === PULSE_CYCLE - delay;
   }
 
-  // Insulated wiring hops over a one-cell wall of bare metal or insulator: the
-  // pulse jumps two cells in a straight line. That is how a flat grid gets a
-  // crossing that never shorts into the line it crosses.
-  private hoppable(wall: number, far: number) {
+  // Insulated wiring hops over a one-cell wall of bare metal or insulator,
+  // and bare metal hops over a one-cell insulated wire: the pulse jumps two
+  // cells in a straight line. That is how a flat grid gets a crossing that
+  // never shorts into the line it crosses, whichever line runs on top.
+  private hoppable(wall: number, far: number, receiver: number) {
     const k = this.kind[wall];
+    if (receiver === M.metal) return k === M.wire && this.kind[far] === M.metal;
     return (k === M.metal || k === M.insulator) && this.kind[far] === M.wire;
   }
 
@@ -1025,10 +1027,10 @@ export class World {
 
   private bridge(i: number, x: number, y: number, receiver: number) {
     const w = this.width;
-    if (x >= 2 && this.hoppable(i - 1, i - 2) && this.sendsPower(i - 2, receiver)) return 3;
-    if (x + 2 < w && this.hoppable(i + 1, i + 2) && this.sendsPower(i + 2, receiver)) return 1;
-    if (y >= 2 && this.hoppable(i - w, i - 2 * w) && this.sendsPower(i - 2 * w, receiver)) return 0;
-    if (y + 2 < this.height && this.hoppable(i + w, i + 2 * w) && this.sendsPower(i + 2 * w, receiver)) return 2;
+    if (x >= 2 && this.hoppable(i - 1, i - 2, receiver) && this.sendsPower(i - 2, receiver)) return 3;
+    if (x + 2 < w && this.hoppable(i + 1, i + 2, receiver) && this.sendsPower(i + 2, receiver)) return 1;
+    if (y >= 2 && this.hoppable(i - w, i - 2 * w, receiver) && this.sendsPower(i - 2 * w, receiver)) return 0;
+    if (y + 2 < this.height && this.hoppable(i + w, i + 2 * w, receiver) && this.sendsPower(i + 2 * w, receiver)) return 2;
     return -1;
   }
 
@@ -1552,7 +1554,7 @@ export class World {
       else if (x + 1 < w && this.feeds(i + 1, type, echo)) from = 1;
       else if (y > 0 && this.feeds(i - w, type, echo)) from = 0;
       else if (y + 1 < this.height && this.feeds(i + w, type, echo)) from = 2;
-      else if (type === M.wire && !echo) from = this.bridge(i, x, y, type);
+      else if ((type === M.wire || type === M.metal) && !echo) from = this.bridge(i, x, y, type);
       else if (!echo && (type === M.gold || type === M.platinum || type === M.silicon && t < 100)) from = this.leap(i, x, y, type);
       if (from >= 0) {
         this.spark(i, from);
