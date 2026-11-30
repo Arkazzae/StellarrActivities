@@ -13,6 +13,10 @@ const phase = materials.map(m => m.phase);
 const density = materials.map(m => m.density);
 const conduct = materials.map(m => m.conduct);
 const PULSE_CYCLE = 18;
+// The biggest frame beam a ram can drive, and the longest file it shoves (TPT's
+// PSTN pushes 31).
+const BEAM_LIMIT = 4096;
+const FILE_LIMIT = 31;
 const SENSORS = new Set        ([M.tempSensor, M.pressureSensor]);
 // Fuels whose flame sometimes leaves ash behind instead of only smoke.
 const ASHES = new Set        ([M.wood, M.sawdust, M.plant, M.vine, M.soil, M.coal, M.crushedCoal]);
@@ -26,7 +30,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 50;
+export const SIM_REVISION = 51;
                                                                                     
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -67,7 +71,7 @@ export const CELL_SCHEMA = {
   updated: { moves: false, travels: false, saved: true },
 }         ;
 /** Per-cell scratch buffers: no state, never saved or moved. */
-export const CELL_SCRATCH = ['fillQueue', 'fillSeen', 'pushQueue', 'pushPrev']         ;
+export const CELL_SCRATCH = ['fillQueue', 'fillSeen', 'pushQueue', 'pushPrev', 'beamMark', 'beamCells', 'beamMovers', 'beamDone', 'beamOrder']         ;
 
 /** A note written on the board; it never touches the physics. */
                                                                                           
@@ -1177,95 +1181,167 @@ export class World {
 
   // The piston is a fixed actuator: its ram grows out of the port face that
   // touches its M.frame beam (recorded in meltProduct, so a snapshot restores
-  // a mid-stroke piston). While switched on, the whole rigid column — beam
-  // plus any loose file swept along in front of it — steps exactly one cell
-  // per tick. A solid across the lane jams the ram dead; a gas pocket crushed
-  // against that wall instead takes the work as pressure until it resists the
-  // ram, and powders or liquids simply stop it. Switched off, the ram hooks
-  // the beam through a clear lane and reels it home one cell at a time,
-  // seating it back in the port. No allocations, no coin flips: fully
-  // deterministic.
+  // a mid-stroke piston; re-detected whenever no beam lies down the stored
+  // lane). The beam is every frame cell connected to the one in the lane, and
+  // it moves as one rigid body, as TPT's FRME does: while switched on it
+  // steps one cell per tick, sweeping the file ahead of each leading face —
+  // loose matter and any solid but walls, mesh and laboratory hardware. If any
+  // face is blocked the whole beam holds; a gas pocket crushed against the
+  // blocker takes the work as pressure instead. Switched off, it reels home,
+  // pushing lane debris back to the port mouth and squeezing it out sideways
+  // there, and dragging the grains and drops stuck to its far face (TPT's
+  // sticky frame). One ram cell or many, the beam moves once per tick. No
+  // coin flips: fully deterministic.
+          beamMark = new Uint32Array(0);
+          beamStamp = 0;
+          beamCells = new Int32Array(0);
+          beamMovers = new Int32Array(0);
+          beamDone = new Uint32Array(0);
+          beamOrder = new Int32Array(0);
+          beamCounts = new Int32Array(0);
+
           drivePiston(i        ) {
     let dir = this.meltProduct[i] - 1;
-    if (dir < 0) {
-      // The port is the side that touches a frame beam; sides 0..3 = up,
-      // right, down, left, stored +1 so a virgin piston reads as 0.
+    const kind = this.kind;
+    let anchor = dir >= 0 ? this.beamDown(i, dir) : -1;
+    if (anchor < 0) {
+      // No beam down the stored lane: the port is whichever face touches a
+      // frame now (sides 0..3 = up, right, down, left, stored +1).
       for (let side = 0; side < 4; side++) {
         const j = this.neighbour(i, side);
-        if (j >= 0 && this.kind[j] === M.frame) { this.meltProduct[i] = side + 1; dir = side; break; }
+        if (j >= 0 && kind[j] === M.frame) { this.meltProduct[i] = side + 1; dir = side; anchor = j; break; }
       }
-      if (dir < 0) return;
+      if (anchor < 0) return;
     }
     const front = this.neighbour(i, dir);
-    if (front < 0) return;
-    const kind = this.kind;
-    const loose = (k        ) => phase[k] === 'powder' || phase[k] === 'liquid' || phase[k] === 'gas';
-    if (!this.content[i]) {
-      if (kind[front]) return; // beam already seated, or debris clogs the port
-      // Hook the beam tail: the lane from the port up to it must lie clear.
-      let tail = front;
-      for (;;) {
-        const next = this.neighbour(tail, dir);
-        if (next < 0 || (kind[next] && kind[next] !== M.frame)) return;
-        tail = next;
-        if (kind[next] === M.frame) break;
-      }
-      // Drag the beam one cell home: the hole walks ahead of it.
-      let hole = this.neighbour(tail, (dir + 2) & 3);
-      for (let c = tail; c >= 0 && kind[c] === M.frame; ) {
-        this.shiftInto(c, hole);
-        hole = c;
-        c = this.neighbour(c, dir);
-      }
-      return;
+    const retract = !this.content[i];
+    if (retract && anchor === front) return; // seated home
+    const size = kind.length;
+    if (this.beamDone.length !== size) {
+      this.beamMark = new Uint32Array(size); this.beamCells = new Int32Array(size);
+      this.beamMovers = new Int32Array(size); this.beamDone = new Uint32Array(size); this.beamOrder = new Int32Array(size);
     }
-    // Extend: find the beam tail down the lane — loose matter rides along
-    // with the ram, any other solid across the lane stops it.
-    let tail = front;
-    if (kind[tail] !== M.frame) {
-      if (kind[tail] && !loose(kind[tail])) return; // solid jammed in the port
-      for (;;) {
-        const next = this.neighbour(tail, dir);
-        if (next < 0 || (kind[next] && !loose(kind[next]) && kind[next] !== M.frame)) return;
-        if (kind[next] === M.frame) { tail = next; break; }
-        tail = next;
+    if (this.beamDone[anchor] === this.tick + 1) return; // this beam already had its turn
+    const n = this.gatherBeam(anchor);
+    if (n < 0) return; // too big to drive
+    this.moveBeam(n, retract ? (dir + 2) & 3 : dir, i, retract);
+    const cells = this.beamCells;
+    for (let q = 0; q < n; q++) this.beamDone[cells[q]] = this.tick + 1;
+  }
+
+  // The first frame cell down the lane from the port, past empty cells and
+  // loose debris; -1 when something else closes the lane first.
+          beamDown(i        , dir        ) {
+    for (let c = this.neighbour(i, dir); c >= 0; c = this.neighbour(c, dir)) {
+      const k = this.kind[c];
+      if (k === M.frame) return c;
+      if (k && !this.loose(k)) return -1;
+    }
+    return -1;
+  }
+
+          loose(k        ) {
+    const p = phase[k];
+    return p === 'powder' || p === 'liquid' || p === 'gas';
+  }
+
+  // The rigid beam: every frame cell connected to `anchor`, into beamCells
+  // (marked with a fresh stamp). -1 past BEAM_LIMIT: the ram cannot drive it.
+          gatherBeam(anchor        ) {
+    const mark = this.beamMark, cells = this.beamCells, stamp = ++this.beamStamp;
+    let n = 0, head = 0;
+    mark[anchor] = stamp;
+    cells[n++] = anchor;
+    while (head < n) {
+      const c = cells[head++];
+      for (let side = 0; side < 4; side++) {
+        const j = this.neighbour(c, side);
+        if (j < 0 || this.kind[j] !== M.frame || mark[j] === stamp) continue;
+        if (n >= BEAM_LIMIT) return -1;
+        mark[j] = stamp;
+        cells[n++] = j;
       }
     }
-    let end = tail;
-    for (;;) {
-      const next = this.neighbour(end, dir);
-      if (next < 0 || kind[next] !== M.frame) break;
-      end = next;
-    }
-    const ahead = this.neighbour(end, dir);
-    if (ahead < 0) return;
-    let far = ahead;
-    const head = kind[ahead];
-    if (head) {
-      if (!loose(head)) return; // a solid face right ahead stops the ram dead
-      let hasGas = phase[head] === 'gas';
-      for (;;) {
-        const next = this.neighbour(far, dir);
-        if (next < 0) return; // no room to sweep at the world edge
-        if (!kind[next]) { far = next; break; }
-        if (phase[kind[next]] === 'gas') hasGas = true;
-        else if (!loose(kind[next])) {
-          // The file is crushed against a wall: gas gives way as pressure —
-          // as much as the ram can hold — while anything else jams it.
-          if (hasGas && this.air.pressure[this.air.map[far]] < 6)
-            this.air.push(this.air.map[far], .1);
-          return;
+    return n;
+  }
+
+  // Move the gathered beam one cell along `dir` with what it pushes and drags.
+          moveBeam(n        , dir        , piston        , retract         ) {
+    const kind = this.kind, mark = this.beamMark, stamp = this.beamStamp;
+    const cells = this.beamCells, movers = this.beamMovers;
+    const back = (dir + 2) & 3;
+    let m = 0, blocked = false;
+    for (let q = 0; q < n; q++) {
+      const c = cells[q];
+      movers[m++] = c;
+      // The far face drags its stuck file home (powders and liquids only:
+      // gas just expands into the room the beam leaves).
+      if (retract) {
+        let t = this.neighbour(c, back);
+        for (let length = 0; t >= 0 && mark[t] !== stamp && length < FILE_LIMIT; length++) {
+          const p = phase[kind[t]];
+          if (p !== 'powder' && p !== 'liquid') break;
+          movers[m++] = t;
+          t = this.neighbour(t, back);
         }
-        far = next;
+      }
+      const next = this.neighbour(c, dir);
+      if (next < 0) { blocked = true; continue; }
+      if (mark[next] === stamp) continue;
+      // A leading face: the file ahead must end in an empty cell.
+      let f = next, prev = -1, gas = false, length = 0;
+      for (;;) {
+        const k = kind[f];
+        if (!k || mark[f] === stamp) break;
+        const pushable = this.loose(k) || !retract && phase[k] === 'solid' && !fireproof.has(k            );
+        if (f === piston || !pushable || length >= FILE_LIMIT) {
+          // Debris packed against the port mouth is squeezed out sideways.
+          if (retract && f === piston && prev >= 0 && this.squeezeOut(prev, dir)) break;
+          // Gas crushed against the blocker takes the work as pressure.
+          if (gas && !retract && prev >= 0 && this.air.pressure[this.air.map[prev]] < 6) this.air.push(this.air.map[prev], .1);
+          blocked = true;
+          break;
+        }
+        if (phase[k] === 'gas') gas = true;
+        movers[m++] = f;
+        prev = f;
+        length++;
+        const nf = this.neighbour(f, dir);
+        if (nf < 0) { blocked = true; break; }
+        f = nf;
       }
     }
-    // Everything from the port up to that leading empty cell travels one
-    // step forward: the chain walks the hole from the port to `far`.
-    for (let c = far; c !== front; ) {
-      const p = this.neighbour(c, (dir + 2) & 3);
-      this.shiftInto(p, c);
-      c = p;
+    if (blocked) return false;
+    // Farthest along the motion first, so every cell steps into room that is
+    // already free: a counting sort on the position along the motion.
+    const w = this.width, h = this.height, range = dir & 1 ? w : h;
+    const along = (c        ) => dir === 0 ? h - 1 - ((c / w) | 0) : dir === 2 ? (c / w) | 0 : dir === 1 ? c % w : w - 1 - c % w;
+    const counts = this.beamCounts.length >= range + 1 ? this.beamCounts : (this.beamCounts = new Int32Array(Math.max(w, h) + 1));
+    counts.fill(0, 0, range + 1);
+    for (let q = 0; q < m; q++) counts[range - 1 - along(movers[q])]++;
+    for (let r = 0, total = 0; r <= range; r++) { const k = counts[r]; counts[r] = total; total += k; }
+    const order = this.beamOrder;
+    for (let q = 0; q < m; q++) order[counts[range - 1 - along(movers[q])]++] = movers[q];
+    for (let q = 0; q < m; q++) {
+      const c = order[q];
+      const to = this.neighbour(c, dir);
+      if (to >= 0 && !kind[to]) this.shiftInto(c, to);
     }
+    // The beam cells now sit one step on: re-gather them for the done stamp.
+    for (let q = 0; q < n; q++) {
+      const to = this.neighbour(cells[q], dir);
+      if (to >= 0) cells[q] = to;
+    }
+    return true;
+  }
+
+  // A cell of lane debris at the port mouth slips out to either side.
+          squeezeOut(c        , dir        ) {
+    for (const side of [(dir + 1) & 3, (dir + 3) & 3]) {
+      const j = this.neighbour(c, side);
+      if (j >= 0 && !this.kind[j]) { this.shiftInto(c, j); return true; }
+    }
+    return false;
   }
 
   /** Set fuel i alight at the end of this step (see `kindled`). */
