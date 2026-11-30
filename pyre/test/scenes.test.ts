@@ -63,19 +63,31 @@ test('water cycle: the sea simmers into steam and not a drop is gained or lost',
   const w = chamber('cycle');
   const water = () => WATER_FAMILY.reduce((n, k) => n + count(w, k), 0);
   const before = water();
-  let steam = 0;
-  advance(w, 300, () => { steam = Math.max(steam, count(w, M.steam)); });
+  // Rain: drops of water in the air over the sea, well above its surface.
+  const drops = () => cells(w, M.water).filter(([x, y]) => x < 204 && y < 160).length;
+  let steam = 0, rained = 0;
+  advance(w, 300, () => {
+    steam = Math.max(steam, count(w, M.steam));
+    if (drops() > 0) rained++;
+  });
   assert.equal(water(), before);
   assert.ok(steam > 10, `steam rises from the warm sea (${steam})`);
+  assert.ok(rained > 50, `and condenses back into falling drops (${rained} steps with rain)`);
   assert.ok(hottest(w, M.heater) < 600, 'the thermistor keeps the heater in check');
 });
 
 test('heater and thermistor: the pot simmers, keeps its water and the heater stays bounded', () => {
   const w = chamber('circuit');
   const water = count(w, M.water) + count(w, M.steam);
-  let steam = 0;
-  advance(w, 300, () => { steam = Math.max(steam, count(w, M.steam)); });
+  // Drips: water in the air between the lid and the surface.
+  const drops = () => cells(w, M.water).filter(([x, y]) => x > 172 && x < 276 && y > 103 && y < 128).length;
+  let steam = 0, dripped = 0;
+  advance(w, 300, () => {
+    steam = Math.max(steam, count(w, M.steam));
+    if (drops() > 0) dripped++;
+  });
   assert.ok(steam > 5, 'the water boils');
+  assert.ok(dripped > 20, `the steam condenses on the lid and drips back (${dripped} steps with drops)`);
   assert.ok(hottest(w, M.water) > 90, 'the pot is near boiling');
   assert.ok(hottest(w, M.heater) < 600, `the PTC thermistor caps the heater (${hottest(w, M.heater).toFixed(0)} °C)`);
   assert.equal(count(w, M.water) + count(w, M.steam), water, 'the lid sends every drop back');
@@ -123,7 +135,7 @@ test('little planet: the grains drift to the core of the weightless cage and pil
   assert.ok(heap > 15, 'outside, under weight, the sand piles in its cup');
 });
 
-test('compressor: every cylinder keeps cycling on their pressure sensors alone', () => {
+test('compressor: every cylinder keeps cycling on its pressure sensors alone', () => {
   const w = chamber('piston');
   const co2 = count(w, M.co2), frame = count(w, M.frame);
   const rams = [159, 203, 247, 291].map(x => 96 * W + x), flips = [0, 0, 0, 0], last = rams.map(i => w.content[i]);
