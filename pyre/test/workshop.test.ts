@@ -119,9 +119,9 @@ test('a hot pump compresses, a cold one evacuates and nSilicon shuts it down', (
     if (x < 12 || x > 15 || y < 12 || y > 15) w.set(at(x, y), M.wall);
   const pump = at(12, 12);
   w.set(pump, M.pump);
-  assert.equal(w.content[pump], 0, 'the pump starts switched off');
+  assert.equal(w.content[pump], 1, 'a painted pump starts switched on (TPT PUMP)');
   w.brush(12, 12, 0, 'spark', M.empty);
-  assert.equal(w.content[pump], 1, 'the hand spark closes the pump cluster');
+  assert.equal(w.content[pump], 1, 'and the hand spark keeps the cluster closed');
   const a = w.air.map[pump];
   w.air.pressure[a] = 4;
   advance(w, 24);

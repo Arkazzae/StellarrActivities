@@ -159,6 +159,7 @@ export const pl = {
     shell: (t: string) => `obudowa ${t}`,
     state: 'Stan', offCap: 'Wył.', onCap: 'Wł.',
     block: 'blok: ', setpoint: 'Nastawa',
+    fieldStrength: 'Siła pola', attracts: (v: string) => `przyciąga ${v}`, repels: (v: string) => `odpycha ${v}`, noField: 'bez pola', decimal: ',',
     open: 'Otwarty', closed: 'Zamknięty',
     passes: 'przepuszcza impulsy', breaks: 'przerywa obwód',
     retract: 'Wsuw', extend: 'Wysuw',
