@@ -863,3 +863,20 @@ test('fresh rust creeps into the iron it touches, then slowly crumbles into fili
   advance(painted, 2000);
   assert.deepEqual([painted.kind[0], painted.kind[1]], [M.rust, M.iron], 'painted rust neither spreads nor crumbles');
 });
+
+test('antipowder falls up through a layer of gas and drifts against the wind', () => {
+  const W = 5, H = 20, w = new World(W, H);
+  for (let y = 0; y < 6; y++) for (let x = 0; x < W; x++) w.set(y * W + x, M.hydrogen);
+  w.set(15 * W + 2, M.antiPowder);
+  advance(w, 120);
+  const row = Math.floor(w.kind.indexOf(M.antiPowder) / W);
+  assert.ok(row < 3, `it rose through even the lightest gas to the ceiling (row ${row})`);
+  const gust = (k: Material, y: number) => {
+    const g = new World(40, 10);
+    g.set(y * 40 + 20, k);
+    for (let n = 0; n < 40; n++) { g.air.u.fill(.6); g.step(); }
+    return g.kind.indexOf(k) % 40;
+  };
+  assert.ok(gust(M.sand, 9) > 20, 'sand on the floor goes with the wind');
+  assert.ok(gust(M.antiPowder, 0) < 20, 'antipowder on the ceiling goes against it (TPT ANAR, advection −0.7)');
+});
