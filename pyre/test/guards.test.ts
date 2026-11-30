@@ -735,3 +735,23 @@ test('powered iron splits water now and then; iron rusts at once in liquid oxyge
   assert.equal(rusts(M.liquidOxygen, 1), true, 'liquid oxygen rusts it on the spot');
   assert.equal(rusts(M.oxygen, 1500), true, 'oxygen rusts it within seconds');
 });
+
+test('a powered tungsten filament heats up, and flash-melts in oxygen once white-hot', () => {
+  const W = 6, w = new World(W, 3);
+  for (let x = 0; x < W; x++) { w.set(x, M.wall); w.set(2 * W + x, M.wall); }
+  w.set(W, M.battery); w.set(W + 1, M.metal); w.set(W + 2, M.tungsten); w.set(W + 3, M.metal); w.set(W + 4, M.wall);
+  let peak = -Infinity;
+  for (let n = 0; n < 18 * 20; n++) { w.step(); peak = Math.max(peak, w.temp[W + 2]); }
+  assert.ok(peak > 300, `twenty pulses heat the filament well past a plain wire (${peak.toFixed(0)} °C)`);
+  const burn = new World(2, 1);
+  burn.set(0, M.tungsten, 2300); burn.set(1, M.oxygen, 2300);
+  burn.air.heat.fill(2300);
+  burn.step();
+  assert.equal(burn.kind[0], M.lava, 'TPT TUNG: past 2400 K beside oxygen it flash-melts');
+  assert.equal(burn.meltProduct[0], M.tungsten);
+  const sealed = new World(1, 1);
+  sealed.set(0, M.tungsten, 2300);
+  sealed.air.heat.fill(2300);
+  sealed.step();
+  assert.equal(sealed.kind[0], M.tungsten, 'without oxygen it holds');
+});

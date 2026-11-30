@@ -57,7 +57,7 @@ export const EN                                         = [
   ['Lamp', 'A pulse from the brush fires a beam to the right. A pulse from a wire beams out opposite the contact that fed it.'],
   ['Optical filter', 'Passes a band that depends on temperature: cold picks blue, warm green, hot red.'],
   ['Plasma', 'A short-lived ionised gas born when fire or a battery is heated hard.'],
-  ['Tungsten', 'Glows before melting at 3421.85 °C. A sudden pressure jump shatters it into grains.'],
+  ['Tungsten', 'Glows before melting at 3421.85 °C. A sudden pressure jump shatters it into grains. A pulse heats it hard, and past 2127 °C beside oxygen it melts at once.'],
   ['Tungsten grit', 'Heavy conductive grains. Smelted and cooled they fuse into solid tungsten.'],
   ['Silicon', 'Melts at 3265 °C. Touching molten metal yields N-type and P-type silicon. The melt also reacts with oxygen. Below 100 °C a pulse leaps to it from a conductor four cells off.'],
   ['N-type silicon', 'Accepts a pulse from P-type silicon. The junction blocks pulses flowing from N to P.'],
