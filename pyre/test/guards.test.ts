@@ -948,3 +948,28 @@ test('a gas keeps part of a push up or down for a few steps', () => {
   const row = Math.floor(w.kind.indexOf(M.nitrogen) / 9);
   assert.ok(row <= 16, `pushed up, it rises well before the push fades (row ${row}, from 20)`);
 });
+
+test('a temperature sensor reads the matter around it, not its own wiring or its own air', () => {
+  const fires = (setup: (w: World) => void, threshold: number, below: boolean, airHeat = 20) => {
+    const w = new World(5, 5);
+    w.set(12, M.tempSensor, threshold);
+    if (below) w.content[12] = 1;
+    setup(w);
+    w.air.heat.fill(airHeat);
+    // Every rock cell is held at the heat it was laid with.
+    const held = [...w.kind].map((k, j) => k === M.rock ? w.temp[j] : NaN);
+    let fired = 0;
+    for (let n = 0; n < 40; n++) {
+      held.forEach((t, j) => { if (!Number.isNaN(t)) w.temp[j] = t; });
+      w.step(); w.temp[12] = threshold;
+      if (w.chargeUntil[12] > w.tick) fired++;
+    }
+    return fired;
+  };
+  // Below 100 °C mode beside 150 °C rock, with an insulated wire on its other side.
+  const wired = fires(w => { w.set(11, M.rock, 150); w.set(13, M.wire); w.set(7, M.wall); w.set(17, M.wall); }, 100, true);
+  assert.equal(wired, 0, 'the wire it feeds is not a sample');
+  // Above 50 °C mode wrapped in −28 °C rock, its own air block hot.
+  const iced = fires(w => { for (const j of [7, 11, 13, 17]) w.set(j, M.rock, -28); }, 50, false, 200);
+  assert.equal(iced, 0, 'with matter all round it reads the matter, not its own air');
+});
