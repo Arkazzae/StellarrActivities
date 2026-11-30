@@ -973,3 +973,20 @@ test('a temperature sensor reads the matter around it, not its own wiring or its
   const iced = fires(w => { for (const j of [7, 11, 13, 17]) w.set(j, M.rock, -28); }, 50, false, 200);
   assert.equal(iced, 0, 'with matter all round it reads the matter, not its own air');
 });
+
+test('the dispenser latches diagonally, clones every second step into any open neighbour, and keeps what a melt is made of', () => {
+  const W = 9, w = new World(W, W);
+  const cl = 4 * W + 4;
+  w.set(cl, M.cloner);
+  w.set(3 * W + 3, M.lava, 1500); w.meltProduct[3 * W + 3] = M.gold; // molten gold at a corner only
+  w.step();
+  assert.equal(w.meltProduct[cl], M.lava, 'TPT CLNE latches from all eight neighbours');
+  w.set(3 * W + 3, M.empty);
+  for (let i = 0; i < W * W; i++) if (w.kind[i] === M.lava) w.set(i, M.empty);
+  let made = 0;
+  for (let n = 0; n < 12; n++) {
+    w.step();
+    for (let i = 0; i < W * W; i++) if (w.kind[i] === M.lava) { made++; assert.equal(w.meltProduct[i], M.gold, 'a clone of molten gold is molten gold'); w.set(i, M.empty); }
+  }
+  assert.ok(made >= 5, `it dispenses every second step (${made} in 12)`);
+});
