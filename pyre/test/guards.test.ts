@@ -649,3 +649,29 @@ test('light passes a bed of glass shards or quartz dust', () => {
     assert.ok(caught > 0, `the beam crosses ${materials[bed].name} (TPT: broken glass and powdered quartz pass photons)`);
   }
 });
+
+test('gold, platinum and cool silicon take a pulse across a three-cell gap', () => {
+  const gap = (k: Material, t = 20) => {
+    const w = new World(10, 1);
+    w.set(0, M.battery); w.set(1, M.metal); w.set(2, M.metal);
+    w.set(6, k, t); // cells 3, 4, 5 are empty: four cells from the last metal
+    w.air.heat.fill(t);
+    let live = false;
+    for (let n = 0; n < 60; n++) { w.step(); if (w.chargeUntil[6] > w.tick) live = true; }
+    return live;
+  };
+  for (const k of [M.gold, M.platinum, M.silicon] as const) assert.equal(gap(k), true, `${materials[k].name} picks up the pulse (TPT GOLD/PTNM)`);
+  assert.equal(gap(M.silicon, 150), false, 'hot silicon does not');
+  assert.equal(gap(M.metal), false, 'plain metal does not');
+});
+
+test('a glowing neon tube carries the pulse on into the metal beyond it', () => {
+  const W = 9, w = new World(W, 3);
+  for (let x = 0; x < W; x++) { w.set(x, M.glass); w.set(2 * W + x, M.glass); }
+  w.set(W, M.battery); w.set(W + 1, M.metal);
+  for (let x = 2; x < 6; x++) w.set(W + x, M.nobleGas);
+  w.set(W + 6, M.metal); w.set(W + 7, M.metal); w.set(W + 8, M.glass);
+  let far = false;
+  for (let n = 0; n < 80; n++) { w.step(); if (w.chargeUntil[W + 7] > w.tick) far = true; }
+  assert.ok(far, 'metal | neon | metal closes the circuit (TPT: ionised gas conducts)');
+});
