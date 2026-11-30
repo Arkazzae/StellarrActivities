@@ -21,6 +21,13 @@ const SENSORS = new Set        ([M.tempSensor, M.pressureSensor]);
 // Fuels whose flame sometimes leaves ash behind instead of only smoke.
 const ASHES = new Set        ([M.wood, M.sawdust, M.plant, M.vine, M.soil, M.coal, M.crushedCoal]);
 // Components the inspector can retrim (state and/or housing temperature).
+// What a dispenser may dispense (anything but hardware and wiring) and what
+// a drain may filter for (anything that moves).
+function feedable(k          , component        ) {
+  if (component === M.drain) return phase[k] === 'powder' || phase[k] === 'liquid' || phase[k] === 'gas';
+  return !!k && !fireproof.has(k) && k !== M.insulator && k !== M.pSilicon && k !== M.nSilicon &&
+    k !== M.switch && k !== M.wire && k !== M.photocell;
+}
 export const COMPONENTS = new Set        ([M.switch, M.pump, M.gravPump, M.tempSensor, M.pressureSensor, M.cloner, M.drain, M.piston]);
 const SPEED_LIMIT = 6;
 const clampSpeed = (v        ) => v < -SPEED_LIMIT ? -SPEED_LIMIT : v > SPEED_LIMIT ? SPEED_LIMIT : v;
@@ -30,7 +37,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 53;
+export const SIM_REVISION = 54;
                                                                                     
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -1561,8 +1568,7 @@ export class World {
         if (!this.meltProduct[i]) {
           around(j => {
             const k = this.kind[j];
-            if (!k || k === M.cloner || fireproof.has(k            ) || k === M.insulator || k === M.pSilicon || k === M.nSilicon ||
-              k === M.switch || k === M.wire || k === M.photocell) return false;
+            if (!k || !feedable(k            , M.cloner)) return false;
             this.meltProduct[i] = k;
             this.latent[i] = this.meltProduct[j];
             return true;
@@ -1588,13 +1594,15 @@ export class World {
           }
         }
       } else {
-        // An open drain swallows every mobile neighbour and gently vents the
-        // air it touches.
+        // An open drain swallows every mobile neighbour, or only the one
+        // material it filters (meltProduct), and gently vents the air it
+        // touches.
+        const filter = this.meltProduct[i];
         for (let side = 0; side < 4; side++) {
           const j = this.neighbour(i, side);
           if (j < 0) continue;
-          const p = phase[this.kind[j]];
-          if (p === 'powder' || p === 'liquid' || p === 'gas') this.set(j, M.empty);
+          const k = this.kind[j], p = phase[k];
+          if ((p === 'powder' || p === 'liquid' || p === 'gas') && (!filter || k === filter)) this.set(j, M.empty);
         }
         for (let n = this.openBlocks(i), m = 0; m < n; m++) {
           const b = this.blockScratch[m];
@@ -1976,6 +1984,12 @@ export class World {
       case 'draw':
         if (replace) {
           if (kind === replace && replace !== material) this.set(i, material);
+        } else if (kind === M.drain || kind === M.cloner) {
+          // TPT's ctype draw: a material painted onto a drain becomes its
+          // filter, onto a dispenser its feed; painting the component itself
+          // clears it.
+          if (material === kind) { this.meltProduct[i] = 0; this.latent[i] = 0; }
+          else if (feedable(material, kind)) { this.meltProduct[i] = material; this.latent[i] = 0; }
         } else if (!kind && (solid || phase[material] === 'solid' || this.random() < .37)) this.set(i, material);
         return;
       case 'heat':
