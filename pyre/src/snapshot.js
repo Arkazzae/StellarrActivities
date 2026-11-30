@@ -122,6 +122,10 @@ export function packWorld(world       )                          {
   if (world.decor.some(v => v !== 0)) {
     sections.push({ tag: 'DECO', size: cells * 4, write: (raw, _, at) => raw.set(bytesOf(world.decor, cells * 4), at) });
   }
+  // The buoyant updraft (only while some air is rising).
+  if (world.air.lift.some(v => v !== 0)) {
+    sections.push({ tag: 'LIFT', size: blocks * 4, write: (raw, _, at) => raw.set(bytesOf(world.air.lift, blocks * 4), at) });
+  }
   // Which side each charge came in through (only while something is charged).
   if (world.pulseFrom.some(v => v !== 0)) {
     sections.push({ tag: 'PULS', size: cells, write: (raw, _, at) => raw.set(world.pulseFrom, at) });
@@ -291,6 +295,10 @@ export function unpackWorld(bytes            , target        )        {
   if (deco && deco.length !== cells * 4) throw new Error('OSYP: corrupt decoration layer');
   if (deco) bytesOf(world.decor, cells * 4).set(deco);
   else world.decor.fill(0);
+  const lift = sections.get('LIFT');
+  if (lift && lift.length !== blocks * 4) throw new Error('OSYP: corrupt updraft layer');
+  if (lift) bytesOf(world.air.lift, blocks * 4).set(lift);
+  else world.air.lift.fill(0);
   const puls = sections.get('PULS');
   if (puls && puls.length !== cells) throw new Error('OSYP: corrupt pulse layer');
   if (puls) world.pulseFrom.set(puls);
