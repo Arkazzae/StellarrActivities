@@ -12,6 +12,10 @@ export class Air {
            pressure              ;
            u              ;
            v              ;
+  // The buoyant updraft on the same faces as v. It carries heat and
+  // particles but not the gas's pressure: convection is a closed loop, and a
+  // hot plume rising out of a room must not drain its pressure into the sky.
+           lift              ;
            solid            ;
   // Face occlusion masks: a solid lies, for the air, on the block face it is
   // nearest to (the two cells either side of a face line are its cells). So
@@ -71,6 +75,11 @@ export class Air {
   nudgeV(a        , dv        , lo        , hi        ) {
     if (!this.holdVelocity) this.v[a] = Math.max(lo, Math.min(hi, this.v[a] + dv));
   }
+
+  /** A buoyant updraft (hot rock, a flame): lift, not a mass flow. */
+  rise(a        , dv        , lo        , hi        ) {
+    if (!this.holdVelocity) this.lift[a] = Math.max(lo, Math.min(hi, this.lift[a] + dv));
+  }
   /**
    * Linked chambers: the neighbour's edge column of pressure and heat (one
    * value per block row) beyond each side, so a pressure wave and warm air
@@ -87,6 +96,7 @@ export class Air {
     this.pressure = new Float32Array(count);
     this.u = new Float32Array(count);
     this.v = new Float32Array(count);
+    this.lift = new Float32Array(count);
     this.solid = new Uint8Array(count);
     this.maskU = new Uint16Array((this.cols + 1) * this.rows);
     this.maskV = new Uint16Array(this.cols * (this.rows + 1));
@@ -148,6 +158,7 @@ export class Air {
     this.pressure.fill(0);
     this.u.fill(0);
     this.v.fill(0);
+    this.lift.fill(0);
     this.solid.fill(0);
     this.maskU.fill(0);
     this.maskV.fill(0);
@@ -160,12 +171,23 @@ export class Air {
     const openness = Math.min(1 - Math.min(1, Math.max(this.solid[i], this.solid[j]) / 12), 1 - Air.covered(mask) / 4);
     const a = this.heat[i] - this.ambient, b = this.heat[j] - this.ambient;
     const calm = !this.buoyancy || (this.shield !== null && ((this.shield[i] & 3) === 2 || (this.shield[j] & 3) === 2));
-    const lift = vertical && !calm ? Math.max(-.16, Math.min(.08, -(a + b) * .00032)) : 0;
-    const flow = (.971 * velocity[i] + .30 * (this.pressure[i] - this.pressure[j]) + lift) * openness;
+    // The velocity keeps 92% a step: enough for blast winds to carry, damped
+    // enough that a pressure pulse in a sealed pocket stops sloshing within
+    // a couple of seconds instead of ringing (the pressure itself is kept).
+    const flow = (.92 * velocity[i] + .30 * (this.pressure[i] - this.pressure[j])) * openness;
     velocity[i] = flow;
-    // Donor-cell advection of temperature relative to the ambient baseline.
-    // Bounding each face flux keeps a cell from exporting more heat than it has.
-    const fraction = Math.min(.18, Math.max(-.18, flow * .16));
+    let carry = flow;
+    if (vertical) {
+      const buoy = calm ? 0 : Math.max(-.16, Math.min(.08, -(a + b) * .00032));
+      // No pressure holds the updraft back, so it is damped harder (a
+      // steady plume of about a block a step at the most).
+      this.lift[i] = (.85 * this.lift[i] + buoy) * openness;
+      carry += this.lift[i];
+    }
+    // Donor-cell advection of temperature relative to the ambient baseline,
+    // with the updraft. Bounding each face flux keeps a cell from exporting
+    // more heat than it has.
+    const fraction = Math.min(.18, Math.max(-.18, carry * .16));
     const transfer = fraction * (fraction > 0 ? a : b) + .034 * openness * (a - b);
     this.heatDelta[i] -= transfer;
     this.heatDelta[j] += transfer;
@@ -194,19 +216,30 @@ export class Air {
       for (let x = 0; x < cols; x++) {
         const i = y * cols + x;
         const incoming = (x ? u[i - 1] : this.ghostLeft ? this.inflowLeft[y] : 0) + (y ? v[i - cols] : 0);
-        // PV = nRT at constant volume: every degree the gas gained this tick —
-        // by advection/diffusion, particle exchange or the brush (but never the
-        // passive sky leak) — pushes the pressure up proportionally. The top
-        // block row is the open isobaric atmosphere, so it never books this.
-        let next = pressure[i] * .985 + .42 * (incoming - u[i] - v[i]);
-        if (y > 0 && solid[i] < 16) {
-          next += .006 * (1 - solid[i] / 16) * (this.heatDelta[i] + thermalFlux[i]);
-        }
+        // Pressure is all but conserved: the face fluxes only move it between
+        // blocks, and it leaves the chamber where the chamber is open — the top block
+        // row is the open sky, relaxing towards ambient as TPT's border cells
+        // do, and with open edges so are the sides and the floor. A sealed
+        // vessel keeps its pressure for good.
         const border = this.openEdges && (x === 0 || x + 1 === cols || y + 1 === rows);
-        if (border) next *= .9;
-        pressure[i] = Math.max(-12, Math.min(12, next));
         const leak = y === 0 || border ? .025 : .0005;
-        heat[i] = clampTemperature(this.ambient + (heat[i] + this.heatDelta[i] - this.ambient) * (1 - leak));
+        const before = heat[i];
+        heat[i] = clampTemperature(this.ambient + (before + this.heatDelta[i] - this.ambient) * (1 - leak));
+        // A whisper of loss everywhere, TPT's AIR_PLOSS (0.9999 a frame).
+        let next = pressure[i] * .99985 + .42 * (incoming - u[i] - v[i]);
+        // PV = nRT at constant volume: the pressure follows the heat the gas
+        // really gains or loses — from particles and the brush (thermalFlux)
+        // and to the ambient (the leak) — so warm air pressing on a lid lets
+        // go as it cools. Heat the wind carries from block to block travels
+        // with its gas, whose pressure the face fluxes already move, so it is
+        // not booked again: that would leave every room a hot plume rises out
+        // of short of pressure. The open sky row is isobaric and books none.
+        if (y > 0 && solid[i] < 16) {
+          const leakDelta = heat[i] - (before + this.heatDelta[i]);
+          next += .006 * (1 - solid[i] / 16) * (thermalFlux[i] + leakDelta);
+        }
+        if (y === 0 || border) next *= .8;
+        pressure[i] = Math.max(-12, Math.min(12, next));
       }
     }
     thermalFlux.fill(0);

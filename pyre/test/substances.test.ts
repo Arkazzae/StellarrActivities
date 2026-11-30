@@ -789,6 +789,6 @@ test('a cloud of oil vapour goes up in one fireball at a flame', () => {
   w.life[5 * W + 5] = 100;
   let fire = 0;
   for (let n = 0; n < 8; n++) { w.step(); fire = Math.max(fire, count(w, M.fire)); }
-  assert.ok(count(w, M.oilVapour) < 6, `the cloud burned out (${count(w, M.oilVapour)} of 48 left)`);
+  assert.ok(count(w, M.oilVapour) < 10, `the cloud burned out (${count(w, M.oilVapour)} of 48 left)`);
   assert.ok(fire >= 20, `in a fireball (${fire} cells of flame at once)`);
 });

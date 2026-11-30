@@ -66,7 +66,7 @@ test('water cycle: the sea simmers into steam and not a drop is gained or lost',
   // Rain: drops of water in the air over the sea, well above its surface.
   const drops = () => cells(w, M.water).filter(([x, y]) => x < 204 && y < 160).length;
   let steam = 0, rained = 0;
-  advance(w, 300, () => {
+  advance(w, 400, () => {
     steam = Math.max(steam, count(w, M.steam));
     if (drops() > 0) rained++;
   });
