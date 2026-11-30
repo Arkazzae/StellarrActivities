@@ -672,3 +672,14 @@ test('a glowing neon tube carries the pulse on into the metal beyond it', () => 
   for (let n = 0; n < 80; n++) { w.step(); if (w.chargeUntil[W + 7] > w.tick) far = true; }
   assert.ok(far, 'metal | neon | metal closes the circuit (TPT: ionised gas conducts)');
 });
+
+test('a bare metal line hops a one-cell insulated wire that crosses it', () => {
+  const W = 7, w = new World(W, 3);
+  w.set(W, M.battery); w.set(W + 1, M.metal); w.set(W + 2, M.metal);
+  for (let y = 0; y < 3; y++) w.set(y * W + 3, M.wire); // a wire runs across the metal line
+  w.set(W + 4, M.metal); w.set(W + 5, M.metal);
+  let far = false, wire = false;
+  for (let n = 0; n < 60; n++) { w.step(); if (w.chargeUntil[W + 5] > w.tick) far = true; if (w.chargeUntil[3] > w.tick) wire = true; }
+  assert.ok(far, 'the metal beyond the crossing is live');
+  assert.equal(wire, false, 'and the crossing wire stays dead: no short');
+});
