@@ -112,7 +112,12 @@ rules[M.water] = (w, i, _t, p) => {
   // Beside brine it freezes only at the brine point, so ice that brine
   // melted does not freeze straight back.
   if (w.waterLatent(i, M.ice, find(w, i, M.brine) >= 0 ? BRINE_FREEZING : 0, WATER_MELT, -1)) return;
-  w.waterLatent(i, M.steam, boilingAt(p), WATER_BOIL, 1, .6);
+  if (w.waterLatent(i, M.steam, boilingAt(p), WATER_BOIL, 1, .6)) return;
+  // Running water wears the rock it rubs into sand or gravel (TPT WATR,
+  // 1 in 1000 a step while it moves at half a cell a step or more).
+  if (Math.abs(w.drift[i]) + Math.abs(w.fall[i]) < .5) return;
+  const rock = find(w, i, M.rock);
+  if (rock >= 0 && w.random() < 1 / 1000) change(w, rock, w.random() < 1 / 3 ? M.sand : M.gravel);
 };
 // Salt melts ice or snow at the brine point and goes into it (one grain a
 // cell); brine beside it melts it into fresh water, keeping its own salt.
@@ -200,6 +205,9 @@ const salted       = (w, i, t, p) => {
   const type = w.kind[i];
   if (type === M.brine) {
     if (w.waterLatent(i, M.ice, BRINE_FREEZING, WATER_MELT, -1)) return;
+    // Brine kills a plant or vine beside it (TPT SLTW kills PLNT, 1 in 40).
+    const plant = find(w, i, M.plant, M.vine);
+    if (plant >= 0 && w.random() < 1 / 40) change(w, plant, M.wood);
     // The salt slowly wanders into fresh or distilled water beside it (TPT
     // mixes SLTW into DSTW 1 in 2000 a step); the two cells trade places,
     // so no salt is made or lost.
