@@ -823,10 +823,13 @@ test('lava painted on its own sets as gravel; pressed hard it sets as rock; rock
 
 test('rock crushes into gravel under the heaviest pressure; cement melts at 850 °C', () => {
   const w = onFloor(M.rock);
-  holdPressure(w, 27, 11, 3);
-  assert.equal(w.kind[27], M.gravel, 'TPT ROCK gives way to its top pressure');
+  holdPressure(w, 27, 11, 90);
+  assert.equal(w.kind[27], M.gravel, 'TPT ROCK gives way to its top pressure, held');
+  const shock = onFloor(M.rock);
+  holdPressure(shock, 27, 12, 30);
+  assert.equal(shock.kind[27], M.rock, 'a passing blast does not crack it');
   const calm = onFloor(M.rock);
-  holdPressure(calm, 27, 8, 3);
+  holdPressure(calm, 27, 8, 90);
   assert.equal(calm.kind[27], M.rock);
   const kiln = new World(3, 3);
   for (let i = 0; i < 9; i++) kiln.set(i, M.rock, 900);
@@ -918,4 +921,33 @@ test('freeze powder ice keeps cooling and freezes the water around it; warm or p
   pressed.set(4, M.freezePowder);
   for (let n = 0; n < 2; n++) { pressed.air.pressure.fill(2); pressed.step(); }
   assert.equal(count(pressed, M.freezePowder), 0, 'pressed past 1.8 it crushes into snow (TPT FRZZ)');
+});
+
+// ---- Components after TPT --------------------------------------------------------
+
+test('a force emitter pushes as hard as its housing is warm, and passes no pulse on', () => {
+  const shove = (t: number) => {
+    const w = new World(20, 3);
+    w.set(20 + 2, M.forceEmitter, t);
+    w.set(20 + 6, M.sand);
+    w.brush(2, 1, 0, 'spark', M.empty); // the brush fires it to the right
+    return w.drift[20 + 6];
+  };
+  assert.ok(shove(100) > shove(20) * 2.5, `a 100 °C housing pushes harder than a 20 °C one (${shove(100).toFixed(2)} vs ${shove(20).toFixed(2)}; TPT FRAY: °C / 10)`);
+  assert.ok(shove(-40) < 0, 'a cold one pulls');
+  const relay = new World(5, 1);
+  relay.set(0, M.battery); relay.set(1, M.forceEmitter); relay.set(2, M.metal);
+  let metal = false;
+  for (let n = 0; n < 60; n++) { relay.step(); if (relay.chargeUntil[2] > relay.tick) metal = true; }
+  assert.equal(metal, false, 'the emitter takes the pulse and keeps it (TPT FRAY conducts nothing)');
+});
+
+test('a gas keeps part of a push up or down for a few steps', () => {
+  const w = new World(9, 30);
+  const at = 20 * 9 + 4;
+  w.set(at, M.nitrogen);
+  w.fall[at] = -4;
+  advance(w, 3);
+  const row = Math.floor(w.kind.indexOf(M.nitrogen) / 9);
+  assert.ok(row <= 16, `pushed up, it rises well before the push fades (row ${row}, from 20)`);
 });
