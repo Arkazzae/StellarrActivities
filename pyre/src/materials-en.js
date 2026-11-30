@@ -39,7 +39,7 @@ export const EN                                         = [
   ['Rime', 'Forms from fog on a cold surface. An electric pulse turns rime back into fog.'],
   ['Fog', 'Drifts with the air, settles on cold barriers, evaporates once warmed.'],
   ['Iron', 'Conducts pulses, and powered it now and then splits the water beside it. Corrodes near water, faster in oxygen and brine, at once in liquid oxygen.'],
-  ['Corroded metal', 'A brittle conductor. Crushes to filings under pressure. Gold restores it to iron.'],
+  ['Corroded metal', 'A brittle conductor. Fresh rust creeps into the iron it touches, and spent rust slowly crumbles into filings; pressure crushes it at once. Gold restores it to iron.'],
   ['Filings', 'A heavy conductive powder. Melted and cooled, it becomes iron.'],
   ['Gold', 'A corrosion-proof conductor. Against corroded metal it reverses the rusting. A pulse leaps to it from a conductor four cells off in a straight line. Powered, it splits the water beside it into hydrogen and oxygen.'],
   ['Quartz', 'Grows from brine. Colder means more brittle. Refracts and scatters light. Below −100 °C it carries a pulse.'],

@@ -116,7 +116,7 @@ export const materials: Definition[] = [
   { name: 'Żelazo', phase: 'solid', density: 12, conduct: 0.28, temperature: 20,
     colors: ['#525765', '#6b7481', '#85919e', '#b8c1c6'], info: 'Przewodzi impulsy i pod impulsem czasem rozkłada sąsiednią wodę. Koroduje przy wodzie, szybciej w tlenie i solance, a w ciekłym tlenie od razu.' },
   { name: 'Skorodowany metal', phase: 'solid', density: 10, conduct: 0.16, temperature: 20,
-    colors: ['#714738', '#865540', '#9c6448', '#b98762'], info: 'Kruchy przewodnik. Pod naciskiem rozpada się na opiłki. Złoto przywraca mu postać żelaza.' },
+    colors: ['#714738', '#865540', '#9c6448', '#b98762'], info: 'Kruchy przewodnik. Świeżo skorodowany przenosi rdzę na stykające się żelazo, a wyczerpany powoli kruszy się na opiłki; pod naciskiem rozpada się od razu. Złoto przywraca mu postać żelaza.' },
   { name: 'Opiłki', phase: 'powder', density: 10, conduct: 0.24, temperature: 20,
     colors: ['#615753', '#786d66', '#90847a', '#bdb2a1'], info: 'Ciężki przewodzący proszek. Po stopieniu i ostudzeniu tworzy żelazo.' },
   { name: 'Złoto', phase: 'solid', density: 15, conduct: 0.38, temperature: 20,
