@@ -130,7 +130,8 @@ function componentInfo(world: World, i: number, k: Material): ComponentInfo | nu
     case M.drain:
       return {
         stateLabel: s.probe.state, states: [s.probe.offCap, s.probe.onCap], state: on as 0 | 1, setpoint: null,
-        live: k === M.cloner && world.meltProduct[i] ? s.probe.feeds + materials[world.meltProduct[i]].name : '',
+        live: k === M.cloner ? (world.meltProduct[i] ? s.probe.feeds + materials[world.meltProduct[i]].name : '')
+          : world.meltProduct[i] ? s.probe.catches + materials[world.meltProduct[i]].name : s.probe.catchesAll,
       };
     default:
       return null;
