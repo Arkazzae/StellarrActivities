@@ -549,14 +549,33 @@ const tungsten       = (w, i, t) => {
 rules[M.tungsten] = rules[M.tungstenGrit] = tungsten;
 // Iron rusts as TPT's IRON does: at once in liquid oxygen, fast beside salt
 // or brine, sooner in oxygen (1 in 250 a frame) than in water (1 in 1200).
+// Fresh rust carries a strength (TPT BMTL's tmp, 20–29) in content.
+function corrode(w       , i        , strength        ) {
+  change(w, i, M.rust);
+  w.content[i] = strength;
+}
 rules[M.iron] = (w, i) => {
-  if (find(w, i, M.liquidOxygen) >= 0) { change(w, i, M.rust); return; }
+  if (find(w, i, M.liquidOxygen) >= 0) { corrode(w, i, 20 + Math.floor(w.random() * 10)); return; }
   const chance = find(w, i, M.brine, M.salt) >= 0 ? .032 : find(w, i, M.oxygen) >= 0 ? .006 : find(w, i, M.water) >= 0 ? .002 : 0;
-  if (chance && w.random() < chance) change(w, i, M.rust);
+  if (chance && w.random() < chance) corrode(w, i, 20 + Math.floor(w.random() * 10));
 };
+// While its strength lasts, fresh rust creeps into the iron it touches,
+// each cell weaker than the last; spent rust (strength 1) slowly crumbles
+// into filings (TPT BMTL: 1 in 100 for each of 8 neighbours a frame, then
+// 1 in 1000 a frame).
+// Painted rust (strength 0) does neither.
 rules[M.rust] = (w, i, t, p) => {
-  if (find(w, i, M.gold) >= 0) change(w, i, M.iron);
-  else if (p > 1.6) change(w, i, M.filings);
+  if (find(w, i, M.gold) >= 0) { change(w, i, M.iron); return; }
+  if (p > 1.6) { change(w, i, M.filings); return; }
+  const strength = w.content[i];
+  if (strength > 1) {
+    w.content[i] = strength - 1;
+    for (let side = 0; side < 4; side++) {
+      const j = w.neighbour(i, side);
+      if (j >= 0 && w.kind[j] === M.iron && w.random() < 1 / 30)
+        corrode(w, j, strength <= 7 ? 1 : strength - Math.floor(w.random() * 5));
+    }
+  } else if (strength === 1 && w.random() < 1 / 700) change(w, i, M.filings);
 };
 const crystal       = (w, i, t) => {
   if (!w.content[i]) {

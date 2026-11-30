@@ -835,3 +835,31 @@ test('rock crushes into gravel under the heaviest pressure; cement melts at 850 
   assert.equal(kiln.kind[4], M.lava, 'cement melts like TPT CNCT at 1123 K');
   assert.equal(kiln.meltProduct[4], M.cement);
 });
+
+test('fresh rust creeps into the iron it touches, then slowly crumbles into filings', () => {
+  // An iron plate, its corner touched by liquid oxygen, which rusts it at
+  // once. How far a patch creeps varies, so sum six plates.
+  const W = 8;
+  let crept = 0, filings = 0, iron = Infinity;
+  for (let seed = 1; seed <= 6; seed++) {
+    const w = new World(W, W);
+    w.reset(seed);
+    for (let i = 0; i < W * W; i++) w.set(i, M.iron);
+    w.set(0, M.liquidOxygen, -190);
+    w.step();
+    w.set(0, M.wall);
+    let patch = 0;
+    for (let n = 0; n < 600; n++) { w.step(); patch = Math.max(patch, count(w, M.rust) + count(w, M.filings)); }
+    crept += patch;
+    iron = Math.min(iron, count(w, M.iron));
+    advance(w, 4000);
+    filings += count(w, M.filings);
+  }
+  assert.ok(crept >= 15, `patches of rust spread over the plates (${crept} cells in six)`);
+  assert.ok(iron > W * W / 2, 'but each runs out long before eating its plate');
+  assert.ok(filings > 0, 'spent rust crumbles into filings');
+  const painted = new World(2, 1);
+  painted.set(0, M.rust); painted.set(1, M.iron);
+  advance(painted, 2000);
+  assert.deepEqual([painted.kind[0], painted.kind[1]], [M.rust, M.iron], 'painted rust neither spreads nor crumbles');
+});
