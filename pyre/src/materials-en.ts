@@ -96,7 +96,7 @@ export const EN: readonly (readonly [string, string])[] = [
   ['Spark', 'A coloured spark from a firework: it flies on an arc, sets alight whatever it hits and goes out.'],
   ['Yeast', 'Beside water at 30–45 °C it multiplies, turning the water next to it into yeast. It dies above 60 °C and beside dead yeast. It burns in a flame.'],
   ['Dead yeast', 'Dead yeast. It no longer multiplies, and live yeast beside it dies too. It burns in a flame and crumbles into dust above 200 °C.'],
-  ['Freeze powder', 'Freezes neighbouring water and brine into ice at −40 °C. Lasts about 8 cells, then becomes snow.'],
+  ['Freeze powder', 'Freezes neighbouring water and brine into ice at −40 °C. Lasts about 8 cells, then becomes snow. Its ice keeps cooling and freezes the water around it. Warmed above 0 °C it loses its cold, and pressed it crushes into snow.'],
   ['Ash', 'The light powder occasionally left when wood, sawdust, plants or coal burn.'],
   ['Soil', 'Humus: born from ash or dead yeast on damp sand. It soaks water like a sponge; seeds sprout on it without a droplet nearby. In winter it sheds ice from its pores, dry it smoulders above 320 °C, and melted in lava it sets as sterile gravel.'],
   ['Vine', 'Climbs over wood, diagonally and across gaps in a trellis too, and grows into water. Takes in CO₂ and gives off oxygen, like a plant. Brine beside it kills it.'],
