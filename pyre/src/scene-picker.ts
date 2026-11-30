@@ -22,6 +22,8 @@ export const SCENE_INFO: Record<Scene, string> = {
   get fireworks() { return s.sceneInfo.fireworks; },
   get crystals() { return s.sceneInfo.crystals; },
   get garden() { return s.sceneInfo.garden; },
+  get foundry() { return s.sceneInfo.foundry; },
+  get lake() { return s.sceneInfo.lake; },
   get empty() { return s.sceneInfo.empty; },
 };
 

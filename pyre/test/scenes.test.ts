@@ -198,6 +198,34 @@ test('crystal grotto: the stalagmites grow towards the drips and the water does 
   assert.ok(count(w, M.water) < 400, `the drains take the fresh water (${count(w, M.water)})`);
 });
 
+test('foundry: the shortest fuse casts the first ingot and the other charges wait their turn', () => {
+  const w = chamber('foundry');
+  const station = (k: Material, cx: number, below = false) =>
+    cells(w, k).filter(([x, y]) => Math.abs(x - cx) <= 22 && (!below || y > 202)).length;
+  const charges = () => [63, 170, 277, 384].map(cx => station(M.thermite, cx));
+  const ceramic = count(w, M.ceramic), fuse = count(w, M.fusePowder);
+  assert.deepEqual(charges(), [363, 363, 363, 363]);
+  advance(w, 560);
+  assert.deepEqual(charges(), [0, 363, 363, 363], 'the first charge burned, the rest still wait for their fuses');
+  const cast = station(M.lava, 63, true) + station(M.iron, 63, true);
+  assert.ok(cast > 60, `its iron runs through the grate into the mould (${cast} cells)`);
+  assert.equal(count(w, M.ceramic), ceramic, 'the crucibles and moulds stand whole');
+  assert.ok(count(w, M.fusePowder) < fuse - 100, 'the other fuses keep burning');
+});
+
+test('freezing lake: every flake grows its own ice and the warm spring stays open', () => {
+  const w = chamber('lake');
+  const lake = count(w, M.water) + count(w, M.ice);
+  advance(w, 200);
+  const ice = cells(w, M.ice);
+  assert.ok(ice.length > 40, `the first flakes froze the water round them (${ice.length} cells of ice)`);
+  assert.ok(Math.min(...ice.map(([x, y]) => w.temp[y * W + x])) < -5, 'and their ice keeps cooling');
+  assert.equal(ice.filter(([x]) => x > 360).length, 0, 'no ice over the warm spring');
+  const spring = Math.max(...cells(w, M.water).filter(([x, y]) => x > 366 && y > 130).map(([x, y]) => w.temp[y * W + x]));
+  assert.ok(spring > 40 && spring < 95, `the spring is warm but far from boiling (${spring.toFixed(0)} °C)`);
+  assert.ok(count(w, M.water) + count(w, M.ice) >= lake && count(w, M.steam) === 0, 'no water boils away: it only turns into ice');
+});
+
 test('garden: seeds on the damp bed grow into trees and the vine climbs its tower', () => {
   const w = chamber('garden');
   const vine = count(w, M.vine), wood = count(w, M.wood);

@@ -77,6 +77,7 @@ export const en          = {
     circuit: 'Heater and thermistor', optics: 'Ring of light', electrolysis: 'Electrolysis',
     stabilizer: 'Little planet', piston: 'Compressor', antipowder: 'Antipowder',
     fireworks: 'Fireworks show', crystals: 'Crystal grotto', garden: 'Garden',
+    foundry: 'Foundry', lake: 'Freezing lake',
     empty: 'Empty chamber',
   },
   picker: {
@@ -104,6 +105,8 @@ export const en          = {
     fireworks: 'A long fuse creeps cell by cell along the grooves of a board, jumping the one-cell gaps, and a few minutes later sets off a pinch of gunpowder. On the columns next to it the mortars load themselves: a spark igniter at the bottom of each bore lights a shell, which climbs out and bursts into sparks of one colour. Put something wooden beside a mortar and see what the sparks do to it.',
     crystals: 'Brine drips from the roof of the cave. Every drop a quartz crystal takes adds a cell to it and leaves fresh water behind, so the stalagmites grow towards the drips, each in the colour of its seed. The rest of the brine runs down into a pool, where needles of quartz reach up to the surface. Sprinkle quartz dust into the pool and watch a crystal grow back from it.',
     garden: 'The vine from the left tower spreads over its lattice, crosses the arch and reaches the right tower a few minutes later. Every so often a new seed drops onto the bed: it drinks from the damp soil, waits a moment and grows into a small branching tree. Drop a seed of your own and give it a few drops of water: the more it drinks, the bigger the tree.',
+    foundry: 'Coils of fuse smoulder over four crucibles of thermite, each coil longer than the last, all lit together. When a fuse burns down it lights a strip of magnesium, the magnesium lights the thermite, and the thermite turns into molten iron. The melt runs through the grate in the floor of the crucible into a mould and sets into an ingot. The casts follow one another for about four minutes. Heat the thermite in one of the crucibles past 850 °C with the brush and it pours at once, without waiting for its fuse.',
+    lake: 'Flakes of freezing powder fall from the sky. Each one turns the water round it into ice that keeps cooling and passes its frost on through the lake, so the ice sheet grows flake by flake. By the right shore a warm spring, a heater with a sensor set to 60 °C, keeps the water from freezing. Switch on the heat view (2) and watch the cold spread from every flake.',
     empty: 'A clean chamber with just the frame. Build your own experiment from scratch.',
   },
   settings: {

@@ -14,6 +14,8 @@ export const scenes = [
   ['fireworks', 'Pokaz fajerwerków'],
   ['crystals', 'Grota kryształów'],
   ['garden', 'Ogród'],
+  ['foundry', 'Odlewnia'],
+  ['lake', 'Zamarzające jezioro'],
   ['empty', 'Pusta komora'],
 ]         ;
                                              
@@ -686,8 +688,83 @@ function garden(world       ) {
   [124, 164, 204, 244, 284, 324].forEach((x, k) => s.emitter(x, 205, M.seed, 300 + k * 1900));
 }
 
+// ---- Odlewnia ------------------------------------------------------------------
+// Four thermite casts on timers. Over each crucible a fuse is coiled in
+// stone grooves, each coil longer than the one before, and all four were
+// lit together. When a fuse burns down, its last flare lights a magnesium
+// igniter; the magnesium burns white-hot and sets off the thermite charge,
+// which turns into molten iron. The melt runs through the grate in the
+// crucible's floor into a ceramic mould below and sets there into an
+// ingot. The casts follow one another for about four minutes.
+function foundry(world       ) {
+  const s = new Sketch(world);
+  const tone = strata(world, .05);
+  s.fill(8, 228, 439, 243, M.rock, 20, tone);
+  [[20, 1], [127, 5], [234, 9], [341, 12]].forEach(([x0, rows]) => {
+    const x1 = x0 + 86, cx = x0 + 43, cup = 186;
+    // The coil: rows of fuse in grooves two cells apart, joined at
+    // alternate ends; the first cell is already glowing.
+    const top = 80, lo = x0 + 6, hi = x1 - 6, last = top + 2 * (rows - 1);
+    s.fill(x0 + 2, top - 1, x1 - 2, last + 1, M.rock, 20, tone);
+    for (let k = 0; k < rows; k++) {
+      const y = top + 2 * k;
+      s.fill(lo, y, hi, y, M.fusePowder);
+      if (k < rows - 1) s.put(k % 2 ? lo : hi, y + 1, M.fusePowder);
+    }
+    s.put(lo, top, M.fusePowder, 450);
+    // From the middle of the last row a fuse runs down a stone slot into
+    // the crucible, onto a magnesium igniter.
+    s.fill(cx - 1, last + 2, cx + 1, cup + 1, M.rock, 20, tone);
+    s.fill(cx, last + 1, cx, cup + 1, M.fusePowder);
+    // The crucible: a ceramic cup with a grate for a floor, full of
+    // thermite under a level layer of magnesium. The slot reaches down to
+    // the magnesium, or the fuse would run out of it like sand out of an
+    // hourglass and the column would sink away from the coil.
+    s.fill(cx - 18, cup - 1, cx - 17, cup + 16, M.ceramic);
+    s.fill(cx + 17, cup - 1, cx + 18, cup + 16, M.ceramic);
+    // A lid, so sparks from a neighbour's cast cannot set this one off.
+    s.fill(cx - 16, cup - 1, cx - 2, cup, M.ceramic);
+    s.fill(cx + 2, cup - 1, cx + 16, cup, M.ceramic);
+    s.fill(cx - 16, cup + 15, cx + 16, cup + 16, M.grate);
+    s.fill(cx - 16, cup + 4, cx + 16, cup + 14, M.thermite);
+    s.fill(cx - 16, cup + 2, cx + 16, cup + 3, M.magnesium);
+    // The mould under it.
+    s.fill(cx - 22, cup + 18, cx - 21, 227, M.ceramic);
+    s.fill(cx + 21, cup + 18, cx + 22, 227, M.ceramic);
+  });
+}
+
+// ---- Zamarzające jezioro --------------------------------------------------------
+// A lake in a rock basin under a cloud that sheds flakes of freezing powder.
+// Every flake that lands turns the water round it into ice that keeps
+// cooling itself and spreads its frost on through the water, so the ice
+// sheet grows flake by flake for minutes. At the far end a warm spring, a
+// heater under the shallows held at 60 °C by a temperature sensor, keeps a
+// patch of open water that the frost never takes.
+function frozenLake(world       ) {
+  const s = new Sketch(world);
+  const tone = strata(world, .06);
+  const bed          = [[8, 92], [36, 118], [80, 196], [150, 226], [250, 230], [320, 206], [360, 140], [412, 140], [430, 112], [440, 92]];
+  s.each(8, 80, DESIGN_W - 9, DESIGN_H - 9, (x, y, i) => {
+    if (y >= profile(x, bed)) world.set(i, M.rock, 20, tone(x, y));
+  });
+  s.pour(20, 114, 432, 236, M.water, 6);
+  // The cloud: flakes fall from five points, out of step. The first few
+  // are already on their way down.
+  for (const [x, y] of [[96, 60], [178, 50], [250, 66], [312, 56]]) s.put(x, y, M.freezePowder);
+  [[70, 331], [140, 433], [210, 383], [280, 467], [330, 409]].forEach(([x, every]) => s.emitter(x, 20, M.freezePowder, every));
+  // The warm spring: a heater under the shallows at the right end. A
+  // temperature sensor under it, set to 60 °C, pulses it through an
+  // insulated wire whenever it cools below that.
+  s.fill(368, 141, 408, 142, M.heater);
+  s.fill(386, 143, 391, 145, M.wall);
+  const sensor = s.put(388, 143, M.tempSensor, 60);
+  world.content[sensor] = 1; // fire below the setpoint
+  s.put(389, 143, M.wire);
+}
+
 const BUILDERS                                                          = {
-  section, density, cycle, circuit, optics, electrolysis, stabilizer, piston: compressor, antipowder, fireworks, crystals, garden,
+  section, density, cycle, circuit, optics, electrolysis, stabilizer, piston: compressor, antipowder, fireworks, crystals, garden, foundry, lake: frozenLake,
 };
 
 export function loadScene(world       , scene       ) {

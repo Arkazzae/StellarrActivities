@@ -77,6 +77,7 @@ export const pl = {
     circuit: 'Grzałka z termistorem', optics: 'Pierścień światła', electrolysis: 'Elektroliza',
     stabilizer: 'Mała planeta', piston: 'Sprężarka', antipowder: 'Antypył',
     fireworks: 'Pokaz fajerwerków', crystals: 'Grota kryształów', garden: 'Ogród',
+    foundry: 'Odlewnia', lake: 'Zamarzające jezioro',
     empty: 'Pusta komora',
   },
   picker: {
@@ -104,6 +105,8 @@ export const pl = {
     fireworks: 'Długi lont pełznie rowkami tablicy komórka po komórce, przeskakuje jednokomórkowe przerwy, a po kilku minutach odpala szczyptę prochu. Na kolumnach obok moździerze same się ładują: iskrownik na dnie lufy zapala pocisk, który wylatuje i rozpryskuje się w iskry jednego koloru. Postaw obok moździerza coś drewnianego i zobacz, co zrobią z tym iskry.',
     crystals: 'Ze sklepienia jaskini kapie solanka. Każda kropla, którą zabierze kryształ kwarcu, dokłada mu komórkę i zostawia słodką wodę, więc stalagmity rosną ku kroplom, każdy w kolorze swojego zarodka. Reszta solanki spływa do jeziorka, w którym igły kwarcu sięgają tafli. Dosyp do jeziorka pyłu kwarcowego i patrz, jak odrasta z niego kryształ.',
     garden: 'Pnącze z lewej wieży oplata kratownicę, przechodzi po łuku i po kilku minutach dociera do prawej wieży. Na grządkę co jakiś czas spada nowe nasiono: pije wodę z wilgotnej gleby, chwilę czeka i wyrasta w rozgałęzione drzewko. Rzuć własne nasiono i podlej je kilkoma kroplami wody: im więcej wypije, tym większe wyrośnie drzewo.',
+    foundry: 'Nad czterema tyglami z termitem tlą się zwoje lontu, każdy dłuższy od poprzedniego, a zapalono je naraz. Gdy lont dobiegnie końca, zapala magnez, magnez termit, a termit zamienia się w ciekłe żelazo. Stop przecieka przez kratkę w dnie tygla do formy i zastyga w sztabę. Odlewy idą jeden po drugim przez około cztery minuty. Rozgrzej pędzlem termit w którymś tyglu powyżej 850 °C, a odleje się od razu, bez czekania na lont.',
+    lake: 'Z nieba sypią się płatki proszku mrożącego. Każdy zamienia wodę wokół siebie w lód, który dalej się ochładza i rozsyła mróz w głąb jeziora, więc tafla lodu rośnie płatek po płatku. Przy prawym brzegu ciepłe źródło, grzałka z czujnikiem nastawionym na 60 °C, nie daje wodzie zamarznąć. Włącz widok temperatury (2) i patrz, jak zimno rozchodzi się od każdego płatka.',
     empty: 'Czysta komora z samą ramą. Zbuduj własny eksperyment od zera.',
   },
   settings: {
