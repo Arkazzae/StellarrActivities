@@ -630,8 +630,15 @@ rules[M.plant] = (w, i, t) => {
   const gas = find(w, i, M.co2, M.smoke);
   const water = find(w, i, M.water, M.distilled);
   if (gas < 0 && water < 0) {
-    if (w.content[i] >= 240) change(w, i, M.wood);
-    else w.content[i]++;
+    // Plants pass water on: a plant's thirst is at most one more than its
+    // best-watered neighbour's, so a chain rooted in water lives on.
+    let thirst = w.content[i];
+    for (let side = 0; side < 4; side++) {
+      const j = w.neighbour(i, side);
+      if (j >= 0 && w.kind[j] === M.plant) thirst = Math.min(thirst, w.content[j]);
+    }
+    if (thirst >= 240) change(w, i, M.wood);
+    else w.content[i] = thirst + 1;
     return;
   }
   w.content[i] = 0;
@@ -657,14 +664,20 @@ rules[M.vine] = (w, i, t) => {
     change(w, water, M.vine);
     return;
   }
+  // It climbs into an open cell with wood anywhere around it, diagonals
+  // included, so it follows a dotted or slanted trellis.
+  const W = w.width, H = w.height;
   for (let side = 0; side < 4; side++) {
     const cell = w.neighbour(i, side);
     if (cell < 0 || w.kind[cell]) continue;
-    for (let n = 0; n < 4; n++) {
-      const touching = w.neighbour(cell, n);
-      if (touching >= 0 && w.kind[touching] === M.wood) {
-        change(w, cell, M.vine);
-        return;
+    const cx = cell % W, cy = (cell - cx) / W;
+    for (let dy = -1; dy <= 1; dy++) {
+      if (cy + dy < 0 || cy + dy >= H) continue;
+      for (let dx = -1; dx <= 1; dx++) {
+        if ((dx || dy) && cx + dx >= 0 && cx + dx < W && w.kind[cell + dy * W + dx] === M.wood) {
+          change(w, cell, M.vine);
+          return;
+        }
       }
     }
   }

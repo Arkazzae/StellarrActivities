@@ -877,3 +877,22 @@ test('antipowder falls up through a layer of gas and drifts against the wind', (
   assert.ok(gust(M.sand, 9) > 20, 'sand on the floor goes with the wind');
   assert.ok(gust(M.antiPowder, 0) < 20, 'antipowder on the ceiling goes against it (TPT ANAR, advection −0.7)');
 });
+
+test('plants pass water down a chain, so a plant far from the water lives on', () => {
+  const W = 7, w = new World(W, 1);
+  for (let x = 1; x < W; x++) w.set(x, M.plant);
+  for (let n = 0; n < 500; n++) { if (w.kind[0] !== M.water) w.set(0, M.water); w.step(); }
+  for (let x = 1; x < W; x++) assert.equal(w.kind[x], M.plant, `the plant ${x} cells from the water still lives`);
+  const cut = new World(3, 1);
+  cut.set(0, M.plant); cut.set(1, M.plant);
+  advance(cut, 400);
+  assert.equal(cut.kind[0], M.wood, 'a chain with no water still dries out');
+});
+
+test('a vine climbs a dotted trellis: wood at a diagonal counts', () => {
+  const W = 14, w = new World(W, 14);
+  for (let k = 2; k <= 10; k += 2) w.set(k * W + k, M.wood);
+  w.set(2 * W + 3, M.vine);
+  advance(w, 2000);
+  assert.ok(count(w, M.vine) >= 4, `the vine followed the dots (${count(w, M.vine)} cells)`);
+});
