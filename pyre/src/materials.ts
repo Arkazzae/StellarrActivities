@@ -170,7 +170,7 @@ export const materials: Definition[] = [
   { name: 'Kruszony węgiel', phase: 'powder', density: 6.7, conduct: .14, temperature: 20,
     colors: ['#3d3940','#514b53','#6b646c','#898187'], info: 'Sypki węgiel. Z lawy można dzięki niemu uzyskać krzem, a z ciekłego żelaza metal.' },
   { name: 'Wodór', phase: 'gas', density: .08, conduct: .3, temperature: 20,
-    colors: ['#8fb7d8','#a9cfe8','#c6e2f2','#eaf6fb'], info: 'Najlżejszy gaz — gwałtownie się unosi. Z tlenu tworzy mieszaninę piorunującą, która po iskrze eksploduje parą.' },
+    colors: ['#8fb7d8','#a9cfe8','#c6e2f2','#eaf6fb'], info: 'Najlżejszy gaz — gwałtownie się unosi. Z tlenu tworzy mieszaninę piorunującą, która od płomienia albo iskry pędzla eksploduje parą; impuls z przewodu jej nie zapala. Powyżej 2000 °C pod silnym ciśnieniem stapia się w gaz szlachetny.' },
   { name: 'Proch', phase: 'powder', density: 6.5, conduct: .07, temperature: 20,
     colors: ['#3a3a40','#4d4c52','#63625f','#7d7a72'], info: 'Ziarnisty materiał wybuchowy. Iskra, płomień lub 320 °C wywołują gwałtowną deflagrację.' },
   { name: 'Termit', phase: 'powder', density: 9.2, conduct: .2, temperature: 20,
