@@ -135,6 +135,29 @@ test('CO₂ sinks, sublimes from dry ice, and carbonates then leaves water', () 
   assert.equal(count(w, M.water), 1);
 });
 
+test('soda water sealed with no room to degas boils into steam like water', () => {
+  const w = new World(1, 1);
+  w.set(0, M.soda, 150);
+  for (let n = 0; n < 20 && w.kind[0] === M.soda; n++) { w.temp[0] = Math.max(w.temp[0], 150); w.step(); }
+  assert.equal(w.kind[0], M.steam, 'it boils (TPT CBNW → WTRV)');
+});
+
+test('a grain dropped into soda water sets the whole glass fizzing', () => {
+  const glass = (grain: boolean) => {
+    const W = 9, H = 16, w = new World(W, H);
+    for (let y = 2; y < H; y++) { w.set(y * W + 1, M.glass); w.set(y * W + 7, M.glass); }
+    for (let x = 1; x < 8; x++) w.set((H - 1) * W + x, M.glass);
+    for (let y = 5; y < H - 1; y++) for (let x = 2; x < 7; x++) w.set(y * W + x, M.soda);
+    if (grain) w.set(4 * W + 4, M.sand);
+    let co2 = 0;
+    for (let n = 0; n < 120; n++) { w.step(); co2 = Math.max(co2, count(w, M.co2)); }
+    return 50 - count(w, M.soda);
+  };
+  const still = glass(false), fizzed = glass(true);
+  assert.ok(still <= 10, `left alone it degasses slowly (${still} of 50 cells)`);
+  assert.ok(fizzed >= 25, `a grain of sand sets it off (${fizzed} of 50 cells gave up their CO₂)`);
+});
+
 test('a connected porous bed exchanges water, leaves solute behind and releases water on compression', () => {
   const w = new World(5, 1);
   w.set(0, M.brine);

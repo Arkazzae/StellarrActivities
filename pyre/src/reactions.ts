@@ -303,9 +303,24 @@ rules[M.co2] = (w, i, t, p) => {
     vent(w, i, -0.1);
   }
 };
+const POWDER = Uint8Array.from(materials, m => m.phase === 'powder' ? 1 : 0);
 rules[M.soda] = (w, i, t, p) => {
   if (w.waterLatent(i, M.ice, 0, WATER_MELT, -1)) return;
-  if (p > 2 || (t < 65 && p > -0.35 && w.random() > 0.001)) return;
+  // It boils like water (TPT CBNW → WTRV), even where it cannot degas.
+  if (w.waterLatent(i, M.steam, boilingAt(p), WATER_BOIL, 1, .6)) return;
+  // A grain at its side (TPT: any powder, 1 in 83 a step) starts a fizz
+  // that runs on through the touching soda like a Mentos geyser: each cell
+  // counts down a few steps, then gives up its CO₂.
+  let fizz = w.content[i];
+  if (!fizz && touches(w, i, POWDER) && w.random() < 1 / 83) fizz = w.content[i] = 1 + Math.floor(w.random() * 24);
+  if (fizz) {
+    for (let side = 0; side < 4; side++) {
+      const j = w.neighbour(i, side);
+      if (j >= 0 && w.kind[j] === M.soda && !w.content[j]) w.content[j] = Math.min(255, fizz + 1);
+    }
+    if (--w.content[i]) return;
+    if (w.random() < .25) return; // a quarter of the cells keep their gas
+  } else if (p > 2 || (t < 65 && p > -0.35 && w.random() > 0.001)) return;
   let j = find(w, i, M.empty);
   if (j < 0) {
     // A bubble deep in the glass lifts the water above it.
