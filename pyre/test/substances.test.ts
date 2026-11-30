@@ -760,3 +760,35 @@ test('a grate filter under both arms still levels the water of connected vessels
   assert(right > 0, 'water filtered down and climbed back up the other arm');
   assert(Math.abs(left - right) <= 4, `the arms level out through the mesh (${left} vs ${right})`);
 });
+
+test('hot oil boils off into vapour that condenses when cooled or pressed', () => {
+  const pot = new World(3, 6);
+  for (let y = 0; y < 6; y++) { pot.set(y * 3, M.rock, 120); pot.set(y * 3 + 2, M.rock, 120); }
+  pot.set(5 * 3 + 1, M.rock, 120);
+  pot.set(4 * 3 + 1, M.oil, 120);
+  pot.air.heat.fill(120);
+  for (let n = 0; n < 40; n++) { pot.temp[4 * 3 + 1] = Math.max(pot.temp[4 * 3 + 1], 120); pot.step(); }
+  assert.ok(pot.kind.includes(M.oilVapour), 'past 60 °C the oil boils into vapour (TPT OIL → GAS)');
+  const cool = new World(1, 1);
+  cool.set(0, M.oilVapour, 20);
+  cool.air.heat.fill(20);
+  advance(cool, 40);
+  assert.equal(cool.kind[0], M.oil, 'cooled, the vapour condenses back into oil');
+  const pressed = new World(1, 1);
+  pressed.set(0, M.oilVapour, 80);
+  pressed.air.heat.fill(80);
+  for (let n = 0; n < 40 && pressed.kind[0] === M.oilVapour; n++) { pressed.air.pressure.fill(5); pressed.temp[0] = 80; pressed.step(); }
+  assert.equal(pressed.kind[0], M.oil, 'pressed, it liquefies even warm (TPT GAS → OIL)');
+});
+
+test('a cloud of oil vapour goes up in one fireball at a flame', () => {
+  const W = 20, H = 12, w = new World(W, H);
+  for (let y = 2; y < 8; y++) for (let x = 6; x < 14; x++) w.set(y * W + x, M.oilVapour, 70);
+  w.air.heat.fill(70);
+  w.set(5 * W + 5, M.fire);
+  w.life[5 * W + 5] = 100;
+  let fire = 0;
+  for (let n = 0; n < 8; n++) { w.step(); fire = Math.max(fire, count(w, M.fire)); }
+  assert.ok(count(w, M.oilVapour) < 6, `the cloud burned out (${count(w, M.oilVapour)} of 48 left)`);
+  assert.ok(fire >= 20, `in a fireball (${fire} cells of flame at once)`);
+});

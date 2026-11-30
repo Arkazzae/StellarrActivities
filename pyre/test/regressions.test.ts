@@ -331,7 +331,8 @@ function sealedHot(fuel: Material, temp: number) {
 
 // Lithium sealed hot melts instead (powders: lithium).
 test('heat alone lights a fuel only with air at its side', () => {
-  for (const [fuel, temp] of [[M.oil, 300], [M.sawdust, 300], [M.plant, 300], [M.sponge, 400],
+  // Oil boils off long before; its vapour is checked in substances.test.
+  for (const [fuel, temp] of [[M.oilVapour, 400], [M.sawdust, 300], [M.plant, 300], [M.sponge, 400],
     [M.meltedWax, 500], [M.dust, 300], [M.seed, 300]] as const) {
     assert.ok(!lit(sealedHot(fuel, temp), 4, fuel), `${materials[fuel].name} sealed at ${temp} °C waits`);
     const open = new World(5, 4);

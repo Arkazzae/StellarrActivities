@@ -64,7 +64,7 @@ const ALIASES: Partial<Record<keyof typeof M, string>> = {
   photocell: 'czujnik swiatla', wall: 'sciana', grate: 'sito siatka filtr', gravWall: 'oslona ekran',
   gravPump: 'grawitacja', pump: 'kompresor sprezarka', forceEmitter: 'popychacz', tempSensor: 'termometr',
   pressureSensor: 'manometr', cloner: 'zrodlo emiter klonownik', drain: 'odplyw sciek czarna dziura',
-  piston: 'tlok', frame: 'rama belka', soil: 'gleba ziemia soil kompost', vine: 'pnacz bluszcz ivy roslina',
+  piston: 'tlok', frame: 'rama belka', soil: 'gleba ziemia soil kompost', vine: 'pnacz bluszcz ivy roslina', oilVapour: 'opary oleju gaz gas vapour vapor',
 };
 // Both languages are always searchable: the polished name, the English one
 // and the everyday words people type, compared without accents.
