@@ -40,7 +40,15 @@ function touches(w       , i        , table            ) {
   return (i >= W && table[kind[i - W]] === 1) || (x + 1 < W && table[kind[i + 1]] === 1) ||
     (i + W < kind.length && table[kind[i + W]] === 1) || (x > 0 && table[kind[i - 1]] === 1);
 }
-const touchesFlame = (w       , i        ) => touches(w, i, FLAME);
+// Lava lights a fuel only while it is hot. Every melt but lithium is well
+// past this anyway; molten lithium at 200 °C is a liquid metal, not magma.
+const LAVA_LIGHTS = 400;
+const lights = (w       , j        ) => FLAME[w.kind[j]] === 1 && (w.kind[j] !== M.lava || w.temp[j] > LAVA_LIGHTS);
+function touchesFlame(w       , i        ) {
+  const W = w.width, x = i % W;
+  return (i >= W && lights(w, i - W)) || (x + 1 < W && lights(w, i + 1)) ||
+    (i + W < w.kind.length && lights(w, i + W)) || (x > 0 && lights(w, i - 1));
+}
 const aired = (w       , i        ) => touches(w, i, AIR);
 function kindles(w       , i        , t        , ignition        , ownOxidiser = false) {
   if (touchesFlame(w, i)) return true;
@@ -130,6 +138,11 @@ rules[M.steam] = (w, i, t, p) => {
 rules[M.lava] = (w, i, _t, p) => {
   const product = w.meltProduct[i]            ;
   if (phaseChange(w, i, product || M.rock, meltingPoint(product, p), 6, -1)) return;
+  // Molten lithium is past lithium's ignition point: air sets it burning.
+  if (product === M.lithium) {
+    if (aired(w, i)) w.ignite(i);
+    return;
+  }
   reactMolten(w, i, product, p);
   if (i >= w.width && !w.kind[i - w.width]) {
     const a = w.air.map[i];
@@ -243,12 +256,17 @@ rules[M.nitrogen] = (w, i, t, p) => {
   phaseChange(w, i, M.liquidNitrogen, -196 + p, 38, -1, -0.32);
 };
 // A flame within two cells: TPT's fire reaches that far for what burns.
+// Two cells away it must see through: the cell between is not a solid, so
+// a flame outside a one-cell vessel wall does not reach in.
 function flameNear(w       , i        ) {
   const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
   for (let dy = -2; dy <= 2; dy++) {
     if (y + dy < 0 || y + dy >= H) continue;
-    for (let dx = -2; dx <= 2; dx++)
-      if ((dx || dy) && x + dx >= 0 && x + dx < W && FLAME[w.kind[i + dy * W + dx]]) return true;
+    for (let dx = -2; dx <= 2; dx++) {
+      if (!(dx || dy) || x + dx < 0 || x + dx >= W || !lights(w, i + dy * W + dx)) continue;
+      const between = i + Math.trunc(dy / 2) * W + Math.trunc(dx / 2);
+      if (between === i || phase[w.kind[between]] !== 'solid') return true;
+    }
   }
   return false;
 }
