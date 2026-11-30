@@ -26,7 +26,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 45;
+export const SIM_REVISION = 46;
                                                                                     
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -641,7 +641,11 @@ export class World {
       // low, and CO₂ pools on the floor until a fire lifts it.
       const light = density[type] * 273 / Math.max(40, this.temp[i] + 273);
       const buoyancy = weightless ? 0 : submerged ? -.65 : Math.max(-1.15, Math.min(1.15, 1.25 * (light - 1)));
-      this.fall[i] = clampSpeed(windY + buoyancy - gradY + fieldY);
+      // The wind and buoyancy set where its vertical speed heads; a push
+      // past that (a force beam, a blast) fades by 40% a step instead of
+      // vanishing at once.
+      const target = windY + buoyancy - gradY + fieldY;
+      this.fall[i] = clampSpeed(target + (this.fall[i] - target) * .6);
     } else if (mobile) {
       const lift = exposed ? anti * windY * .52 / Math.max(1, density[type]) : 0;
       // Antipowder weighs less than nothing: it "falls" towards the ceiling.
@@ -971,7 +975,8 @@ export class World {
       const side = fromSide < 0 ? 1 : (fromSide + 2) & 3;
       const bx = side === 1 ? 1 : side === 3 ? -1 : 0;
       const by = side === 2 ? 1 : side === 0 ? -1 : 0;
-      const shove = this.temp[i] < 0 ? -1.5 : 1.5;
+      // The push grows with the housing's heat, °C / 10 a pulse (TPT FRAY).
+      const shove = Math.max(-6, Math.min(6, this.temp[i] / 10));
       let c = i;
       for (let d = 1; d <= 14; d++) {
         const j = this.neighbour(c, side);
@@ -1007,6 +1012,8 @@ export class World {
     if (src === M.switch && (receiver === M.pSilicon || receiver === M.nSilicon)) return false;
     if (!canLink(src, receiver)) return false;
     if (src === M.battery) return this.tick % PULSE_CYCLE === 0;
+    // The force emitter only receives: it spends the pulse on its beam.
+    if (src === M.forceEmitter) return false;
     if (src === M.switch) return this.content[j] === 1 && this.chargeUntil[j] - this.tick === PULSE_CYCLE - 1;
     const delay = src === M.brine || src === M.water || src === M.soda ? 3 : 1;
     // Ionised noble gas carries the discharge on to the gas beside it and
@@ -1592,8 +1599,15 @@ export class World {
       this.previousPressure[i] = pressure;
       if (type === M.tungsten && jump > .5) { this.changeType(i, M.tungstenGrit, t); return; }
       if (type === M.concrete && jump > 1.5) { this.changeType(i, M.gravel, t); return; }
-      // Rock gives way only to the heaviest air pressure (TPT ROCK, 120).
-      if (type === M.rock && pressure > 10) { this.changeType(i, M.gravel, t); return; }
+      // Rock gives way only to the heaviest air pressure held for about two
+      // seconds (TPT ROCK, 120 of 256). Every sealed blast in Pyre's air
+      // touches its ceiling of 12 for a moment, so the strain is counted
+      // in content and a passing shock never cracks a rock vessel.
+      if (type === M.rock) {
+        if (pressure > 10) {
+          if (++this.content[i] > 80) { this.changeType(i, M.gravel, t); return; }
+        } else this.content[i] = 0;
+      }
       if (type === M.glass && (jump > .42 || this.liftsLid(i, y))) { this.changeType(i, M.shards, t); return; }
       if (type === M.quartz && jump > Math.max(.28,1.7 + t * .014)) {
         const feed = this.content[i];
