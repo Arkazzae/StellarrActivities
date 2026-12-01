@@ -278,11 +278,14 @@ export const en: Strings = {
     stampSize: (w: number, h: number) => `Stamp ${w} × ${h}`,
     fps: (n: number) => `${n} fps`,
     tempoDrop: (tempo: number, lower: number) => `Could not keep ${tempo}×: your machine cannot keep up. Back to ${lower}×.`,
+    tempoTip: (label: string, hint: string) => `Speed ${label} · ${hint}`,
+    tempoHost: (name: string) => `The host, ${name}, sets the speed`,
+    simTime: 'Simulated time since the scene began',
   },
   shortcuts: {
     title: 'Keyboard shortcuts',
     extraReplace: ['Z', 'Replace: paint only over the picked material'],
-    extraPause: ['Space · .', 'Pause and resume · one step'],
+    extraPause: ['Space · . · < >', 'Pause and resume · one step · slower, faster'],
     extraExport: ['Ctrl + ⇧ + S', 'Export a .osyp file'],
     rows: [
       ['B L F E P', 'Brush, line, fill, eraser, picker'],

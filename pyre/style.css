@@ -29,12 +29,12 @@ kbd{font:11px var(--mono);color:var(--faint)}
 [hidden]{display:none!important}
 
 /* Top bar */
-.topbar{position:relative;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:12px;min-height:52px;padding:0 12px;background:var(--bar);border-bottom:1px solid var(--line)}
+.topbar{position:relative;z-index:5;min-width:0;display:flex;flex-wrap:nowrap;align-items:center;gap:12px;min-height:52px;padding:0 12px;background:var(--bar);border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:8px;padding-right:4px}
 .brand img{width:20px;height:20px}
 .brand span{font-weight:600;font-size:17px;letter-spacing:-.02em;color:var(--bright)}
 .doc{position:relative;display:flex;align-items:center;gap:12px;min-width:0}
-.menu-button{height:36px;border:1px solid #2f3034;background:var(--raised);font-weight:500;padding:0 8px 0 12px}
+.menu-button{flex:none;height:36px;border:1px solid #2f3034;background:var(--raised);font-weight:500;padding:0 8px 0 12px}
 .menu-button[aria-expanded=true]{background:var(--select)}
 .doc-title{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:var(--bright)}
 .menu{position:absolute;top:44px;left:0;z-index:20;width:300px;padding:6px;border-radius:14px;background:var(--raised);border:1px solid #393a3e;box-shadow:0 4px 14px #00000073;display:flex;flex-direction:column}
@@ -52,6 +52,16 @@ kbd{font:11px var(--mono);color:var(--faint)}
 .segmented.small{padding:2px;border-radius:7px;background:var(--well);border-color:#26272a}
 .segmented.small button{width:28px;height:26px;min-height:26px;padding:0;justify-content:center;border-radius:5px}
 .history{display:flex;align-items:center;gap:4px;margin-left:auto}
+.transport,.views,.history{flex:none}
+.views button{width:34px;padding:0;justify-content:center}
+.tempo button{min-width:34px;padding:0 7px;justify-content:center;font-variant-numeric:tabular-nums}
+.tempo button[aria-checked=true][aria-disabled=true]{background:var(--select);color:var(--muted)}
+.clock{min-width:5ch;padding:0 2px 0 6px;font-size:13px;color:var(--muted);text-align:right;cursor:default}
+/* Custom tooltip for the icon controls (src/tooltip.ts). */
+.tip{position:fixed;z-index:80;display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:7px;background:var(--raised);border:1px solid var(--line-strong);box-shadow:0 4px 14px #0000004d;color:var(--bright);font-size:12.5px;line-height:1.3;white-space:nowrap;pointer-events:none;animation:tip-in .12s ease-out}
+.tip kbd{padding:1px 5px;border-radius:4px;background:var(--well);color:var(--muted)}
+@keyframes tip-in{from{opacity:0;transform:translateY(-2px)}}
+@media (prefers-reduced-motion:reduce){.tip{animation:none}}
 .history .outlined{margin-left:6px;font-family:var(--mono);font-size:14px}
 
 /* Work area */
@@ -486,8 +496,8 @@ dialog .danger:hover{background:#2a1c1a}
 .picker-actions button{height:40px;padding:0 16px;border-radius:10px}
 .picker-actions .ghost{border:1px solid var(--line-strong)}
 .picker-actions .primary{padding:0 18px}
-.views button.compact span{display:none}
-@media (max-width:1100px){.statusbar .hint,.options .hint{display:none}.views button span{display:none}}
+@media (max-width:1100px){.statusbar .hint,.options .hint{display:none}.tempo button:not([aria-checked=true]){display:none}}
+@media (max-width:960px) and (min-width:721px){.topbar{gap:8px}.brand span,.primary span,.primary kbd{display:none}.primary{width:36px;padding:0;justify-content:center}}
 /* Short windows (16:9 host at 720 px): keep the material list usable. */
 @media (max-height:800px) and (min-width:721px){.card p,.card .link{display:none}.panel-head{gap:6px;padding:10px 12px}.family{height:28px;min-height:28px}}
 
@@ -544,6 +554,9 @@ dialog .danger:hover{background:#2a1c1a}
   .menu button{height:44px}
   .transport{margin-left:0}
   .primary,#step{width:44px;height:44px;padding:0;justify-content:center}
+  .clock{display:none}
+  .tempo{padding:0;border:0;background:none}
+  .tempo button{height:44px;min-width:44px;border:1px solid #2f3034;background:var(--raised);font-size:13.5px;color:var(--bright)}
   .workbench{grid-template-columns:minmax(0,1fr)}
   .rail,.options,.statusbar{display:none}
   .center{grid-template-rows:minmax(0,1fr)}
@@ -626,7 +639,7 @@ dialog .danger:hover{background:#2a1c1a}
 [data-theme='light'] .icon-button,[data-theme='light'] #select-size,[data-theme='light'] #paste-size,
 [data-theme='light'] .zoom button,[data-theme='light'] .group-head b{color:#46453f}
 [data-theme='light'] .outlined,[data-theme='light'] .menu-button,[data-theme='light'] .search,
-[data-theme='light'] .recent button,[data-theme='light'] .players-chip{border-color:var(--line)}
+[data-theme='light'] .recent button,[data-theme='light'] .players-chip,[data-theme='light'] .tempo button{border-color:var(--line)}
 [data-theme='light'] .rail .group+.group{border-top-color:var(--line)}
 [data-theme='light'] .option-toggle{border-color:var(--line);background:#e7e4db;color:#46453f}
 [data-theme='light'] .option-toggle[aria-pressed=true]{border-color:#6b6960}
