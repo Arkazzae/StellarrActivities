@@ -40,6 +40,7 @@
     "src/stellarr.js",
     "src/temperature.js",
     "src/toast.js",
+    "src/tooltip.js",
     "src/viewport.js",
     "src/world.js",
     "stellarr.json",
