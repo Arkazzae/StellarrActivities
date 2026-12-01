@@ -56,3 +56,16 @@ export function normalizeSettings(next: Partial<SimSettings> | Record<string, un
 
 export const sameSettings = (a: SimSettings, b: SimSettings) =>
   a.gravity === b.gravity && a.edges === b.edges && a.air === b.air && a.ambient === b.ambient && a.tempo === b.tempo;
+
+/** One step faster (dir 1) or slower (dir −1) through TEMPOS, held at both ends. */
+export function shiftTempo(tempo: number, dir: 1 | -1) {
+  const at = TEMPOS.includes(tempo) ? TEMPOS.indexOf(tempo) : TEMPOS.indexOf(1);
+  return TEMPOS[Math.max(0, Math.min(TEMPOS.length - 1, at + dir))];
+}
+
+/** Simulated time for a step count, as m:ss (h:mm:ss past an hour). 40 steps are a second. */
+export function clockText(tick: number) {
+  const total = Math.floor(tick / 40);
+  const h = Math.floor(total / 3600), m = Math.floor(total / 60) % 60, sec = String(total % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+}

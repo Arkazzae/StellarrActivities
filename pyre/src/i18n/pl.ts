@@ -278,11 +278,14 @@ export const pl = {
     stampSize: (w: number, h: number) => `Stempel ${w} × ${h}`,
     fps: (n: number) => `${n} kl./s`,
     tempoDrop: (tempo: number, lower: number) => `Nie udało się utrzymać tempa ${tempo}×: komputer nie nadąża. Wróciliśmy do ${lower}×.`,
+    tempoTip: (label: string, hint: string) => `Tempo ${label} · ${hint}`,
+    tempoHost: (name: string) => `Tempo ustawia gospodarz, ${name}`,
+    simTime: 'Czas symulacji od początku sceny',
   },
   shortcuts: {
     title: 'Skróty klawiszowe',
     extraReplace: ['Z', 'Zamiana: maluj tylko po materiale z pipety'] as [string, string],
-    extraPause: ['Spacja · .', 'Pauza i wznowienie · jeden krok'] as [string, string],
+    extraPause: ['Spacja · . · < >', 'Pauza i wznowienie · jeden krok · wolniej, szybciej'] as [string, string],
     extraExport: ['Ctrl + ⇧ + S', 'Eksportuj plik .osyp'] as [string, string],
     rows: [
       ['B L F E P', 'Pędzel, linia, zalewanie, gumka, pipeta'],
