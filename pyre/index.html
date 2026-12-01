@@ -30,15 +30,17 @@
     </div>
   </div>
   <div class="transport" role="group" aria-label="Odtwarzanie" data-tr-aria-en="Playback">
-    <button id="play" type="button" class="primary" title="Pauza lub wznowienie (spacja)" data-tr-title-en="Pause or resume (space)"><i data-icon="pause"></i><span>Pauza</span><kbd data-tr-en="Space">Spacja</kbd></button>
-    <button id="step" type="button" class="icon-button outlined" aria-label="Jeden krok" title="Jeden krok (.)" data-tr-aria-en="One step" data-tr-title-en="One step (.)"><i data-icon="step"></i></button>
+    <button id="play" type="button" class="primary" data-tip data-tip-icon-only><i data-icon="pause"></i><span>Pauza</span><kbd data-tr-en="Space">Spacja</kbd></button>
+    <button id="step" type="button" class="icon-button outlined" aria-label="Jeden krok" data-tr-aria-en="One step" data-tip data-key="."><i data-icon="step"></i></button>
+    <div id="tempo" class="segmented tempo" role="radiogroup" aria-label="Tempo symulacji" data-tr-aria-en="Simulation speed"></div>
+    <span id="clock" class="clock mono" role="timer" aria-label="Czas symulacji" data-tr-aria-en="Simulation time" data-tip>0:00</span>
   </div>
   <div id="views" class="segmented views" role="radiogroup" aria-label="Widok symulacji" data-tr-aria-en="Simulation view"></div>
   <div id="players-pop" class="menu players-pop" role="dialog" aria-label="Gracze" data-tr-aria-en="Players" hidden></div>
   <div class="history">
-    <button id="undo" type="button" class="icon-button" aria-label="Cofnij" title="Cofnij (Ctrl+Z)" data-tr-aria-en="Undo" data-tr-title-en="Undo (Ctrl+Z)"><i data-icon="undo"></i></button>
-    <button id="redo" type="button" class="icon-button" aria-label="Ponów" title="Ponów (Ctrl+Y)" data-tr-aria-en="Redo" data-tr-title-en="Redo (Ctrl+Y)"><i data-icon="redo"></i></button>
-    <button id="help" type="button" class="icon-button outlined mono" aria-label="Skróty klawiszowe" title="Skróty klawiszowe (?)" data-tr-aria-en="Keyboard shortcuts" data-tr-title-en="Keyboard shortcuts (?)">?</button>
+    <button id="undo" type="button" class="icon-button" aria-label="Cofnij" data-tr-aria-en="Undo" data-tip data-key="Ctrl+Z"><i data-icon="undo"></i></button>
+    <button id="redo" type="button" class="icon-button" aria-label="Ponów" data-tr-aria-en="Redo" data-tip data-key="Ctrl+Y"><i data-icon="redo"></i></button>
+    <button id="help" type="button" class="icon-button outlined mono" aria-label="Skróty klawiszowe" data-tr-aria-en="Keyboard shortcuts" data-tip data-key="?">?</button>
   </div>
 </header>
 

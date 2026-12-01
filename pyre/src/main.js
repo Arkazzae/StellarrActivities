@@ -1,5 +1,7 @@
 import { MIN_TEMPERATURE, MAX_TEMPERATURE, UNIT_SUFFIX, formatTemperature, heatIndex, setTemperatureUnit, toDisplay, temperatureUnit,                      } from './temperature.js';
-import { initSettingsPanel } from './settings-panel.js';
+import { TEMPO, initSettingsPanel } from './settings-panel.js';
+import { clockText, shiftTempo,                  } from './settings.js';
+import { initTooltips } from './tooltip.js';
 import { initInspector } from './inspector.js';
 import { Presence, avatar, colorOf, successor,                          } from './multiplayer.js';
 import { materials, M,                                                      } from './materials.js';
@@ -425,10 +427,11 @@ function renderViews() {
     btn.type = 'button';
     btn.setAttribute('role', 'radio');
     btn.dataset.view = v.id;
-    btn.title = `${label} (${n + 1})`;
-    btn.innerHTML = icon(v.glyph, 15) + `<span>${label}</span>`;
-    // The two newer views stay icon-only in the bar, so it still fits.
-    if (v.id === 'velocity' || v.id === 'life') { btn.classList.add('compact'); btn.setAttribute('aria-label', label); }
+    // Icons only; the custom tooltip names the view and its key.
+    btn.setAttribute('aria-label', label);
+    btn.dataset.tip = '';
+    btn.dataset.key = String(n + 1);
+    btn.innerHTML = icon(v.glyph, 16);
     btn.onclick = () => chooseView(v.id);
     return btn;
   }));
@@ -699,6 +702,9 @@ function showPaused(value         , by = '') {
   const play = element('play');
   play.querySelector('i') .innerHTML = icon(paused ? 'play' : 'pause', 16);
   play.querySelector('span') .textContent = paused ? s.room.resume : s.room.pausedPlain;
+  // A narrow bar hides the label, so the name and the tip come from here.
+  play.setAttribute('aria-label', paused ? s.room.resume : s.room.pausedPlain);
+  play.dataset.key = play.querySelector('kbd') .textContent ?? '';
   element('state').hidden = !paused;
   element('state').children[1].textContent = by ? s.room.pausedBy(nameOf(by)) : s.room.pausedPlain;
 }
@@ -932,14 +938,17 @@ element('probe-chip').onclick = () => { if (pointer.visible) inspector .pin(poin
 // Chamber settings change through a session command; the temperature unit is
 // this person's preference, kept in the browser.
 try { setTemperatureUnit((localStorage.getItem('osyp.unit') ?? 'C')                   ); } catch { /* no storage */ }
+function applySettings(change                      ) {
+  edit({ type: 'settings', settings: change });
+  changedSinceAutosave = true;
+  dirty = true;
+  settingsPanel.sync();
+  syncTime();
+}
+const settingsLock = () => shared && !shared.isHost ? nameOf(shared.host) : null;
 const settingsPanel = initSettingsPanel(element('settings'), {
   current: () => world.settings,
-  apply: change => {
-    edit({ type: 'settings', settings: change });
-    changedSinceAutosave = true;
-    dirty = true;
-    settingsPanel.sync();
-  },
+  apply: applySettings,
   unit: temperatureUnit,
   setUnit: unit => {
     setTemperatureUnit(unit);
@@ -949,8 +958,57 @@ const settingsPanel = initSettingsPanel(element('settings'), {
     renderPanel();
     readProbe();
   },
-  lockedBy: () => shared && !shared.isHost ? nameOf(shared.host) : null,
+  lockedBy: settingsLock,
 });
+
+// ---- Time controls in the top bar: tempo and the simulated clock ----------
+// The tempo is a chamber setting, so it goes through the same command as the
+// settings panel and, in a shared chamber, only the host changes it. Below
+// 1100 px the bar shows just the current speed, and a click moves to the next.
+const tempoBox = element('tempo');
+const clock = element('clock');
+const narrowBar = matchMedia('(max-width: 1100px)');
+function renderTempo() {
+  tempoBox.replaceChildren(...TEMPO().map(([value, label, hint]) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('role', 'radio');
+    btn.dataset.tempo = String(value);
+    btn.dataset.key = '< >';
+    btn.dataset.hint = s.ui.tempoTip(label, hint);
+    btn.textContent = label;
+    btn.onclick = () => {
+      const current = world.settings.tempo;
+      // In the narrow bar only the current speed shows: it steps up, then wraps.
+      setTempo(narrowBar.matches && value === current ? (current === 4 ? .25 : shiftTempo(current, 1)) : value);
+    };
+    return btn;
+  }));
+  clock.dataset.tip = s.ui.simTime;
+  shownTempo = NaN;
+  syncTime();
+}
+function setTempo(value        ) {
+  if (settingsLock() || value === world.settings.tempo) return;
+  applySettings({ tempo: value });
+}
+let shownTempo = NaN, shownLock                = null, shownTick = -1;
+function syncTime() {
+  const tempo = world.settings.tempo, lock = settingsLock();
+  if (tempo !== shownTempo || lock !== shownLock) {
+    shownTempo = tempo;
+    shownLock = lock;
+    for (const btn of tempoBox.querySelectorAll                   ('button')) {
+      btn.setAttribute('aria-checked', String(Number(btn.dataset.tempo) === tempo));
+      btn.setAttribute('aria-disabled', String(!!lock));
+      btn.dataset.tip = lock ? s.ui.tempoHost(lock) : btn.dataset.hint;
+    }
+  }
+  if (world.tick !== shownTick) {
+    shownTick = world.tick;
+    clock.textContent = clockText(world.tick);
+  }
+}
 // Tempo guard: when the machine cannot keep 2× or 4×, step down and say so.
 let stepsInWindow = 0, windowStart = performance.now(), slowWindows = 0;
 function checkTempo(now        ) {
@@ -965,6 +1023,7 @@ function checkTempo(now        ) {
     const lower = tempo / 2;
     edit({ type: 'settings', settings: { tempo: lower } });
     settingsPanel.sync();
+    syncTime();
     toast(s.ui.tempoDrop(tempo, lower), { icon: 'warn', timeout: 9000 });
   }
   stepsInWindow = 0;
@@ -1894,6 +1953,7 @@ document.addEventListener('keydown', e => {
   }
   if (e.code === 'Space' && target.tagName !== 'BUTTON') { e.preventDefault(); if (!e.repeat) setPaused(!paused); }
   if (e.key === '.') singleStep();
+  if (e.key === '<' || e.key === '>') setTempo(shiftTempo(world.settings.tempo, e.key === '>' ? 1 : -1));
   if (e.key === '[' || e.key === ']') changeRadius(radius + (e.key === ']' ? 1 : -1));
   if (e.key === '+' || e.key === '=') zoomBy(1.25);
   if (e.key === '-') zoomBy(0.8);
@@ -1918,6 +1978,8 @@ chooseView('matter');
 switchScene('section');
 renderPanel();
 syncHistory();
+renderTempo();
+initTooltips();
 new ResizeObserver(() => (viewMode === 'home' ? fitSheet() : viewMode === 'whole' ? fitWhole() : applyView())).observe(stage);
 
 let previous = performance.now(), statsAt = previous, frames = 0, paintClock = previous, minimapAt = 0;
@@ -1978,6 +2040,7 @@ function frame(now        ) {
     element('particles').textContent = particles(world.count);
     element('fps').textContent = s.ui.fps(Math.round(frames * 1000 / (now - statsAt)));
     element('steps').textContent = s.ui.stepsPerSecond(STEP_HZ * world.settings.tempo);
+    syncTime();
     readProbe();
     inspector .read();
     // Edge states change with time (silence after 1.5 s), so the bars refresh
@@ -2675,7 +2738,7 @@ lang.subscribe(() => {
   applyDom();
   document.title = s.app.title;
   renderRail(); renderDockTools(); renderMoreButton(); renderToolHead();
-  renderViews(); renderViewMenu(); chooseView(view);
+  renderViews(); renderViewMenu(); chooseView(view); renderTempo();
   renderPaletteHead(); renderPanel(); renderCard(); renderDecorColors();
   chooseShape(brushShape); syncOptions();
   element('scene-name').textContent = 'scene' in origin ? sceneTitle(origin.scene) : origin.file.replace(/\.osyp$/i, '');

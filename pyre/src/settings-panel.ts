@@ -40,7 +40,7 @@ const AIR = (): Option<SimSettings['air']>[] => [
   ['off', s.settings.off, s.settings.offHint],
   ['frozen', s.settings.frozen, s.settings.frozenHint],
 ];
-const TEMPO = (): Option<number>[] => [
+export const TEMPO = (): Option<number>[] => [
   [.25, '¼×', s.settings.steps(10)], [.5, '½×', s.settings.steps(20)], [1, '1×', s.settings.steps(40)],
   [2, '2×', s.settings.stepsIfFast(80)], [4, '4×', s.settings.stepsIfFast(160)],
 ];
