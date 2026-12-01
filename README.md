@@ -1,8 +1,8 @@
 # Stellarr Activities
 
-![Stellarr Activities: SyncTube, Whiteboard, Arcade Chess, Doodle Drift and Gif Me a Break](docs/hero.webp)
+![Stellarr Activities: SyncTube, Whiteboard, Arcade Chess, Doodle Drift, Gif Me a Break, Pyre, Kings Reigns and Terminal Breach](docs/hero.webp)
 
-Multiplayer apps and party games that run directly inside a Stellarr voice channel, with solo modes for private boards, chess training and flipbooks. Paste this repository URL into Cockpit once, install the activities you want, and jump in with zero setup.
+Multiplayer apps and party games built to run inside a Stellarr voice channel, with solo modes for private boards, chess training, particle sandboxes and flipbooks. Paste this repository URL into Cockpit once, install the published activities you want, and jump in right away.
 
 ---
 
@@ -87,30 +87,55 @@ A reaction-GIF party game for 3 to 8 players in a voice channel. English and Pol
 
 ---
 
-## [Pyre](pyre/): Falling-sand matter lab
+## [Pyre](pyre/): Particle physics lab and linked chambers
 
-Nearly a hundred materials — sand, water, lava, gases, fire, smoke — pile up, pour, melt, freeze, burn and conduct in one chamber while air carries pressure, wind and shock waves and light refracts through glass and filters. Draw together on one shared board in a voice channel, or keep your own chamber linked to a neighbour's so explosions throw particles and pressure waves across the shared edge. English or Polish, light or dark theme.
+[![Pyre live particle chamber demo](docs/pyre/demo.webp)](pyre/)
+
+A real-time `448 × 252` matter laboratory running at `40` steps per second (`1/4×` to `4×` tempo), with English and Polish interfaces in light or dark mode.
+
+- **96 palette materials in 12 families:** Pour powders, liquids, gases, plasma, metals and electronics across `15` start experiments including `Volcano cross-section`, `Foundry` and `Fireworks show`.
+- **17 tools and 7 live inspection views:** Paint with brushes, stamps, heat, wind, sparks and pressure (`1`–`7` switch between **Matter**, **Temperature**, **Pressure**, **Flow**, **Gravity**, **Speed** and **Lifetime**), or `Ctrl + click` to pin the live **Cell inspector**.
+- **Solo or ring-linked voice chambers:** Up to `8` players can share one lockstep chamber or link neighbouring chambers in a ring where falling grains, fluids, heat and sparks cross edges.
+
+**[See the full Pyre tour and screenshots →](pyre/)**
 
 ---
 
-## [Kings Reigns](kings-reigns/)
+## [Kings Reigns](kings-reigns/): Court intrigue and traitor trial (Polish, in repository)
 
-One of the king’s four advisors is a traitor. Vote on decrees, keep the kingdom standing and decide whom to put on trial. The repository includes the Polish game’s source and instructions for running it locally.
+[![Kings Reigns live council demo](docs/kings-reigns/demo.webp)](kings-reigns/)
+
+A Polish-language royal council game for `1` to `5` players (bots fill open chairs) across `3` years of `12` decrees (`184` base cases and `50` annual omen cases). Currently in the repository (`kings-reigns/`) and not yet published in `catalog.json`.
+
+- **Fox or Crow consequences:** Advisors peek at exact point deltas for their own office before whispering across the chat panel; the King seals each decree.
+- **Keep five kingdom pillars standing:** Balance **Wiara**, **Lud**, **Armia**, **Skarbiec** and **Stabilność** between `0` and `100` while watching for the secret **Zdrajca** (Traitor).
+- **Annual Trial (`Sąd roku`):** Compare voting alignment with the King after twelve decrees and cast three out of five votes to execute the suspected Traitor.
+
+**[See the full Kings Reigns tour and screenshots →](kings-reigns/)**
 
 ---
 
-## [Terminal Breach](terminal-breach/)
+## [Terminal Breach](terminal-breach/): Monochrome CRT typing arcade (in repository)
 
-Type commands against the clock on a flickering CRT. Chase your best score in three solo modes, race a friend through the same sequence in Duel, or pass the keyboard every three commands in Relay. The source includes instructions for playing locally with the Stellarr SDK.
+[![Terminal Breach live CRT typing demo](docs/terminal-breach/demo.webp)](terminal-breach/)
+
+A phosphor-green CRT typing game built with bitmap `IBM VGA` and `IBM BIOS` fonts. Currently a zero-build static activity in `terminal-breach/activity/` (not yet published in `catalog.json`).
+
+- **Five solo and hot-seat modes:** Play **Endless**, **Sprint** (`60s`) and **Sudden death** solo, or share one keyboard in **Duel** (`2 × 30s`) and **Relay** (`12` commands, swap every `3`).
+- **Bombs, Ghost interference and assists:** Defuse timed `Bomb` commands to clear nearby pressure, spend points on `Tab` autocomplete and `Esc` slow trace, and inspect detailed post-run speed metrics.
+
+**[See the full Terminal Breach tour and screenshots →](terminal-breach/)**
 
 ---
 
 ## Add an activity to Stellarr
 
 1. Open **Cockpit → Activities** on your Stellarr instance and paste `https://github.com/Arkazzae/StellarrActivities`.
-2. Pick a published activity, review its version, download size and permissions, and select **Install and enable**.
-3. Start a shared session from a voice channel. For solo play, open **Add a server and more → Solo activities** in the left rail for **Whiteboard**, **Arcade Chess** or **Doodle Drift**.
+2. Pick one of the six published activities (`SyncTube`, `Whiteboard`, `Arcade Chess`, `Doodle Drift`, `Gif Me a Break` or `Pyre`), review its version, download size and permissions, and select **Install and enable**.
+3. Start a shared session from a voice channel. For solo play, open **Add a server and more → Solo activities** in the left rail for **Whiteboard**, **Arcade Chess**, **Doodle Drift** or **Pyre**.
 
-Each activity updates and uninstalls independently in your library.
+**Kings Reigns** (`kings-reigns/`) and **Terminal Breach** (`terminal-breach/activity/`) are currently available directly from this repository for local preview with `@stellarr/sdk`.
+
+Each published activity updates and uninstalls independently in your library.
 
 [Published releases](https://github.com/Arkazzae/StellarrActivities/releases) · [Contribution guide](CONTRIBUTING.md) · [MIT License](LICENSE)
