@@ -1,0 +1,98 @@
+# Pyre performance roadmap: worker now, Zorza later
+
+Measured on the `feat/pyre-zorza-webgpu` branch with `bench.html`, an Apple M-series
+desktop and Chrome (in-app). Reproduce: `npm run build && node tools/serve.mjs`,
+then open `http://127.0.0.1:4179/bench.html?fill=100000&tempo=2`. The toggle moves
+the step loop between the page thread and `sim-worker.js` without touching the
+Zorza presentation.
+
+## Why the frame rate falls off a cliff near 100k
+
+The chamber is a fixed 448 x 252 grid = 112,896 cells and one particle fills one
+cell, so 100k particles is an ~89% full chamber. A step walks the whole grid but
+pays only for occupied cells and their occupied neighbours (`exchange` returns at
+an empty neighbour, empty cells `continue`), so the per-step cost climbs toward
+the saturation ceiling: water runs ~22 ms per step at 100k on this desktop. The
+page loop is the shipped uncapped catch-up (`main.ts`: `while (accumulator >=
+stepMs) world.step()`), so the moment one step costs more than the 25 ms budget
+(40 Hz) the backlog can never be paid and the page rate collapses — a cliff, not
+a slope. The Zorza presentation is constant work throughout: one sprite carrying
+the chamber texture plus overlay lines.
+
+| scenario (100k water unless noted) | fps | page busy/frame | steps/s |
+| --- | --- | --- | --- |
+| page loop, tempo 1x | 60 | 14.0 ms | 40 |
+| page loop, tempo 2x | **6** | **152.0 ms** | 51 (target 80) |
+| worker, tempo 1x | 60 | **0.1 ms** | ~40 |
+| worker, tempo 2x | **60** | **0.1 ms** | 39 (target 80) |
+| page loop, full chamber 1x | 60 | 15.9 ms | 40 |
+| worker, full chamber 1x | 60 | 0.1 ms | 37 |
+
+## What the bench proves
+
+The step is the whole cost, and moving it off the page thread removes the cliff
+without capping anything: the page degrades to uploading one already-painted
+texture (0.1 ms of the 16.7 ms budget) and an over-driven chamber simply steps
+slower than the clock instead of eating the frame rate. The worker side keeps
+the same cadence and drops only the unpayable backlog (`MAX_CATCHUP`), so a
+dragging world stays responsive to messages.
+
+`src/sim-worker.ts` owns `World` + `Raster` and rotates three whole-frame
+buffers with the page via transferables: one painted here, one in flight, one
+being painted there. No copies on either side, newest frame always wins, no
+SharedArrayBuffer — it therefore works without cross-origin isolation, which
+the current server (`tools/serve.mjs`) does not send anyway. The simulation
+core is already worker-clean: no DOM anywhere in `world.ts` / `raster.ts` and
+the PRNG is seeded, so determinism survives the move.
+
+## Worker phases from here
+
+1. **Integrate into `main.ts` for solo play.** The worker becomes the only
+   `World` owner: commands (brush strokes, settings, scene loads) already
+   arrive as serialisable session commands; the page keeps Zorza, input,
+   minimap and inspector fed from the transferred frame and a small field
+   mirror. Shared/lockstep play can keep stepping on the page thread first —
+   lockstep drives `shared.tick()` directly and must stay deterministic — and
+   move later by feeding inputs into the worker at slot boundaries.
+2. **SharedArrayBuffer.** With COOP/COEP headers (add in `serve.mjs`, verify
+   what Stellar hosting allows) the world's typed arrays move into one shared
+   block: raster upload needs no messages at all, and the page can read live
+   fields for the inspector. Feature-detect `crossOriginIsolated` and fall
+   back to the transferable path from this bench.
+3. **Row-parallel stepping.** Two heat passes are row-local; `exchange` across
+   row borders needs a slack row per worker. 2-4 workers scale the saturated
+   chamber past 112k cells — the actual way to simulate "a ton more".
+4. **Sleeping regions, orthogonal and cheaper than all of the above.** A full
+   but settled chamber costs 22 ms per step forever; deactivating rows no tool
+   or neighbour touched for N steps makes a calm chamber cost what an empty one
+   costs. Do this regardless of threading.
+
+## Zorza: what to add upstream, in order of payoff
+
+Zorza 0.5.2 is a 2D sprite/line renderer plus input: no compute pipelines, no
+storage buffers, and `createEngine2D` keeps `device`/`queue` to itself. The
+vendored copy is plain ESM, so a pyre-owned diff is possible, but upstreaming
+is better for everyone:
+
+1. **Hand out `device` and `queue`** from `createEngine2D` (already requested
+   with adapter-max limits, `gpu/gpu.js`). Ten lines, and apps can attach
+   their own compute passes to the same device with no cross-device copies.
+2. **Compute as a first-class citizen**: a `createCompute` surface on the
+   existing pipeline cache, storage buffers from `gpu/resources.js` (which
+   already grows buffers load-time-only), and a mapAsync readback helper —
+   the pattern `gpu/timestamps.js` already uses for its MAP_READ buffers.
+   Pyre's stencil passes (heat exchange, column load, siphon, row balance)
+   are the proof case; they are ~half of a saturated step and embarrassingly
+   parallel with red-black ordering for determinism.
+3. **Texture-to-texture copies and storage-texture writes** so a compute pass
+   can write straight into a display texture and the CPU raster becomes one
+   optional layer instead of the mandatory per-frame bottleneck.
+4. **An engine that lives on an OffscreenCanvas**: document (or support)
+   creating the engine after `transferControlToOffscreen`, so the renderer can
+   run inside the simulation worker. Then sim + paint + upload + present share
+   one thread and the main thread composites only — zero per-frame messages.
+   The pieces fit already: the engine touches the canvas only through
+   `getContext('webgpu')`, and `queue.writeTexture` stays synchronous.
+5. **Cheap timing by default**: `timestamps: true` and `stats.cpuMs` exist but
+   pyre never enabled them; a renderer that always knows its pass time turns
+   "is it the sim or the draw?" arguments into a glance at the top bar.
