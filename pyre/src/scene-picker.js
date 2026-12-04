@@ -3,7 +3,7 @@
 // once, one scene per task so the open dialog never stalls a frame.
 import { World } from './world.js';
 import { loadScene, scenes,            } from './scenes.js';
-import { Renderer } from './render.js';
+import { Raster } from './raster.js';
 import { WORLD_HEIGHT, WORLD_WIDTH } from './viewport.js';
 import { s } from './i18n.js';
 
@@ -151,21 +151,24 @@ export function initScenePicker(dialog                   , hooks             ) {
   // A click on the backdrop (outside the panel) closes the dialog.
   dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });
 
-  // Previews: one scene per task, rendered at full chamber size and shown
-  // scaled down; the World and Renderer are dropped once every image exists.
+  // Previews: one scene per task, rastered at full chamber size and shown
+  // scaled down; the World and Raster are dropped once every image exists.
   let rendering = false;
   async function renderPreviews() {
     if (rendering || images.size === ids.length - 1) return;
     rendering = true;
     const world = new World(WORLD_WIDTH, WORLD_HEIGHT);
     const canvas = document.createElement('canvas');
-    const renderer = new Renderer(canvas, world.width, world.height);
+    canvas.width = world.width;
+    canvas.height = world.height;
+    const raster = new Raster(world.width, world.height);
     for (const id of ids) {
       if (id === 'empty' || images.has(id)) continue;
       await new Promise(resolve => setTimeout(resolve, 0));
       loadScene(world, id);
       for (let n = 0; n < PREVIEW_STEPS; n++) world.step();
-      renderer.draw(world, 'matter');
+      raster.paint(world, 'matter');
+      canvas.getContext('2d') .putImageData(new ImageData(raster.bytes, world.width, world.height), 0, 0);
       const blob = await new Promise             (resolve => canvas.toBlob(resolve, 'image/png'));
       if (!blob) continue;
       const url = URL.createObjectURL(blob);
