@@ -5,3 +5,4 @@ packages:
   - pyre
 minimumReleaseAgeExclude:
   - '@stellarr/sdk@0.4.0'
+  - zorzajs@0.5.2
