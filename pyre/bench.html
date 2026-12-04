@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pyre · sim bench</title>
+<script type="importmap">{"imports":{"zorzajs/2d":"./vendor/zorzajs/2d/index.js"}}</script>
+<style>
+  body { margin: 0; background: #111214; color: #cfd3da; font: 13px/1.4 ui-monospace, Menlo, monospace; }
+  #s { display: block; width: 100vw; height: auto; aspect-ratio: 16 / 9; image-rendering: pixelated; }
+  .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 10px; }
+  button { background: #1c1f24; color: inherit; border: 1px solid #333840; border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+  button:hover { background: #262a31; }
+  #mode { font-weight: 700; border-radius: 6px; padding: 5px 10px; }
+  #mode.main { background: #5a2f2a; } #mode.worker { background: #23422f; }
+  .stat { color: #8b93a1; } .stat b { color: #e8ebef; font-weight: 600; }
+  .hint { color: #5b626d; margin-left: auto; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button id="mode" data-act="mode">main</button>
+  <button data-act="50000">water 50k</button>
+  <button data-act="100000">water 100k</button>
+  <button data-act="112896">full</button>
+  <button data-act="clear">clear</button>
+  <button data-act="pause">pause</button>
+  <button data-act="tempo">tempo <span data-tempo>1</span>×</button>
+  <span class="stat">fps <b id="fps">—</b></span>
+  <span class="stat">steps <b id="steps">—</b></span>
+  <span class="stat">page busy/frame <b id="busy">—</b></span>
+  <span class="stat">particles <b id="count">—</b></span>
+  <span class="hint">toggle moves the step loop between the page and sim-worker.js; each mode keeps its own chamber</span>
+</div>
+<canvas id="s" width="448" height="252"></canvas>
+<script type="module" src="./src/bench.js"></script>
+</body>
+</html>

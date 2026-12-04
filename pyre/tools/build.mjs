@@ -6,7 +6,7 @@ const root = new URL('../', import.meta.url);
 export const output = new URL('dist/', root);
 await mkdir(new URL('src/', output), { recursive: true });
 // stellarr.json and icon.png make dist/ a complete Stellarr activity folder.
-for (const name of ['index.html', 'style.css', 'mark.svg', 'icon.png', 'stellarr.json']) {
+for (const name of ['index.html', 'bench.html', 'style.css', 'mark.svg', 'icon.png', 'stellarr.json']) {
   await cp(new URL(name, root), new URL(name, output));
 }
 // Fonts ship with the activity: Stellar instances may run without internet.
