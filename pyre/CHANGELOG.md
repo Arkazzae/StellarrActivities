@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The chamber now presents through [Zorza.js](https://github.com/Arkazzae/zorza.js) and its WebGPU 2D renderer: each painted frame uploads as a live RGBA texture, the airflow, velocity and gravity arrows and the line tool's rubber band draw as scene lines, and screenshots, thumbnails and scene previews read the same bytes. Pyre needs a browser with WebGPU; without one it now says so plainly instead of starting.
+- The stage's hands moved to `zorzajs/input` too: every pointer stroke, the two-finger pinch and pan, middle-button panning and the pipette hold now ride the engine's per-frame event queue, coalesced samples included, so a fast stroke paints the path the pointer actually took instead of the chords between browser events. The falling-sand simulation itself stays Pyre's own cellular automaton — Zorza's physics is rigid bodies, not chambers of matter.
+
 - Instruments keep their settings: a firework spark, a thermite burn or a running battery no longer reprograms pumps, sensors, force emitters or gravity stabilisers, and an optical filter keeps the band it was made or tuned to.
 - Temperature and pressure sensors follow their description: P-silicon selects above-threshold mode, N-silicon below, for the whole sensor, and a thermostat is never retrimmed by its own pulse.
 - The gravity trap holds its gold drop in the middle of the cage: warm air no longer rises without gravity.
