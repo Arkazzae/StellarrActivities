@@ -26,6 +26,12 @@ export class Air {
   // face not at all: a one-cell-thick wall is airtight at every offset.
   readonly maskU: Uint16Array; // vertical faces, rows × (cols + 1)
   readonly maskV: Uint16Array; // horizontal faces, (rows + 1) × cols
+  // sealedU/sealedV as a single byte per face, kept in step with the masks by
+  // blockU/blockV/clearSeals. A move() particle samples all four neighbours'
+  // seal; a byte read replaces a call plus the four-row bit test, at no cost
+  // to keeping it exact.
+  readonly sealU: Uint8Array;
+  readonly sealV: Uint8Array;
   readonly map: Int32Array;
   readonly heat: Float64Array;
   // Physical heat booked into a block since the last step(): particle exchange
@@ -100,6 +106,8 @@ export class Air {
     this.solid = new Uint8Array(count);
     this.maskU = new Uint16Array((this.cols + 1) * this.rows);
     this.maskV = new Uint16Array(this.cols * (this.rows + 1));
+    this.sealU = new Uint8Array((this.cols + 1) * this.rows);
+    this.sealV = new Uint8Array(this.cols * (this.rows + 1));
     this.heat = new Float64Array(count).fill(20);
     this.heatDelta = new Float32Array(count);
     this.thermalFlux = new Float32Array(count);
@@ -124,13 +132,21 @@ export class Air {
    * two after it (2 nearest).
    */
   blockU(face: number, row: number, pos: number, on: boolean) {
-    if (on) this.maskU[face] |= 1 << (row * 4 | pos);
-    else this.maskU[face] &= ~(1 << (row * 4 | pos));
+    const m = on ? this.maskU[face] |= 1 << (row * 4 | pos) : this.maskU[face] &= ~(1 << (row * 4 | pos));
+    this.sealU[face] = Air.sealed(m) ? 1 : 0;
   }
 
   blockV(face: number, col: number, pos: number, on: boolean) {
-    if (on) this.maskV[face] |= 1 << (col * 4 | pos);
-    else this.maskV[face] &= ~(1 << (col * 4 | pos));
+    const m = on ? this.maskV[face] |= 1 << (col * 4 | pos) : this.maskV[face] &= ~(1 << (col * 4 | pos));
+    this.sealV[face] = Air.sealed(m) ? 1 : 0;
+  }
+
+  /** Wipe both face masks and their sealed bytes together (bulk rebuilds). */
+  clearSeals() {
+    this.maskU.fill(0);
+    this.maskV.fill(0);
+    this.sealU.fill(0);
+    this.sealV.fill(0);
   }
 
   /** How many of the face's four rows a wall covers. */
@@ -138,10 +154,16 @@ export class Air {
     return (mask & 0xf ? 1 : 0) + (mask & 0xf0 ? 1 : 0) + (mask & 0xf00 ? 1 : 0) + (mask & 0xf000 ? 1 : 0);
   }
 
-  /** A fully covered face: nothing, not even a pressure shock, crosses it. */
-  sealedU(face: number) { const m = this.maskU[face]; return !!(m & 0xf && m & 0xf0 && m & 0xf00 && m & 0xf000); }
+  /** A fully covered face: nothing, not even a pressure shock, crosses it.
+   *  All four row-nibbles carry a bit; the fold drops each onto its low bit. */
+  private static sealed(mask: number) {
+    const fold = mask | mask >>> 1 | mask >>> 2 | mask >>> 3;
+    return (fold & 0x1111) === 0x1111;
+  }
 
-  sealedV(face: number) { const m = this.maskV[face]; return !!(m & 0xf && m & 0xf0 && m & 0xf00 && m & 0xf000); }
+  sealedU(face: number) { return this.sealU[face] === 1; }
+
+  sealedV(face: number) { return this.sealV[face] === 1; }
 
   // A face towards a neighbour's ghost block: the same momentum rule as an
   // inner face, heat flowing one way only (the neighbour books its own half).
@@ -160,8 +182,7 @@ export class Air {
     this.v.fill(0);
     this.lift.fill(0);
     this.solid.fill(0);
-    this.maskU.fill(0);
-    this.maskV.fill(0);
+    this.clearSeals();
     this.heat.fill(this.ambient);
     this.heatDelta.fill(0);
     this.thermalFlux.fill(0);

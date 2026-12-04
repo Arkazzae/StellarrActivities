@@ -298,8 +298,7 @@ export class World {
   /** Rebuild both face masks from the grid: for paths that wrote kind[]
    * in bulk (snapshot loads, stamp pastes, scene loads). */
   rebuildAirSeals() {
-    this.air.maskU.fill(0);
-    this.air.maskV.fill(0);
+    this.air.clearSeals();
     const w = this.width;
     for (let i = 0, n = this.kind.length; i < n; i++) {
       const k = this.kind[i];
@@ -604,7 +603,7 @@ export class World {
     if (state === 'solid') return;
     const w = this.width;
     const a = this.air.map[i];
-    const { cols, rows, pressure, solid } = this.air;
+    const { cols, rows, pressure, solid, sealU, sealV } = this.air;
     const ax = a % cols, ay = (a / cols) | 0;
     // Velocities live on the MAC faces at a block's right and bottom edge, so
     // average both sides of the block. The right and bottom columns of blocks
@@ -620,10 +619,10 @@ export class World {
     const open = solid[a] < 12;
     const faceU = ay * (cols + 1) + ax;
     const faceV = ay * cols + ax;
-    const left = open && ax > 0 && solid[a - 1] < 12 && !this.air.sealedU(faceU) ? pressure[a - 1] : pressure[a];
-    const right = open && ax + 1 < cols && solid[a + 1] < 12 && !this.air.sealedU(faceU + 1) ? pressure[a + 1] : pressure[a];
-    const up = open && ay > 0 && solid[a - cols] < 12 && !this.air.sealedV(faceV) ? pressure[a - cols] : pressure[a];
-    const down = open && ay + 1 < rows && solid[a + cols] < 12 && !this.air.sealedV(faceV + cols) ? pressure[a + cols] : pressure[a];
+    const left = open && ax > 0 && solid[a - 1] < 12 && !sealU[faceU] ? pressure[a - 1] : pressure[a];
+    const right = open && ax + 1 < cols && solid[a + 1] < 12 && !sealU[faceU + 1] ? pressure[a + 1] : pressure[a];
+    const up = open && ay > 0 && solid[a - cols] < 12 && !sealV[faceV] ? pressure[a - cols] : pressure[a];
+    const down = open && ay + 1 < rows && solid[a + cols] < 12 && !sealV[faceV + cols] ? pressure[a + cols] : pressure[a];
     // -∇p kicks every free particle against the gradient, lighter first.
     const kick = .45 / Math.max(.5, density[type]);
     const gradX = (right - left) * .5 * kick;
