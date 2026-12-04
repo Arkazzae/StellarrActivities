@@ -7,7 +7,9 @@ import { Presence, avatar, colorOf, successor, type Cursor, type Person } from '
 import { materials, M, type BrushShape, type Material, type Tool, type View } from './materials.ts';
 import { SIM_REVISION, STEP_HZ, World, type Label } from './world.ts';
 import { scenes, type Scene } from './scenes.ts';
-import { LIFE_SPAN, Renderer, bounded, heatColors, lifeColors, speedColors } from './render.ts';
+import { LIFE_SPAN, Raster, bounded, heatColors, lifeColors, speedColors } from './raster.ts';
+import { ZorzaView } from './zorza-view.ts';
+import { createStageInput, POINTER_MOUSE, POINTER_TOUCH, type StagePointer } from './stage-input.ts';
 import { packWorld, unpackWorld, encodeWorld, decodeWorld, deflate, inflate, packRegion, pasteRegion, regionSize } from './snapshot.ts';
 import { SHAPES, shapeRadii } from './brush.ts';
 import { Session, type Command } from './session.ts';
@@ -86,7 +88,24 @@ function newWorld() {
   return new World(WORLD_WIDTH, WORLD_HEIGHT);
 }
 let world: World;
-let renderer: Renderer;
+// The chamber presents through the Zorza WebGPU engine. Without WebGPU there
+// is nothing to draw on: say so plainly and stop, instead of failing a frame
+// every sixteenth of a second.
+let renderer: ZorzaView;
+try {
+  renderer = await ZorzaView.create(canvas, WORLD_WIDTH, WORLD_HEIGHT);
+} catch (error) {
+  console.error('Pyre: WebGPU could not start.', error);
+  const fatal = document.createElement('div');
+  fatal.className = 'gpu-fatal';
+  const title = document.createElement('h1');
+  title.textContent = s.ui.gpuTitle;
+  const body = document.createElement('p');
+  body.textContent = s.ui.gpuBody;
+  fatal.append(title, body);
+  document.body.append(fatal);
+  throw error;
+}
 let session: Session;
 // The one way the UI changes the chamber. Solo: a session command applied
 // before the next step (at once while paused). Shared chamber: the command
@@ -144,6 +163,21 @@ let camera: Viewport = { scale: 1, x: 0, y: 0 };
 let viewMode: 'home' | 'whole' | 'free' = 'home';
 const minimap = element('minimap');
 const minimapCanvas = element<HTMLCanvasElement>('minimap-canvas');
+// The view's last frame as a plain 2D canvas. A WebGPU canvas cannot be
+// sampled at arbitrary times, so every copy — the minimap, the library and
+// edge thumbnails — mirrors the ImageData the view presented.
+const frameMirrorCanvas = document.createElement('canvas');
+function frameMirror() {
+  if (frameMirrorCanvas.width !== world.width || frameMirrorCanvas.height !== world.height) {
+    frameMirrorCanvas.width = world.width;
+    frameMirrorCanvas.height = world.height;
+  }
+  frameMirrorCanvas.getContext('2d')!.putImageData(renderer.frame, 0, 0);
+  return frameMirrorCanvas;
+}
+function copyMinimap() {
+  minimapCanvas.getContext('2d')!.drawImage(frameMirror(), 0, 0, minimapCanvas.width, minimapCanvas.height);
+}
 const minimapFrame = element('minimap-frame');
 const zoomValue = element('zoom-value');
 const zoomFit = element<HTMLButtonElement>('zoom-fit');
@@ -208,22 +242,10 @@ minimap.onpointerdown = e => {
   const [w, h] = stageSize();
   setView(centreOn(camera, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, w, h, world.width, world.height));
 };
-// Middle-button drag pans; it never paints.
-let panning: { id: number, x: number, y: number } | null = null;
+// Middle-button drag pans; it never paints. The drag itself runs through the
+// stage input pump (zorzajs/input) further down — this only stops the
+// browser's autoscroll affordance before a pointer event is even made.
 stage.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
-stage.addEventListener('pointerdown', e => {
-  if (e.button !== 1) return;
-  e.preventDefault();
-  panning = { id: e.pointerId, x: e.clientX, y: e.clientY };
-  stage.setPointerCapture(e.pointerId);
-});
-stage.addEventListener('pointermove', e => {
-  if (!panning || panning.id !== e.pointerId) return;
-  setView(pan(camera, e.clientX - panning.x, e.clientY - panning.y));
-  panning.x = e.clientX;
-  panning.y = e.clientY;
-});
-stage.addEventListener('lostpointercapture', e => { if (panning?.id === e.pointerId) panning = null; });
 
 // ---- Icons --------------------------------------------------------------
 function paintIcons(root: ParentNode = document) {
@@ -728,7 +750,7 @@ function switchScene(next: Scene) {
   world = newWorld();
   session ??= new Session(world);
   session.world = world;
-  renderer = new Renderer(canvas, world.width, world.height);
+  renderer.resizeWorld(world.width, world.height);
   renderer.showDecor = decorShow?.checked ?? true;
   pointer.x = world.width >> 1;
   pointer.y = world.height >> 1;
@@ -741,14 +763,14 @@ function switchScene(next: Scene) {
   dirty = true;
 }
 
-// Swap in a restored/loaded world, rebuilding the renderer and the view
-// when the snapshot carries different dimensions.
+// Swap in a restored/loaded world, rebuilding the view's buffers and the
+// view itself when the snapshot carries different dimensions.
 function adopt(next: World) {
   queueMicrotask(() => settingsPanel.sync());
   if (next !== world) {
     world = next;
     session.world = next;
-    renderer = new Renderer(canvas, world.width, world.height);
+    renderer.resizeWorld(world.width, world.height);
     renderer.showDecor = decorShow.checked;
     fitSheet();
   }
@@ -848,13 +870,8 @@ async function exportPyre() {
   }
 }
 function screenshot() {
-  // Crisp pixels: draw the chamber three times larger without smoothing.
-  const out = document.createElement('canvas');
-  out.width = world.width * 3;
-  out.height = world.height * 3;
-  const ctx = out.getContext('2d')!;
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(canvas, 0, 0, out.width, out.height);
+  // Crisp pixels: the last painted frame with its arrows, three times larger.
+  const out = renderer.toCanvas(3);
   out.toBlob(blob => {
     if (!blob) return;
     const name = 'osyp-' + stamp() + '.png';
@@ -1063,7 +1080,7 @@ async function thumbnail(): Promise<Blob | null> {
   small.height = 108;
   const ctx = small.getContext('2d')!;
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(canvas, 0, 0, small.width, small.height);
+  ctx.drawImage(frameMirror(), 0, 0, small.width, small.height);
   return new Promise(resolve => small.toBlob(resolve, 'image/png'));
 }
 async function recordOf(kind: SaveKind, id: string, name: string): Promise<SaveRecord> {
@@ -1393,28 +1410,23 @@ function drawLine(x0: number, y0: number, x1: number, y1: number) {
     shape: brushShape, strength: STRENGTHS[strength], replace: replaceWith() });
   dirty = true;
 }
-// A non-invasive rubber band, stroked onto the canvas right after every
-// redraw while a line is aimed. It never touches the simulated world.
+// A non-invasive rubber band the view strokes over the chamber while a line
+// is aimed. It never touches the simulated world.
 function strokeLinePreview() {
   const anchor = lineAnchor;
-  if (!anchor || pointer.id === -1) return;
+  if (!anchor || pointer.id === -1) { renderer.setRubberBand(null); return; }
   const from = anchor.x === pointer.x && anchor.y === pointer.y && lastPaint ? lastPaint : anchor;
-  const ctx = canvas.getContext('2d')!;
-  ctx.save();
-  ctx.globalAlpha = .5;
-  ctx.strokeStyle = pointer.erase ? '#e07a6c' : '#f4ead0';
-  ctx.lineWidth = radius * 2 + 1;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(from.x + .5, from.y + .5);
-  ctx.lineTo(pointer.x + .5, pointer.y + .5);
-  ctx.stroke();
-  ctx.restore();
+  renderer.setRubberBand({ x0: from.x + .5, y0: from.y + .5, x1: pointer.x + .5, y1: pointer.y + .5, radius, erase: pointer.erase });
 }
-function locate(e: PointerEvent, stroke: boolean) {
-  const rect = canvas.getBoundingClientRect();
-  const x = bounded((e.clientX - rect.left) * world.width / rect.width, world.width - 1);
-  const y = bounded((e.clientY - rect.top) * world.height / rect.height, world.height - 1);
+// The cell under a stage-relative CSS position. #sheet carries the camera as
+// translate(x, y) over a box of world.width*scale, so this is locate's old
+// canvas-rect division with the rect folded into the camera — and one rect
+// read per frame (the input pump's) instead of one per pointer event.
+function cellAt(x: number, y: number): [number, number] {
+  return [bounded((x - camera.x) / camera.scale, world.width - 1), bounded((y - camera.y) / camera.scale, world.height - 1)];
+}
+function moveTo(p: StagePointer, stroke: boolean) {
+  const [x, y] = cellAt(p.x, p.y);
   pointer.dx = x - pointer.x; pointer.dy = y - pointer.y;
   if (stroke && lineAnchor) {
     dirty = true;
@@ -1425,7 +1437,7 @@ function locate(e: PointerEvent, stroke: boolean) {
     }
   }
   pointer.x = x; pointer.y = y; pointer.visible = true;
-  pointer.mouse = e.pointerType === 'mouse';
+  pointer.mouse = p.type === POINTER_MOUSE;
   updateCursor();
 }
 function pickUnderPointer() {
@@ -1520,12 +1532,12 @@ function renderRegion(region: Uint8Array, rotation: number, flip: boolean) {
   const [w, h] = rotation % 2 ? [height, width] : [width, height];
   const scratch = new World(w, h);
   pasteRegion(scratch, region, 0, 0, rotation, flip);
-  const solid = document.createElement('canvas');
-  new Renderer(solid, w, h).draw(scratch, 'matter');
+  const raster = new Raster(w, h);
+  raster.paint(scratch, 'matter');
   const out = document.createElement('canvas');
   out.width = w;
   out.height = h;
-  const pixels = solid.getContext('2d')!.getImageData(0, 0, w, h);
+  const pixels = new ImageData(new Uint8ClampedArray(raster.bytes), w, h);
   for (let i = 0; i < w * h; i++) if (!scratch.kind[i]) pixels.data[i * 4 + 3] = 0;
   out.getContext('2d')!.putImageData(pixels, 0, 0);
   return out;
@@ -1739,15 +1751,12 @@ element('label-delete').onclick = () => finishLabel(true, true);
 // Touch: a finger only starts painting after it moves ~6 px or lifts (a tap);
 // holding still for 0.4 s picks the material under it (pipette). A second
 // finger turns the touch into a pinch/pan gesture and takes back anything the
-// first finger already painted. Mouse and pen paint immediately.
-const touches = new Map<number, [number, number]>();
-let gesture: { start: Viewport, center: [number, number], spread: number, at: number, moved: boolean } | null = null;
-let pendingTouch: { x: number, y: number, timer: number } | null = null;
+// first finger already painted. Mouse and pen paint immediately. The stage
+// input pump below measures the slop and the stillness; pendingTouch is just
+// the finger that has decided nothing yet, twoFinger the live gesture.
+let pendingTouch = -1;
 let strokeBanked = false;
-function touchGeometry(): [[number, number], number] {
-  const [a, b] = [...touches.values()];
-  return [[(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], Math.hypot(a[0] - b[0], a[1] - b[1])];
-}
+let twoFinger: { start: Viewport, cx: number, cy: number } | null = null;
 function beginStroke(lineMode: boolean) {
   if ((lineMode || tool === 'line') && tool !== 'decor' && !(tool === 'fill' && !pointer.erase)) {
     // The line lands on release; the live world stays untouched while aiming.
@@ -1758,12 +1767,8 @@ function beginStroke(lineMode: boolean) {
     paint(pointer.x, pointer.y);
   }
 }
-function dropPendingTouch() {
-  if (pendingTouch) clearTimeout(pendingTouch.timer);
-  pendingTouch = null;
-}
 function cancelStroke() {
-  dropPendingTouch();
+  pendingTouch = -1;
   if (strokeBanked) {
     // A running stroke keeps the newest entry raw (settleHistory waits for
     // it), so this is synchronous; the inflate path is only a safety net.
@@ -1778,123 +1783,133 @@ function cancelStroke() {
   pointer.id = -1;
   pointer.erase = false;
 }
-canvas.oncontextmenu = e => e.preventDefault();
-canvas.onpointerdown = e => {
-  if (e.pointerType === 'touch') {
-    touches.set(e.pointerId, stagePoint(e));
-    if (touches.size === 2) {
-      if (pointer.id !== -1) cancelStroke();
-      const [center, spread] = touchGeometry();
-      gesture = { start: camera, center, spread, at: performance.now(), moved: false };
+// ---- The stage's hands ---------------------------------------------------
+// All chamber pointers arrive through the zorzajs input pump: painting, the
+// rectangle tool's drag, middle-button panning and the two-finger gesture,
+// each frame with the browser's coalesced samples in between. The wheel keeps
+// its own DOM listener (the chamber reads its shiftKey raw there), and label
+// clicks belong to the labels layer, which the pump's UI gate lets through.
+const hands = createStageInput(stage, {
+  down(p) {
+    if (twoFinger || pointer.id !== -1 || (p.button !== 0 && p.button !== 2)) return;
+    canvas.focus({ preventScroll: true });
+    moveTo(p, false);
+    // Ctrl + click pins the inspector to this cell.
+    if (p.button === 0 && (p.ctrl || p.meta) && !pasting) {
+      inspector!.pin(pointer.x, pointer.y);
       return;
     }
-    if (touches.size > 2) return;
-  }
-  if (gesture || pointer.id !== -1 || (e.button !== 0 && e.button !== 2)) return;
-  canvas.focus({preventScroll:true});
-  locate(e, false);
-  // Ctrl + click pins the inspector to this cell.
-  if (e.button === 0 && (e.ctrlKey || e.metaKey) && !pasting) {
-    inspector!.pin(pointer.x, pointer.y);
-    return;
-  }
-  // A stamp on the cursor: click places it, right-click drops it.
-  if (pasting) {
-    if (e.button === 0) placeStamp(); else stopPaste();
-    return;
-  }
-  // Pipette (the tool, or Alt + click with any tool) picks and never paints;
-  // right-click still erases even while Pipeta is active.
-  if (e.button === 0 && (e.altKey || tool === 'picker')) {
-    pickUnderPointer();
-    return;
-  }
-  pointer.dx = pointer.dy = 0;
-  pointer.id = e.pointerId;
-  pointer.erase = e.button === 2;
-  canvas.setPointerCapture(e.pointerId);
-  updateCursor();
-  if (tool === 'text') {
-    pointer.id = -1;
-    if (e.button !== 0) return;
-    const hit = (e.target as HTMLElement).closest<HTMLElement>('.board-label');
-    const label = hit ? world.labels.find(l => l.id === Number(hit.dataset.id)) : undefined;
-    editLabel(label ?? { id: world.labels.reduce((m, l) => Math.max(m, l.id), 0) + 1, x: pointer.x, y: pointer.y, text: '', size: labelSize as 0 | 1 | 2 });
-    return;
-  }
-  if (tool === 'rect' || tool === 'select') {
-    if (tool === 'select') selection = null;
-    dragBox = { x0: pointer.x, y0: pointer.y, erase: pointer.erase, square: e.shiftKey };
-    showBox(boxBetween(pointer.x, pointer.y, pointer.x, pointer.y, false), tool === 'select' ? 'selection' : pointer.erase ? 'erase' : 'rect');
-    return;
-  }
-  if (e.pointerType === 'touch') {
-    pendingTouch = { x: e.clientX, y: e.clientY, timer: window.setTimeout(() => {
-      if (!pendingTouch || pointer.id !== e.pointerId) return;
-      pendingTouch = null;
-      pickUnderPointer();
-      pointer.id = -1;
-    }, 400) };
-    return;
-  }
-  beginStroke(e.shiftKey);
-};
-canvas.onpointermove = e => {
-  if (e.pointerType === 'touch' && touches.has(e.pointerId)) touches.set(e.pointerId, stagePoint(e));
-  if (gesture) {
-    if (touches.size >= 2) {
-      const [center, spread] = touchGeometry();
-      if (Math.hypot(center[0] - gesture.center[0], center[1] - gesture.center[1]) > 8 || Math.abs(spread - gesture.spread) > 8) gesture.moved = true;
-      setView(pinch(gesture.start, gesture.center, gesture.spread, center, spread, minScale()));
+    // A stamp on the cursor: click places it, right-click drops it.
+    if (pasting) {
+      if (p.button === 0) placeStamp(); else stopPaste();
+      return;
     }
-    return;
-  }
-  if (pendingTouch && pointer.id === e.pointerId) {
-    if (Math.hypot(e.clientX - pendingTouch.x, e.clientY - pendingTouch.y) < 6) return;
-    dropPendingTouch();
+    // Pipette (the tool, or Alt + click with any tool) picks and never paints;
+    // right-click still erases even while Pipeta is active.
+    if (p.button === 0 && (p.alt || tool === 'picker')) {
+      pickUnderPointer();
+      return;
+    }
+    pointer.dx = pointer.dy = 0;
+    pointer.id = p.id;
+    pointer.erase = p.button === 2;
+    updateCursor();
+    if (tool === 'text') {
+      // Editing an existing label belongs to the labels layer; what reaches
+      // the chamber is a demand for a new one.
+      pointer.id = -1;
+      if (p.button !== 0) return;
+      editLabel({ id: world.labels.reduce((m, l) => Math.max(m, l.id), 0) + 1, x: pointer.x, y: pointer.y, text: '', size: labelSize as 0 | 1 | 2 });
+      return;
+    }
+    if (tool === 'rect' || tool === 'select') {
+      if (tool === 'select') selection = null;
+      dragBox = { x0: pointer.x, y0: pointer.y, erase: pointer.erase, square: p.shift };
+      showBox(boxBetween(pointer.x, pointer.y, pointer.x, pointer.y, false), tool === 'select' ? 'selection' : pointer.erase ? 'erase' : 'rect');
+      return;
+    }
+    // A finger waits for its verdict: 6 px becomes a stroke, 400 ms of
+    // stillness the pipette, a quiet lift a single painted cell.
+    if (p.type === POINTER_TOUCH) { pendingTouch = p.id; return; }
+    beginStroke(p.shift);
+  },
+  move(p) {
+    if (twoFinger) return;
+    if (pendingTouch === p.id) return; // the verdict is still out
+    if (dragBox && pointer.id === p.id) {
+      moveTo(p, false);
+      dragBox.square = p.shift;
+      showBox(boxBetween(dragBox.x0, dragBox.y0, pointer.x, pointer.y, dragBox.square), tool === 'select' ? 'selection' : dragBox.erase ? 'erase' : 'rect');
+      return;
+    }
+    if (pointer.id === -1 || pointer.id === p.id) moveTo(p, pointer.id === p.id);
+  },
+  sample(p) {
+    // The path between two move records: paint along it while a stroke runs,
+    // and let the rubber band follow the freshest sample while a line aims.
+    if (twoFinger || pendingTouch !== -1) return;
+    if (pointer.id === p.id || lineAnchor) moveTo(p, true);
+  },
+  up(p, cancelled) {
+    if (cancelled) {
+      if (pendingTouch === p.id) pendingTouch = -1;
+      if (pointer.id === p.id) cancelStroke();
+      return;
+    }
+    if (pointer.id !== p.id) return;
+    if (pendingTouch !== -1) {
+      // A tap: paint once where the finger touched.
+      pendingTouch = -1;
+      beginStroke(false);
+    }
+    strokeBanked = false;
+    pointer.id = -1;
+    if (dragBox) finishBox();
+    if (lineAnchor) {
+      // Commit on top of the live world: bank its current state, then stamp the
+      // line. A Shift-click with no movement continues from the last painted cell.
+      const anchor = lineAnchor;
+      lineAnchor = null;
+      pushUndo();
+      const from = anchor.x === pointer.x && anchor.y === pointer.y && lastPaint ? lastPaint : anchor;
+      drawLine(from.x, from.y, pointer.x, pointer.y);
+      dirty = true;
+    }
+    pointer.erase = false;
+    pointer.visible = p.type === POINTER_MOUSE && canvas.matches(':hover');
+    updateCursor();
+  },
+  leave() {
+    if (pointer.id === -1) { pointer.visible = false; updateCursor(); readProbe(); }
+  },
+  dragStart(p) {
+    // 6 px of travel: the finger meant to paint, not to tap or to pick.
+    if (pendingTouch !== p.id || pointer.id !== p.id) return;
+    pendingTouch = -1;
+    moveTo(p, false);
     beginStroke(false);
-  }
-  if (dragBox && pointer.id === e.pointerId) {
-    locate(e, false);
-    dragBox.square = e.shiftKey;
-    showBox(boxBetween(dragBox.x0, dragBox.y0, pointer.x, pointer.y, dragBox.square), tool === 'select' ? 'selection' : dragBox.erase ? 'erase' : 'rect');
-    return;
-  }
-  if (pointer.id === -1 || pointer.id === e.pointerId) locate(e, pointer.id === e.pointerId);
-};
-function releaseTouch(e: PointerEvent) {
-  if (!touches.delete(e.pointerId) || !gesture || touches.size >= 2) return;
-  // A quick two-finger tap that barely moved is undo, as in drawing apps.
-  if (!gesture.moved && performance.now() - gesture.at < 250) undo();
-  gesture = null;
-}
-canvas.onpointerup = releaseTouch;
-canvas.onpointercancel = e => { releaseTouch(e); if (pointer.id === e.pointerId) cancelStroke(); };
-canvas.onpointerleave = () => { if (pointer.id === -1) { pointer.visible = false; updateCursor(); readProbe(); } };
-canvas.onlostpointercapture = e => {
-  if (pointer.id !== e.pointerId) return;
-  if (pendingTouch) {
-    // A tap: paint once where the finger touched.
-    dropPendingTouch();
-    beginStroke(false);
-  }
-  strokeBanked = false;
-  pointer.id = -1;
-  if (dragBox) finishBox();
-  if (lineAnchor) {
-    // Commit on top of the live world: bank its current state, then stamp the
-    // line. A Shift-click with no movement continues from the last painted cell.
-    const anchor = lineAnchor;
-    lineAnchor = null;
-    pushUndo();
-    const from = anchor.x === pointer.x && anchor.y === pointer.y && lastPaint ? lastPaint : anchor;
-    drawLine(from.x, from.y, pointer.x, pointer.y);
-    dirty = true;
-  }
-  pointer.erase = false;
-  pointer.visible = e.pointerType === 'mouse' && canvas.matches(':hover');
-  updateCursor();
-};
+  },
+  longPress(p) {
+    if (pointer.id !== p.id) return; // the pipette only follows the live stroke
+    pendingTouch = -1;
+    pickUnderPointer();
+    pointer.id = -1;
+  },
+  pinchStart(cx, cy) {
+    cancelStroke();
+    pendingTouch = -1;
+    twoFinger = { start: camera, cx, cy };
+  },
+  pinchMove(cx, cy, scale) {
+    if (twoFinger) setView(pinch(twoFinger.start, [twoFinger.cx, twoFinger.cy], 1, [cx, cy], scale, minScale()));
+  },
+  pinchEnd(moved, ms) {
+    twoFinger = null;
+    // A quick two-finger tap that barely moved is undo, as in drawing apps.
+    if (!moved && ms < 250) undo();
+  },
+  pan(dx, dy) { setView(pan(camera, dx, dy)); },
+});
 canvas.onblur = () => { pointer.visible = false; updateCursor(); };
 // Clicking a toolbar button with the mouse hands focus back to the chamber,
 // so Space keeps pausing instead of pressing the button again.
@@ -1983,11 +1998,34 @@ initTooltips();
 new ResizeObserver(() => (viewMode === 'home' ? fitSheet() : viewMode === 'whole' ? fitWhole() : applyView())).observe(stage);
 
 let previous = performance.now(), statsAt = previous, frames = 0, paintClock = previous, minimapAt = 0;
+let gpuAlive = true;
+// One presented frame. A lost device makes Zorza throw; say it once and let
+// the rest of the loop (menus, minimap, room) live on until the reload.
+function paintView() {
+  if (!gpuAlive) return;
+  try {
+    renderer.draw(world, view);
+    dirty = false;
+    strokeLinePreview();
+  } catch (error) {
+    gpuAlive = false;
+    console.error('Pyre: the Zorza view stopped presenting.', error);
+    toast(s.ui.gpuLost, { icon: 'warn' });
+  }
+}
 function frame(now: number) {
   const elapsed = Math.min(100, now - previous);
   previous = now;
+  // The stage's hands speak first: every pointer record and gesture of the
+  // frame lands before the repainting tick, the command flush and the steps.
+  hands.frame(now);
+  // A lost device stops presenting silently; the player hears about it once.
+  if (gpuAlive && renderer.lost) {
+    gpuAlive = false;
+    toast(s.ui.gpuLost, { icon: 'warn' });
+  }
   if (!simBlocked()) {
-    if (pointer.id !== -1 && !pendingTouch && !lineAnchor && !dragBox && tool !== 'picker' && (tool !== 'fill' || pointer.erase) && now - paintClock >= 35) {
+    if (pointer.id !== -1 && pendingTouch === -1 && !lineAnchor && !dragBox && tool !== 'picker' && (tool !== 'fill' || pointer.erase) && now - paintClock >= 35) {
       paint(pointer.x, pointer.y);
       paintClock = now;
     }
@@ -2027,11 +2065,11 @@ function frame(now: number) {
   }
   // The rubber band rides along every redraw: putImageData wipes the canvas,
   // so the overlay is stroked again right after each fresh frame.
-  if (dirty) { renderer.draw(world, view); dirty = false; strokeLinePreview(); }
-  // The minimap copies the main canvas at most ten times a second; it never
+  if (dirty) paintView();
+  // The minimap copies the painted frame at most ten times a second; it never
   // renders the world a second time.
   if (!minimap.hidden && now - minimapAt >= 100) {
-    minimapCanvas.getContext('2d')!.drawImage(canvas, 0, 0, minimapCanvas.width, minimapCanvas.height);
+    copyMinimap();
     minimapAt = now;
   }
   frames++;
@@ -2398,7 +2436,7 @@ function sendThumbnail() {
   small.height = 90;
   const ctx = small.getContext('2d')!;
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(canvas, 0, 0, small.width, small.height);
+  ctx.drawImage(frameMirror(), 0, 0, small.width, small.height);
   small.toBlob(blob => {
     if (!blob || !edges || !room) return;
     void blob.arrayBuffer().then(bytes => room!.send('osyp:th', new Uint8Array(bytes), { latest: true }));

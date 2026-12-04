@@ -281,6 +281,9 @@ export const pl = {
     tempoTip: (label: string, hint: string) => `Tempo ${label} · ${hint}`,
     tempoHost: (name: string) => `Tempo ustawia gospodarz, ${name}`,
     simTime: 'Czas symulacji od początku sceny',
+    gpuTitle: 'Brakuje WebGPU',
+    gpuBody: 'Komora Pyre działa na silniku Zorza w WebGPU. Włącz WebGPU w przeglądarce i przeładuj stronę.',
+    gpuLost: 'Karta graficzna zgubiła połączenie — przeładuj stronę, aby wrócić do komory.',
   },
   shortcuts: {
     title: 'Skróty klawiszowe',
