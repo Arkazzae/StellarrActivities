@@ -28,12 +28,21 @@ const bareWires = new Set<number>([M.metal, M.iron, M.rust, M.filings, M.gold, M
 const insulatedPeers = new Set<number>([M.wire, M.battery, M.pSilicon, M.nSilicon, M.switch, M.photocell,
   M.lamp, M.heater, M.ntc, M.ptc, M.forceEmitter, M.tempSensor, M.pressureSensor, M.pump, M.cloner, M.drain]);
 
+// Every conductor cell asks these membership tests every tick; like the FLAME
+// and AIR tables, they are material-indexed lookups, not Sets.
+const CONDUCTOR = Uint8Array.from(materials, (_, k) => (conductors.has(k) ? 1 : 0));
+export const SPARKABLE = Uint8Array.from(materials, (_, k) => (sparkable.has(k) ? 1 : 0));
+export const WATER_LIKE = Uint8Array.from(materials, (_, k) => (waterLike.has(k) ? 1 : 0));
+export const NO_DISPLACE = Uint8Array.from(materials, (_, k) => (noDisplace.has(k) ? 1 : 0));
+export const NO_POWDER_DISPLACE = Uint8Array.from(materials, (_, k) => (noPowderDisplace.has(k) ? 1 : 0));
+export const POROUS = Uint8Array.from(materials, (_, k) => (k === M.sponge || k === M.gel || k === M.soil ? 1 : 0));
+
 export function conducts(k: number, temperature: number) {
   // TPT's QRTZ takes a pulse only below 173.15 K.
   if (k === M.quartz) return temperature < -100;
   if (k === M.ntc) return temperature > 100;
   if (k === M.ptc) return temperature < 100;
-  return conductors.has(k);
+  return CONDUCTOR[k] === 1;
 }
 
 // Does a pulse cross the boundary between two touching materials? Only the
@@ -52,7 +61,7 @@ export const capacity = Float32Array.from(materials, (_, k) => {
 });
 
 // Gleba chłonie wodę jak gąbka — tyle że mniej: to luźna próchnica, nie gąbka.
-export const porous = (k: number) => k === M.sponge || k === M.gel || k === M.soil;
+export const porous = (k: number) => POROUS[k] === 1;
 export const poreLimit = (k: number) => (k === M.sponge ? 12 : k === M.soil ? 6 : 8);
 
 interface Melt {

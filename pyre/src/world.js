@@ -2,7 +2,8 @@ import { brushTemperature, celsius, clampTemperature } from './temperature.js';
 import { LiquidLevels } from './level.js';
 import { Light, filterBands } from './optics.js';
 import { phaseChange, reactSubstance, kindleNow, pulseLights } from './reactions.js';
-import { FIRE_IONIZATION, KINDLE_DEFLAGRATE, KINDLE_FLAME, KINDLE_HYDROGEN, LATENT_CHARGING, LATENT_IDLE, WATER_SUBLIME, canLink, heatInert, capacity, conducts, fireproof, liquidMobility, melting, meltingPoint, meltsInRule, noDisplace, noPowderDisplace, porous, sparkable, waterLike } from './properties.js';
+import { FIRE_IONIZATION, KINDLE_DEFLAGRATE, KINDLE_FLAME, KINDLE_HYDROGEN, LATENT_CHARGING, LATENT_IDLE, WATER_SUBLIME, canLink, heatInert, capacity, conducts, fireproof, liquidMobility, melting, meltingPoint, meltsInRule, noDisplace, porous, waterLike } from './properties.js';
+import { NO_DISPLACE, NO_POWDER_DISPLACE, SPARKABLE, WATER_LIKE } from './properties.js';
 import { Air, AIR_CELL } from './air.js';
 import { Gravity } from './gravity.js';
 import { M, materials,                                           } from './materials.js';
@@ -115,6 +116,11 @@ export class World {
   // Preallocated stack for the surface-connected switch cluster, so painting
   // a thick contact with a big brush never allocates on the heap.
                    switchStack            ;
+  // Precomputed neighbour indices (side-major: index<<2 | side). Neighbour is
+  // asked many times per cell per tick; a lookup drops the switch and the two
+  // modulo divisions it used to lean on. The chamber is fixed-size, so it is
+  // built once here and never again.
+                   nbrTable            ;
   // Preallocated BFS buffers for the flood-fill bucket tool.
                    fillQueue            ;
                    fillSeen             ;
@@ -194,6 +200,18 @@ export class World {
     this.drainedAt = new Uint32Array(this.air.pressure.length);
     this.blockedLeft = new Uint8Array(height);
     this.blockedRight = new Uint8Array(height);
+    // Fill the neighbour table: side 0 up, 1 right, 2 down, 3 left; -1 at an
+    // edge, exactly as neighbour() returned by hand.
+    const nbr = this.nbrTable = new Int32Array(size * 4);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = y * width + x, s = i << 2;
+        nbr[s] = y > 0 ? i - width : -1;
+        nbr[s + 1] = x + 1 < width ? i + 1 : -1;
+        nbr[s + 2] = y + 1 < height ? i + width : -1;
+        nbr[s + 3] = x > 0 ? i - 1 : -1;
+      }
+    }
   }
 
   reset(seed = 1) {
@@ -422,12 +440,7 @@ export class World {
   }
 
   neighbour(i        , side        ) {
-    switch (side) {
-      case 0: return i >= this.width ? i - this.width : -1;
-      case 1: return i % this.width < this.width - 1 ? i + 1 : -1;
-      case 2: return i + this.width < this.kind.length ? i + this.width : -1;
-      default: return i % this.width > 0 ? i - 1 : -1;
-    }
+    return this.nbrTable[(i << 2) + side];
   }
 
   // A one-cell glass lid with open space above it bursts when the resting
@@ -529,8 +542,8 @@ export class World {
     if (phase[other] === 'solid' || !dy) return false;
     // The gel veto stops every mover dead; the sawdust bed only powders fail
     // to cross, exactly like the SAWD and GEL rows of Powder Toy's can_move.
-    if (noDisplace.has(other)) return false;
-    if (noPowderDisplace.has(other) && phase[this.kind[i]] === 'powder') return false;
+    if (NO_DISPLACE[other]) return false;
+    if (NO_POWDER_DISPLACE[other] && phase[this.kind[i]] === 'powder') return false;
     // Antipowder weighs less than nothing: it falls up through whatever
     // lies above it, the lightest gas too, as TPT's ANAR does.
     const mine = this.kind[i] === M.antiPowder ? -density[M.antiPowder] : density[this.kind[i]];
@@ -1696,7 +1709,7 @@ export class World {
       this.drivePiston(i);
     } else if (type === M.frame) {
       // A rigid beam cell: it only ever travels when its piston drives it.
-    } else if (type !== M.photocell && (conducts(type, t) || sparkable.has(type)) &&
+    } else if (type !== M.photocell && (conducts(type, t) || SPARKABLE[type] === 1) &&
         (this.chargeUntil[i] <= this.tick || this.holdsEcho(i))) {
       // 0 top, 1 right, 2 bottom, 3 left: the wall the pulse came through.
       // A silicon gate that only holds a sensor's echo takes any other call.
@@ -1841,7 +1854,7 @@ export class World {
               this.columnLoad[i] = Math.min(8, this.columnLoad[above] + density[ks] * .0035);
           }
         }
-        if (balance && !this.weightless && !this.gravity.zeroG[i] && (waterLike.has(kind[i]) || kind[i] === M.oil)) {
+        if (balance && !this.weightless && !this.gravity.zeroG[i] && (WATER_LIKE[kind[i]] === 1 || kind[i] === M.oil)) {
           const over = y > 0 ? kind[i - w] : 0;
           if (!over || (phase[over] !== 'solid' && density[over] < density[kind[i]])) {
             if (this.random() * ++surfaces < 1) surface = i;
