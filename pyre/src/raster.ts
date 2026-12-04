@@ -1,3 +1,11 @@
+// The chamber's pixels. A Raster turns a World and a View into one RGBA8
+// frame — palettes, per-material shading, decor and the 4x4 bloom — inside a
+// preallocated byte buffer, with no canvas in sight: ZorzaView uploads the
+// bytes to a WebGPU texture, the minimap and the PNG export read them, and
+// tests can paint a World headlessly.
+// The vector overlays (airflow, velocity and gravity arrows) are collected as
+// line segments instead of stroked, so the GPU view and the PNG export draw
+// exactly the same arrows.
 import { heatIndex } from './temperature.ts';
 import { M, materials, type Material, type View } from './materials.ts';
 import { filterBand } from './optics.ts';
@@ -41,6 +49,16 @@ const lightRGB = [0, packed(113,164,255), packed(143,238,148), packed(158,242,23
   packed(255,120,101), packed(252,158,238), packed(252,229,160), packed(255,248,217)];
 export const bounded = (v: number, max: number) => Math.max(0, Math.min(max, v | 0));
 
+// The arrow colours as Zorza wants them: linear RGB floats, not CSS bytes.
+const toLinear = (byte: number) => {
+  const c = byte / 255;
+  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+};
+const linearColor = (s: string): RGB => rgb(s).map(toLinear) as RGB;
+export const flowLineColor = linearColor('#98d9e6');
+export const gravityLineColor = linearColor('#c3aefc');
+export const bandColor = { normal: linearColor('#f4ead0'), erase: linearColor('#e07a6c') } as const;
+
 // A molten particle glows in the colour of the alloy it will freeze into,
 // so a gold pour reads gold and an iron pour reads white-hot steel, while
 // plain magma (0 / rock) keeps the classic volcanic ramp.
@@ -57,13 +75,102 @@ alloy([M.tungsten, M.platinum, M.silicon], ['#6e5f1e', '#bda94a', '#f0e08e', '#f
 // Molten lithium is a 180 °C liquid metal: silvery, and too cool to glow.
 alloy([M.lithium], ['#6f737e', '#9a9eaa', '#c4c7d0', '#eceef2']);
 
-// Coarse radiance grid: one bloom cell covers 4x4 pixels, blurred with a
+/**
+ * One frame's worth of line segments: positions in chamber cells, a width in
+ * cells and a linear-RGBA colour. Preallocated; a full redraw never allocates.
+ */
+export class Overlay {
+  readonly capacity: number;
+  /** Per segment: x0, y0, x1, y1 in chamber cells, then its width. */
+  readonly seg: Float32Array;
+  readonly widths: Float32Array;
+  readonly rgba: Float32Array;
+  n = 0;
+  constructor(capacity = 8192) {
+    this.capacity = capacity;
+    this.seg = new Float32Array(capacity * 4);
+    this.widths = new Float32Array(capacity);
+    this.rgba = new Float32Array(capacity * 4);
+  }
+  clear() { this.n = 0; }
+  add(x0: number, y0: number, x1: number, y1: number, width: number, r: number, g: number, b: number, a: number) {
+    if (this.n >= this.capacity) return;
+    const i = this.n++ * 4;
+    const s = this.seg, c = this.rgba;
+    s[i] = x0; s[i + 1] = y0; s[i + 2] = x1; s[i + 3] = y1;
+    this.widths[this.n - 1] = width;
+    c[i] = r; c[i + 1] = g; c[i + 2] = b; c[i + 3] = a;
+  }
+}
+
+// The arrow fields of the flow, velocity and gravity views, as segments the
+// GPU view and the PNG export share. Every loop matches the old canvas
+// strokes cell for cell.
+export function collectOverlay(world: World, view: View, out: Overlay) {
+  if (view === 'flow') {
+    const { air } = world;
+    const [r, g, b] = flowLineColor;
+    for (let y = 1; y < air.rows; y += 2) {
+      for (let x = 1; x < air.cols; x += 2) {
+        const a = y * air.cols + x;
+        const vx = (air.u[a] + air.u[a - 1]) * .5;
+        const vy = (air.v[a] + air.lift[a] + air.v[a - air.cols] + air.lift[a - air.cols]) * .5;
+        const speed = Math.sqrt(vx * vx + vy * vy);
+        if (speed < .018) continue;
+        const scale = Math.min(7 / speed, 5);
+        const dx = vx * scale, dy = vy * scale;
+        const ex = x * 4 + 2 + dx, ey = y * 4 + 2 + dy;
+        out.add(x * 4 + 2, y * 4 + 2, ex, ey, .65, r, g, b, 1);
+        out.add(ex, ey, ex - dx * .38 + dy * .25, ey - dy * .38 - dx * .25, .65, r, g, b, 1);
+      }
+    }
+  }
+  if (view === 'velocity') {
+    // An arrow every 8 cells for what is moving; brighter means faster.
+    const { kind, width: w, height: h, drift, fall } = world;
+    for (let y = 4; y < h; y += 8) {
+      for (let x = 4; x < w; x += 8) {
+        const i = y * w + x;
+        if (!kind[i]) continue;
+        const vx = drift[i], vy = fall[i], speed = Math.sqrt(vx * vx + vy * vy);
+        if (speed < .15) continue;
+        const len = Math.min(6, 2 + speed * 1.5), dx = vx / speed * len, dy = vy / speed * len;
+        const ex = x + .5 + dx, ey = y + .5 + dy;
+        const a = Math.min(1, .35 + speed * .2);
+        out.add(x + .5, y + .5, ex, ey, .7, 1, 1, 1, a);
+        out.add(ex, ey, ex - dx * .38 + dy * .25, ey - dy * .38 - dx * .25, .7, 1, 1, 1, a);
+      }
+    }
+  }
+  if (view === 'gravity') {
+    const g = world.gravity;
+    const [r, g2, b] = gravityLineColor;
+    for (let y = 1; y < g.rows; y += 2) {
+      for (let x = 1; x < g.cols; x += 2) {
+        const c = y * g.cols + x;
+        const vx = (g.gx[c] + g.gx[c - 1]) * .5;
+        const vy = (g.gy[c] + g.gy[c - g.cols]) * .5;
+        const speed = Math.sqrt(vx * vx + vy * vy);
+        if (speed < .02) continue;
+        const scale = Math.min(9 / speed, 6);
+        const dx = vx * scale, dy = vy * scale;
+        const ex = x * 4 + 2 + dx, ey = y * 4 + 2 + dy;
+        out.add(x * 4 + 2, y * 4 + 2, ex, ey, .65, r, g2, b, 1);
+        out.add(ex, ey, ex - dx * .38 + dy * .25, ey - dy * .38 - dx * .25, .65, r, g2, b, 1);
+      }
+    }
+  }
+}
+
+// A coarse radiance grid: one bloom cell covers 4x4 pixels, blurred with a
 // separable 3x3 box and added back bilinearly. Every buffer is preallocated
 // in the constructor, so a lit frame allocates nothing.
 const BLOOM = 4;
-export class Renderer {
-  private readonly ctx: CanvasRenderingContext2D;
-  private readonly frame: ImageData;
+export class Raster {
+  readonly width: number;
+  readonly height: number;
+  /** The finished frame: tightly packed sRGB RGBA8 rows, straight alpha. */
+  readonly bytes: Uint8ClampedArray<ArrayBuffer>;
   private readonly pixels: Uint32Array;
   private readonly gw: number;
   private readonly gh: number;
@@ -81,11 +188,14 @@ export class Renderer {
   private readonly mixYF: Float32Array;
   private lit = false;
 
-  constructor(canvas: HTMLCanvasElement, w: number, h: number) {
-    canvas.width = w; canvas.height = h;
-    this.ctx = canvas.getContext('2d', { alpha: false })!;
-    this.frame = this.ctx.createImageData(w, h);
-    this.pixels = new Uint32Array(this.frame.data.buffer);
+  /** Show the decoration layer (a viewer preference). */
+  showDecor = true;
+
+  constructor(w: number, h: number) {
+    this.width = w; this.height = h;
+    const buffer = new ArrayBuffer(w * h * 4);
+    this.bytes = new Uint8ClampedArray(buffer);
+    this.pixels = new Uint32Array(buffer);
     this.gw = Math.ceil(w / BLOOM);
     this.gh = Math.ceil(h / BLOOM);
     const coarse = this.gw * this.gh;
@@ -97,8 +207,8 @@ export class Renderer {
     this.blurB = new Float32Array(coarse);
     // Precomputed bilinear taps: coarse cell centres are 4 px apart, so the
     // weight tables depend only on the pixel position, never on the content.
-    [this.mixX0, this.mixX1, this.mixXF] = Renderer.axisWeights(w, this.gw);
-    [this.mixY0, this.mixY1, this.mixYF] = Renderer.axisWeights(h, this.gh);
+    [this.mixX0, this.mixX1, this.mixXF] = Raster.axisWeights(w, this.gw);
+    [this.mixY0, this.mixY1, this.mixYF] = Raster.axisWeights(h, this.gh);
   }
 
   private static axisWeights(size: number, cells: number): [Int32Array, Int32Array, Float32Array] {
@@ -180,9 +290,8 @@ export class Renderer {
     glowB.fill(0);
   }
 
-  /** Show the decoration layer (a viewer preference). */
-  showDecor = true;
-  draw(world: World, view: View) {
+  /** Fill `bytes` with one frame of `world` seen through `view`. */
+  paint(world: World, view: View) {
     const { kind, width: w, height: h, shade, temp, tick, air } = world;
     this.pixels.fill(packed(17,18,20));
     for (let y = 0; y < h; y++) {
@@ -407,72 +516,5 @@ export class Renderer {
       }
     }
     this.bloom(w, h);
-    this.ctx.putImageData(this.frame, 0, 0);
-    if (view === 'flow') {
-      const ctx = this.ctx;
-      ctx.beginPath();
-      ctx.strokeStyle = '#98d9e6';
-      ctx.lineWidth = .65;
-      for (let y = 1; y < air.rows; y += 2) {
-        for (let x = 1; x < air.cols; x += 2) {
-          const a = y * air.cols + x;
-          const vx = (air.u[a] + air.u[a - 1]) * .5;
-          const vy = (air.v[a] + air.lift[a] + air.v[a - air.cols] + air.lift[a - air.cols]) * .5;
-          const speed = Math.sqrt(vx * vx + vy * vy);
-          if (speed < .018) continue;
-          const scale = Math.min(7 / speed, 5);
-          const dx = vx * scale, dy = vy * scale;
-          const ex = x * 4 + 2 + dx, ey = y * 4 + 2 + dy;
-          ctx.moveTo(x * 4 + 2, y * 4 + 2);
-          ctx.lineTo(ex, ey);
-          ctx.lineTo(ex - dx * .38 + dy * .25, ey - dy * .38 - dx * .25);
-        }
-      }
-      ctx.stroke();
-    }
-    if (view === 'velocity') {
-      // An arrow every 8 cells for what is moving; brighter means faster.
-      const ctx = this.ctx;
-      ctx.lineWidth = .7;
-      for (let y = 4; y < h; y += 8) {
-        for (let x = 4; x < w; x += 8) {
-          const i = y * w + x;
-          if (!kind[i]) continue;
-          const vx = world.drift[i], vy = world.fall[i], speed = Math.sqrt(vx * vx + vy * vy);
-          if (speed < .15) continue;
-          const len = Math.min(6, 2 + speed * 1.5), dx = vx / speed * len, dy = vy / speed * len;
-          const ex = x + .5 + dx, ey = y + .5 + dy;
-          ctx.strokeStyle = `rgba(255,255,255,${Math.min(1, .35 + speed * .2).toFixed(2)})`;
-          ctx.beginPath();
-          ctx.moveTo(x + .5, y + .5);
-          ctx.lineTo(ex, ey);
-          ctx.lineTo(ex - dx * .38 + dy * .25, ey - dy * .38 - dx * .25);
-          ctx.stroke();
-        }
-      }
-    }
-    if (view === 'gravity') {
-      const g = world.gravity;
-      const ctx = this.ctx;
-      ctx.beginPath();
-      ctx.strokeStyle = '#c3aefc';
-      ctx.lineWidth = .65;
-      for (let y = 1; y < g.rows; y += 2) {
-        for (let x = 1; x < g.cols; x += 2) {
-          const b = y * g.cols + x;
-          const vx = (g.gx[b] + g.gx[b - 1]) * .5;
-          const vy = (g.gy[b] + g.gy[b - g.cols]) * .5;
-          const speed = Math.sqrt(vx * vx + vy * vy);
-          if (speed < .02) continue;
-          const scale = Math.min(9 / speed, 6);
-          const dx = vx * scale, dy = vy * scale;
-          const ex = x * 4 + 2 + dx, ey = y * 4 + 2 + dy;
-          ctx.moveTo(x * 4 + 2, y * 4 + 2);
-          ctx.lineTo(ex, ey);
-          ctx.lineTo(ex - dx * .38 + dy * .25, ey - dy * .38 - dx * .25);
-        }
-      }
-      ctx.stroke();
-    }
   }
 }

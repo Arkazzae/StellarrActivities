@@ -213,7 +213,7 @@ dialog::backdrop{background:#08080aad}
 .board-label.s2{font-size:calc(var(--cell,2px) * 9)}
 .text-tool .board-label{pointer-events:auto;cursor:text}
 .text-tool .board-label:hover{outline:1px dashed #f3f1e980;outline-offset:2px}
-.label-editor{position:absolute;transform:translateY(-50%);min-width:6em;padding:0 .3em;border:0;outline:1.5px dashed #f3f1e9;outline-offset:2px;background:#0a0a0b99;font:600 1em var(--font);line-height:1.1;color:#f3f1e9;pointer-events:auto}
+.label-editor{position:absolute;transform:translateY(-50%);min-width:6em;padding:0 .3em;border:0;outline:1.5px dashed #f3f1e9;outline-offset:2px;background:#0a0a0b99;font:600 1em var(--font);line-height:1.1;color:#f3f1e9;pointer-events:auto;user-select:text;-webkit-user-select:text}
 .decor-colors{display:flex;gap:4px}
 .decor-colors button{width:24px;height:24px;min-height:24px;padding:0;border-radius:6px;border:2px solid transparent}
 .decor-colors button[aria-checked=true]{border-color:#f3f1e9}
@@ -660,3 +660,8 @@ dialog .danger:hover{background:#2a1c1a}
 [data-theme='light'] .scene-picker .thumb.blank,[data-theme='light'] .picker-preview.blank{border-color:#a5a299}
 [data-theme='light'] .lib-store.warn{color:#6d4f16}
 [data-theme='light'] dialog .danger{border-color:#c98a80;color:#8f3a2e}
+
+/* Without WebGPU the Zorza view cannot open: one calm, full-screen message. */
+.gpu-fatal{position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px;padding:32px;background:var(--room);color:var(--bright);text-align:center}
+.gpu-fatal h1{margin:0;font-size:22px}
+.gpu-fatal p{margin:0;max-width:34em;font-size:15px;color:var(--muted)}
