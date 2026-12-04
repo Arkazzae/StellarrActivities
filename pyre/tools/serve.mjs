@@ -7,7 +7,7 @@ const port = Number(process.env.PORT ?? 4179);
 const server = createServer(async (req, res) => {
   try {
     const path = new URL(req.url, 'http://localhost').pathname.slice(1) || 'index.html';
-    if (!/^(?:src\/(?:[\w-]+\/)*[\w-]+\.js|fonts\/[\w.-]+\.woff2|index\.html|style\.css|mark\.svg)$/.test(path)) throw Error();
+    if (!/^(?:src\/(?:[\w-]+\/)*[\w-]+\.js|vendor\/zorzajs\/(?:[\w-]+\/)*[\w-]+\.js|fonts\/[\w.-]+\.woff2|index\.html|style\.css|mark\.svg)$/.test(path)) throw Error();
     const bytes = await readFile(new URL(path, output));
     res.writeHead(200, { 'Content-Type': files[path.split('.').pop()], 'Cache-Control': 'no-store' });
     res.end(bytes);

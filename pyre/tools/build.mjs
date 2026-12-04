@@ -1,5 +1,6 @@
 import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { stripTypeScriptTypes } from 'node:module';
+import { vendorZorza } from './vendor.mjs';
 
 const root = new URL('../', import.meta.url);
 export const output = new URL('dist/', root);
@@ -29,3 +30,5 @@ const strip = async (dir) => {
   }
 };
 await strip('');
+// The WebGPU engine: vendor/zorzajs/ is committed and mirrored into dist/.
+await vendorZorza();
