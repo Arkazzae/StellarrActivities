@@ -151,6 +151,24 @@ scale with proportionally mapped thresholds.
   the refrigerant and is in with it.) Acid's and caustic's life is a
   dissolution budget, not a countdown, so age() leaves them be like
   deuterium's concentration.
+- Diesel and the cold line: DESL is in as the compression-ignition fuel —
+  a flame barely touches it (Flammable 2, the source's own near-nothing),
+  but 335 K — 61.85 °C — lights it on its table row and the source's pv 5,
+  mapped to 2.5 here, flashes it to fire with no charge behind it (its
+  Explosive is 0). C-5 and CFLM are the cold pair: anything colder than
+  100 K — −173 °C — within radius two, or any calm flame at all, gives C-5
+  one step in six to turn; both cells fall to absolute zero, the charge
+  becomes a sub-zero flame carrying the source's born span of 50 to 199
+  steps, and the block takes 1.5 of pressure — Pyre's 0.75 at the mapped
+  ratio. The cold then travels by conduction, which is the whole trick: a
+  drop of water flash-freezes within a couple of steps of contact, and the
+  flame dies of its own life leaving no residue, as PROP_LIFE_KILL says.
+  The calm flame's density is 0.12 so Pyre's own buoyancy formula — which
+  clamps the coldest temperatures — still makes it rise like the source's
+  fixed Gravity −0.1; C-5's light-passing (PROP_PHOTPASS) and its
+  neutron-passing come free, and its photonic emission has no Pyre
+  counterpart. The shields (SHLD1-4) stay deferred: their spark-grown
+  upgrade ecosystem is a stage of its own.
 - The pipe logistics: PIPE is in as Pyre's single pipe with the pump-style
   gate — TPT splits it into PIPE and a PPIP whose PSCN/NSCN triggers pause,
   reverse and light a surrounding brick; Pyre's convention is one machine
@@ -252,7 +270,7 @@ TPT's whole pressure table, read off master (engine transitions in
 | WIFI → BRMT | pv > 15 | — | N/A: no wifi in Pyre |
 | SHLD1-4 → NONE | pv > 7/15/25/40 | — | N/A: shields are a paused wall type |
 | FRZZ → SNOW | pv > 1.8 | pv > 1.8, the exact number | in — freezePowder already carried it |
-| DESL → FIRE | pv > 5 | — | N/A: no diesel in Pyre |
+| DESL → FIRE | pv > 5, 335 K | pv > 2.5, 61.85 °C | in — the fuel flashes both ways |
 | RFGL ↔ RFRG | ∓2 | equilibrium at pv 1 | in — the pair is ported, equilibrium mapped |
 | Explosive&2 (NITR, PLEX) → FIRE | pv > 2.5, +0.25 | nitro & C-4 at 1.25 | in — the charges are ported, the trigger mapped |
 | LAVA(GOLD) → PTNM | pv < −200 | — | unreachable at ±12, by construction |
@@ -336,8 +354,8 @@ lands, so it stays open there.
    model swap for similar outcomes; not worth it.
 3. The rest of the material gap list ports stage by stage under the active
    goal; mercury, diamond, the nitro/C-4 line, the acid cluster, the
-   refrigerant pair and the pipe network are in. From the master diff the
-   next candidates are the shields (SHLD1-4), diesel (DESL), C5's
-   cold-explosive line (which drags CFLM, the sub-zero flame, with it) and
-   the smaller exotics (GOO, VIBR, WARP, SING, LCRY, THDR, ACEL, FSEP,
+   refrigerant pair, the pipe network, diesel and the C-5/calm-flame cold
+   line are in. From the master diff the next candidates are the shields
+   (SHLD1-4 — a spark-grown upgrade ecosystem that wants its own stage)
+   and the smaller exotics (GOO, VIBR, WARP, SING, LCRY, THDR, ACEL, FSEP,
    BCLN/BCOL, SOAP, LOVE and the sensor family).
