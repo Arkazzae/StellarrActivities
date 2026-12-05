@@ -278,3 +278,38 @@ test('a radial world grows a rocky core inside a water mantle', () => {
   assert.ok(ringWater > ringSand, `the ring around it is water, not rock (${ringWater} vs ${ringSand})`);
   assert.ok(shellWater > 10, `and the water lies in a shell outside (${shellWater} cells past r=10)`);
 });
+
+test('custom gravity falls where the dial points', () => {
+  const heap = (dir: [number, number]) => {
+    const w = new World(41, 41);
+    w.configure({ gravity: 'custom', customGravity: dir });
+    sealed(w);
+    for (let y = 18; y < 23; y++) for (let x = 18; x < 23; x++) w.set(y * 41 + x, M.sand);
+    advance(w, 200);
+    let sx = 0, sy = 0, n = 0;
+    for (let i = 0; i < w.kind.length; i++) if (w.kind[i] === M.sand) { sx += i % 41; sy += (i / 41) | 0; n++; }
+    return [sx / n, sy / n] as const;
+  };
+  const right = heap([1, 0]);
+  assert.ok(right[0] > 35, `the sand fell east and piled against the wall (${right[0].toFixed(1)})`);
+  assert.ok(Math.abs(right[1] - 20) < 4, 'and not a degree off the equator');
+  const up = heap([0, -1]);
+  assert.ok(up[1] < 6, `it fell north to the ceiling (${up[1].toFixed(1)})`);
+  const diag = heap([1, 1]);
+  assert.ok(diag[0] > 33 && diag[1] > 27, `and south-east into the corner (${diag[0].toFixed(1)}, ${diag[1].toFixed(1)})`);
+});
+
+test('a zero custom vector holds everything weightless', () => {
+  const w = new World(41, 41);
+  w.configure({ gravity: 'custom', customGravity: [0, 0] });
+  sealed(w);
+  for (let y = 18; y < 23; y++) for (let x = 18; x < 23; x++) w.set(y * 41 + x, M.sand);
+  advance(w, 200);
+  let moved = 0;
+  for (let i = 0; i < w.kind.length; i++) {
+    if (w.kind[i] !== M.sand) continue;
+    const x = i % 41 - 20, y = ((i / 41) | 0) - 20;
+    if (Math.abs(x) > 3 || Math.abs(y) > 3) moved++;
+  }
+  assert.strictEqual(moved, 0, 'not one grain leaves the heap it was placed in');
+});
