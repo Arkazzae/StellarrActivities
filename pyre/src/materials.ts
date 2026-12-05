@@ -39,6 +39,8 @@ export const M = {
   dcel: 143, ignt: 144, rubidium: 145, liquidRubidium: 146,
   polo: 147, anar: 148, stone: 149, ttan: 150,
   gas: 151, glow: 152, grav: 153, conv: 154, stor: 155,
+  hswc: 156, inst: 157, dlay: 158, iszs: 159, pvod: 160,
+  rpel: 161, rsss: 162, rsst: 163,
 } as const;
 export type Material = typeof M[keyof typeof M];
 export type Phase = 'empty' | 'powder' | 'liquid' | 'solid' | 'gas';
@@ -51,20 +53,20 @@ export type Tool = 'draw' | 'erase' | 'heat' | 'cool' | 'wind' | 'spark' | 'fill
 // once.
 export const paletteGroups: readonly [string, readonly Material[]][] = [
   ['Sypkie', [M.sand, M.gravel, M.salt, M.dust, M.ash, M.antiPowder, M.stone, M.grav]],
-  ['Ciecze', [M.water, M.oil, M.soap, M.lava, M.mercury, M.acid, M.refrigLiquid, M.diesel, M.glow]],
-  ['Stałe', [M.rock, M.wood, M.ice, M.glass, M.wall, M.grate, M.goo, M.shield1, M.shield2, M.shield3, M.shield4]],
+  ['Ciecze', [M.water, M.oil, M.soap, M.lava, M.mercury, M.acid, M.refrigLiquid, M.diesel, M.glow, M.rsst]],
+  ['Stałe', [M.rock, M.wood, M.ice, M.glass, M.wall, M.grate, M.goo, M.rsss, M.shield1, M.shield2, M.shield3, M.shield4]],
   ['Gazy i ogień', [M.steam, M.smoke, M.fire, M.hydrogen, M.oilVapour, M.caustic, M.refrigGas, M.anar, M.gas]],
-  ['Elektryczność', [M.metal, M.battery, M.heater, M.insulator, M.switch, M.wire, M.tesc, M.lcrv]],
+  ['Elektryczność', [M.metal, M.battery, M.heater, M.insulator, M.switch, M.wire, M.tesc, M.lcrv, M.hswc, M.inst, M.dlay]],
   ['Glina i minerały', [M.clay, M.paste, M.pressedPaste, M.brick, M.ceramic, M.quartz, M.quartzDust, M.shards, M.cement, M.concrete, M.diamond]],
   ['Woda i sorbenty', [M.sponge, M.gel, M.distilled, M.brine, M.soda, M.co2, M.dryIce]],
   ['Przemiany fazowe', [M.wax, M.meltedWax, M.snow, M.rime, M.fog, M.liquidNitrogen, M.solidNitrogen, M.nitrogen, M.liquidOxygen, M.freezePowder]],
   ['Rośliny', [M.seed, M.plant, M.vine, M.soil, M.sawdust, M.oxygen, M.yeast, M.deadYeast]],
   ['Metale i optyka', [M.iron, M.rust, M.filings, M.gold, M.ntc, M.ptc, M.lamp, M.filter, M.photocell, M.ttan]],
   ['Hutnictwo', [M.tungsten, M.tungstenGrit, M.platinum, M.silicon, M.pSilicon, M.nSilicon, M.coal, M.crushedCoal, M.nobleGas, M.gunpowder, M.thermite, M.lithium, M.magnesium, M.uranium, M.fusePowder, M.firework, M.fsep, M.ignt, M.rubidium, M.liquidRubidium]],
-  ['Komponenty i pola', [M.gravWall, M.gravPump, M.pump, M.forceEmitter, M.tempSensor, M.pressureSensor, M.vsns, M.lsns, M.dtec, M.ldtc, M.cloner, M.bcln, M.drain, M.piston, M.frame, M.pipe, M.acel, M.dcel, M.conv, M.stor]],
+  ['Komponenty i pola', [M.gravWall, M.gravPump, M.pump, M.forceEmitter, M.tempSensor, M.pressureSensor, M.vsns, M.lsns, M.dtec, M.ldtc, M.cloner, M.bcln, M.drain, M.piston, M.frame, M.pipe, M.acel, M.dcel, M.conv, M.stor, M.pvod, M.rpel]],
   ['Wybuchy', [M.tnt, M.bomb, M.gravityBomb, M.demolish, M.nitro, M.c4, M.c5, M.calmFlame, M.thdr]],
   ['Promienie', [M.rayEmitter, M.rayPoint, M.particleRay, M.dupRay]],
-  ['Jądro', [M.neutron, M.deuterium, M.antiMatter, M.isotopeZ, M.plutonium, M.vibr, M.sing, M.warp, M.polo]],
+  ['Jądro', [M.neutron, M.deuterium, M.antiMatter, M.isotopeZ, M.iszs, M.plutonium, M.vibr, M.sing, M.warp, M.polo]],
 ];
 
 interface Definition {
@@ -370,6 +372,22 @@ export const materials: Definition[] = [
     colors: ['#055205', '#077d07', '#0aab0a', '#3ddc3d'], info: 'Pole konwersji: podsłuchuje ostatni ważny typ sąsiada (bez klonów i konwertérów) i potem co krok zamienia wszystkich sąsiadów w promieniu 1 na ten typ, zachowując temperaturę. Diament jest odporny — jak PT_DMND u źródła. TPT CONV.' },
   { name: 'Magazyn', phase: 'solid', density: 12, conduct: 0, temperature: 20,
     colors: ['#286f6f', '#3aa5a5', '#50dfdf', '#8aecec'], info: 'Solid, który chowa jedną cząstkę: łapie pierwszy niestały gość w promieniu 2 (typ do content, ciepło do latent, gość znika), a żywy krzem P w promieniu 2 wypuszcza gościa w pustą komórkę obok, z dziesięciokrokowym chłodzeniem. Źródło kopiuje też życie i ctype gościa — komórka magazynu nie ma na to miejsca; rury nie piją solidów. TPT STOR.' },
+  { name: 'Przełącznik cieplny', phase: 'solid', density: 12, conduct: .63, temperature: 20,
+    colors: ['#1d0505', '#2d0808', '#3b0a0a', '#5c1414'], info: 'Przewodnik ciepła, który działa tylko gdy jest aktywny: nieaktywny jest idealnym izolatorem (źródłowe IsHeatInsulator), a żywy krzem P obok włącza cały klaster — krzem N wyłącza. Aktywny przewodzi ciepło jak źródłowe 251. TPT HSWC.' },
+  { name: 'Natychmiastowy przewód', phase: 'solid', density: 12, conduct: .63, temperature: 20,
+    colors: ['#20201c', '#30302b', '#404039', '#5c5c52'], info: 'Przewodnik, który przewodzi natychmiast — w Pyre każdy przewodnik przewodzi natychmiast, więc to uczciwy port: materiał plus tabela przewodników, a semantyka „ładuj i zabieraj" (PSCN/NSCN) już mieszka w bramach krzemu. TPT INST.' },
+  { name: 'Opóźnik', phase: 'solid', density: 12, conduct: 0, temperature: 4,
+    colors: ['#3a1a48', '#57286b', '#753590', '#9a5cc0'], info: 'Przekaźnik z opóźnieniem od temperatury: żywy krzem P obok-startuje odliczanie równe jego własnej temperaturze w stopniach (minimum 1 °C), a gdy się skończy, żywy krzem N obok wypuszcza impuls do linii — iskrę źródła czyta jednokierunkowy czujnik Pyre. Synchronizacja łańcucha między opóźnikami była splataniem impulsów TPT; w Pyre łańcuchy robią przewody. TPT DLAY.' },
+  { name: 'Stały izotop Z', phase: 'solid', density: 12, conduct: .63, temperature: -133.15,
+    colors: ['#331044', '#4d1866', '#662089', '#8c3ac0'], info: 'Zamrożony izotop, który rozpada się w światło: pod zasysaniem (ujemne ciśnienie) ma szansę 1/200 × (−4·pv)/1000 na krok, by rozpaść się w błysk — u nas plazmę, bo Pyre nie ma cząstek światła, jak już zrobił to izotop Z. Przy ciśnieniu dodanim jest stabilny. Ogrzany powyżej 26,85 °C topi się z powrotem w izotop Z. TPT ISZS.' },
+  { name: 'Zasilona otchłań', phase: 'solid', density: 12, conduct: .63, temperature: 20,
+    colors: ['#3c1010', '#5a1818', '#792020', '#a33232'], info: 'Otchłań, która działa tylko gdy jest aktywowana: żywy krzem P obok włącza klaster, aktywna otchłań pożera każdego niestałego sąsiada w promieniu 1; krzem N wyłącza. Źródło pożera cząstki wpadające do środka; siatka pożera wszystko, czego dotknie. TPT PVOD.' },
+  { name: 'Oddalacz', phase: 'solid', density: 12, conduct: 0, temperature: 20,
+    colors: ['#4d6600', '#6b8f00', '#99cc00', '#bce85c'], info: 'Pole zależne od temperatury: co krok losuje jedenaście komórek w promieniu 10 i każdy niestały pędzi od niego — o (temp)/10 na oś — albo do niego, gdy jest zimny. Filtr ctype źródła nie ma tu pędzla; Pyre odpycha wszystko. TPT RPEL.' },
+  { name: 'Stężony opór', phase: 'solid', density: 12, conduct: .325, temperature: 20,
+    colors: ['#621b13', '#93281d', '#c43626', '#e06a55'], info: 'Stężony opór: blokuje ciśnienie jak każdy szczelny solid i izoluje prąd (nie ma go w tabeli przewodników), ale neutron upłynnia go z powrotem w opór i sam przy tym ginie. Przepisywanie ctype z klonów było splataniem TPT i tu go nie ma. TPT RSSS.' },
+  { name: 'Opór', phase: 'liquid', density: 1.3, conduct: .14, temperature: 40,
+    colors: ['#7c2d24', '#b84438', '#f95b49', '#ffa08f'], info: 'Przewodząca ciecz oporu: przechodzi przez nią światło (PROP_PHOTPASS), a neutron nie jest jej wrogiem tylko twórcą — stężony opór topi się w nią; iskra ją niszczy, jak mówi źródło. Droga stałości od fotonów czeka na fotony, których Pyre nie ma. TPT RSST.' },
 ];
 
 // Bilingual surface: the Polish literals above become live getters that answer
