@@ -60,6 +60,27 @@ export const capacity = Float32Array.from(materials, (_, k) => {
   return 1;
 });
 
+/**
+ * TPT's per-element Diffusion, read off master's element files: the random
+ * walk a gas takes through still air. WTRV (steam) 0.75, FOG 0.99, HYGN 3,
+ * OXYG 3, CO2 1, PLSM 0.3, GAS (oil vapour) 0.75; smoke and fire carry 0 and
+ * move on wind and buoyancy alone. Nitrogen and the noble gas have no master
+ * counterpart and stay at 0; Pyre's own grains (spark, neutron, antimatter)
+ * are not gases TPT diffuses.
+ */
+export const diffusion = Float32Array.from(materials, (_, k) => {
+  switch (k) {
+    case M.steam: return .75;
+    case M.fog: return .99;
+    case M.hydrogen: return 3;
+    case M.oxygen: return 3;
+    case M.co2: return 1;
+    case M.plasma: return .3;
+    case M.oilVapour: return .75;
+    default: return 0;
+  }
+});
+
 // Gleba chłonie wodę jak gąbka — tyle że mniej: to luźna próchnica, nie gąbka.
 export const porous = (k: number) => POROUS[k] === 1;
 export const poreLimit = (k: number) => (k === M.sponge ? 12 : k === M.soil ? 6 : 8);

@@ -84,6 +84,26 @@ remains. Temperatures quoted in °C (TPT source is Kelvin: subtract 273.15).
   temperature table rains WTRV without asking for a cold neighbour. Before,
   Pyre's steam at 60 °C in 55 °C air sat in the room forever; TPT's condenses
   on temperature alone below 97.85 °C.
+- Gases now diffuse: every gas carries TPT's per-element `Diffusion`
+  coefficient (WTRV .75, FOG .99, HYGN 3, OXYG 3, CO2 1, PLSM .3, GAS .75;
+  SMKE and FIRE are 0 and hold their shape on wind and buoyancy alone), and
+  each step takes a uniform sideways kick of ±d — the source kicks vx and vy
+  alike, but buoyancy owns Pyre's vertical, so the kick lands on the drift.
+  The golden hashes moved on the three gas scenes (boil, gas-heat, fire) and
+  nowhere else; the baseline was rebased. This exposed a real engine race: a
+  fuel whose ignition was queued could be density-swapped out from under its
+  own flame before the queue applied (the lithium test lost its ignition
+  twice to bubbling water), so a queued cell is now held against swaps for
+  the rest of the step — "a fuel that just caught stays put" finally holds.
+- The two-stage steam (invisible vapour then visible steam) that was briefly
+  prototyped does not exist in TPT master and was reverted before shipping:
+  WTRV *is* the steam ("Steam. Produced from hot water."), the `ST` in its
+  `LowTemperatureTransition` is TransitionConstants.h's sentinel for
+  "handles its own transition", and the source's special code rains WTRV
+  straight to DSTW, or RIME below 0 °C. Pyre's single Para is the WTRV.
+  Where TPT's rain is always distilled, Pyre's keeps the source liquid's
+  identity through the cycle and purifies through the salt rule instead —
+  the same separation, different bookkeeping.
 
 ## Mechanics: where the models differ, not the behaviours
 
@@ -91,8 +111,10 @@ Pyre and TPT solve motion with different mathematics that agree on outcomes:
 
 - **Motion**: TPT carries sub-cell velocity (vx/vy, advection, air drag,
   loss, diffusion, collision per element); Pyre moves whole cells by
-  probability (mobility per material, canMove vetoes, drift/fall as velocity).
-  A grain piles into the same slope in both; the path inside a pile differs.
+  probability (mobility per material, canMove vetoes, drift/fall as
+  velocity) and now kicks its gases sideways by TPT's Diffusion coefficient
+  every step, so a puff wanders into still air in both. A grain piles into
+  the same slope in both; the path inside a pile differs.
 - **Buoyancy**: TPT gives every element a constant Gravity (fire −0.1, light
   gases negative); Pyre derives rise and fall from density against the air.
   Fire rises in both; a hydrogen bubble levels out at the same height.
