@@ -25,13 +25,16 @@ export const DEFAULT_SETTINGS: Readonly<SimSettings> = Object.freeze({
   gravity: 'down', edges: 'wall', air: 'on', ambient: 20, tempo: 1,
 });
 
-// Radial and custom gravity and the looping edge need the engine to stop
-// assuming that "down" is i + width (movement, column load, liquid levels),
-// so they are listed for the UI but not accepted yet.
+// Radial gravity is in: its "down" is a unit vector towards the world's
+// centre, projected onto weight, ember fall and gas buoyancy, with the
+// vertical-only machinery (column load, liquid levels) standing down. Custom
+// gravity and the looping edge still need the engine to stop assuming that
+// "down" is i + width everywhere (movement, contact phase), so they are
+// listed for the UI but not accepted yet.
 export const GRAVITY_MODES: readonly GravityMode[] = ['down', 'off', 'radial', 'custom'];
 export const EDGE_MODES: readonly EdgeMode[] = ['wall', 'void', 'loop'];
 export const AIR_MODES: readonly AirMode[] = ['on', 'no-pressure', 'no-velocity', 'off', 'frozen'];
-export const SUPPORTED_GRAVITY: readonly GravityMode[] = ['down', 'off'];
+export const SUPPORTED_GRAVITY: readonly GravityMode[] = ['down', 'off', 'radial'];
 export const SUPPORTED_EDGES: readonly EdgeMode[] = ['wall', 'void'];
 export const TEMPOS: readonly number[] = [.25, .5, 1, 2, 4];
 export const AMBIENT_RANGE: readonly [number, number] = [-50, 200];

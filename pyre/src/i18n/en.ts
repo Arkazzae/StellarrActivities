@@ -117,6 +117,7 @@ export const en: Strings = {
     down: 'Downward', downHint: 'Everything falls toward the bottom of the chamber.',
     none: 'None', noneHint: 'Weightlessness: grains and liquids stay where you put them.',
     radial: 'Radial',
+    radialHint: 'Everything falls toward the middle of the chamber: mass piles up there and gas escapes outward.',
     custom: 'Custom', customHint: 'Not available yet: motion and liquid levels assume down is the chamber floor.',
     vacuum: 'Vacuum', vacuumHint: 'A particle leaving the chamber disappears, and the edges bleed off pressure and heat.',
     wall: 'Wall', wallHint: 'Particles stop at the chamber edge.',

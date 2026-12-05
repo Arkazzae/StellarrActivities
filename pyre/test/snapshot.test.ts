@@ -173,10 +173,13 @@ test('settings drive the engine: weightless sand, open edges, still air, warm am
   advance(warm, 400);
   assert.ok(warm.air.heat[0] > 40, `the top air warms towards 80 °C (${warm.air.heat[0].toFixed(1)})`);
   // Unsupported modes keep the current value; scenes start from defaults.
-  warm.configure({ gravity: 'radial' as never, edges: 'loop' as never, tempo: 7 });
-  assert.equal(warm.settings.gravity, 'down');
+  // Radial gravity is in; custom gravity and the looping edge are not yet.
+  warm.configure({ gravity: 'radial', edges: 'loop' as never, tempo: 7 });
+  assert.equal(warm.settings.gravity, 'radial');
   assert.equal(warm.settings.edges, 'wall');
   assert.equal(warm.settings.tempo, 1);
+  warm.configure({ gravity: 'custom' as never });
+  assert.equal(warm.settings.gravity, 'radial', 'custom still keeps the current value');
   loadScene(warm, 'empty');
   assert.deepEqual(warm.settings, DEFAULT_SETTINGS);
   assert.ok(materials.length > 0);
