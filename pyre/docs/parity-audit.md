@@ -52,9 +52,13 @@ remains. Temperatures quoted in °C (TPT source is Kelvin: subtract 273.15).
    catch, and matter TPT never lists as flammable keeps its one-cell touch.
    What stays Pyre's: the direct `HighTemp` thresholds per rule (wood 245 vs
    TPT's 600) are Pyre's balance, not the source's.
-2. **Lava pressure transmutation bands**: TPT's LAVA ctype reads pv across
-   −200…≥100 for gold/quartz/titanium/uranium paths; Pyre has the quartz/gold
-   story but not the full band table.
+2. ~~Lava pressure transmutation bands~~ — **closed**: the >10 roll now grows
+   TPT's whole ore table (gold, quartz, uranium, tungsten, iron) out of rock
+   melt under the heaviest pressure. TPT's titanium and broken-metal paths
+   have no Pyre counterpart and stay out; its −200 platinum path sits far
+   below Pyre's −12 pressure floor and is unreachable by construction. The
+   source's finer sub-bands (≤50 / ≤75 / ≤100) collapse into the one roll on
+   Pyre's ad hoc pressure scale, noted in the rule's comment.
 3. ~~Ignition radius 2~~ — closed with (1).
 4. **GEL stickiness**: TPT couples gel velocity to neighbours (viscous motion
    scaling with saturation); Pyre models gel by mobility only.
