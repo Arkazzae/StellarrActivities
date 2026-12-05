@@ -36,6 +36,8 @@ export const M = {
   thdr: 131, warp: 132, bcln: 133, fsep: 134,
   vsns: 135, lsns: 136, dtec: 137, ldtc: 138, tesc: 139,
   lcrv: 140, acel: 141, soap: 142,
+  dcel: 143, ignt: 144, rubidium: 145, liquidRubidium: 146,
+  polo: 147, anar: 148, stone: 149, ttan: 150,
 } as const;
 export type Material = typeof M[keyof typeof M];
 export type Phase = 'empty' | 'powder' | 'liquid' | 'solid' | 'gas';
@@ -47,21 +49,21 @@ export type Tool = 'draw' | 'erase' | 'heat' | 'cool' | 'wind' | 'spark' | 'fill
 // except the empty vacuum and reaction-born plasma must appear here exactly
 // once.
 export const paletteGroups: readonly [string, readonly Material[]][] = [
-  ['Sypkie', [M.sand, M.gravel, M.salt, M.dust, M.ash, M.antiPowder]],
+  ['Sypkie', [M.sand, M.gravel, M.salt, M.dust, M.ash, M.antiPowder, M.stone]],
   ['Ciecze', [M.water, M.oil, M.soap, M.lava, M.mercury, M.acid, M.refrigLiquid, M.diesel]],
   ['Stałe', [M.rock, M.wood, M.ice, M.glass, M.wall, M.grate, M.goo, M.shield1, M.shield2, M.shield3, M.shield4]],
-  ['Gazy i ogień', [M.steam, M.smoke, M.fire, M.hydrogen, M.oilVapour, M.caustic, M.refrigGas]],
+  ['Gazy i ogień', [M.steam, M.smoke, M.fire, M.hydrogen, M.oilVapour, M.caustic, M.refrigGas, M.anar]],
   ['Elektryczność', [M.metal, M.battery, M.heater, M.insulator, M.switch, M.wire, M.tesc, M.lcrv]],
   ['Glina i minerały', [M.clay, M.paste, M.pressedPaste, M.brick, M.ceramic, M.quartz, M.quartzDust, M.shards, M.cement, M.concrete, M.diamond]],
   ['Woda i sorbenty', [M.sponge, M.gel, M.distilled, M.brine, M.soda, M.co2, M.dryIce]],
   ['Przemiany fazowe', [M.wax, M.meltedWax, M.snow, M.rime, M.fog, M.liquidNitrogen, M.solidNitrogen, M.nitrogen, M.liquidOxygen, M.freezePowder]],
   ['Rośliny', [M.seed, M.plant, M.vine, M.soil, M.sawdust, M.oxygen, M.yeast, M.deadYeast]],
-  ['Metale i optyka', [M.iron, M.rust, M.filings, M.gold, M.ntc, M.ptc, M.lamp, M.filter, M.photocell]],
-  ['Hutnictwo', [M.tungsten, M.tungstenGrit, M.platinum, M.silicon, M.pSilicon, M.nSilicon, M.coal, M.crushedCoal, M.nobleGas, M.gunpowder, M.thermite, M.lithium, M.magnesium, M.uranium, M.fusePowder, M.firework, M.fsep]],
-  ['Komponenty i pola', [M.gravWall, M.gravPump, M.pump, M.forceEmitter, M.tempSensor, M.pressureSensor, M.vsns, M.lsns, M.dtec, M.ldtc, M.cloner, M.bcln, M.drain, M.piston, M.frame, M.pipe, M.acel]],
+  ['Metale i optyka', [M.iron, M.rust, M.filings, M.gold, M.ntc, M.ptc, M.lamp, M.filter, M.photocell, M.ttan]],
+  ['Hutnictwo', [M.tungsten, M.tungstenGrit, M.platinum, M.silicon, M.pSilicon, M.nSilicon, M.coal, M.crushedCoal, M.nobleGas, M.gunpowder, M.thermite, M.lithium, M.magnesium, M.uranium, M.fusePowder, M.firework, M.fsep, M.ignt, M.rubidium, M.liquidRubidium]],
+  ['Komponenty i pola', [M.gravWall, M.gravPump, M.pump, M.forceEmitter, M.tempSensor, M.pressureSensor, M.vsns, M.lsns, M.dtec, M.ldtc, M.cloner, M.bcln, M.drain, M.piston, M.frame, M.pipe, M.acel, M.dcel]],
   ['Wybuchy', [M.tnt, M.bomb, M.gravityBomb, M.demolish, M.nitro, M.c4, M.c5, M.calmFlame, M.thdr]],
   ['Promienie', [M.rayEmitter, M.rayPoint, M.particleRay, M.dupRay]],
-  ['Jądro', [M.neutron, M.deuterium, M.antiMatter, M.isotopeZ, M.plutonium, M.vibr, M.sing, M.warp]],
+  ['Jądro', [M.neutron, M.deuterium, M.antiMatter, M.isotopeZ, M.plutonium, M.vibr, M.sing, M.warp, M.polo]],
 ];
 
 interface Definition {
@@ -341,6 +343,22 @@ export const materials: Definition[] = [
     colors: ['#004d66', '#007399', '#0099cc', '#40c2e8'], info: 'Przyspiesza sąsiadów: każdy niestały proch, ciecz lub gaz na cztery strony mnoży swój pęd przez 1,1 co krok — źródłowa stała; ścieżka life-owa do 11× niczym w źródle nie jest karmiona. W Pyre pęd żyje w drift/fall, a pass ruchu przycina obie wartości, więc reguła tylko mnoży. TPT ACEL.' },
   { name: 'Mydło', phase: 'liquid', density: 1.5, conduct: .07, temperature: 18,
     colors: ['#9c9c82', '#c2c2a8', '#dcdcc4', '#f5f5dc'], info: 'Lejąca się pianą ciecz: ciśnienie |pv| > 0,25 (TPT: 0,5) zamienia ją w bąbel z licznikiem dziesięciu, a bąbel unosi się w górę — komórkę na krok — dopóki jest cieplejszy niż −25 °C i ma sąsiada w pianie; samotliwy bąbel po odliczeniu topi się z powrotem w mydło. Z olejem w promieniu 2 dzieli pęd — źródłowa pianka mydło+olej. Nie ma w Pyre kolorów deco ani wirusów, które mydło prało. TPT SOAP.' },
+  { name: 'Hamulec', phase: 'solid', density: 12, conduct: .63, temperature: 20,
+    colors: ['#4d6600', '#6b8f00', '#99cc00', '#bce85c'], info: 'Lustrzane odbicie akceleratora: każdy niestały sąsiad na cztery strony mnoży swój pęd przez 1/1,1 co krok — stała źródła, bo ścieżka life-owa niczym nie jest karmiona. Piasek w jego sąsiedztwie spada wolniej. TPT DCEL.' },
+  { name: 'Lont zapłonowy', phase: 'solid', density: 12, conduct: .22, temperature: 20,
+    colors: ['#605828', '#8f8240', '#c0b050', '#e0d494'], info: 'Powolny sznur zapłonowy: ogień, plazma, iskra albo piorun w promieniu 1 go zapala (licznik trzech); paliąc się, co krok z szansą 2/3 pluje iskrą (temperatura +400), a z szansą 1/3 ogniem, po czym odlicza; przy jedynce zapala kolejny lont szeregu, a na zerze wyparowuje bez śladu. TPT IGNT.' },
+  { name: 'Rubid', phase: 'solid', density: 12, conduct: .6, temperature: 20,
+    colors: ['#666666', '#999999', '#cccccc', '#e6e6e6'], info: 'Metal, który boi się nawet zimnej wody: topi się w ciekły rubid powyżej 38,85 °C, a woda cieplejsza niż 12 °C w promieniu 1 zamienia się w ogień z szansą 1/100 na krok. Każdy płomień zapala go natychmiast — Flammable 1000. TPT RBDM.' },
+  { name: 'Ciekły rubid', phase: 'liquid', density: 2, conduct: .425, temperature: 45,
+    colors: ['#555555', '#808080', '#aaaaaa', '#d0d0d0'], info: 'Rubid w stanie płynnym: rodzi się przy 45 °C, zamarza z powrotem w metal poniżej 37,85 °C i płonie ogniem powyżej 687,85 °C. Błysk wody ma identyczny jak metal. TPT LRBD.' },
+  { name: 'Polon', phase: 'powder', density: 8, conduct: .63, temperature: 115,
+    colors: ['#283018', '#3a4824', '#506030', '#77904f'], info: 'Skrajnie promieniotwórczy: sam grzeje się do swej temperatury narodzin 115 °C i z szansą 1/10000 na krok rozpada się w neutron — najwyżej pięć razy, z piętnastokrokowym chłodzeniem — mieszając temperatury jak (t+620)/2; topi się w lawę powyżej 253,8 °C. Źródło do kolejnych rozpadów wymaga fotonów, a do drogi na pluton protonów; Pyre ich nie ma, więc rozpad płynie sam aż do limitu. TPT POLO.' },
+  { name: 'Pył przeciwlotniczy', phase: 'gas', density: .05, conduct: .175, temperature: 20,
+    colors: ['#b8b8aa', '#d8d8ca', '#f2f2e4', '#ffffee'], info: 'Bardzo lekki pył, który grawitacji nie słucha: unosi się jak najlżejszy gaz i nie rozprasza się (dyfuzja zerowa, jak w źródle). Pali się zimno zamiast gorąco: zimny płomień w promieniu 1 zamienia go z szansą 1/4 na krok w zimny płomień — oba w zerze bezwzględnym, a komora traci 0,25 ciśnienia. TPT ANAR.' },
+  { name: 'Kamień', phase: 'powder', density: 8, conduct: .375, temperature: 20,
+    colors: ['#505050', '#737373', '#a0a0a0', '#cccccc'], info: 'Ciężki, topliwy kamień: sypie się jak żwir i topi w lawę powyżej 709,85 °C. Bliźniak skały z innego świata — w TPT to dwa różne materiały. TPT STNE.' },
+  { name: 'Tytan', phase: 'solid', density: 12, conduct: .63, temperature: 20,
+    colors: ['#484848', '#6e6e6e', '#909090', '#bcbcbc'], info: 'Metal o wysokim punkcie topnienia — 1667,85 °C, dopiero wtedy lawa — twardy na kwas (48), dobry przewodnik; zamyka komorę jak każdy solid. Ostatnie osiemset stopni rozżarza się jak źródłowe PROP_HOT_GLOW. TPT TTAN.' },
 ];
 
 // Bilingual surface: the Polish literals above become live getters that answer
