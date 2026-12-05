@@ -69,6 +69,14 @@ test('gel pulls its own velocity toward the gel beside it', () => {
   assert.ok(w.drift[4 * 8 + 3] < 2, 'and gives a little of its own speed');
 });
 
+test('saturated steam rains out on its own, without a cold touch', () => {
+  const w = new World(24, 24);
+  w.air.heat.fill(55);
+  for (let x = 8; x < 16; x++) w.set(12 * 24 + x, M.steam, 60);
+  for (let n = 0; n < 8; n++) w.step();
+  assert.ok(count(w, M.water) > 0, 'the cloud condenses in warm saturated air');
+});
+
 test('flammables catch from a flame at TPT\'s roll, not at a touch', () => {
   const w = new World(32, 32);
   for (let x = 8; x < 24; x++) w.set(16 * 32 + x, M.wood);
