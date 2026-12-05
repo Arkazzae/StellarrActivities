@@ -41,6 +41,23 @@ test('the sponge drinks up to |pv| 3 and spills past it', () => {
   assert.equal(heavy.content[12 * 24 + 12], 0, 'past three it holds nothing');
 });
 
+test('the heaviest pressure grows uranium, tungsten and iron out of rock melt', () => {
+  const W = 100;
+  const w = new World(W, 10);
+  for (let y = 2; y < 8; y++) for (let x = 0; x < W; x++) w.set(y * W + x, M.lava, 1800);
+  w.air.pressure.fill(11);
+  // The air relaxes pressure towards the ambient every step; the test holds
+  // the heavy head of air up the way a sealed, pumped chamber would.
+  for (let n = 0; n < 2000; n++) { w.air.pressure.fill(11); w.step(); }
+  let ore = 0;
+  for (let i = 0; i < w.kind.length; i++) {
+    const k = w.kind[i], m = w.meltProduct[i];
+    if (k === M.uranium || k === M.tungsten || k === M.iron ||
+        m === M.uranium || m === M.tungsten || m === M.iron) ore++;
+  }
+  assert.ok(ore > 0, 'the ore table grew under the pressure');
+});
+
 test('flammables catch from a flame at TPT\'s roll, not at a touch', () => {
   const w = new World(32, 32);
   for (let x = 8; x < 24; x++) w.set(16 * 32 + x, M.wood);
