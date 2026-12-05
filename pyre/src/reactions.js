@@ -1650,6 +1650,31 @@ rules[M.fsep] = (w, i) => {
   }
 };
 
+// TPT's tesla coil: PROP_CONDUCTS, so a pulse flows into it like any wire
+// load, and while the pulse holds it rains lightning through its open
+// neighbours — the source's LIGH, two cells beyond an empty cell at
+// distance one, on one chance in tmp²/20+6 where tmp is the voltage painted
+// into the coil. Pyre's brush carries no value, so the coil runs at a fixed
+// one in twenty-five, and its bolts are THDR, which fall at 9000 °C and die
+// on contact, as THDR does.
+rules[M.tesc] = (w, i) => {
+  if (w.chargeUntil[i] <= w.tick) return;
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      if (w.kind[ny * W + nx]) continue; // only through an open neighbour
+      if (w.random() >= 1 / 25) continue;
+      const ex = x + dx * 2, ey = y + dy * 2;
+      if (ex < 0 || ey < 0 || ex >= W || ey >= H) continue;
+      const e = ey * W + ex;
+      if (!w.kind[e]) w.set(e, M.thdr);
+    }
+  }
+};
+
 // TPT's mercury: the liquid metal whose volume changes with temperature.
 // Every drop carries a condensed-volume count; cold mercury holds more of it
 // (the source's maxtmp = 10000/(T+1) − 1 over kelvin) and soaks its

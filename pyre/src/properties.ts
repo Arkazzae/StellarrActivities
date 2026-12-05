@@ -11,7 +11,7 @@ export const noDisplace = new Set<number>([M.gel]);
 // distilled water insulates.
 const conductors = new Set<number>([M.metal, M.heater, M.brine, M.water, M.soda, M.iron, M.rust, M.filings, M.gold, M.lamp,
   M.tungsten, M.tungstenGrit, M.platinum, M.silicon, M.pSilicon, M.nSilicon, M.nobleGas,
-  M.wire, M.photocell, M.forceEmitter, M.tempSensor, M.pressureSensor, M.mercury]);
+  M.wire, M.photocell, M.forceEmitter, M.tempSensor, M.pressureSensor, M.mercury, M.tesc]);
 // Materials an electric pulse lights up even though they are not conductors.
 // Not hydrogen: TPT's H2 (Flammable 0) takes fire only from a flame, plasma
 // or lava, so a pulse through wet wiring never sets off its bubbles.
@@ -201,6 +201,7 @@ const acidVulnIds: number[] = [
   M.shield1, M.shield2, M.shield3, M.shield4,
   M.goo, M.vibr, M.sing,
   M.warp, M.bcln, M.fsep,
+  M.vsns, M.lsns, M.dtec, M.ldtc, M.tesc,
 ];
 const acidVulnValues = [
   1, 1, 1, 20, 5, 2, 1, 16, 20, 4,
@@ -219,6 +220,7 @@ const acidVulnValues = [
   1, 1, 1, 1,
   12, 0, 0,
   30, 12, 27,
+  1, 1, 1, 0, 1,
 ];
 export const acidVuln = Uint16Array.from(materials, (_, k) => {
   const at = acidVulnIds.indexOf(k);
