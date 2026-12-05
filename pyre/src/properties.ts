@@ -79,6 +79,7 @@ export const diffusion = Float32Array.from(materials, (_, k) => {
     case M.co2: return 1;
     case M.plasma: return .3;
     case M.oilVapour: return .75;
+    case M.gas: return .75;
     case M.refrigGas: return 1.3;
     default: return 0;
   }
@@ -171,8 +172,8 @@ export const glowsHot = (k: number) => HOT_GLOW[k] === 1;
 // Flammable values for the materials it lists.
 export const FLAME = Uint8Array.from(materials, (_, k) => k === M.fire || k === M.plasma || k === M.lava || k === M.spark ? 1 : 0);
 export const LAVA_LIGHTS = 400;
-const flammableIds: number[] = [M.wood, M.oil, M.plant, M.sponge, M.gunpowder, M.dust, M.oilVapour, M.nitro, M.c4, M.acid, M.diesel, M.rubidium, M.liquidRubidium];
-const flammableValues = [20, 20, 20, 20, 600, 10, 600, 1000, 1000, 40, 2, 1000, 1000];
+const flammableIds: number[] = [M.wood, M.oil, M.plant, M.sponge, M.gunpowder, M.dust, M.oilVapour, M.nitro, M.c4, M.acid, M.diesel, M.rubidium, M.liquidRubidium, M.gas, M.grav];
+const flammableValues = [20, 20, 20, 20, 600, 10, 600, 1000, 1000, 40, 2, 1000, 1000, 600, 10];
 // Uint16, not Uint8: the source's Flammable reaches 1000 for the pressure
 // sensitive charges, and a byte silently wrapped gunpowder's and oil vapour's
 // 600 down to 88 — the source's own numbers, now kept whole.
@@ -213,6 +214,7 @@ const acidVulnIds: number[] = [
   M.vsns, M.lsns, M.dtec, M.ldtc, M.tesc,
   M.lcrv, M.acel, M.soap,
   M.dcel, M.ignt, M.rubidium, M.liquidRubidium, M.polo, M.anar, M.stone, M.ttan,
+  M.gas, M.glow, M.grav, M.conv, M.stor,
 ];
 const acidVulnValues = [
   1, 1, 1, 20, 5, 2, 1, 16, 20, 4,
@@ -235,6 +237,7 @@ const acidVulnValues = [
   1, 1,
   19,
   1, 1, 1, 2, 0, 29, 1, 48,
+  1, 2, 30, 1, 1,
 ];
 export const acidVuln = Uint16Array.from(materials, (_, k) => {
   const at = acidVulnIds.indexOf(k);

@@ -204,6 +204,40 @@ scale with proportionally mapped thresholds.
   the 195 menu elements — driven by a bespoke global pass in Simulation.cpp
   over its own 9×9 rule table, with a partner (LOLZ) Pyre does not know;
   porting it would be porting a private physics, not a menu material.
+- The second gap batch, five materials: GAS, GLOW, GRAV, CONV and STOR
+  are in. GAS is the quick-spreading flammable at the oil vapour's own 600:
+  pressure past 3 — the source's 6.0 halved — liquefies it into oil, and
+  its 573 K, 299.85 °C transition lights it the way the source's does; the
+  kindle roll and the transition are one call, and the lesson of the batch
+  is that a flammable table entry only works when the material's own rule
+  calls kindles — the table is consulted, not walked. GLOW is the liquid
+  that gives water its nucleus: one step in four hundred a water neighbour
+  turns to deuterium of the concentration ten and the glow is spent doing
+  it; the gel-to-resist half waits for a resist that is not in Pyre, and
+  the glow itself — the source's ctype of pressure times sixteen feeding
+  its graphics — has no ambient-emission hook in Pyre's ray-based light, so
+  the liquid is ported for its chemistry and left dark. GRAV is the very
+  light powder whose colour answers to velocity: the source animates RGB
+  channels against vx with a tick oscillation, Pyre paints the shade from
+  the speed's magnitude — dark at rest, brighter the faster it moves — with
+  the 48-step life flag on the source's one-in-512 roll, and the Flammable
+  10 riding the kindle call; Pyre's powders settle where the source's
+  weightless dust drifts, per-material gravity having nothing to ride.
+  CONV is the conversion field: it learns the last valid neighbour type in
+  scan order — the source's loop overwrites without breaking, so a test
+  must give it a sole teacher — and then turns every neighbour within
+  radius one into that type, in place, keeping the temperature, with
+  diamond exempt exactly as PT_DMND is. STOR is the one-particle storage:
+  it catches the first unstuck guest within radius two — type into
+  content, heat into latent — and a live krzem P within two releases it
+  into an empty cell of the 3×3 behind a ten-step cooldown; the source's
+  full-state copy (life, ctype) has no room in the storage cell, and the
+  pipe never drinks a solid. Two audit notes: VENT turned out to be the
+  renamed white hole in master — WHOL.cpp's constructor registers
+  Name = "VENT" while its behaviour is the Newtonian ANAR-eater of
+  Simulation.cpp — so it joins the gravity trio's skip; and BASE waits for
+  its own stage, tangled in the BOYL and breakable-metal ecosystem its
+  concentration, boiling and rusting branches all lean on.
 - The first gap batch, eight materials: DCEL, IGNT, RBDM, LRBD, POLO,
   ANAR, STNE and TTAN are in. DCEL is the accelerator's mirror — the four
   orthogonal unstuck neighbours by one over one and a tenth a step, the
@@ -561,13 +595,15 @@ lands, so it stays open there.
    Newtonian-gravity trio (BHOL, GRVT, WHOL — they want a gravity mode
    Pyre does not have, like the fan walls) and the stickmen NPCs (STKM,
    STK2, FIGH — "don't kill him" easter eggs outside the sandbox). The
-   portable remainder, in rough order of easiness: GAS, GLOW, GRAV, CONV,
-   BASE, VENT, STOR, HSWC, INST, DLAY, ISZS, the PRTI/PRTO/WIFI
-   portal-and-wireless trio, PVOD, RPEL, RSSS, RSST, EMP, ETRD, TRON,
-   WWLD, INVS and VIRS should Pyre ever grow a virus concept. PROT is
-   deferred with the energy cluster: its update reaches into sparks,
-   deuterium implosions, powered crystals and exotic matter, and wants a
-   stage of its own. Covered by equivalents and mappings:
+   portable remainder, in rough order of easiness: HSWC, INST, DLAY, ISZS,
+   the PRTI/PRTO/WIFI portal-and-wireless trio, PVOD, RPEL, RSSS, RSST,
+   EMP, ETRD, TRON, WWLD, INVS and VIRS should Pyre ever grow a virus
+   concept. PROT is deferred with the energy cluster: its update reaches
+   into sparks, deuterium implosions, powered crystals and exotic matter,
+   and wants a stage of its own. BASE waits for its own stage too, tangled
+   in the BOYL and breakable-metal ecosystem; VENT is the renamed white
+   hole and joins the gravity trio's skip. Covered by equivalents and
+   mappings:
    BCOL by crushedCoal, PSCN/NSCN by krzem P/N, NTCT/PTCT by the
    thermistors, BGLA by shards, VOID by the drain, NICE by solid
    nitrogen, PQRT by quartz dust, BUBW by carbonated water, CLST by clay

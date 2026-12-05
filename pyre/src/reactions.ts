@@ -1964,6 +1964,149 @@ rules[M.anar] = (w, i) => {
   }
 };
 
+// TPT's gas: the quick-spreading flammable at the oil vapour's own 600,
+// which liquefies into oil under pressure — the source's 6.0 halved to 3.0
+// like every pressure threshold — and burns at its 573 K, 299.85 °C,
+// transition. The kindle roll and the transition are one call: the flame
+// family's two-cell roll rides the flammable table, and the temperature
+// past 299.85 lights it the way the source's transition does.
+rules[M.gas] = (w, i, t, p) => {
+  if (kindles(w, i, t, 299.85)) { w.ignite(i); return; }
+  if (p >= 3) { w.changeType(i, M.oil, t); }
+};
+
+// TPT's glow: the liquid that gives water its nucleus. One step in four
+// hundred, a water neighbour turns into deuterium with the source's born
+// concentration of ten, and the glow is spent doing it. Gel turned the
+// glow into resist, and resist is not in Pyre, so that half waits; and the
+// glow itself — the source's ctype of pressure times sixteen feeding its
+// graphics — has no ambient-emission hook in Pyre's ray-based light, so
+// the liquid is ported for its chemistry and left dark.
+rules[M.glow] = (w, i) => {
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      if (w.kind[j] !== M.water || w.random() >= 1 / 400) continue;
+      w.changeType(j, M.deuterium, w.temp[j]);
+      w.life[j] = 10;
+      w.set(i, M.empty);
+      return;
+    }
+  }
+};
+
+// TPT's graviton dust: the very light powder whose colour answers to
+// velocity. The source animates each RGB channel from vx against a tick
+// oscillation; Pyre has no per-cell colour animation, so the rule paints
+// the shade instead — dark at rest, brighter the faster the grain moves —
+// and the motion (speed squared past 0.1) rolls the source's 48-step life
+// flag on one step in 512, as the source does. The powder settles like any
+// other in Pyre; the source's weightless drift has no per-material gravity
+// to ride.
+rules[M.grav] = (w, i, t) => {
+  // The source lists GRAV as flammable at 10 — a rare roll from the flame
+  // family, with no temperature transition of its own.
+  if (kindles(w, i, t, 1e9)) w.ignite(i);
+  const vm2 = w.drift[i] * w.drift[i] + w.fall[i] * w.fall[i];
+  if (vm2 >= .1) {
+    if (!w.life[i] && w.random() < 1 / 512) w.life[i] = 48;
+    w.shade[i] = Math.min(255, 20 + Math.floor(vm2 * 60));
+  } else {
+    w.shade[i] = 20;
+  }
+};
+
+// TPT's converter: a solid that learns the last valid neighbour type in
+// scan order — no clones, no converters among them, diamond learnable as
+// in the source — and then turns every neighbour within radius one into
+// that type, a step at a time, in place, keeping the temperature. Diamond
+// stands exempt from the turning, exactly as PT_DMND does, and the
+// converter never turns itself.
+rules[M.conv] = (w, i) => {
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  if (!w.meltProduct[i]) {
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const j = ny * W + nx;
+        const k = w.kind[j];
+        if (!k || k === M.cloner || k === M.bcln || k === M.conv) continue;
+        w.meltProduct[i] = k;
+      }
+    }
+    return;
+  }
+  const learned = w.meltProduct[i];
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      const k = w.kind[j];
+      if (!k || k === M.conv || k === M.diamond || k === learned) continue;
+      w.changeType(j, learned as Material, w.temp[j]);
+    }
+  }
+};
+
+// TPT's storage: the solid that holds one particle. It catches the first
+// unstuck guest within radius two — type into content, heat into latent,
+// the guest erased — and a live krzem P within two lets the guest out into
+// an empty cell of the 3×3, with the source's ten-step cooldown behind it.
+// The source copies the guest's life and ctype into scratch fields the
+// storage cell does not have, and passes guests on to pipes; Pyre's
+// storage keeps the type and the heat, and the pipe never drinks a solid.
+rules[M.stor] = (w, i) => {
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  if (w.content[i]) {
+    let release = false;
+    for (let dy = -2; dy <= 2 && !release; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        if (!dx && !dy) continue;
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const j = ny * W + nx;
+        if (w.kind[j] === M.pSilicon && w.chargeUntil[j] > w.tick) { release = true; break; }
+      }
+    }
+    if (!release) return;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const j = ny * W + nx;
+        if (w.kind[j]) continue;
+        w.set(j, w.content[i] as Material, w.latent[i]);
+        w.content[i] = 0;
+        w.latent[i] = 0;
+        w.life[i] = 10;
+        return;
+      }
+    }
+    return;
+  }
+  if (w.life[i]) return; // the cooldown runs
+  for (let dy = -2; dy <= 2; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      const k = w.kind[j];
+      if (!k || k === M.stor || phase[k] === 'solid') continue;
+      w.content[i] = k;
+      w.latent[i] = w.temp[j];
+      w.set(j, M.empty);
+      return;
+    }
+  }
+};
+
 // TPT's mercury: the liquid metal whose volume changes with temperature.
 // Every drop carries a condensed-volume count; cold mercury holds more of it
 // (the source's maxtmp = 10000/(T+1) − 1 over kelvin) and soaks its
