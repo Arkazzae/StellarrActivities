@@ -1,11 +1,13 @@
 import { M, materials,                                      } from './materials.js';
 import { formatTemperature } from './temperature.js';
 import { s } from './i18n.js';
-                                        
+import { samplePressure,                 } from './cell-sample.js';
 import { pumpStrength } from './gravity.js';
 
 // What sits in one cell, read the same way by the cursor probe, the status
-// bar and (later) the pinned inspector.
+// bar and (later) the pinned inspector. Readers take a CellSample, never the
+// World: in worker mode the chamber lives on another thread and the worker
+// answers with the very same record.
                           
                  
                
@@ -17,21 +19,19 @@ import { pumpStrength } from './gravity.js';
 
 const switchable = new Set        ([M.switch, M.gravPump, M.pump, M.tempSensor, M.pressureSensor, M.cloner, M.drain, M.piston]);
 
-export function probe(world       , x        , y        , view      )          {
-  const i = y * world.width + x, a = world.air.map[i];
-  const k = world.kind[i]            ;
+export function probe(sample            , view      )          {
+  const k = sample.kind;
   const thresholded = k === M.tempSensor || k === M.pressureSensor;
   const parts           = [];
-  if (k === M.cloner && world.meltProduct[i]) parts.push('→ ' + materials[world.meltProduct[i]].name);
+  if (k === M.cloner && sample.meltProduct) parts.push('→ ' + materials[sample.meltProduct].name);
   if (switchable.has(k)) {
-    parts.push(world.content[i]
+    parts.push(sample.content
       ? (thresholded ? s.probe.over : k === M.piston ? s.probe.out : s.probe.on)
       : (thresholded ? s.probe.under : k === M.piston ? s.probe.in : s.probe.off));
   }
-  const gx = world.gravity.gx[a], gy = world.gravity.gy[a];
-  const value = view === 'pressure' ? world.pressureAt(i).toFixed(2).replace('.', ',').replace('-', '−') + s.probe.unit
-    : view === 'gravity' ? s.probe.gravityAt + Math.sqrt(gx * gx + gy * gy).toFixed(2).replace('.', ',')
-      : formatTemperature(k ? world.temp[i] : world.air.heat[a]);
+  const value = view === 'pressure' ? samplePressure(sample).toFixed(2).replace('.', ',').replace('-', '−') + s.probe.unit
+    : view === 'gravity' ? s.probe.gravityAt + Math.sqrt(sample.gravX * sample.gravX + sample.gravY * sample.gravY).toFixed(2).replace('.', ',')
+      : formatTemperature(k ? sample.temp : sample.heat);
   return { kind: k, name: materials[k].name, detail: parts.join(' · '), value };
 }
 
@@ -74,22 +74,21 @@ const fieldText = (q        ) => q.toFixed(2).replace('.', s.probe.decimal);
 export const pressureText = (p        ) => Math.abs(p) < .005 ? s.probe.zeroUnits : (p > 0 ? '+' : '−') + Math.abs(p).toFixed(2).replace('.', ',') + s.probe.unit;
 const HZ = 40;
 
-export function inspect(world       , x        , y        )             {
-  const i = y * world.width + x, a = world.air.map[i];
-  const k = world.kind[i]            ;
-  const temp = k ? world.temp[i] : world.air.heat[a];
-  const vx = k ? world.drift[i] : world.air.u[a], vy = k ? world.fall[i] : world.air.v[a] + world.air.lift[a];
-  const life = (k === M.fire || k === M.smoke || k === M.plasma) && world.life[i] ? world.life[i] / HZ : null;
+export function inspect(sample            )             {
+  const k = sample.kind;
+  const temp = k ? sample.temp : sample.heat;
+  const vx = k ? sample.drift : sample.airU, vy = k ? sample.fall : sample.airV + sample.airLift;
+  const life = (k === M.fire || k === M.smoke || k === M.plasma) && sample.life ? sample.life / HZ : null;
   return {
     kind: k, name: materials[k].name, phase: phaseWord(materials[k].phase), temp,
-    pressure: world.pressureAt(i), speed: Math.sqrt(vx * vx + vy * vy), heading: Math.atan2(vy, vx) * 180 / Math.PI,
-    life, component: componentInfo(world, i, k),
+    pressure: samplePressure(sample), speed: Math.sqrt(vx * vx + vy * vy), heading: Math.atan2(vy, vx) * 180 / Math.PI,
+    life, component: componentInfo(sample, k),
   };
 }
 
-function componentInfo(world       , i        , k          )                       {
-  const t = world.temp[i], on = world.content[i] ? 1 : 0;
-  const firing = world.chargeUntil[i] > world.tick;
+function componentInfo(sample            , k          )                       {
+  const t = sample.temp, on = sample.content ? 1 : 0;
+  const firing = sample.chargeUntil > sample.tick;
   const ju = (t0        ) => (t0 - 20) * .05;
   const fromJu = (v        ) => 20 + v / .05;
   switch (k) {
@@ -106,7 +105,7 @@ function componentInfo(world       , i        , k          )                    
     case M.pump: {
       const target = Math.max(-10, Math.min(10, ju(t)));
       return {
-        stateLabel: s.probe.state, states: [s.probe.offCap, s.probe.onCap], state: on         , live: s.probe.block + pressureText(world.air.pressure[world.air.map[i]]),
+        stateLabel: s.probe.state, states: [s.probe.offCap, s.probe.onCap], state: on         , live: s.probe.block + pressureText(sample.airPressure),
         setpoint: { label: s.probe.setpoint, value: target, text: pressureText(target), step: .1, toTemp: fromJu, note: s.probe.shell(formatTemperature(t)) },
       };
     }
@@ -118,8 +117,7 @@ function componentInfo(world       , i        , k          )                    
       // The housing temperature is the field: warm attracts, cold repels.
       const q = pumpStrength(t);
       return {
-        stateLabel: s.probe.state, states: [s.probe.offCap, s.probe.onCap], state: on         , live: '',
-        setpoint: {
+        stateLabel: s.probe.state, states: [s.probe.offCap, s.probe.onCap], state: on         , live: '', setpoint: {
           label: s.probe.fieldStrength, value: q, step: .5, note: s.probe.shell(formatTemperature(t)),
           text: q > 0 ? s.probe.attracts(fieldText(q)) : q < 0 ? s.probe.repels(fieldText(-q)) : s.probe.noField,
           toTemp: v => v > 0 ? Math.max(2, Math.min(14, v) / .045) : v < 0 ? Math.min(-2, Math.max(-14, v) / .06) : 0,
@@ -130,8 +128,8 @@ function componentInfo(world       , i        , k          )                    
     case M.drain:
       return {
         stateLabel: s.probe.state, states: [s.probe.offCap, s.probe.onCap], state: on         , setpoint: null,
-        live: k === M.cloner ? (world.meltProduct[i] ? s.probe.feeds + materials[world.meltProduct[i]].name : '')
-          : world.meltProduct[i] ? s.probe.catches + materials[world.meltProduct[i]].name : s.probe.catchesAll,
+        live: k === M.cloner ? (sample.meltProduct ? s.probe.feeds + materials[sample.meltProduct].name : '')
+          : sample.meltProduct ? s.probe.catches + materials[sample.meltProduct].name : s.probe.catchesAll,
       };
     default:
       return null;

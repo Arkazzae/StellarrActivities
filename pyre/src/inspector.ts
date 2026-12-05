@@ -6,10 +6,13 @@ import { inspect, type Inspection } from './probe.ts';
 import { formatTemperature } from './temperature.ts';
 import { swatch } from './palette.ts';
 import { s } from './i18n.ts';
-import type { World } from './world.ts';
+import type { CellSample } from './cell-sample.ts';
 
 export interface InspectorHooks {
-  world(): World;
+  /** Chamber dimensions; a constant pair while the chamber runs in a worker. */
+  dims(): [number, number];
+  /** The pinned cell's latest sample, or null until one has arrived. */
+  sample(x: number, y: number): CellSample | null;
   /** Stage pixels of a cell's centre. */
   toStage(x: number, y: number): [number, number];
   stageSize(): [number, number];
@@ -88,9 +91,13 @@ export function initInspector(card: HTMLElement, marker: HTMLElement, leader: SV
 
   function read() {
     if (!pin) return;
-    const world = hooks.world();
-    if (pin.x >= world.width || pin.y >= world.height) return unpinned();
-    const info = inspect(world, pin.x, pin.y);
+    const [w, h] = hooks.dims();
+    if (pin.x >= w || pin.y >= h) return unpinned();
+    const cell = hooks.sample(pin.x, pin.y);
+    // In worker mode the sample trails a message round trip; the next read
+    // (four times a second) picks it up.
+    if (!cell) return;
+    const info = inspect(cell);
     history.push(info.temp);
     if (history.length > SAMPLES) history.shift();
     const rate = history.length > 4 ? (history[history.length - 1] - history[0]) / ((history.length - 1) / 4) : 0;

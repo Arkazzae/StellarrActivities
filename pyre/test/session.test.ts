@@ -6,6 +6,7 @@ import { M } from '../src/materials.ts';
 import { Session, applyCommand, lineCells } from '../src/session.ts';
 import { packWorld } from '../src/snapshot.ts';
 import { particles, probe, probeLine } from '../src/probe.ts';
+import { sampleCell } from '../src/cell-sample.ts';
 import { deflate, inflate } from '../src/snapshot.ts';
 
 test('commands wait in the queue until the session flushes them', () => {
@@ -57,12 +58,12 @@ test('loading a snapshot of another size swaps the world and tells the view', ()
 
 test('the probe reads air, components and the active view', () => {
   const world = new World(16, 12);
-  const air = probe(world, 3, 3, 'heat');
+  const air = probe(sampleCell(world, 3, 3), 'heat');
   assert.equal(air.name, 'Powietrze');
   assert.equal(air.value, '20 °C');
   world.set(5 * 16 + 5, M.switch);
-  assert.equal(probe(world, 5, 5, 'matter').detail, 'wył.');
-  assert.match(probe(world, 3, 3, 'pressure').value, /j\.u\.$/);
+  assert.equal(probe(sampleCell(world, 5, 5), 'matter').detail, 'wył.');
+  assert.match(probe(sampleCell(world, 3, 3), 'pressure').value, /j\.u\.$/);
   assert.equal(probeLine(air, 3, 3), 'Powietrze · 20 °C · x 3 · y 3');
 });
 
