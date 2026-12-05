@@ -150,7 +150,11 @@ async function main() {
   log('browser:', chromeBin);
   sim = spawn(process.execPath, ['node_modules/@stellarr/sdk/cli.js', 'dev', '--dir', 'dist', '--port', String(simPort), '--mode', 'voice'], { cwd: root, stdio: 'ignore' });
   chrome = spawn(chromeBin, [
-    '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage',
+    '--headless=new', '--no-sandbox', '--disable-dev-shm-usage',
+    // Current headless Chrome gates WebGPU behind SwiftShader on this flag,
+    // and --disable-gpu kills the software adapter outright: without both
+    // choices the app takes its no-GPU fatal path before window.pyre.
+    '--enable-unsafe-swiftshader',
     '--no-first-run', '--no-default-browser-check', '--window-size=1280,800',
     // Every player window must keep running its frames: a backgrounded tab
     // would (correctly) fall silent, and the test could not tell the modes apart.
