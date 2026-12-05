@@ -31,6 +31,7 @@ export const M = {
   nitro: 112, c4: 113, mercury: 114, diamond: 115,
   acid: 116, caustic: 117, refrigLiquid: 118, refrigGas: 119, pipe: 120,
   diesel: 121, c5: 122, calmFlame: 123,
+  shield1: 124, shield2: 125, shield3: 126, shield4: 127,
 } as const;
 export type Material = typeof M[keyof typeof M];
 export type Phase = 'empty' | 'powder' | 'liquid' | 'solid' | 'gas';
@@ -44,7 +45,7 @@ export type Tool = 'draw' | 'erase' | 'heat' | 'cool' | 'wind' | 'spark' | 'fill
 export const paletteGroups: readonly [string, readonly Material[]][] = [
   ['Sypkie', [M.sand, M.gravel, M.salt, M.dust, M.ash, M.antiPowder]],
   ['Ciecze', [M.water, M.oil, M.lava, M.mercury, M.acid, M.refrigLiquid, M.diesel]],
-  ['Stałe', [M.rock, M.wood, M.ice, M.glass, M.wall, M.grate]],
+  ['Stałe', [M.rock, M.wood, M.ice, M.glass, M.wall, M.grate, M.shield1, M.shield2, M.shield3, M.shield4]],
   ['Gazy i ogień', [M.steam, M.smoke, M.fire, M.hydrogen, M.oilVapour, M.caustic, M.refrigGas]],
   ['Elektryczność', [M.metal, M.battery, M.heater, M.insulator, M.switch, M.wire]],
   ['Glina i minerały', [M.clay, M.paste, M.pressedPaste, M.brick, M.ceramic, M.quartz, M.quartzDust, M.shards, M.cement, M.concrete, M.diamond]],
@@ -298,6 +299,14 @@ export const materials: Definition[] = [
     colors: ['#0a1a4a', '#12307a', '#2050e0', '#5a80f0'], info: 'Zimny ładunek: wszystko zimniejsze niż −173 °C w promieniu dwóch komórek (albo każdy zimny płomień) daje mu jedną szansę na sześć, żeby się zmienić — obie komórki spadają do zera bezwzględnego, C-5 staje się zimnym płomieniem, a komora bierze impuls ciśnienia. Neutrony przechodzą przez niego bez śladu. TPT C-5.' },
   { name: 'Zimny płomień', phase: 'gas', density: .12, conduct: .22, temperature: -273.15,
     colors: ['#2a2a5e', '#4a4a8a', '#7a7ac4', '#a8a8f0'], info: 'Płomień poniżej zera: gaz o temperaturze 0 K, który unosi się jak ogień i wytrąca ciepło ze wszystkiego, czego dotknie — mróz podróżuje przewodzeniem, a płomień gaśnie własną śmiercią (50–199 kroków). Powstaje z C-5 dotkniętego zimnem. TPT CFLM.' },
+  { name: 'Tarcza I', phase: 'solid', density: 12, conduct: 0, temperature: 20,
+    colors: ['#5e5e5e', '#7c7c7c', '#9a9a9a', '#bcbcbc'], info: 'Pierwsza stopnia: dojrzała iska obok podnosi ją z szansą 11/40 do stopnia II i zasiewa nowe tarcze I wokół iskry; sąsiedztwo tarczy III podnosi ją z szansą 2/5. Pęka przy pv > 3,5 (TPT: 7) i znika bez śladu. Całkowicie izoluje ciepło. TPT SHLD.' },
+  { name: 'Tarcza II', phase: 'solid', density: 12, conduct: 0, temperature: 20,
+    colors: ['#3e3e3e', '#585858', '#747474', '#969696'], info: 'Druga stopnia: młoda tarcza — licznik 7 po każdym podniesieniu — wysiewa nowe tarcze I w puste sąsiedztwo; iska podnosi ją z szansą 1/8 do stopnia III; tarcza IV obok podnosi z szansą 2/5. Pęka przy pv > 7,5 (TPT: 15). TPT SHD2.' },
+  { name: 'Tarcza III', phase: 'solid', density: 12, conduct: 0, temperature: 20,
+    colors: ['#1e1e1e', '#333333', '#4a4a4a', '#686868'], info: 'Trzecia stopnia: dorosła tarcza (licznik > 3) podnosi sąsiednie tarcze I do stopnia II; iska podnosi ją z szansą 3/500 do stopnia IV; skrajnie rzadko (1/2500) sama spada do II, zasiewając nową tarczę I. Pęka przy pv > 12,5 (TPT: 25) — nad sufitem Pyre, więc niezniszczalna. TPT SHD3.' },
+  { name: 'Tarcza IV', phase: 'solid', density: 12, conduct: 0, temperature: 20,
+    colors: ['#0c0c0c', '#171717', '#232323', '#383838'], info: 'Czwarta stopnia, najciemniejsza: dorosła tarcza podnosi sąsiednie tarcze II do stopnia III; iska zasiewa wokół siebie nowe tarcze I; skrajnie rzadko (1/5500) sama spada do II. Pęka przy pv > 20 (TPT: 40) — nigdy w Pyre. TPT SHD4.' },
 ];
 
 // Bilingual surface: the Polish literals above become live getters that answer

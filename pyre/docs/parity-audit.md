@@ -151,6 +151,26 @@ scale with proportionally mapped thresholds.
   the refrigerant and is in with it.) Acid's and caustic's life is a
   dissolution budget, not a countdown, so age() leaves them be like
   deuterium's concentration.
+- The shield family: SHLD1 through SHLD4 are in as four tiers of
+  insulating solid — conduct 0, so heatInert covers them and a frozen
+  shield still never triggers C-5 — in shades from light grey to nearly
+  black, with the source's spark ecosystem ported as-is: a mature shield
+  (life 0) beside a spark may lift a tier — 11/40, 1/8, 3/500, and never
+  for the top — and always seeds tier-one shields into the empty cells
+  around the spark; the young (life seven after every lift, counting down
+  through the existing age machinery) sprout seeds into empty neighbours,
+  and tiers three and four raise the weak shields beside them outright
+  while mature, falling a tier themselves only very rarely (1/2500,
+  1/5500) while seeding. The source's kindness flips direction at the
+  middle: tiers one and two lift themselves on a two-fifths roll from the
+  tier above being adjacent, while the top tiers raise the weak outright.
+  Each tier bursts past half the source's 7/15/25/40 — 3.5/7.5/12.5/20 —
+  and is erased outright, as PT_NONE does; Pyre's ±12 ceiling makes tiers
+  three and four blast-proof, which is the faithful tiering. One Pyre
+  asymmetry to know: its sparks die on touching anything solid (the
+  settled rule, tested behaviour), so one spark buys the shield its one
+  step of contact — the seeding lands at once, the lifts take a supply of
+  sparks, where the source's spark lingers.
 - Diesel and the cold line: DESL is in as the compression-ignition fuel —
   a flame barely touches it (Flammable 2, the source's own near-nothing),
   but 335 K — 61.85 °C — lights it on its table row and the source's pv 5,
@@ -268,7 +288,7 @@ TPT's whole pressure table, read off master (engine transitions in
 | BMTL → BRMT | pv > 1.0 (flagged) / 2.5, or gravity field | — | N/A: Pyre's Metal is TPT's METL, which never breaks |
 | PIPE bursts → BRMT | pv > 10 | pops and vents at pv 5 | in — Pyre has no broken metal to leave |
 | WIFI → BRMT | pv > 15 | — | N/A: no wifi in Pyre |
-| SHLD1-4 → NONE | pv > 7/15/25/40 | — | N/A: shields are a paused wall type |
+| SHLD1-4 → NONE | pv > 7/15/25/40 | 3.5/7.5/12.5/20 | in — the top two tiers sit above the ceiling, blast-proof |
 | FRZZ → SNOW | pv > 1.8 | pv > 1.8, the exact number | in — freezePowder already carried it |
 | DESL → FIRE | pv > 5, 335 K | pv > 2.5, 61.85 °C | in — the fuel flashes both ways |
 | RFGL ↔ RFRG | ∓2 | equilibrium at pv 1 | in — the pair is ported, equilibrium mapped |
@@ -354,8 +374,7 @@ lands, so it stays open there.
    model swap for similar outcomes; not worth it.
 3. The rest of the material gap list ports stage by stage under the active
    goal; mercury, diamond, the nitro/C-4 line, the acid cluster, the
-   refrigerant pair, the pipe network, diesel and the C-5/calm-flame cold
-   line are in. From the master diff the next candidates are the shields
-   (SHLD1-4 — a spark-grown upgrade ecosystem that wants its own stage)
-   and the smaller exotics (GOO, VIBR, WARP, SING, LCRY, THDR, ACEL, FSEP,
-   BCLN/BCOL, SOAP, LOVE and the sensor family).
+   refrigerant pair, the pipe network, diesel, the C-5/calm-flame cold
+   line and the shield family are in. From the master diff the next
+   candidates are the smaller exotics (GOO, VIBR, WARP, SING, LCRY,
+   THDR, ACEL, FSEP, BCLN/BCOL, SOAP, LOVE and the sensor family).

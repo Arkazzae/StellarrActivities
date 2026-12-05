@@ -1304,6 +1304,88 @@ rules[M.c5] = (w, i) => {
   }
 };
 
+// TPT's shield family: four tiers of insulating wall that grow around
+// sparks. A mature shield (life 0) touched by a spark may lift a tier —
+// 11/40, 1/8, 3/500, and never for the top — and always seeds tier-one
+// shields into the empty cells around the spark; the young (life seven
+// after every lift, counting down) sprout seeds of their own, and the
+// strong tiers raise the weak ones beside them while mature. Tiers one and
+// two are lifted by the strong next door on a roll instead — 2/5 from the
+// tier above's neighbour. Tiers three and four also very rarely fall a
+// tier, seeding a shield as they do. Each tier bursts past its mapped
+// pressure — the source's 7/15/25/40 halved for Pyre's ±12 — and is erased
+// outright, as PT_NONE does; the top two tiers sit above the ceiling and
+// are blast-proof by construction, which is the faithful tiering.
+const SHIELD_BURST = [3.5, 7.5, 12.5, 20];
+const SHIELD_LIFT = [11 / 40, 1 / 8, 3 / 500, 0];
+// The tier a lifted shield becomes — ids, not tier numbers.
+const SHIELD_NEXT = [M.shield2, M.shield3, M.shield4];
+const shieldStep = (w       , i        , tier        ) => {
+  if (w.air.pressure[w.air.map[i]] > SHIELD_BURST[tier - 1]) { w.set(i, M.empty); return; }
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      const k = w.kind[j];
+      const life = w.life[i];
+      if (!k) {
+        // The empty neighbour: tier two sprouts while young; tiers three
+        // and four almost never, and pay for the sprout by falling a tier.
+        if (tier === 2 && life > 0) w.set(j, M.shield1);
+        else if ((tier === 3 && w.random() < 1 / 2500) || (tier === 4 && w.random() < 1 / 5500)) {
+          w.set(j, M.shield1);
+          w.life[j] = 7;
+          w.changeType(i, M.shield2, w.temp[i]);
+          return;
+        }
+        continue;
+      }
+      if (k === M.spark) {
+        if (life !== 0) continue;
+        const lift = SHIELD_LIFT[tier - 1];
+        if (lift && w.random() < lift) {
+          w.changeType(i, SHIELD_NEXT[tier - 1], w.temp[i]);
+          w.life[i] = 7;
+        }
+        // The seeding: fresh shields in the empty cells around the spark.
+        for (let ddy = -1; ddy <= 1; ddy++) {
+          for (let ddx = -1; ddx <= 1; ddx++) {
+            const ex = nx + ddx, ey = ny + ddy;
+            if (ex < 0 || ey < 0 || ex >= W || ey >= H) continue;
+            const e = ey * W + ex;
+            if (!w.kind[e]) { w.set(e, M.shield1); if (tier >= 2) w.life[e] = 7; }
+          }
+        }
+        continue;
+      }
+      // The strong next door: a tier-one beside a tier-three lifts itself
+      // on two fifths, a tier-two beside a tier-four on two fifths; a
+      // mature tier-three or four raises the weak shields beside it
+      // outright.
+      if (tier === 1 && k === M.shield3 && w.random() < 2 / 5) {
+        w.changeType(i, M.shield2, w.temp[i]);
+        w.life[i] = 7;
+      } else if (tier === 2 && k === M.shield4 && w.random() < 2 / 5) {
+        w.changeType(i, M.shield3, w.temp[i]);
+        w.life[i] = 7;
+      } else if (tier === 3 && k === M.shield1 && life > 3) {
+        w.changeType(j, M.shield2, w.temp[j]);
+        w.life[j] = 7;
+      } else if (tier === 4 && k === M.shield2 && life > 3) {
+        w.changeType(j, M.shield3, w.temp[j]);
+        w.life[j] = 7;
+      }
+    }
+  }
+};
+rules[M.shield1] = (w, i) => { shieldStep(w, i, 1); };
+rules[M.shield2] = (w, i) => { shieldStep(w, i, 2); };
+rules[M.shield3] = (w, i) => { shieldStep(w, i, 3); };
+rules[M.shield4] = (w, i) => { shieldStep(w, i, 4); };
+
 // TPT's mercury: the liquid metal whose volume changes with temperature.
 // Every drop carries a condensed-volume count; cold mercury holds more of it
 // (the source's maxtmp = 10000/(T+1) − 1 over kelvin) and soaks its
