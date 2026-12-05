@@ -18,7 +18,7 @@ const PULSE_CYCLE = 18;
 // PSTN pushes 31).
 const BEAM_LIMIT = 4096;
 const FILE_LIMIT = 31;
-const SENSORS = new Set        ([M.tempSensor, M.pressureSensor]);
+const SENSORS = new Set        ([M.tempSensor, M.pressureSensor, M.vsns, M.lsns, M.dtec, M.ldtc]);
 // Fuels whose flame sometimes leaves ash behind instead of only smoke.
 const ASHES = new Set        ([M.wood, M.sawdust, M.plant, M.vine, M.soil, M.coal, M.crushedCoal]);
 // Components the inspector can retrim (state and/or housing temperature).
@@ -29,7 +29,7 @@ function feedable(k          , component        ) {
   return !!k && !fireproof.has(k) && k !== M.insulator && k !== M.pSilicon && k !== M.nSilicon &&
     k !== M.switch && k !== M.wire && k !== M.photocell;
 }
-export const COMPONENTS = new Set        ([M.switch, M.pump, M.gravPump, M.tempSensor, M.pressureSensor, M.cloner, M.drain, M.piston]);
+export const COMPONENTS = new Set        ([M.switch, M.pump, M.gravPump, M.tempSensor, M.pressureSensor, M.vsns, M.lsns, M.cloner, M.drain, M.piston]);
 const SPEED_LIMIT = 6;
 const clampSpeed = (v        ) => v < -SPEED_LIMIT ? -SPEED_LIMIT : v > SPEED_LIMIT ? SPEED_LIMIT : v;
 export const STEP_HZ = 40;
@@ -1122,6 +1122,99 @@ export class World {
   // every charge. This is the only way chargeUntil turns non-zero during a
   // step, so tracking the max here (plus a full resync after bulk loads) means
   // the power-scan gate never misses a live circuit.
+  /** TPT's young sensor family — the velocity, life, detector and linear
+   *  detector. All four are one-way pulse sources like the temperature and
+   *  pressure probes: they sample the neighbourhood — radius two, the
+   *  source's tmp2 default — and fire a pulse into the line they feed when
+   *  the sample trips. The velocity and life probes compare against their
+   *  own temperature, the source's four-degree default, and take the
+   *  above/below trim from the doped silicon exactly like their elders; the
+   *  velocity probe samples only what is unstuck, and the life probe leaves
+   *  metal alone, both as the source says. The two detectors eavesdrop the
+   *  first neighbouring type the way the clone latches — Pyre's brush
+   *  carries no pulse-encoded values — the detector stands watch at radius
+   *  two while the linear one casts eight rays to the edge of the map with
+   *  its teacher screened from the sight, because the source's rays run
+   *  away from the trigger that woke them. */
+          senseProbe(i        , type          ) {
+    const W = this.width, H = this.height, x = i % W, y = (i - x) / W;
+    if (type === M.dtec || type === M.ldtc) {
+      if (!this.meltProduct[i]) {
+        for (let dy = -1; dy <= 1 && !this.meltProduct[i]; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            if (!dx && !dy) continue;
+            const nx = x + dx, ny = y + dy;
+            if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+            const j = ny * W + nx;
+            const k = this.kind[j];
+            if (!k || k === M.dtec || k === M.ldtc) continue;
+            this.meltProduct[i] = k;
+            this.latent[i] = j; // the teacher's cell, screened from the rays
+            break;
+          }
+        }
+      }
+      const target = this.meltProduct[i];
+      if (!target || this.chargeUntil[i] > this.tick) return;
+      if (type === M.dtec) {
+        for (let dy = -2; dy <= 2; dy++) {
+          for (let dx = -2; dx <= 2; dx++) {
+            if (!dx && !dy) continue;
+            const nx = x + dx, ny = y + dy;
+            if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+            if (this.kind[ny * W + nx] === target) { this.pulse(i); return; }
+          }
+        }
+        return;
+      }
+      // The linear detector: eight rays, the first hit wins, the teacher
+      // screened — its own cell is behind the detector, not down the line.
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy) continue;
+          let nx = x + dx, ny = y + dy;
+          while (nx >= 0 && ny >= 0 && nx < W && ny < H) {
+            const j = ny * W + nx;
+            const k = this.kind[j];
+            if (k) {
+              if (k === target && j !== this.latent[i]) { this.pulse(i); return; }
+              break;
+            }
+            nx += dx; ny += dy;
+          }
+        }
+      }
+      return;
+    }
+    // The velocity and life probes: the silicon trims the mode, the
+    // radius-two neighbourhood is the sample, the probe's own temperature
+    // is the bar.
+    const gate = this.sensorGate(i, type);
+    if (gate >= 0) this.setCluster(i, type, gate === 1 ? 0 : 1);
+    const threshold = this.temp[i];
+    const above = this.content[i] === 0;
+    let fire = false;
+    for (let dy = -2; dy <= 2 && !fire; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        if (!dx && !dy) continue;
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const j = ny * W + nx;
+        const k = this.kind[j];
+        if (!k || k === type) continue;
+        if (type === M.vsns) {
+          if (phase[k] === 'solid') continue; // the source samples only the unstuck
+          const vm = Math.hypot(this.drift[j], this.fall[j]);
+          if (above ? vm > threshold : vm <= threshold) fire = true;
+        } else {
+          if (k === M.metal) continue; // TYP(r) != PT_METL, as in the source
+          if (above ? this.life[j] > threshold : this.life[j] <= threshold) fire = true;
+        }
+      }
+    }
+    if (fire && this.chargeUntil[i] <= this.tick) this.pulse(i);
+  }
+
           pulse(i        ) {
     this.chargeUntil[i] = this.tick + PULSE_CYCLE;
     if (this.chargeMax < this.chargeUntil[i]) this.chargeMax = this.chargeUntil[i];
@@ -2026,6 +2119,8 @@ export class World {
         fire = above ? sample > threshold : sample < threshold;
       }
       if (fire && this.chargeUntil[i] <= this.tick) this.pulse(i);
+    } else if (type === M.vsns || type === M.lsns || type === M.dtec || type === M.ldtc) {
+      this.senseProbe(i, type);
     } else if (type === M.piston) {
       // Krzem P (or the hand spark) sends the ram out, krzem N reels the beam
       // back until it seats in the port again.

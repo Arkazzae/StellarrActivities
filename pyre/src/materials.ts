@@ -34,6 +34,7 @@ export const M = {
   shield1: 124, shield2: 125, shield3: 126, shield4: 127,
   goo: 128, vibr: 129, sing: 130,
   thdr: 131, warp: 132, bcln: 133, fsep: 134,
+  vsns: 135, lsns: 136, dtec: 137, ldtc: 138, tesc: 139,
 } as const;
 export type Material = typeof M[keyof typeof M];
 export type Phase = 'empty' | 'powder' | 'liquid' | 'solid' | 'gas';
@@ -49,14 +50,14 @@ export const paletteGroups: readonly [string, readonly Material[]][] = [
   ['Ciecze', [M.water, M.oil, M.lava, M.mercury, M.acid, M.refrigLiquid, M.diesel]],
   ['Stałe', [M.rock, M.wood, M.ice, M.glass, M.wall, M.grate, M.goo, M.shield1, M.shield2, M.shield3, M.shield4]],
   ['Gazy i ogień', [M.steam, M.smoke, M.fire, M.hydrogen, M.oilVapour, M.caustic, M.refrigGas]],
-  ['Elektryczność', [M.metal, M.battery, M.heater, M.insulator, M.switch, M.wire]],
+  ['Elektryczność', [M.metal, M.battery, M.heater, M.insulator, M.switch, M.wire, M.tesc]],
   ['Glina i minerały', [M.clay, M.paste, M.pressedPaste, M.brick, M.ceramic, M.quartz, M.quartzDust, M.shards, M.cement, M.concrete, M.diamond]],
   ['Woda i sorbenty', [M.sponge, M.gel, M.distilled, M.brine, M.soda, M.co2, M.dryIce]],
   ['Przemiany fazowe', [M.wax, M.meltedWax, M.snow, M.rime, M.fog, M.liquidNitrogen, M.solidNitrogen, M.nitrogen, M.liquidOxygen, M.freezePowder]],
   ['Rośliny', [M.seed, M.plant, M.vine, M.soil, M.sawdust, M.oxygen, M.yeast, M.deadYeast]],
   ['Metale i optyka', [M.iron, M.rust, M.filings, M.gold, M.ntc, M.ptc, M.lamp, M.filter, M.photocell]],
   ['Hutnictwo', [M.tungsten, M.tungstenGrit, M.platinum, M.silicon, M.pSilicon, M.nSilicon, M.coal, M.crushedCoal, M.nobleGas, M.gunpowder, M.thermite, M.lithium, M.magnesium, M.uranium, M.fusePowder, M.firework, M.fsep]],
-  ['Komponenty i pola', [M.gravWall, M.gravPump, M.pump, M.forceEmitter, M.tempSensor, M.pressureSensor, M.cloner, M.bcln, M.drain, M.piston, M.frame, M.pipe]],
+  ['Komponenty i pola', [M.gravWall, M.gravPump, M.pump, M.forceEmitter, M.tempSensor, M.pressureSensor, M.vsns, M.lsns, M.dtec, M.ldtc, M.cloner, M.bcln, M.drain, M.piston, M.frame, M.pipe]],
   ['Wybuchy', [M.tnt, M.bomb, M.gravityBomb, M.demolish, M.nitro, M.c4, M.c5, M.calmFlame, M.thdr]],
   ['Promienie', [M.rayEmitter, M.rayPoint, M.particleRay, M.dupRay]],
   ['Jądro', [M.neutron, M.deuterium, M.antiMatter, M.isotopeZ, M.plutonium, M.vibr, M.sing, M.warp]],
@@ -323,6 +324,16 @@ export const materials: Definition[] = [
     colors: ['#a8842a', '#d0a436', '#ffd040', '#ffe27a'], info: 'Uczy się i klonuje: kiedy nie ma jeszcze czego klonować, podsłuchuje sąsiadów w promieniu 1 (bez klonów i iskier) i przejmuje ich typ; potem co krok pluje kopią w losowej pustej komórce sąsiedztwa. Pod ciśnieniem pv > 2 (TPT: 4) pęka: licznik 80–119 kroków, wiatr niesie go w drodze, a zero zabiera go bez śladu. TPT BCLN.' },
   { name: 'Proszek lontowy', phase: 'powder', density: 7, conduct: .18, temperature: 20,
     colors: ['#3d6b3a', '#4f8a4b', '#63ad5f', '#8fce8a'], info: 'Lont sypki: narodził się z licznikiem 50, który sam z siebie nie płynie. Iska w promieniu 2 albo własne 400 °C daje 1/15 na krok, żeby zapalić powolne palenie (licznik 39): z szansą 1/10 co krok sypie plazmą w sąsiedztwo, a na końcu proszek sam staje się plazmą. TPT FSEP.' },
+  { name: 'Czujnik prędkości', phase: 'solid', density: 12, conduct: 0, temperature: 4,
+    colors: ['#3e4e00', '#5a7000', '#7c9c00', '#a3c94d'], info: 'Mierzy ruch: jeśli jakakolwiek niestała cząstka w promieniu 2 pędzi szybciej niż temperatura czujnika (domyślnie 4 °C), puszcza impuls do linii. Krzem P/N przełącza tryb „powyżej/poniżej". TPT VSNS.' },
+  { name: 'Czujnik życia', phase: 'solid', density: 12, conduct: 0, temperature: 4,
+    colors: ['#1a3349', '#264a6b', '#336699', '#5c8fbf'], info: 'Mierzy liczniki: sąsiad w promieniu 2 z licznikiem życia większym niż temperatura czujnika (domyślnie 4) puszcza impuls — metal jest wyłączony, jak w źródle. Krzem P/N przełącza tryb „powyżej/poniżej". TPT LSNS.' },
+  { name: 'Wykrywacz', phase: 'solid', density: 12, conduct: 0, temperature: 20,
+    colors: ['#7e4e0c', '#b06f11', '#fd9d18', '#ffbe63'], info: 'Podsłuchuje pierwszy sąsiedni typ (jak klon — krzem tu nie steruje) i pilnuje go w promieniu 2: każda inna komórka tego typu w zasięgu puszcza impuls. Sam wykrywacz jest bezcelowy, dopóki nic go nie nauczy. TPT DTEC.' },
+  { name: 'Detektor liniowy', phase: 'solid', density: 12, conduct: 0, temperature: 20,
+    colors: ['#337f33', '#4bb04b', '#66ff66', '#a3ffab'], info: 'Wykrywacz z wzrokiem: uczy się typu od sąsiada, a potem rzuca osiem promieni aż do krawędzi mapy — pierwszy trafiony promień w typie ucznia puszcza impuls, ale sam uczeń jest wzrokiem zasłonięty. Flagi źródła (kolor, energia, filtr) są ostatecznie TPT-owym splataniem i tu ich nie ma. TPT LDTC.' },
+  { name: 'Cewka tesli', phase: 'solid', density: 12, conduct: .63, temperature: 20,
+    colors: ['#383820', '#4f4f2d', '#707040', '#94945c'], info: 'Przewodnik, który bije piorunem: dopóki trzyma impuls, co krok sypie pioruny (THDR) dwa pola przez pustą sąsiadkę z szansą 1/25. Źródło skaluje częstotliwość i życie błyskawic napięciem malowanym w cewce (tmp ≤ 300); pędzel Pyre nie niesie wartości, więc cewka gra na stałym, grywalnym tempie. TPT TESC.' },
 ];
 
 // Bilingual surface: the Polish literals above become live getters that answer
