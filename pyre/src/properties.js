@@ -73,6 +73,7 @@ export const diffusion = Float32Array.from(materials, (_, k) => {
     case M.steam: return .75;
     case M.fog: return .99;
     case M.hydrogen: return 3;
+    case M.warp: return 3;
     case M.oxygen: return 3;
     case M.co2: return 1;
     case M.plasma: return .3;
@@ -199,6 +200,7 @@ const acidVulnIds           = [
   M.refrigLiquid, M.refrigGas, M.diesel, M.c5, M.calmFlame,
   M.shield1, M.shield2, M.shield3, M.shield4,
   M.goo, M.vibr, M.sing,
+  M.warp, M.bcln, M.fsep,
 ];
 const acidVulnValues = [
   1, 1, 1, 20, 5, 2, 1, 16, 20, 4,
@@ -216,6 +218,7 @@ const acidVulnValues = [
   21, 21, 5, 0, 1,
   1, 1, 1, 1,
   12, 0, 0,
+  30, 12, 27,
 ];
 export const acidVuln = Uint16Array.from(materials, (_, k) => {
   const at = acidVulnIds.indexOf(k);
