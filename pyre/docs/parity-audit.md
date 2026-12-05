@@ -204,6 +204,38 @@ scale with proportionally mapped thresholds.
   the 195 menu elements — driven by a bespoke global pass in Simulation.cpp
   over its own 9×9 rule table, with a partner (LOLZ) Pyre does not know;
   porting it would be porting a private physics, not a menu material.
+- The fourth gap batch: WWLD, ETRD and the whole virus ecosystem — VIRS,
+  VRSS and VRSG — are in. WWLD is Conway's automaton on wires: the state
+  lives in content (wire, head, tail), a live krzem P lights a head, the
+  head fades to a tail and the tail to wire, and a wire with one or two
+  head neighbours lights by itself, so the spark runs along the wire; the
+  source reads its counts from the previous generation held in tmp, and
+  Pyre's per-cell sweep means a neighbour may already have moved, so the
+  count reads the head in content or in the generation before — the spark
+  propagates in every sweep direction, and the source's NSCN discharge had
+  no Pyre reading. The head burns bright and the tail dims. ETRD is the
+  electrode: a pulse on a cooled electrode burns a plasma bridge to the
+  nearest flammable thing anywhere on the map — the source's own
+  full-diagonal search — sparks the target and counts twenty steps of
+  cooldown; the source's line is plain plasma and Pyre's plasma is born
+  hotter, so the bridge is capped at twelve cells lit at the source's own
+  arc temperature, 3227 °C — "use sparingly" became arithmetic. The virus
+  ecosystem is the source's whole triangle: the liquid born at 72 °C, the
+  solid below 31.85 and the gas above 399.85, the boundaries the source's
+  own 305 K and 673 K transitions, one shared rule for all three forms.
+  Infection is the source's one roll a step — when it passes, every
+  eligible neighbour turns at once, in the form its own temperature calls,
+  remembering its original type in content and inheriting the death
+  counter in meltProduct, diamond exempt as always. The cure: soap adds
+  ten counted steps and may die doing it, a cured neighbour carries the
+  cure along, and the countdown returns each cell to what it was — painted
+  virus with nothing to return to dies cured, as the source's NONE
+  transition says. Plasma burns the plague on (10 + pv) percent. And the
+  death: the born counter of 250 — hooked into set() after the scratch
+  resets, a bug the test caught on the spot — spent one step in eight,
+  killing the plague by itself after some two thousand steps. The
+  source's surround_space gate and the stickman lethality have no Pyre
+  reading.
 - The third gap batch, eight materials: HSWC, INST, DLAY, ISZS, PVOD,
   RPEL, RSSS and RSST are in. HSWC is the heat switch: the state lives in
   content — a live krzem P within two turns the switch and its whole
@@ -633,12 +665,19 @@ lands, so it stays open there.
    Pyre does not have, like the fan walls) and the stickmen NPCs (STKM,
    STK2, FIGH — "don't kill him" easter eggs outside the sandbox). The
    portable remainder: the PRTI/PRTO/WIFI portal-and-wireless trio, EMP,
-   ETRD, TRON, WWLD, INVS and VIRS should Pyre ever grow a virus concept.
-   PROT is deferred with the energy cluster: its update reaches into
-   sparks, deuterium implosions, powered crystals and exotic matter, and
-   wants a stage of its own. BASE waits for its own stage too, tangled in
-   the BOYL and breakable-metal ecosystem; VENT is the renamed white hole
-   and joins the gravity trio's skip. Covered by equivalents and mappings:
+   TRON and INVS. The trio wants the portal buffer and the wireless channel
+   state — TPT infrastructure Pyre's pulse system covers circuit-wise, and
+   a true port wants a buffer layer of its own; EMP's activation exists in
+   the spark code but its DeltaTempGenerator destruction has no update
+   running it in master, dead machinery like WARP's overload branch; TRON
+   is a bitmask smart-particle automaton with growth; INVS's permeability
+   lives in TPT's can_move table plus its pressure flash, and the exact
+   pressure coupling wants a deeper trace than this batch allowed. PROT is
+   deferred with the energy cluster: its update reaches into sparks,
+   deuterium implosions, powered crystals and exotic matter, and wants a
+   stage of its own. BASE waits for its own stage too, tangled in the BOYL
+   and breakable-metal ecosystem; VENT is the renamed white hole and joins
+   the gravity trio's skip. Covered by equivalents and mappings:
    BCOL by crushedCoal, PSCN/NSCN by krzem P/N, NTCT/PTCT by the
    thermistors, BGLA by shards, VOID by the drain, NICE by solid
    nitrogen, PQRT by quartz dust, BUBW by carbonated water, CLST by clay

@@ -41,6 +41,7 @@ export const M = {
   gas: 151, glow: 152, grav: 153, conv: 154, stor: 155,
   hswc: 156, inst: 157, dlay: 158, iszs: 159, pvod: 160,
   rpel: 161, rsss: 162, rsst: 163,
+  wwld: 164, etrd: 165, virs: 166, vrss: 167, vrsg: 168,
 } as const;
 export type Material = typeof M[keyof typeof M];
 export type Phase = 'empty' | 'powder' | 'liquid' | 'solid' | 'gas';
@@ -53,10 +54,10 @@ export type Tool = 'draw' | 'erase' | 'heat' | 'cool' | 'wind' | 'spark' | 'fill
 // once.
 export const paletteGroups: readonly [string, readonly Material[]][] = [
   ['Sypkie', [M.sand, M.gravel, M.salt, M.dust, M.ash, M.antiPowder, M.stone, M.grav]],
-  ['Ciecze', [M.water, M.oil, M.soap, M.lava, M.mercury, M.acid, M.refrigLiquid, M.diesel, M.glow, M.rsst]],
-  ['Stałe', [M.rock, M.wood, M.ice, M.glass, M.wall, M.grate, M.goo, M.rsss, M.shield1, M.shield2, M.shield3, M.shield4]],
-  ['Gazy i ogień', [M.steam, M.smoke, M.fire, M.hydrogen, M.oilVapour, M.caustic, M.refrigGas, M.anar, M.gas]],
-  ['Elektryczność', [M.metal, M.battery, M.heater, M.insulator, M.switch, M.wire, M.tesc, M.lcrv, M.hswc, M.inst, M.dlay]],
+  ['Ciecze', [M.water, M.oil, M.soap, M.lava, M.mercury, M.acid, M.refrigLiquid, M.diesel, M.glow, M.rsst, M.virs]],
+  ['Stałe', [M.rock, M.wood, M.ice, M.glass, M.wall, M.grate, M.goo, M.rsss, M.vrss, M.shield1, M.shield2, M.shield3, M.shield4]],
+  ['Gazy i ogień', [M.steam, M.smoke, M.fire, M.hydrogen, M.oilVapour, M.caustic, M.refrigGas, M.anar, M.gas, M.vrsg]],
+  ['Elektryczność', [M.metal, M.battery, M.heater, M.insulator, M.switch, M.wire, M.tesc, M.lcrv, M.hswc, M.inst, M.dlay, M.wwld, M.etrd]],
   ['Glina i minerały', [M.clay, M.paste, M.pressedPaste, M.brick, M.ceramic, M.quartz, M.quartzDust, M.shards, M.cement, M.concrete, M.diamond]],
   ['Woda i sorbenty', [M.sponge, M.gel, M.distilled, M.brine, M.soda, M.co2, M.dryIce]],
   ['Przemiany fazowe', [M.wax, M.meltedWax, M.snow, M.rime, M.fog, M.liquidNitrogen, M.solidNitrogen, M.nitrogen, M.liquidOxygen, M.freezePowder]],
@@ -388,6 +389,16 @@ export const materials: Definition[] = [
     colors: ['#621b13', '#93281d', '#c43626', '#e06a55'], info: 'Stężony opór: blokuje ciśnienie jak każdy szczelny solid i izoluje prąd (nie ma go w tabeli przewodników), ale neutron upłynnia go z powrotem w opór i sam przy tym ginie. Przepisywanie ctype z klonów było splataniem TPT i tu go nie ma. TPT RSSS.' },
   { name: 'Opór', phase: 'liquid', density: 1.3, conduct: .14, temperature: 40,
     colors: ['#7c2d24', '#b84438', '#f95b49', '#ffa08f'], info: 'Przewodząca ciecz oporu: przechodzi przez nią światło (PROP_PHOTPASS), a neutron nie jest jej wrogiem tylko twórcą — stężony opór topi się w nią; iskra ją niszczy, jak mówi źródło. Droga stałości od fotonów czeka na fotony, których Pyre nie ma. TPT RSST.' },
+  { name: 'Drut WireWorld', phase: 'solid', density: 12, conduct: .625, temperature: 20,
+    colors: ['#7f6600', '#b38f00', '#ffcc00', '#ffe066'], info: 'Automat Conwaya na drutach: żywy krzem P obok zapala głowicę; głowica gaśnie w ogon, ogon w drut, a drut z jedną albo dwiema sąsiadkimi głowicami zapala się sam — iskra biegnie wzdłuż drutu, jak w WireWorld. Głowica jaśnieje, ogon gaśnie. TPT WWLD.' },
+  { name: 'Elektroda', phase: 'solid', density: 12, conduct: .63, temperature: 20,
+    colors: ['#202020', '#303030', '#404040', '#5c5c5c'], info: 'Przewodnik, który łukuje prądem: impuls wypala mostek plazmy do najbliższego łatwopalnego na całej mapie — linia plazmy (najwyżej dwanaście komórek, bo plazma Pyre rodzi się gorętsza niż źródłowa), a cel zamienia się w iskrę; electrode odlicza wtedy dwadzieścia kroków chłodzenia. „Używaj oszczędnie" — źródłowe ostrzeżenie. TPT ETRD.' },
+  { name: 'Wirus', phase: 'liquid', density: 1.2, conduct: .63, temperature: 72,
+    colors: ['#7f087b', '#b00daa', '#fe11f6', '#ff6afa'], info: 'Płynna forma zarazy: raz na osiem kroków zaraża wszystkich sąsiadów na raz — forma zależna od ich temperatury (zimna zamienia się w stałą, gorąca w gazową), każda pamięta swój oryginalny typ i dziedziczy licznik śmierci. Mydło leczy (dziesięć kroków odliczania, cztery na cztery gaśnie), plazma wypala, a sam wirus po ~2000 krokach umiera. TPT VIRS.' },
+  { name: 'Stały wirus', phase: 'solid', density: 12, conduct: .63, temperature: 20,
+    colors: ['#6a0466', '#9d0699', '#d408cd', '#e85add'], info: 'Zimna forma zarazy — poniżej 31,85 °C; ogrzana powyżej tego wraca w płynną. Działa ta sama zasada: zarażanie, leczenie mydłem, licznik śmierci. TPT VRSS.' },
+  { name: 'Gazowy wirus', phase: 'gas', density: .05, conduct: .63, temperature: 248.85,
+    colors: ['#7f347f', '#b348b3', '#fe68fe', '#ff9dff'], info: 'Gorąca forma zarazy — powyżej 399,85 °C; schłodzona poniżej wraca w płynną, a rozprasza się jak gaz (dyfuzja 0,75). Ta sama zasada zarażania i leczenia. TPT VRSG.' },
 ];
 
 // Bilingual surface: the Polish literals above become live getters that answer
