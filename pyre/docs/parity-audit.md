@@ -204,6 +204,47 @@ scale with proportionally mapped thresholds.
   the 195 menu elements — driven by a bespoke global pass in Simulation.cpp
   over its own 9×9 rule table, with a partner (LOLZ) Pyre does not know;
   porting it would be porting a private physics, not a menu material.
+- The first gap batch, eight materials: DCEL, IGNT, RBDM, LRBD, POLO,
+  ANAR, STNE and TTAN are in. DCEL is the accelerator's mirror — the four
+  orthogonal unstuck neighbours by one over one and a tenth a step, the
+  source's constant, its life-scaled stop dead for want of a feeder; the
+  test measures the mirror of the accelerator's measurement, sand held two
+  rows back by step eight. IGNT is the ignition cord: fire, plasma, spark
+  or thunderbolt within radius one lights the source's counter of three,
+  spent by hand inside the burning branch with the age clock stood down,
+  two steps in three spitting a spark 400 degrees hotter than the cord and
+  the third spitting fire, at life one lighting the next cord of the line —
+  the chain that runs a fuse the length of the map — and at zero gone
+  without a trace. The rubidium pair keeps its own hysteresis out of the
+  melting table: solid melts to liquid at 38.85 °C, liquid freezes back at
+  37.85, liquid burns at 687.85, both are Flammable 1000 and Explosive 1
+  as the source says, and the water flash — water above 12 °C turning to a
+  four-step fire on one step in a hundred — runs from the metal's side, the
+  effect of WATR's update read the other way round. Polonium warms itself
+  by the source's 0.2 K a step and decays into a neutron on one step in ten
+  thousand — the source's cooldown of fifteen, its limit of five, its
+  (t+600)/2 heat mix — with one honest deviation: the source's later decays
+  want photons and its road to plutonium wants protons, neither of which a
+  Pyre world has, so the spontaneous decay runs to the limit by itself; and
+  Pyre's air steals heat far more aggressively than the source's, so the
+  0.2 K a step balances against conduction a few degrees above ambient here
+  instead of carrying the grain to its 115 °C birth — the decay, the melt
+  into lava at 253.8 °C and the radioactivity are untouched. Anti-air is
+  Pyre's lightest gas at the source's zero diffusion, floating where a
+  powder with negative gravity would, and burning cold: a calm flame within
+  radius one turns it, on one step in four, into a calm flame at absolute
+  zero with the chamber losing 0.25 of pressure. Stone and titanium ride
+  the melting table — 709.85 and 1667.85 — the titanium also the conductor
+  list, the acid table at the source's hardness 48 and the hot-glow list.
+  Two lessons are recorded the hard way: the melting table's degrees must
+  be written as degrees — wrapping an already-Celsius point in celsius()
+  gave polonium a melting point below freezing and it turned to lava on
+  sight — and Pyre's air cools metal tens of degrees a step between brush
+  and rule, so a high-temperature transition needs white-hot placement or
+  a hotter bath than Pyre's lava (1500 °C) provides: titanium cannot melt
+  in lava here, only in plasma, where the source's does. PROT stays out
+  for now: an energy particle whose update reaches into sparks, deuterium
+  implosions, powered crystals and exotic matter, a cluster of its own.
 - The sensor family: VSNS, LSNS, DTEC, LDTC and TESC are in, joining the
   temperature and pressure probes as one-way pulse sources — they feed the
   insulated line and never take working current back, and the doped
@@ -520,14 +561,13 @@ lands, so it stays open there.
    Newtonian-gravity trio (BHOL, GRVT, WHOL — they want a gravity mode
    Pyre does not have, like the fan walls) and the stickmen NPCs (STKM,
    STK2, FIGH — "don't kill him" easter eggs outside the sandbox). The
-   portable remainder, in rough order of easiness: DCEL (the decelerator,
-   ACEL's mirror), IGNC (the ignition cord), RBDM and LRBD (rubidium —
-   the acid cluster skipped its triggers), POLO (polonium decaying to
-   neutrons), PROT (protons), TTAN (titanium), STNE (stone), ANAR (the
-   cold-burning anti-air dust), GAS, GLOW, GRAV, CONV, BASE, VENT, STOR,
-   HSWC, INST, DLAY, ISZS, the PRTI/PRTO/WIFI portal-and-wireless trio,
-   PVOD, RPEL, RSSS, RSST, EMP, ETRD, TRON, WWLD, INVS and VIRS should
-   Pyre ever grow a virus concept. Covered by equivalents and mappings:
+   portable remainder, in rough order of easiness: GAS, GLOW, GRAV, CONV,
+   BASE, VENT, STOR, HSWC, INST, DLAY, ISZS, the PRTI/PRTO/WIFI
+   portal-and-wireless trio, PVOD, RPEL, RSSS, RSST, EMP, ETRD, TRON,
+   WWLD, INVS and VIRS should Pyre ever grow a virus concept. PROT is
+   deferred with the energy cluster: its update reaches into sparks,
+   deuterium implosions, powered crystals and exotic matter, and wants a
+   stage of its own. Covered by equivalents and mappings:
    BCOL by crushedCoal, PSCN/NSCN by krzem P/N, NTCT/PTCT by the
    thermistors, BGLA by shards, VOID by the drain, NICE by solid
    nitrogen, PQRT by quartz dust, BUBW by carbonated water, CLST by clay

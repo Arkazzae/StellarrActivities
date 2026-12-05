@@ -11,7 +11,8 @@ export const noDisplace = new Set        ([M.gel]);
 // distilled water insulates.
 const conductors = new Set        ([M.metal, M.heater, M.brine, M.water, M.soda, M.iron, M.rust, M.filings, M.gold, M.lamp,
   M.tungsten, M.tungstenGrit, M.platinum, M.silicon, M.pSilicon, M.nSilicon, M.nobleGas,
-  M.wire, M.photocell, M.forceEmitter, M.tempSensor, M.pressureSensor, M.mercury, M.tesc]);
+  M.wire, M.photocell, M.forceEmitter, M.tempSensor, M.pressureSensor, M.mercury, M.tesc,
+  M.rubidium, M.liquidRubidium, M.ttan]);
 // Materials an electric pulse lights up even though they are not conductors.
 // Not hydrogen: TPT's H2 (Flammable 0) takes fire only from a flame, plasma
 // or lava, so a pulse through wet wiring never sets off its bubbles.
@@ -127,6 +128,14 @@ export const melting                                  = {
   // TPT LITH melts at 453.65 K. Its own rule melts it, after the ignition
   // check, so a lump in the open burns and only a sealed one melts.
   [M.lithium]: { at: celsius(453.65), result: M.lithium },
+  // TPT STNE (983 K), TTAN (1941 K) and POLO (526.95 K) all melt into
+  // lava; the points are written in degrees, the way the table reads them.
+  // Rubidium is not here: it melts into liquid rubidium at 312 K through
+  // its own rule, and the liquid freezes back at 311 K — the pair keeps
+  // its hysteresis out of the melting table.
+  [M.stone]: { at: 709.85, result: M.stone },
+  [M.ttan]: { at: 1667.85, result: M.ttan },
+  [M.polo]: { at: 253.8, result: M.polo },
 };
 /** Materials whose rule does the melting itself (see melting above). */
 export const meltsInRule = Uint8Array.from({ length: 256 }, (_, k) => k === M.lithium ? 1 : 0);
@@ -152,7 +161,7 @@ export function meltingPoint(k          , pressure        ) {
 // point redden matter and then white it out — a glow that belongs to the
 // temperature, not the material. Rock stays out: it already reads molten from
 // 280 °C up, and fire, plasma and lava carry their own radiance.
-const hotGlowIds           = [M.metal, M.iron, M.gold, M.platinum, M.silicon, M.glass, M.ceramic, M.concrete, M.brick];
+const hotGlowIds           = [M.metal, M.iron, M.gold, M.platinum, M.silicon, M.glass, M.ceramic, M.concrete, M.brick, M.ttan];
 export const HOT_GLOW = Uint8Array.from(materials, (_, k) => Number(hotGlowIds.includes(k)));
 export const glowsHot = (k        ) => HOT_GLOW[k] === 1;
 
@@ -162,8 +171,8 @@ export const glowsHot = (k        ) => HOT_GLOW[k] === 1;
 // Flammable values for the materials it lists.
 export const FLAME = Uint8Array.from(materials, (_, k) => k === M.fire || k === M.plasma || k === M.lava || k === M.spark ? 1 : 0);
 export const LAVA_LIGHTS = 400;
-const flammableIds           = [M.wood, M.oil, M.plant, M.sponge, M.gunpowder, M.dust, M.oilVapour, M.nitro, M.c4, M.acid, M.diesel];
-const flammableValues = [20, 20, 20, 20, 600, 10, 600, 1000, 1000, 40, 2];
+const flammableIds           = [M.wood, M.oil, M.plant, M.sponge, M.gunpowder, M.dust, M.oilVapour, M.nitro, M.c4, M.acid, M.diesel, M.rubidium, M.liquidRubidium];
+const flammableValues = [20, 20, 20, 20, 600, 10, 600, 1000, 1000, 40, 2, 1000, 1000];
 // Uint16, not Uint8: the source's Flammable reaches 1000 for the pressure
 // sensitive charges, and a byte silently wrapped gunpowder's and oil vapour's
 // 600 down to 88 — the source's own numbers, now kept whole.
@@ -171,7 +180,7 @@ export const FLAMMABLE = Uint16Array.from(materials, (_, k) => {
   const at = flammableIds.indexOf(k);
   return at < 0 ? 0 : flammableValues[at];
 });
-const explosiveIds           = [M.gunpowder, M.dust, M.oilVapour, M.nitro, M.c4];
+const explosiveIds           = [M.gunpowder, M.dust, M.oilVapour, M.nitro, M.c4, M.rubidium, M.liquidRubidium];
 export const EXPLOSIVE = Uint8Array.from(materials, (_, k) => Number(explosiveIds.includes(k)));
 
 // TPT's acid vulnerability per material, read off the source's Hardness: the
@@ -203,6 +212,7 @@ const acidVulnIds           = [
   M.warp, M.bcln, M.fsep,
   M.vsns, M.lsns, M.dtec, M.ldtc, M.tesc,
   M.lcrv, M.acel, M.soap,
+  M.dcel, M.ignt, M.rubidium, M.liquidRubidium, M.polo, M.anar, M.stone, M.ttan,
 ];
 const acidVulnValues = [
   1, 1, 1, 20, 5, 2, 1, 16, 20, 4,
@@ -224,6 +234,7 @@ const acidVulnValues = [
   1, 1, 1, 0, 1,
   1, 1,
   19,
+  1, 1, 1, 2, 0, 29, 1, 48,
 ];
 export const acidVuln = Uint16Array.from(materials, (_, k) => {
   const at = acidVulnIds.indexOf(k);

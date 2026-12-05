@@ -1816,6 +1816,154 @@ rules[M.soap] = (w, i) => {
   }
 };
 
+// TPT's decelerator: the accelerator's mirror, multiplying the four
+// orthogonal unstuck neighbours by one over one and a tenth each step. The
+// life-scaled path — down to a full stop at life 100 — has nothing feeding
+// it life, as in the source, so the constant is the whole truth.
+rules[M.dcel] = (w, i) => {
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  for (const [dx, dy] of ACEL_DIRECTIONS) {
+    const nx = x + dx, ny = y + dy;
+    if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+    const j = ny * W + nx;
+    const k = w.kind[j];
+    if (!k || phase[k] === 'solid') continue;
+    w.drift[j] /= 1.1;
+    w.fall[j] /= 1.1;
+  }
+};
+
+// TPT's ignition cord: a solid that burns like a slow fuse. Fire, plasma,
+// a spark or a thunderbolt within radius one lights it; the source's
+// PROP_LIFE_KILL counter of three is then spent by hand, one a step, while
+// two steps in three spit an ember — Pyre's spark, 400 degrees hotter than
+// the cord — into a random cell of the 3×3, and the third spits fire. At
+// life one the cord lights the next cord of the line, which is how a chain
+// of them burns the length of the map, and at zero it is gone without a
+// trace. The age clock stands down for it, as for the fuse powder.
+rules[M.ignt] = (w, i) => {
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  if (!w.meltProduct[i]) {
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const j = ny * W + nx;
+        const k = w.kind[j];
+        if (!k) continue;
+        if (k === M.fire || k === M.plasma || k === M.spark || k === M.thdr ||
+            (k === M.ignt && w.life[j] === 1)) { w.meltProduct[i] = 1; return; }
+      }
+    }
+    return;
+  }
+  if (w.life[i] > 0) {
+    const nx = x + Math.floor(w.random() * 3) - 1, ny = y + Math.floor(w.random() * 3) - 1;
+    if (nx >= 0 && ny >= 0 && nx < W && ny < H) {
+      const j = ny * W + nx;
+      if (!w.kind[j]) {
+        if (w.random() < 2 / 3) w.set(j, M.spark, w.temp[i] + 400);
+        else w.set(j, M.fire);
+      }
+    }
+    w.life[i]--;
+    return;
+  }
+  w.set(i, M.empty); // PROP_LIFE_KILL: burned out
+};
+
+// TPT's rubidium pair and the water flash both of them share: water warmer
+// than 12 °C — the source's gate for its modern builds — beside the metal
+// turns to fire on one step in a hundred, a four-step flash, while the
+// metal itself is untouched. The source runs this from WATR's update; the
+// effect is the same read from the metal's side.
+const rubidiumWater = (w: World, i: number) => {
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      if (w.kind[j] !== M.water || w.temp[j] <= 12) continue;
+      if (w.random() >= 1 / 100) continue;
+      w.changeType(j, M.fire, w.temp[j]);
+      w.life[j] = 4;
+    }
+  }
+};
+
+// Solid rubidium melts into liquid rubidium at 312 K — 38.85 °C — through
+// its own rule, because the melting table would take it to lava and the
+// source's transition takes it to its own liquid. The liquid freezes back
+// at 311 K, 37.85 °C, and burns at 961 K, 687.85 °C; the hysteresis between
+// the two points is the source's own. Flammable 1000 is in the table, so
+// any flame family within two cells lights them at once, and both are in
+// the explosive list as the source's Explosive 1 says.
+rules[M.rubidium] = (w, i, t) => {
+  if (t >= 38.85) { w.changeType(i, M.liquidRubidium, t); return; }
+  rubidiumWater(w, i);
+};
+rules[M.liquidRubidium] = (w, i, t) => {
+  if (t <= 37.85) { w.changeType(i, M.rubidium, t); return; }
+  if (t >= 687.85) { w.changeType(i, M.fire, t); return; }
+  rubidiumWater(w, i);
+};
+
+// TPT's polonium: the radioactive powder that warms itself to its birth
+// temperature of 115 °C and decays. The source's spontaneous decay wants
+// tmp at zero — one neutron ever, the later ones photonic — and the road
+// to plutonium wants protons it never receives in a Pyre world; Pyre keeps
+// the shape and lets the spontaneous decay run to the source's own limit
+// of five, each decay a neutron in an empty neighbour, a fifteen-step
+// cooldown, and the temperature mixed like (t + 600)/2 against the new
+// neutron's twenty. The melt into lava at 253.8 °C rides the melting table.
+rules[M.polo] = (w, i) => {
+  if (w.temp[i] < 115) { w.temp[i] = clampTemperature(w.temp[i] + .2); }
+  const decays = w.meltProduct[i];
+  if (decays >= 5 || w.life[i]) return;
+  if (w.random() >= 1 / 10000) return;
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  const hot = clampTemperature((w.temp[i] + 20 + 600) / 2);
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      if (w.kind[j]) continue;
+      w.temp[i] = hot;
+      w.set(j, M.neutron, hot);
+      w.life[i] = 15;
+      w.meltProduct[i] = decays + 1;
+      return;
+    }
+  }
+};
+
+// TPT's anti-air: the dust that defies gravity — Pyre's lightest gas,
+// density 0.05, with the source's zero diffusion, so it floats straight up
+// instead of spreading. It burns cold instead of hot: a calm flame within
+// radius one turns it, on one step in four, into a calm flame at absolute
+// zero, its neighbour chilled to absolute zero too, and the chamber loses
+// half a bar's worth — Pyre's 0.25 at the mapped ratio.
+rules[M.anar] = (w, i) => {
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      if (w.kind[j] !== M.calmFlame || w.random() >= 1 / 4) continue;
+      w.changeType(i, M.calmFlame, MIN_TEMPERATURE);
+      w.temp[j] = MIN_TEMPERATURE;
+      w.air.push(w.air.map[i], -.25);
+      return;
+    }
+  }
+};
+
 // TPT's mercury: the liquid metal whose volume changes with temperature.
 // Every drop carries a condensed-volume count; cold mercury holds more of it
 // (the source's maxtmp = 10000/(T+1) − 1 over kelvin) and soaks its
