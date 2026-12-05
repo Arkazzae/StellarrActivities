@@ -1,0 +1,132 @@
+// The page half of the worker offload. A SimLink owns the chamber host
+// (sim-worker-app.js) and speaks its wire: commands out, frames and samples
+// back. The page never steps the world in worker mode — it paints what the
+// host sends and forwards every edit, so the host's World stays the one and
+// only simulated state.
+//
+// Frame flow, the bench's proven rotation: the page hands the host a spare
+// RGBA buffer, the host paints into it and transfers it back, the page copies
+// it into the renderer and returns it as the next spare. Nothing is copied in
+// transit and the newest frame always wins; with one spare in flight a lagging
+// page simply drops frames. No SharedArrayBuffer, so this works without
+// cross-origin isolation.
+                                                   
+                                               
+                                            
+                                           
+                                                       
+
+                              
+                       
+               
+                
+            
+            
+                   
+ 
+
+/** Samples for the watched positions, sent the moment a watch changes. */
+                                                                        
+
+                 
+                                        
+                                
+                                
+                                       
+                                     
+                                                   
+                                              
+                                                
+
+export class SimLink {
+                   worker        ;
+          nextId = 1;
+                   bytesWaiters = new Map                                              ();
+                   probeWaiters = new Map                                             ();
+
+  /** Fired with a transferred frame buffer: copy it, then hand it back via spare(). */
+  onFrame                                    = null;
+  onStats                                     = null;
+  onDims                                          = null;
+  onWatched                                       = null;
+  onReady                      = null;
+  onError                                  = null;
+
+  constructor(url = './src/sim-worker-app.js') {
+    this.worker = new Worker(url, { type: 'module' });
+    this.worker.onerror = event => {
+      this.onError?.(new Error(event.message || 'the chamber host stopped'));
+    };
+    this.worker.onmessage = (event                          ) => {
+      const m = event.data;
+      switch (m.t) {
+        case 'ready': this.onReady?.(); return;
+        case 'frame': this.onFrame?.(m); return;
+        case 'stats': this.onStats?.(m); return;
+        case 'dims': this.onDims?.(m.w, m.h); return;
+        case 'watched': this.onWatched?.(m); return;
+        case 'probe': {
+          const wait = this.probeWaiters.get(m.id);
+          if (wait) { this.probeWaiters.delete(m.id); wait(m.sample); }
+          return;
+        }
+        case 'packed': case 'encoded': {
+          const wait = this.bytesWaiters.get(m.id);
+          if (wait) { this.bytesWaiters.delete(m.id); wait(m.b                           ); }
+          return;
+        }
+      }
+    };
+  }
+
+  send(command         ) { this.worker.postMessage({ t: 'cmd', c: command }); }
+
+  /** Hand a packed world to the host (boot, and returning from a shared round). */
+  adopt(b            ) { this.worker.postMessage({ t: 'adopt', b }, [b.buffer               ]); }
+
+  /** Return a frame buffer to the host for the next paint. */
+  spare(b                   ) { this.worker.postMessage({ t: 'spare', b }, [b.buffer               ]); }
+
+  pause(v         ) { this.worker.postMessage({ t: 'pause', v }); }
+
+  setView(v      ) { this.worker.postMessage({ t: 'view', v }); }
+
+  /** Decoration visibility rides the host's raster, not the page's. */
+  setDecorShow(v         ) { this.worker.postMessage({ t: 'decor', v }); }
+
+  /** Positions the host samples into every stats message (cursor, pinned cell). */
+  watch(probe                                 , pin                                 ) {
+    this.worker.postMessage({ t: 'watch', p: probe, i: pin });
+  }
+
+  probe(x        , y        )                                  {
+    const id = this.nextId++;
+    return new Promise(resolve => {
+      this.probeWaiters.set(id, resolve);
+      this.worker.postMessage({ t: 'probe', id, x, y });
+    });
+  }
+
+  /** The host's world, packed right now (undo entries, autosave, exports). */
+  pack()                                   {
+    const id = this.nextId++;
+    return new Promise(resolve => {
+      this.bytesWaiters.set(id, resolve);
+      this.worker.postMessage({ t: 'pack', id });
+    });
+  }
+
+  /** The host's world as .osyp bytes (deflated, exactly encodeWorld would). */
+  encode()                                   {
+    const id = this.nextId++;
+    return new Promise(resolve => {
+      this.bytesWaiters.set(id, resolve);
+      this.worker.postMessage({ t: 'encode', id });
+    });
+  }
+
+  terminate() {
+    this.worker.terminate();
+    this.onFrame = this.onStats = this.onDims = this.onWatched = this.onReady = this.onError = null;
+  }
+}
