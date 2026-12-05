@@ -102,12 +102,12 @@ test('every paintable material appears exactly once in the editor palette', () =
   const listed = new Map<number, number>();
   for (const [, ids] of paletteGroups) for (const id of ids) listed.set(id, (listed.get(id) ?? 0) + 1);
   const paintable = Object.values(M).filter(k => k !== M.empty && k !== M.plasma && k !== M.spark);
-  assert.equal(paintable.length, 104, '107 engine states minus vacuum and the reaction-born plasma and spark');
+  assert.equal(paintable.length, 109, '112 engine states minus vacuum and the reaction-born plasma and spark');
   for (const id of paintable)
     assert.equal(listed.get(id), 1, `${materials[id].name} must be offered exactly once in the palette`);
   let total = 0;
   for (const n of listed.values()) total += n;
-  assert.equal(total, 104, 'the palette offers no extra or duplicated cells');
+  assert.equal(total, 109, 'the palette offers no extra or duplicated cells');
 });
 
 test('a hot pump compresses, a cold one evacuates and nSilicon shuts it down', () => {

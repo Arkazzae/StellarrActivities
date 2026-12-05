@@ -1574,7 +1574,10 @@ export class World {
   }
 
   private age(i: number) {
-    // The clock runs before displacement, including for particles later moved by neighbours.
+    // Two life fields are not countdowns: deuterium's is concentration and
+    // anti-matter's a contact tally. The clock runs before displacement,
+    // including for particles later moved by neighbours.
+    if (this.kind[i] === M.deuterium || this.kind[i] === M.antiMatter) return;
     if (--this.life[i] !== 0) return;
     switch (this.kind[i]) {
       case M.fire:
@@ -1617,6 +1620,7 @@ export class World {
         break;
       case M.smoke: this.set(i, M.empty); break;
       case M.rayPoint: this.set(i, M.empty); break;
+      case M.neutron: this.set(i, M.empty); break;
       case M.coal:
       case M.crushedCoal: this.ignite(i); break;
       // Fog's timer only controls deposition. The gas itself persists.

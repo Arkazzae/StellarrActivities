@@ -109,4 +109,9 @@ export const EN: readonly (readonly [string, string])[] = [
   ['Ray point', 'The beam\'s trace: a white dot that dies after thirty steps. A fresh dot re-lights an old one. TPT BRAY.'],
   ['Particle ray', 'Adopts the type of a neighbour particle it does not know yet, then on a spark sends a beam of that matter forward. TPT CRAY.'],
   ['Duplicator ray', 'Looks for the first matter ahead of it and on a spark copies it cell for cell, two fields further along. TPT DRAY.'],
+  ['Neutron', 'Flies straight at its own speed, past wind and gravity, until its long life runs out; on the way it fissiles plutonium, lights deuterium and spoils yeast. TPT NEUT.'],
+  ['Deuterium', 'Cold pools concentrate into neighbouring drops, warm ones spill; the stored concentration glows. A neutron forces the explosion: sparks and pressure across the cell. TPT DEUT.'],
+  ['Anti-matter', 'Annihilates everything it does not recognise: the neighbour dies and the pressure field sits down. After four contacts it goes out itself. TPT AMTR.'],
+  ['Isotope-Z', 'Radioactive: under negative pressure it decays into a flash of energy (plasma here, Pyre has no photon particle). Neutrons pass straight through. TPT ISOZ.'],
+  ['Plutonium', 'Fissile: a neutron turns it into lava or uranium at maximum temperature, with a pressure impulse and often another neutron — a chain reaction. TPT PLUT.'],
 ];
