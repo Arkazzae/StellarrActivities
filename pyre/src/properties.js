@@ -125,6 +125,14 @@ export function meltingPoint(k          , pressure        ) {
   return k === M.ceramic ? point + Math.max(0, pressure) * 10 : point;
 }
 
+// TPT's PROP_HOT_GLOW: the last 800 degrees on the way to its own melting
+// point redden matter and then white it out — a glow that belongs to the
+// temperature, not the material. Rock stays out: it already reads molten from
+// 280 °C up, and fire, plasma and lava carry their own radiance.
+const hotGlowIds           = [M.metal, M.iron, M.gold, M.platinum, M.silicon, M.glass, M.ceramic, M.concrete, M.brick];
+export const HOT_GLOW = Uint8Array.from(materials, (_, k) => Number(hotGlowIds.includes(k)));
+export const glowsHot = (k        ) => HOT_GLOW[k] === 1;
+
 export const FIRE_IONIZATION = celsius(2773);
 // What a cell's meltProduct holds. For nearly every material it is a
 // material id (the solid a melt sets into, the water a frost came from, the
