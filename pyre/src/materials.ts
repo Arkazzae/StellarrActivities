@@ -29,7 +29,7 @@ export const M = {
   rayEmitter: 103, rayPoint: 104, particleRay: 105, dupRay: 106,
   neutron: 107, deuterium: 108, antiMatter: 109, isotopeZ: 110, plutonium: 111,
   nitro: 112, c4: 113, mercury: 114, diamond: 115,
-  acid: 116, caustic: 117, refrigLiquid: 118, refrigGas: 119,
+  acid: 116, caustic: 117, refrigLiquid: 118, refrigGas: 119, pipe: 120,
 } as const;
 export type Material = typeof M[keyof typeof M];
 export type Phase = 'empty' | 'powder' | 'liquid' | 'solid' | 'gas';
@@ -52,7 +52,7 @@ export const paletteGroups: readonly [string, readonly Material[]][] = [
   ['Rośliny', [M.seed, M.plant, M.vine, M.soil, M.sawdust, M.oxygen, M.yeast, M.deadYeast]],
   ['Metale i optyka', [M.iron, M.rust, M.filings, M.gold, M.ntc, M.ptc, M.lamp, M.filter, M.photocell]],
   ['Hutnictwo', [M.tungsten, M.tungstenGrit, M.platinum, M.silicon, M.pSilicon, M.nSilicon, M.coal, M.crushedCoal, M.nobleGas, M.gunpowder, M.thermite, M.lithium, M.magnesium, M.uranium, M.fusePowder, M.firework]],
-  ['Komponenty i pola', [M.gravWall, M.gravPump, M.pump, M.forceEmitter, M.tempSensor, M.pressureSensor, M.cloner, M.drain, M.piston, M.frame]],
+  ['Komponenty i pola', [M.gravWall, M.gravPump, M.pump, M.forceEmitter, M.tempSensor, M.pressureSensor, M.cloner, M.drain, M.piston, M.frame, M.pipe]],
   ['Wybuchy', [M.tnt, M.bomb, M.gravityBomb, M.demolish, M.nitro, M.c4]],
   ['Promienie', [M.rayEmitter, M.rayPoint, M.particleRay, M.dupRay]],
   ['Jądro', [M.neutron, M.deuterium, M.antiMatter, M.isotopeZ, M.plutonium]],
@@ -289,6 +289,8 @@ export const materials: Definition[] = [
     colors: ['#1e4a52', '#2e7482', '#5aa4b4', '#9cd4de'], info: 'Chłodziwo w postaci cieczej — w TPT ukryte przed menu (powstaje ze sprężonego gazu), tu malowalne. Wrze w próżni i poniżej progu ciśnienia (pv < 1), skrapla się z gazu nad nim; co krok jego temperatura jedzie z ciśnieniem — sprężanie grzeje, rozprężanie chłodzi. Najgorzej przewodzi ciepło. Twardość 21 dla kwasu. TPT RFGL.' },
   { name: 'Chłodziwo', phase: 'gas', density: 1.3, conduct: .02, temperature: 20,
     colors: ['#245e60', '#3a9497', '#62ccd0', '#a8eef0'], info: 'Chłodziwo w gazie: rozprzestrzenia się szybko (dyfuzja 1.3), skrapla się nad progiem ciśnienia (pv > 1), a jego temperatura co krok jedzie z ciśnieniem — sprężone grzeje, rozprężone chłodzi; pompy ciepła z fazą przejścia. Gaz żrący w kontakcie z oparami oleju powyżej ciśnienia zrzuca obie komórki do tego gazu. TPT RFRG.' },
+  { name: 'Rura', phase: 'solid', density: 12, conduct: .45, temperature: 20,
+    colors: ['#23262b', '#3a3f47', '#5c636e', '#8d94a0'], info: 'Łańcuch rur tworzy sieć transportową: każda pusta rura chłonie stykający się proszek, ciecz lub gaz jako ładunek (temperatury mieszają się ważoną pojemnością) i ładunek wchodzi do sieci do środka, podążając swoim kierunkiem krok po kroku. Na rozwidleniu jedzie wprosto, a skręca do odnogi dopiero gdy przód jest zator; na otwartym końcu wychodzi z powrotem cząstką, a pierścień zrzuca ładunek na pierwszym rogu, którego kierunek kończy się w przestrzeni. Żywy krzem N pauzuje sieć, krzem P albo iskra uruchamia ją ponownie — jak pompy. Powyżej pv 5 (TPT: 10 → BRMT) rura pęka i wentyluje. Pyre: kierownik deterministyczny zamiast losowego pchania i wyuczonych kolorów TPT. TPT PIPE/PPIP.' },
 ];
 
 // Bilingual surface: the Polish literals above become live getters that answer

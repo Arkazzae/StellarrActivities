@@ -1822,6 +1822,9 @@ export class World {
           this.air.relax(b, target, .35);
         }
       }
+    } else if (type === M.pipe) {
+      this.pipeStep(i, x, y);
+      return;
     } else if (type === M.cloner || type === M.drain) {
       const gate = this.clusterGate(i);
       if (gate >= 0) this.setCluster(i, type, gate as 0 | 1);
@@ -1982,6 +1985,132 @@ export class World {
       if (type === M.ice && (jump > 1.15 || pressure > .8)) { this.waterPhase(i, M.snow, t); return; }
     }
     reactSubstance(this, i, type as Material, t, localPressure);
+  }
+
+  /**
+   * Pyre's pipe: a chain of touching pipes becomes a network, and every
+   * empty pipe drinks the powder, liquid or gas touching it as cargo — the
+   * temperatures mixing by capacity, like between the source's conducting
+   * pipes. The cargo then walks its heading, one cell a step: it enters
+   * pointing into the network, runs straight on through a junction, turns
+   * into a branch only when the line ahead is closed, steps back out as a
+   * particle at an open end — and a ring sheds it at the first corner whose
+   * heading runs open. TPT pushes its cargo with random walks at two cells
+   * a frame and learns colours to keep it honest; Pyre's heading rides in
+   * meltProduct — the field the drain already uses as its filter — because
+   * content is a byte and 120 materials plus a direction do not fit in it.
+   * The gate latches like TPT's PPIP triggers: a live nSilicon pauses the
+   * pipe, a live pSilicon or a hand spark runs it again. The source's pipe
+   * bursts past 10 of its ±256 — Pyre's mapped 5 — and has no broken metal
+   * to leave behind: it pops and vents.
+   */
+  private pipeStep(i: number, x: number, y: number) {
+    const w = this.width, H = this.height, kind = this.kind;
+    for (let side = 0; side < 4; side++) {
+      const j = this.neighbour(i, side);
+      if (j < 0 || !this.sendsPower(j, M.pipe)) continue;
+      if (kind[j] === M.nSilicon) this.latent[i] = 1;
+      else if (kind[j] === M.pSilicon) this.latent[i] = 0;
+    }
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if ((!dx && !dy) || x + dx < 0 || y + dy < 0 || x + dx >= w || y + dy >= H) continue;
+        if (kind[(y + dy) * w + x + dx] === M.spark) this.latent[i] = 0;
+      }
+    }
+    if (this.air.pressure[this.air.map[i]] > 5) {
+      this.air.push(this.air.map[i], .3);
+      this.set(i, M.empty);
+      return;
+    }
+    if (this.latent[i]) return;
+    const cargo = this.content[i];
+    if (cargo) {
+      // The heading rides in meltProduct — the field the drain already uses
+      // as its filter — because content is a byte and 120 materials plus a
+      // direction do not fit in it.
+      const dir = this.meltProduct[i];
+      const ahead = dir === 0 ? (y > 0 ? i - w : -1)
+        : dir === 1 ? (x + 1 < w ? i + 1 : -1)
+        : dir === 2 ? (y + 1 < H ? i + w : -1)
+        : (x > 0 ? i - 1 : -1);
+      if (ahead >= 0) {
+        const k = kind[ahead];
+        if (!k) {
+          // The open end: the cargo steps out as a particle at the pipe's
+          // own temperature, with a little of its heading so the grain
+          // never walks home into an intake — TPT's ejection is velocity-
+          // less because its learned colours keep it from coming back.
+          this.set(ahead, cargo as Material, this.temp[i]);
+          if (dir === 0) this.fall[ahead] = -1.5;
+          else if (dir === 2) this.fall[ahead] = 1.5;
+          else if (dir === 1) this.drift[ahead] = 1.5;
+          else this.drift[ahead] = -1.5;
+          this.content[i] = 0;
+          this.meltProduct[i] = 0;
+          // The burp cooldown: age() spends this counter down, and the pipe
+          // refuses to drink again while it runs.
+          this.life[i] = 3;
+          return;
+        }
+        if (k === M.pipe && !this.content[ahead]) {
+          const cc = capacity[cargo], cp = capacity[M.pipe];
+          this.temp[ahead] = clampTemperature((cc * this.temp[i] + cp * this.temp[ahead]) / (cc + cp));
+          this.content[ahead] = cargo;
+          this.meltProduct[ahead] = dir;
+          this.content[i] = 0;
+          this.meltProduct[i] = 0;
+          // One cell a step, never a ride down the whole sweep: the cell
+          // that just received the cargo is spent for this step.
+          this.updated[ahead] = this.tick;
+          return;
+        }
+      }
+      // The line ahead is closed: take the first open branch, or wait.
+      for (let side = 0; side < 4; side++) {
+        if (side === dir) continue;
+        const b = this.neighbour(i, side);
+        if (b < 0 || kind[b] !== M.pipe || this.content[b]) continue;
+        const cc = capacity[cargo], cp = capacity[M.pipe];
+        this.temp[b] = clampTemperature((cc * this.temp[i] + cp * this.temp[b]) / (cc + cp));
+        this.content[b] = cargo;
+        this.meltProduct[b] = side;
+        this.content[i] = 0;
+        this.meltProduct[i] = 0;
+        this.updated[b] = this.tick;
+        return;
+      }
+      return;
+    }
+    // The burp cooldown: a pipe that just stepped cargo out will not drink
+    // again until its counter runs down.
+    if (this.life[i]) return;
+    // An empty pipe drinks from any powder, liquid or gas touching it —
+    // uniformly among the candidates, as the source picks at random — and
+    // the cargo leaves pointing the way it came in, into the network.
+    let target = -1, tdx = 0, tdy = 0, picks = 0;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if ((!dx && !dy) || x + dx < 0 || y + dy < 0 || x + dx >= w || y + dy >= H) continue;
+        const j = (y + dy) * w + x + dx;
+        const k = kind[j];
+        if (!k || k === M.spark) continue; // a spark is a trigger, not cargo
+        const ph = phase[k];
+        if (ph !== 'powder' && ph !== 'liquid' && ph !== 'gas') continue;
+        picks++;
+        if (this.random() * picks < 1) { target = j; tdx = dx; tdy = dy; }
+      }
+    }
+    if (target < 0) return;
+    const k = kind[target];
+    // A diagonal drink reads as the horizontal side first, so a grain
+    // falling past an intake still enters pointing along the line.
+    const side = Math.abs(tdx) >= Math.abs(tdy) ? (tdx > 0 ? 1 : 3) : (tdy > 0 ? 2 : 0);
+    const c1 = this.capacityAt(target), c2 = this.capacityAt(i);
+    this.temp[i] = clampTemperature((c1 * this.temp[target] + c2 * this.temp[i]) / (c1 + c2));
+    this.content[i] = k;
+    this.meltProduct[i] = (side + 2) & 3;
+    this.set(target, M.empty);
   }
 
   // A grate soaked with resting liquid — touching the mesh from any side —
