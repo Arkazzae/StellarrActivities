@@ -27,6 +27,7 @@ export const M = {
   soil: 96, vine: 97, oilVapour: 98,
   tnt: 99, bomb: 100, gravityBomb: 101, demolish: 102,
   rayEmitter: 103, rayPoint: 104, particleRay: 105, dupRay: 106,
+  neutron: 107, deuterium: 108, antiMatter: 109, isotopeZ: 110, plutonium: 111,
 } as const;
 export type Material = typeof M[keyof typeof M];
 export type Phase = 'empty' | 'powder' | 'liquid' | 'solid' | 'gas';
@@ -52,6 +53,7 @@ export const paletteGroups: readonly [string, readonly Material[]][] = [
   ['Komponenty i pola', [M.gravWall, M.gravPump, M.pump, M.forceEmitter, M.tempSensor, M.pressureSensor, M.cloner, M.drain, M.piston, M.frame]],
   ['Wybuchy', [M.tnt, M.bomb, M.gravityBomb, M.demolish]],
   ['Promienie', [M.rayEmitter, M.rayPoint, M.particleRay, M.dupRay]],
+  ['Jądro', [M.neutron, M.deuterium, M.antiMatter, M.isotopeZ, M.plutonium]],
 ];
 
 interface Definition {
@@ -259,6 +261,16 @@ export const materials: Definition[] = [
     colors: ['#3a6a00', '#5c9a0a', '#bbff00', '#ddff88'], info: 'Przyjmuje kształt sąsiedniej cząstki, której dotąd nie znał, i po iskrze wysyła promień tej materii naprzód. TPT CRAY.' },
   { name: 'Promień duplikacji', phase: 'solid', density: 8, conduct: 0, temperature: 20,
     colors: ['#6a3a00', '#96560a', '#ffaa22', '#ffd088'], info: 'Szuka pierwszego materiału przed sobą i po iskrze kopiuje go komórkę po komórce dwa pola dalej. TPT DRAY.' },
+  { name: 'Neutron', phase: 'gas', density: .1, conduct: .02, temperature: 20,
+    colors: ['#0a4a5a', '#128aa8', '#20e0ff', '#9af4ff'], info: 'Leci prosto swoim prędkością, bez wiatru i grawitacji, póki nie zgaśnie; po drodze dotyka materii w dziwny sposób: rozszczepia pluton, zapala deuter, psuje drożdże. TPT NEUT.' },
+  { name: 'Deuter', phase: 'liquid', density: 2, conduct: .25, temperature: -5,
+    colors: ['#000a20', '#00153f', '#0a3a7a', '#2a6ab0'], info: 'Zimny skupia się w sąsiednich kroplach, ciepły rozlewa; jego zawartość (życie) świeci. Neutron zmusza go do eksplozji: iskrzy i ciśnienie na całą komórkę. TPT DEUT.' },
+  { name: 'Antymateria', phase: 'gas', density: 3, conduct: .07, temperature: 20,
+    colors: ['#3a3a3a', '#5a5a5a', '#808080', '#b0b0b0'], info: 'Anihiluje wszystko, czego nie rozpoznaje: sąsiad ginie, pole ciśnienia siada. Cztery kontakty i sama gaśnie. TPT AMTR.' },
+  { name: 'Izotop Z', phase: 'liquid', density: 3, conduct: .03, temperature: -5,
+    colors: ['#3a0a4a', '#6a1a80', '#aa30d0', '#d88af0'], info: 'Radioaktywny: pod ujemnym ciśnieniem rozpaada się w błysk energii (u nas plazma, bo Pyre nie ma cząstek światła). Neutrony przez niego przechodzą. TPT ISOZ.' },
+  { name: 'Pluton', phase: 'solid', density: 9, conduct: .1, temperature: 20,
+    colors: ['#2a2a30', '#4a4a52', '#6a6a74', '#9a9aa4'], info: 'Rozszczepialny: neutron zamienia go w lawę albo uran przy maksymalnej temperaturze, z impulem ciśnienia i często kolejnym neutronem — łańcuch reakcji. TPT PLUT.' },
 ];
 
 // Bilingual surface: the Polish literals above become live getters that answer

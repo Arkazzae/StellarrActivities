@@ -1404,6 +1404,139 @@ rules[M.dupRay] = (w, i, t) => {
   }
 };
 
+// ---- Nuclear after The Powder Toy (NEUT, DEUT, AMTR, ISOZ, PLUT) ------------
+// TPT's nuclear section leans on two particle kinds Pyre lacks — photons and
+// heavy water — so the neutron's light flash becomes nothing extra and the
+// water-moderation line drops out; isotope-Z's decay light becomes plasma.
+// Everything else ports as written, the deuterium concentration included.
+
+// TPT NEUT: a neutron flies on its own velocity until its long life runs out,
+// touching matter in odd ways on the way. Pyre's gas feels the wind, so in a
+// draught the neutron curves — documented deviation, still air is straight.
+rules[M.neutron] = (w, i, t) => {
+  if (!w.life[i]) {
+    // create(): a random heading at one to two cells a step, life 480-960.
+    const a = w.random() * Math.PI * 2;
+    const r = 1 + w.random();
+    w.drift[i] = Math.cos(a) * r;
+    w.fall[i] = Math.sin(a) * r;
+    w.life[i] = 480 + w.random() * 480;
+    return;
+  }
+  const W = w.width, x = i % W, y = (i - x) / W;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if ((!dx && !dy) || x + dx < 0 || y + dy < 0 || x + dx >= W || y + dy >= w.height) continue;
+      const j = i + dy * W + dx;
+      const k = w.kind[j];
+      if (!k) continue;
+      if (k === M.deuterium) { deutExplosion(w, j); return; }
+      if (k === M.plutonium) { fission(w, j); continue; }
+      if (k === M.yeast) change(w, j, M.deadYeast);
+      else if (k === M.deadYeast) change(w, j, M.yeast);
+      else if (k === M.dust) change(w, j, M.firework);
+      else if (k === M.gunpowder) change(w, j, M.dust);
+      else if (k === M.plant) change(w, j, M.wood);
+    }
+  }
+};
+
+// TPT's DeutExplosion: the stored concentration becomes neutrons at a fierce
+// temperature, spread over free neighbours, with the pressure of the whole
+// heap behind them.
+function deutExplosion(w: World, j: number) {
+  const n = Math.max(1, Math.min(340, Math.floor(w.life[j] / 50)));
+  const temp = w.temp[j] + w.life[j] * 500;
+  w.set(j, M.empty);
+  vent(w, j, 12);
+  for (let c = 0; c < n; c++) {
+    let placed = -1;
+    for (let side = 0; side < 4 && placed < 0; side++) {
+      const k = w.neighbour(j, side);
+      if (k >= 0 && !w.kind[k]) placed = k;
+    }
+    w.set(placed >= 0 ? placed : j, M.neutron, temp);
+  }
+}
+
+// TPT's NEUT+PLUT: two thirds of the time the plutonium becomes lava or
+// uranium at maximum temperature, a third of the time it splits again into a
+// second neutron — that is the chain.
+function fission(w: World, j: number) {
+  vent(w, j, 12);
+  w.changeType(j, w.random() < 2 / 3 ? M.lava : M.uranium, Math.max(w.temp[j], 1500));
+  if (w.random() < .3) {
+    for (let side = 0; side < 4; side++) {
+      const k = w.neighbour(j, side);
+      if (k >= 0 && !w.kind[k]) { w.set(k, M.neutron, 900); break; }
+    }
+  }
+}
+
+// TPT DEUT: the life field is concentration, not a countdown. Cold raises the
+// ceiling (TPT's 10000/(temp+1)) and the pool absorbs neighbours into itself;
+// over the ceiling it spills into free drops; touching drops even out.
+rules[M.deuterium] = (w, i, t) => {
+  if (!w.life[i]) w.life[i] = 10;
+  const maxlife = Math.max(1, Math.floor(10000 / (t + 274)) - 1);
+  if (w.life[i] < maxlife) {
+    for (let side = 0; side < 4; side++) {
+      const j = w.neighbour(i, side);
+      if (j < 0 || w.kind[j] !== M.deuterium) continue;
+      if (w.random() < 1 / 3 && w.life[j] <= maxlife - w.life[i] - 1) {
+        w.life[i] += w.life[j] + 1;
+        w.set(j, M.empty);
+      }
+    }
+  } else {
+    for (let side = 0; side < 4; side++) {
+      const j = w.neighbour(i, side);
+      if (j >= 0 && !w.kind[j] && w.life[i] >= 1) {
+        w.set(j, M.deuterium, t);
+        w.life[j] = 0;
+        w.life[i]--;
+      }
+    }
+  }
+  for (let side = 0; side < 4; side++) {
+    const j = w.neighbour(i, side);
+    if (j < 0 || w.kind[j] !== M.deuterium) continue;
+    const d = w.life[i] - w.life[j];
+    if (d > 0) { w.life[i] -= Math.max(1, d >> 1); w.life[j] += Math.max(1, d >> 1); }
+    else if (d < 0) { w.life[i] += Math.max(1, -d >> 1); w.life[j] -= Math.max(1, -d >> 1); }
+  }
+};
+
+// TPT AMTR: four contacts with anything unrecognised and it is gone; every
+// contact kills its neighbour (nine times in ten) and sits the pressure down.
+const AMTR_SAFE = Uint8Array.from(materials, (_, k) =>
+  k === M.antiMatter || k === M.cloner || k === M.drain ? 1 : 0);
+rules[M.antiMatter] = (w, i, t) => {
+  const W = w.width, x = i % W, y = (i - x) / W;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if ((!dx && !dy) || x + dx < 0 || y + dy < 0 || x + dx >= W || y + dy >= w.height) continue;
+      const j = i + dy * W + dx;
+      const k = w.kind[j];
+      if (!k || AMTR_SAFE[k]) continue;
+      w.life[i]++;
+      vent(w, i, -2);
+      if (w.random() < .9) w.set(j, M.empty);
+      if (w.life[i] >= 4) { w.set(i, M.empty); vent(w, i, -2); return; }
+    }
+  }
+};
+
+// TPT ISOZ: radioactive liquid that decays into a flash under negative
+// pressure. Pyre has no photon particle, so the flash becomes plasma.
+rules[M.isotopeZ] = (w, i, t) => {
+  const p = w.air.pressure[w.air.map[i]];
+  if (p >= -0.05) return;
+  if (w.random() < (1 / 200) * Math.min(1, -4 * p / 1000)) {
+    w.changeType(i, M.plasma, Math.max(t, 1000));
+  }
+};
+
 export function reactSubstance(w: World, i: number, k: Material, t: number, p: number) {
   rules[k]?.(w, i, t, p);
 }

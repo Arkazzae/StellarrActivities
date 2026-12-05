@@ -476,6 +476,23 @@ export class Raster {
           this.emit(x, y, a * .22, a * .22, a * .2);
           this.pixels[i] = packed(120 + 135 * a, 120 + 135 * a, 110 + 145 * a);
           continue;
+        } else if (k === M.neutron) {
+          // Radiation reads as a cold cyan tracer carrying its own glow.
+          this.emit(x, y, .05, .28, .36);
+          this.pixels[i] = packed(120, 224, 255);
+          continue;
+        } else if (k === M.deuterium) {
+          // The stored concentration flares once it climbs (TPT's life 240).
+          const c = Math.min(1, world.life[i] / 240);
+          const base = palettes[k][bounded(tone, 255)];
+          this.emit(x, y, c * .16, c * .13, c * .08);
+          this.pixels[i] = packed((base & 255) + c * 120, (base >>> 8 & 255) + c * 90, (base >>> 16 & 255) + c * 60);
+          continue;
+        } else if (k === M.isotopeZ) {
+          // A faint violet radiance under the liquid.
+          this.emit(x, y, .03, .008, .05);
+          this.pixels[i] = palettes[k][bounded(tone, 255)];
+          continue;
         } else if (k === M.piston) {
           // The housing reads at a glance: dark seated ram, lit steel face
           // while the piston drives its beam out.
