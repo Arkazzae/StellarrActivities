@@ -161,8 +161,8 @@ export const glowsHot = (k        ) => HOT_GLOW[k] === 1;
 // Flammable values for the materials it lists.
 export const FLAME = Uint8Array.from(materials, (_, k) => k === M.fire || k === M.plasma || k === M.lava || k === M.spark ? 1 : 0);
 export const LAVA_LIGHTS = 400;
-const flammableIds           = [M.wood, M.oil, M.plant, M.sponge, M.gunpowder, M.dust, M.oilVapour, M.nitro, M.c4, M.acid];
-const flammableValues = [20, 20, 20, 20, 600, 10, 600, 1000, 1000, 40];
+const flammableIds           = [M.wood, M.oil, M.plant, M.sponge, M.gunpowder, M.dust, M.oilVapour, M.nitro, M.c4, M.acid, M.diesel];
+const flammableValues = [20, 20, 20, 20, 600, 10, 600, 1000, 1000, 40, 2];
 // Uint16, not Uint8: the source's Flammable reaches 1000 for the pressure
 // sensitive charges, and a byte silently wrapped gunpowder's and oil vapour's
 // 600 down to 88 — the source's own numbers, now kept whole.
@@ -196,7 +196,7 @@ const acidVulnIds           = [
   M.uranium, M.fusePowder, M.firework, M.spark, M.yeast, M.deadYeast, M.freezePowder, M.ash, M.soil, M.vine,
   M.oilVapour, M.tnt, M.bomb, M.gravityBomb, M.demolish, M.rayEmitter, M.rayPoint, M.particleRay, M.dupRay, M.neutron,
   M.deuterium, M.antiMatter, M.isotopeZ, M.plutonium, M.nitro, M.c4, M.mercury, M.diamond,
-  M.refrigLiquid, M.refrigGas,
+  M.refrigLiquid, M.refrigGas, M.diesel, M.c5, M.calmFlame,
 ];
 const acidVulnValues = [
   1, 1, 1, 20, 5, 2, 1, 16, 20, 4,
@@ -211,7 +211,7 @@ const acidVulnValues = [
   0, 19, 28, 21, 31, 31, 20, 1, 20, 10,
   1, 1, 20, 20, 20, 1, 1, 1, 1, 0,
   19, 0, 0, 0, 3, 1, 18, 0,
-  21, 21,
+  21, 21, 5, 0, 1,
 ];
 export const acidVuln = Uint16Array.from(materials, (_, k) => {
   const at = acidVulnIds.indexOf(k);

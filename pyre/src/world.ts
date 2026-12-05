@@ -386,6 +386,8 @@ export class World {
     if (type === M.plasma) this.life[i] = 120 + this.random() * 50;
     if (type === M.smoke) this.life[i] = 110 + this.random() * 130;
     if (type === M.spark) this.life[i] = 15 + this.random() * 20;
+    // The sub-zero flame carries TPT's own born span, 50 to 199 steps.
+    if (type === M.calmFlame) this.life[i] = 50 + this.random() * 150;
     this.fall[i] = 0;
     this.drift[i] = this.residual[i] = this.residualY[i] = 0;
     this.meltProduct[i] = 0;
@@ -1724,6 +1726,11 @@ export class World {
     if (this.kind[i] === M.acid || this.kind[i] === M.caustic) return;
     if (--this.life[i] !== 0) return;
     switch (this.kind[i]) {
+      case M.calmFlame:
+        // The cold flame is born dead: PROP_LIFE_KILL takes it with no
+        // residue, unlike the smoke a hot flame leaves.
+        this.set(i, M.empty);
+        break;
       case M.fire:
         // Only extreme overheating burns the flame away; a dying flame leaves
         // cool smoke behind so it cannot flash back into fire.
