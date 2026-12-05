@@ -151,6 +151,32 @@ scale with proportionally mapped thresholds.
   the refrigerant and is in with it.) Acid's and caustic's life is a
   dissolution budget, not a countdown, so age() leaves them be like
   deuterium's concentration.
+- The pressure oddities: GOO, VIBR and SING are in as three materials
+  defined by their relation to pressure. GOO lies still until its cell's
+  pressure passes 0.5 (the source's 1.0, halved like every small trigger),
+  then starts its own born span of 300 to 379 steps while the wind of the
+  block carries it one cell a step, and PROP_LIFE_KILL_DEC takes it with no
+  residue; the source's accumulating advection has no Pyre counterpart —
+  its air carries no per-particle velocity — so the hop is the whole carry.
+  VIBR is the solid battery at zero degrees: it drinks its own temperature
+  towards 1.5 °C one charge a step and the block's pressure past 1.25
+  (the source's 2.5) seven a step, giving half a bar back, sheds two below
+  −1.25; above 1000 charge the 750-step countdown begins, the stored heat
+  pours into one neighbour within radius three as tmp×3, sparks fly off one
+  conductor a step, and the last count bursts it into 6727 °C plasma —
+  Pyre has no ELEC, PHOT, BREC or EXOT, and its plasma is the hottest thing
+  it can make. SING is a powder with an appetite: it pulls the nine blocks
+  around it towards −12 at a tenth of the gap (the source pulls towards
+  −life, floored at Pyre's −12), swallows its neighbours one chance in
+  three with diamond exempt exactly as PT_DMND is, each bite adding three
+  to its life (capped at 255, the belly tally riding in meltProduct) and
+  merging temperature, and absorbs a smaller singularity whole; when the
+  hunger wins the countdown it pops — the belly comes back as a pressure
+  wave over the nine blocks and plasma at half maximum temperature stands
+  in for the source's burst of PHOT, NEUT and ELEC. Its overflow spawn (one
+  in a thousand when the belly is full) has no meaning here and is left
+  out. The born lives are the source's own: SING 60 to 109, GOO's countdown
+  300 to 379, and VIBR's explosion 750.
 - The shield family: SHLD1 through SHLD4 are in as four tiers of
   insulating solid — conduct 0, so heatInert covers them and a frozen
   shield still never triggers C-5 — in shades from light grey to nearly
@@ -375,6 +401,8 @@ lands, so it stays open there.
 3. The rest of the material gap list ports stage by stage under the active
    goal; mercury, diamond, the nitro/C-4 line, the acid cluster, the
    refrigerant pair, the pipe network, diesel, the C-5/calm-flame cold
-   line and the shield family are in. From the master diff the next
-   candidates are the smaller exotics (GOO, VIBR, WARP, SING, LCRY,
-   THDR, ACEL, FSEP, BCLN/BCOL, SOAP, LOVE and the sensor family).
+   line, the shield family and the pressure oddities (GOO, VIBR, SING)
+   are in. BCOL was covered long ago by crushedCoal, which shares the
+   source's coal rule. From the master diff the next candidates are the
+   remaining exotics: WARP, LCRY, THDR, ACEL, FSEP, BCLN, SOAP, LOVE and
+   the sensor family.
