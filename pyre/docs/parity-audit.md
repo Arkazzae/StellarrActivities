@@ -234,9 +234,22 @@ lands, so it stays open there.
    binary block-air map, while Pyre's openness is a per-particle fraction, so
    the prototype sipped pressure across partially open faces (the airtight
    one-cell wall stopped being airtight) and changed sealed-vessel ringing.
-   Vorticity at TPT's 0.1 is an order of magnitude weaker than Pyre's 8%-a-step
-   face damping — ported as-is it is dead code. Both wait on a binary air-block
-   map (TPT's bmap_blockair) or a retuned damping.
+   It was then built again with the prerequisite finally in hand — a binary
+   wall map (the chamber wall, gravWall and gravPump; loose solids stay air,
+   as in the source's bmap_blockair), wired through set(), shiftInto() and
+   the seal rebuild, airtight at every offset — and measured before keeping:
+   a wide gust's centroid, and a blast's wind front down a sealed corridor
+   (identical to two decimals: 4.40 at block 7 of 30, with and without),
+   said no-op. Pyre's air is a pressure-wave carrier — faces damp the wind 8%
+   a step and pressure regenerates it — so velocity self-advection has
+   nothing to carry that the divergence coupling does not, while it still
+   drifted the golden hashes and cost a full block pass a step. Reverted
+   with the measurements; the wiring is written up here so a future
+   wind-as-substance model could resurrect it cheaply. That model keeps
+   refusing itself: the 8% damping is what stops a sealed vessel ringing for
+   ever, and a test pins it. Vorticity at TPT's 0.1 is an order of magnitude
+   weaker than the same damping — dead code ported as-is, for the same
+   reason. Fan walls remain a paused wall type.
 2. **Per-element Gravity table** — replacing density buoyancy would be a
    model swap for similar outcomes; not worth it.
 3. Everything else in the material gap list remains paused by decision.
