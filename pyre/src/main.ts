@@ -16,6 +16,7 @@ import { Session, type Command } from './session.ts';
 import { Lockstep, fnv1a, type Json } from './lockstep.ts';
 import { LinkedEdges, incomingKind, linkOrder, ring, type EdgeState } from './linked.ts';
 import { particles, probe, probeLine } from './probe.ts';
+import { sampleCell } from './cell-sample.ts';
 import { icon } from './icons.ts';
 import { WORLD_HEIGHT, WORLD_WIDTH, centreOn, clampView, home, pan, percent, pinch, showsWhole, visibleFraction, wholeView, zoomAt, type Viewport } from './viewport.ts';
 import { browse, describe, families, familyOf, materialsCount, mosaic, paletteSize, phaseName, pushRecent, search, startTemperature, swatch, toggleFavorite } from './palette.ts';
@@ -937,7 +938,8 @@ element('help').onclick = help;
 // ---- Pinned inspector -----------------------------------------------------
 var inspector: ReturnType<typeof initInspector> | undefined;
 inspector = initInspector(element('inspector'), element('ins-marker'), document.getElementById('ins-leader') as unknown as SVGSVGElement, {
-  world: () => world,
+  dims: () => [world.width, world.height],
+  sample: (x, y) => sampleCell(world, x, y),
   toStage: (x, y) => [camera.x + x * camera.scale, camera.y + y * camera.scale],
   stageSize: () => [...stageSize()] as [number, number],
   retrim: (x, y, change) => {
@@ -1344,7 +1346,7 @@ function readProbe() {
     element('probe-chip').textContent = '';
     return;
   }
-  const r = probe(world, pointer.x, pointer.y, view);
+  const r = probe(sampleCell(world, pointer.x, pointer.y), view);
   element('probe').textContent = probeLine(r, pointer.x, pointer.y);
   element('probe-chip').textContent = r.name + ' · ' + r.value;
   if (!probeTip.hidden) {

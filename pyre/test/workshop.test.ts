@@ -6,6 +6,7 @@ import { MIN_TEMPERATURE, MAX_TEMPERATURE } from '../src/temperature.ts';
 import { loadScene, scenes } from '../src/scenes.ts';
 import { packWorld, unpackWorld, encodeWorld, decodeWorld } from '../src/snapshot.ts';
 import { inspect } from '../src/probe.ts';
+import { sampleCell } from '../src/cell-sample.ts';
 
 const advance = (w: World, ticks: number) => { for (let n = 0; n < ticks; n++) w.step(); };
 const count = (w: World, k: number) => w.kind.reduce((acc, v) => acc + Number(v === k), 0);
@@ -358,7 +359,7 @@ test('painting a material onto a drain sets its filter; onto a dispenser, its fe
   w.set(dr, M.drain);
   w.brush(6, 4, 0, 'draw', M.water);
   assert.equal(w.kind[dr], M.drain, 'the drain is not painted over');
-  assert.equal(inspect(w, 6, 4).component!.live, 'łapie: Woda', 'the inspector names the filter');
+  assert.equal(inspect(sampleCell(w, 6, 4)).component!.live, 'łapie: Woda', 'the inspector names the filter');
   w.set(4 * W + 5, M.water); w.set(4 * W + 7, M.sand);
   advance(w, 10);
   assert.equal(count(w, M.water), 0, 'the filtered drain swallowed the water');

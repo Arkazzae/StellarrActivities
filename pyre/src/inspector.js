@@ -6,10 +6,13 @@ import { inspect,                 } from './probe.js';
 import { formatTemperature } from './temperature.js';
 import { swatch } from './palette.js';
 import { s } from './i18n.js';
-                                        
+                                                   
 
                                  
-                 
+                                                                                
+                           
+                                                                        
+                                                  
                                          
                                                   
                                 
@@ -88,9 +91,13 @@ export function initInspector(card             , marker             , leader    
 
   function read() {
     if (!pin) return;
-    const world = hooks.world();
-    if (pin.x >= world.width || pin.y >= world.height) return unpinned();
-    const info = inspect(world, pin.x, pin.y);
+    const [w, h] = hooks.dims();
+    if (pin.x >= w || pin.y >= h) return unpinned();
+    const cell = hooks.sample(pin.x, pin.y);
+    // In worker mode the sample trails a message round trip; the next read
+    // (four times a second) picks it up.
+    if (!cell) return;
+    const info = inspect(cell);
     history.push(info.temp);
     if (history.length > SAMPLES) history.shift();
     const rate = history.length > 4 ? (history[history.length - 1] - history[0]) / ((history.length - 1) / 4) : 0;
