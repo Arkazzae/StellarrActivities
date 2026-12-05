@@ -114,4 +114,6 @@ export const EN                                         = [
   ['Anti-matter', 'Annihilates everything it does not recognise: the neighbour dies and the pressure field sits down. After four contacts it goes out itself. TPT AMTR.'],
   ['Isotope-Z', 'Radioactive: under negative pressure it decays into a flash of energy (plasma here, Pyre has no photon particle). Neutrons pass straight through. TPT ISOZ.'],
   ['Plutonium', 'Fissile: a neutron turns it into lava or uranium at maximum temperature, with a pressure impulse and often another neutron — a chain reaction. TPT PLUT.'],
+  ['Nitroglycerin', 'A liquid heavier than water that lights without argument: any flame nearby catches it with certainty (Flammable 1000), 400 °C lights it by itself, and hard pressure in the chamber detonates it (TPT Explosive 2: pv > 2.5, mapped to 1.25 at the ±12 air ceiling). Clay it touches turns into TNT with it — the exact CLST + NITR recipe. TPT NITR.'],
+  ['C-4', 'The stable block that is not: it survives any walk and any touch, but a flame nearby lights it with certainty (Flammable 1000), 400 °C lights it alone, and hard pressure in the chamber detonates it (Explosive 2, mapped to 1.25). Neutrons pass straight through it (PROP_NEUTPENETRATE). TPT PLEX.'],
 ];
