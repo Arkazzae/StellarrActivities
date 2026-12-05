@@ -1754,6 +1754,68 @@ rules[M.acel] = (w, i) => {
   }
 };
 
+// TPT's soap, the last big material of the master diff: a liquid that
+// foams under pressure and floats. Plain soap stirred past |pv| 0.25 — the
+// source's 0.5, halved like every small trigger — becomes a bubble with
+// the source's born counter of ten; the age clock spends it like any other
+// life field. A bubble rises while it is warmer than the source's freezing
+// point, 248.15 K — −25 °C — trading places with the empty or gaseous cell
+// above, a cell a step: the source's steady buoyant vy of −0.1 is Pyre's
+// full hop, because a liquid that falls one cell a step cannot float at a
+// tenth of one. The source's mate chains, relinking and spring forces live
+// in float positions Pyre's grid does not have; the grid's reading of them
+// is the foam's cohesion — a bubble with no bubble beside it, once its
+// counter has run out, is alone, and alone it is no bubble: it settles
+// back into plain soap, exactly as the source's one-sided chains burst.
+// Pressure re-foams it at once, and the oscillation is the source's own.
+// With oil within radius two the soap shares its momentum, the source's
+// foam averaged against the gravity field; Pyre averages drift and fall,
+// which is its momentum. The deco-colour wash and the virus cure have no
+// Pyre counterparts — the soap washes nothing but the air.
+rules[M.soap] = (w, i) => {
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  if (w.content[i]) {
+    // The bubble: up it goes, through empty or gaseous air only.
+    if (w.temp[i] > -25 && y > 0) {
+      const above = i - W;
+      const k = w.kind[above];
+      if (!k || phase[k] === 'gas') { w.swapParticles(i, above); return; }
+    }
+    // The alone rule, in grid form: counter spent, no bubble beside —
+    // the foam collapses back into liquid.
+    if (w.life[i] === 0) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy) continue;
+          const nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+          const j = ny * W + nx;
+          if (w.kind[j] === M.soap && w.content[j]) return; // a mate: the foam stands
+        }
+      }
+      w.content[i] = 0;
+    }
+    return;
+  }
+  // Plain soap: pressure stirs the foam into being.
+  const pv = w.air.pressure[w.air.map[i]];
+  if (pv > .25 || pv < -.25) { w.content[i] = 1; w.life[i] = 10; return; }
+  // The oil foam: momentum shared within radius two, both ways.
+  for (let dy = -2; dy <= 2; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      if (w.kind[j] === M.oil) {
+        const md = (w.drift[i] + w.drift[j]) * .5, mf = (w.fall[i] + w.fall[j]) * .5;
+        w.drift[i] = w.drift[j] = md;
+        w.fall[i] = w.fall[j] = mf;
+      }
+    }
+  }
+};
+
 // TPT's mercury: the liquid metal whose volume changes with temperature.
 // Every drop carries a condensed-volume count; cold mercury holds more of it
 // (the source's maxtmp = 10000/(T+1) − 1 over kelvin) and soaks its
