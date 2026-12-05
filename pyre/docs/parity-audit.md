@@ -143,13 +143,34 @@ scale with proportionally mapped thresholds.
   its young. A charge it touches — nitro, C-4, gunpowder — sets both cells
   alight; steam turns it caustic one step in 250; lithium gives up its
   hydrogen instead of dying. Caustic is the same eater as a gas, minus the
-  charge trigger and the lithium quirk, born of acid meeting steam. Three
+  charge trigger and the lithium quirk, born of acid meeting steam. Two
   source details Pyre does not carry: the RBDM/LRBD triggers (no Pyre
-  counterpart), CAUS's GAS→RFRG conversion (no refrigerant yet), and its
-  parts_avg glass guard, redundant once glass rolls a hard zero — the source
-  protects CLNE and PCLN with a whitelist where Pyre's table carries their
-  zeros. Acid's and caustic's life is a dissolution budget, not a countdown,
-  so age() leaves them be like deuterium's concentration.
+  counterpart) and the parts_avg glass guard, redundant once glass rolls a
+  hard zero — the source protects CLNE and PCLN with a whitelist where
+  Pyre's table carries their zeros. (CAUS's GAS→RFRG conversion waited for
+  the refrigerant and is in with it.) Acid's and caustic's life is a
+  dissolution budget, not a countdown, so age() leaves them be like
+  deuterium's concentration.
+- The refrigerant pair: RFRG (the gas, menu-visible in the source) and
+  RFGL (the liquid, hidden there — paintable here, Pyre's convention that
+  every state is offered). They share the source's one update: every step
+  the particle's kelvin temperature rides the pressure, (p+257)/(p_old+257)
+  over the source's ±256 with the floor at 0 bar — compression heats,
+  expansion cools, a heat pump with a phase change — and the pair sits at
+  equilibrium a touch above ambient: the source's pv 2, mapped to 1 at
+  Pyre's ±12 like the other small triggers, so liquid boils away below it
+  and gas condenses above. The gas carries the source's diffusion of 1.3;
+  both phases sit at hardness 21, so acid eats them at 2.1% like the ices.
+  The caustic conversion is in: caustic
+  gas meeting oil vapour over the source's pv 3 (Pyre's 1.5) collapses
+  both cells into refrigerant gas, and under pressure the vapour is left
+  alone exactly as the source's else-if leaves it — no dissolve roll. Two
+  deviations, both small and in code comments: the source's gravity gate
+  on the boiling (a strong field holds the liquid) has no Pyre
+  counterpart — stabiliser fields move particles, not phases — and
+  Pyre's phase change resets the pressure memory with the particle, one
+  step without scaling after each swap of state where the source's tmp
+  rides through.
 
 ## Mechanics: where the models differ, not the behaviours
 
@@ -210,7 +231,9 @@ TPT's whole pressure table, read off master (engine transitions in
 | BMTL → BRMT | pv > 1.0 (flagged) / 2.5, or gravity field | — | N/A: Pyre's Metal is TPT's METL, which never breaks |
 | PIPE → BRMT / WIFI → BRMT | pv > 10 / 15 | — | N/A: no such elements in Pyre |
 | SHLD1-4 → NONE | pv > 7/15/25/40 | — | N/A: shields are a paused wall type |
-| FRZZ → SNOW, DESL → FIRE, RFGL ↔ RFRG | pv > 1.8 / 5 / ±2 | — | N/A: no such elements |
+| FRZZ → SNOW | pv > 1.8 | pv > 1.8, the exact number | in — freezePowder already carried it |
+| DESL → FIRE | pv > 5 | — | N/A: no diesel in Pyre |
+| RFGL ↔ RFRG | ∓2 | equilibrium at pv 1 | in — the pair is ported, equilibrium mapped |
 | Explosive&2 (NITR, PLEX) → FIRE | pv > 2.5, +0.25 | nitro & C-4 at 1.25 | in — the charges are ported, the trigger mapped |
 | LAVA(GOLD) → PTNM | pv < −200 | — | unreachable at ±12, by construction |
 | CO2 easter egg | pv > 200 && 9773 K | — | unreachable |
@@ -292,9 +315,9 @@ lands, so it stays open there.
 2. **Per-element Gravity table** — replacing density buoyancy would be a
    model swap for similar outcomes; not worth it.
 3. The rest of the material gap list ports stage by stage under the active
-   goal; mercury, diamond, the nitro/C-4 line and the acid cluster are in.
-   From the master diff the next candidates are the pipe logistics (PIPE,
-   PPIP, PBCN, PCLN), refrigerant (RFGL/RFRG), the shields (SHLD1-4),
+   goal; mercury, diamond, the nitro/C-4 line, the acid cluster and the
+   refrigerant pair are in. From the master diff the next candidates are
+   the pipe logistics (PIPE, PPIP, PBCN, PCLN), the shields (SHLD1-4),
    diesel (DESL), C5's cold-explosive line (which drags CFLM, the sub-zero
    flame, with it) and the smaller exotics (GOO, VIBR, WARP, SING, LCRY,
    THDR, ACEL, FSEP, BCLN/BCOL, SOAP, LOVE and the sensor family).

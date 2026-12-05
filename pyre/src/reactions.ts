@@ -1350,6 +1350,16 @@ const acidTouch = (w: World, i: number, t: number, caustic: boolean) => {
         w.set(j, M.empty);
         return;
       }
+      if (caustic && k === M.oilVapour) {
+        // Caustic's one special: oil vapour over pressure collapses with it
+        // into refrigerant gas; under pressure the vapour is simply left
+        // alone — the source's else-if skips it, no dissolve roll.
+        if (w.air.pressure[w.air.map[j]] > REFRIG_TRIP) {
+          w.changeType(i, M.refrigGas, t);
+          w.changeType(j, M.refrigGas, t);
+        }
+        continue;
+      }
       const vuln = acidVuln[k];
       if (vuln > 0 && w.life[i] > 50 && w.random() * 1000 < vuln) {
         w.temp[i] = clampTemperature(w.temp[i] + Math.max(0, (60 - vuln) * 7));
@@ -1378,6 +1388,39 @@ const acidTouch = (w: World, i: number, t: number, caustic: boolean) => {
 };
 rules[M.acid] = (w, i, t) => { acidTouch(w, i, t, false); };
 rules[M.caustic] = (w, i, t) => { acidTouch(w, i, t, true); };
+
+// TPT's refrigerant pair: the gas RFRG and its hidden liquid RFGL share one
+// update — every step the particle's kelvin temperature rides the pressure,
+// (p+257)/(p_old+257) over the source's ±256 where the floor is 0 bar — so
+// compression heats and expansion cools, a heat pump with a phase change.
+// The pair sits at equilibrium a touch above ambient: the source's pv 2,
+// mapped to 1 at Pyre's ±12 the way the small triggers map — liquid boils
+// away below it, gas condenses above. The source's gravity gate on the
+// boiling (a strong field holds the liquid) has no Pyre counterpart:
+// stabiliser fields move particles, not phases. Caustic gas meeting oil
+// vapour over the source's pv 3 — Pyre's 1.5 — collapses both cells into
+// refrigerant gas, the conversion the acid entry deferred for lack of the
+// element. Pyre's phase change resets the pressure memory with the particle
+// (set() zeroes every field), one step without scaling after each swap of
+// state; the source's tmp rides through.
+const REFRIG_BAR = 12;
+const REFRIG_EQ = 1;
+const REFRIG_TRIP = 1.5;
+const refrigerantStep = (w: World, i: number) => {
+  const p = w.air.pressure[w.air.map[i]];
+  const old = w.latent[i];
+  if (!old) { w.latent[i] = p; return; } // first sight: remember, don't scale
+  w.temp[i] = clampTemperature((w.temp[i] + 273.15) * (p + REFRIG_BAR) / (old + REFRIG_BAR) - 273.15);
+  w.latent[i] = p;
+};
+rules[M.refrigLiquid] = (w, i) => {
+  refrigerantStep(w, i);
+  if (w.air.pressure[w.air.map[i]] < REFRIG_EQ) w.changeType(i, M.refrigGas, w.temp[i]);
+};
+rules[M.refrigGas] = (w, i) => {
+  refrigerantStep(w, i);
+  if (w.air.pressure[w.air.map[i]] > REFRIG_EQ) w.changeType(i, M.refrigLiquid, w.temp[i]);
+};
 
 // TPT BOMB: any eight-neighbour it does not recognise dies and detonates it —
 // a radius-8 kill core, every cell of it vented, and a radius-9 ring of spark
