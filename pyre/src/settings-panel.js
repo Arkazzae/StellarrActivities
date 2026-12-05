@@ -20,7 +20,7 @@ import { s } from './i18n.js';
 const GRAVITY = ()                                   => [
   ['down', s.settings.down, s.settings.downHint],
   ['off', s.settings.none, s.settings.noneHint],
-  ['radial', s.settings.radial, s.settings.customHint],
+  ['radial', s.settings.radial, s.settings.radialHint],
   ['custom', s.settings.custom, s.settings.customHint],
 ];
 const EDGES = ()                                 => [

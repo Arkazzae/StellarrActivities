@@ -171,6 +171,9 @@ export class World {
   settings              = { ...DEFAULT_SETTINGS };
   // Cached from settings for the hot loops.
           weightless = false;
+  // Radial gravity mode: every free particle's weight aims at the world's
+  // centre, TPT's GRAV_RADIAL. Set by configure() from the settings.
+          radial = false;
           voidEdges = false;
   /**
    * Linked chambers: a side edge that is a passage to a neighbour. A particle
@@ -291,6 +294,7 @@ export class World {
     // frozen air must not burst into pressure all at once.
     if (wasFrozen && s.air !== 'frozen') this.air.thermalFlux.fill(0);
     this.weightless = s.gravity === 'off';
+    this.radial = s.gravity === 'radial';
     this.voidEdges = s.edges === 'void';
     this.air.ambient = s.ambient;
     this.air.buoyancy = this.weightless ? 0 : 1;
@@ -702,6 +706,20 @@ export class World {
     const anti = type === M.antiPowder ? -1 : 1;
     const fieldX = this.gravity.gx[a] * anti;
     const fieldY = this.gravity.gy[a] * anti;
+    // Radial gravity, TPT's GRAV_RADIAL: the field aims at the world's
+    // centre (its GetGravityField's XCNTR/YCNTR), so this step's "down" is
+    // a unit vector instead of the cell below. Weight, ember fall and gas
+    // buoyancy project onto it; the vertical-only machinery — column load,
+    // liquid levels — stands down while it rules. In the default mode the
+    // projection is the identity (fxn 0, fyn 1) and every term below is
+    // bit-for-bit what it always was.
+    let fxn = 0, fyn = 1;
+    if (this.radial) {
+      const dx = w * .5 - x, dy = this.height * .5 - y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > .01) { fxn = dx / dist; fyn = dy / dist; }
+      else { fxn = 0; fyn = 0; }
+    }
     let dir = this.random() < .5 ? -1 : 1;
     if (Math.abs(windX) > .13 && this.random() < Math.min(.96, Math.abs(windX))) dir = Math.sign(windX);
     const mobile = state !== 'liquid' || this.random() <= liquidMobility(type, this.content[i]);
@@ -712,7 +730,9 @@ export class World {
     this.drift[i] = clampSpeed(this.drift[i] * (ember ? .9 : exposed ? .87 : .55) +
       windX * anti * (gas ? .38 : exposed ? .13 : .025) - gradX + fieldX);
     if (ember) {
-      this.fall[i] = clampSpeed(this.fall[i] * .9 + (weightless ? 0 : .07) + windY * .38 - gradY + fieldY);
+      const grav = weightless ? 0 : .07;
+      this.fall[i] = clampSpeed(this.fall[i] * .9 + grav * fyn + windY * .38 - gradY + fieldY);
+      if (fxn) this.drift[i] = clampSpeed(this.drift[i] + grav * fxn);
     } else if (gas) {
       const submerged = y > 0 && phase[this.kind[i - w]] === 'liquid';
       // Ideal gas: warm gas is lighter than the same gas cold, so the density
@@ -723,8 +743,12 @@ export class World {
       // The wind and buoyancy set where its vertical speed heads; a push
       // past that (a force beam, a blast) fades by 40% a step instead of
       // vanishing at once.
-      const target = windY + buoyancy - gradY + fieldY;
+      const target = windY + buoyancy * fyn - gradY + fieldY;
       this.fall[i] = clampSpeed(target + (this.fall[i] - target) * .6);
+      // Radial: a light gas heads away from the centre at the speed the
+      // vertical buoyancy would give it — .13 a step is exactly the drift
+      // damping that balances the projection.
+      if (fxn) this.drift[i] = clampSpeed(this.drift[i] + buoyancy * fxn * .13);
       // Diffusion, TPT's per-element coefficient: every step the gas takes a
       // uniform kick of ±d on the sideways axis — the source kicks vx and vy
       // alike, but here buoyancy and the wind own the vertical and a resting
@@ -742,7 +766,10 @@ export class World {
       // air damps vertical motion just like horizontal, or a grain caught in
       // a stabiliser well would swing through it for ever.
       const carried = weightless ? this.fall[i] * (exposed ? .87 : .55) : this.fall[i];
-      this.fall[i] = clampSpeed(carried + weight + lift - gradY + fieldY);
+      this.fall[i] = clampSpeed(carried + weight * fyn + lift - gradY + fieldY);
+      // Radial: weight aims at the centre too — powders stream in along the
+      // field and antipowder, weighing less than nothing, streams out.
+      if (fxn) this.drift[i] = clampSpeed(this.drift[i] + weight * fxn);
     }
     // Only gases sprinting with real momentum leave the buoyant drift phase.
     const flies = !gas || ember || this.drift[i] * this.drift[i] + this.fall[i] * this.fall[i] > 1.6 * 1.6;
@@ -1940,8 +1967,10 @@ export class World {
         this.columnLoad[i] = 0;
         if (this.life[i] > 0 && this.updated[i] !== this.tick) this.age(i);
         if (!kind[i]) continue;
-        // In free fall a liquid column carries no weight at all.
-        if (y > 0 && phase[kind[i]] !== 'gas' && !this.weightless && !this.gravity.zeroG[i]) {
+        // In free fall a liquid column carries no weight at all. Radial
+        // gravity has no vertical head to carry: the load stands down and
+        // everything that reads it sees a zero column.
+        if (!this.radial && y > 0 && phase[kind[i]] !== 'gas' && !this.weightless && !this.gravity.zeroG[i]) {
           const above = i - w, k = kind[above];
           if ((phase[k] === 'liquid' || phase[k] === 'powder' || k === M.pressedPaste) && this.fall[above] < 1) {
             this.columnLoad[i] = Math.min(8, this.columnLoad[above] + density[k] * .0035);
@@ -1953,7 +1982,7 @@ export class World {
               this.columnLoad[i] = Math.min(8, this.columnLoad[above] + density[ks] * .0035);
           }
         }
-        if (balance && !this.weightless && !this.gravity.zeroG[i] && (WATER_LIKE[kind[i]] === 1 || kind[i] === M.oil)) {
+        if (balance && !this.radial && !this.weightless && !this.gravity.zeroG[i] && (WATER_LIKE[kind[i]] === 1 || kind[i] === M.oil)) {
           const over = y > 0 ? kind[i - w] : 0;
           if (!over || (phase[over] !== 'solid' && density[over] < density[kind[i]])) {
             if (this.random() * ++surfaces < 1) surface = i;
