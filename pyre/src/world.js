@@ -388,6 +388,8 @@ export class World {
     if (type === M.spark) this.life[i] = 15 + this.random() * 20;
     // The sub-zero flame carries TPT's own born span, 50 to 199 steps.
     if (type === M.calmFlame) this.life[i] = 50 + this.random() * 150;
+    // The singularity is born hungry: TPT's own span, 60 to 109 steps.
+    if (type === M.sing) this.life[i] = 60 + Math.floor(this.random() * 50);
     this.fall[i] = 0;
     this.drift[i] = this.residual[i] = this.residualY[i] = 0;
     this.meltProduct[i] = 0;
@@ -1717,6 +1719,58 @@ export class World {
     this.life[i] = life;
   }
 
+  /** The end of the vibranium countdown: the stored charge leaves as
+   *  plasma, where the source's last count scattered 7000 K ELEC, PHOT
+   *  and BREC into the orbit around it and turned itself into EXOT —
+   *  Pyre has no exotic matter, and its plasma is the hottest thing it
+   *  can make. */
+          vibrBurst(i        ) {
+    const W = this.width, H = this.height, x = i % W, y = (i - x) / W;
+    let spawned = 0;
+    for (let dy = -1; dy <= 1 && spawned < 3; dy++) {
+      for (let dx = -1; dx <= 1 && spawned < 3; dx++) {
+        if (!dx && !dy) continue;
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const j = ny * W + nx;
+        if (!this.kind[j]) { this.set(j, M.plasma, celsius(6727)); spawned++; }
+      }
+    }
+    this.set(i, M.plasma, celsius(6727));
+  }
+
+  /** The starving singularity pops: the swallowed pressure comes back as
+   *  a wave over the nine blocks around the hole, and the eaten matter
+   *  leaves as plasma in the empty neighbours — the source's burst of
+   *  PHOT, NEUT and ELEC at half its maximum temperature, which Pyre's
+   *  plasma carries at 4727 °C. The tally in meltProduct is the belly
+   *  count, on the halved pressure scale. */
+          singPop(i        ) {
+    const W = this.width, H = this.height, x = i % W, y = (i - x) / W;
+    const wave = this.meltProduct[i] / 2;
+    const seen = new Set        ();
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const a = this.air.map[ny * W + nx];
+        if (seen.has(a)) continue;
+        seen.add(a);
+        this.air.push(a, wave);
+      }
+    }
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const j = ny * W + nx;
+        if (!this.kind[j]) this.set(j, M.plasma, celsius(4727));
+      }
+    }
+    this.set(i, M.empty);
+  }
+
           age(i        ) {
     // These life fields are not countdowns: deuterium's is concentration,
     // anti-matter's a contact tally, and acid's and caustic's the
@@ -1731,6 +1785,13 @@ export class World {
         // residue, unlike the smoke a hot flame leaves.
         this.set(i, M.empty);
         break;
+      case M.goo:
+        // The pressure countdown ran out: the deformed goo is gone, as
+        // PROP_LIFE_KILL_DEC says, without a trace.
+        this.set(i, M.empty);
+        break;
+      case M.vibr: this.vibrBurst(i); break;
+      case M.sing: this.singPop(i); break;
       case M.fire:
         // Only extreme overheating burns the flame away; a dying flame leaves
         // cool smoke behind so it cannot flash back into fire.
