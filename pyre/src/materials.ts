@@ -35,7 +35,7 @@ export const M = {
   goo: 128, vibr: 129, sing: 130,
   thdr: 131, warp: 132, bcln: 133, fsep: 134,
   vsns: 135, lsns: 136, dtec: 137, ldtc: 138, tesc: 139,
-  lcrv: 140, acel: 141,
+  lcrv: 140, acel: 141, soap: 142,
 } as const;
 export type Material = typeof M[keyof typeof M];
 export type Phase = 'empty' | 'powder' | 'liquid' | 'solid' | 'gas';
@@ -48,7 +48,7 @@ export type Tool = 'draw' | 'erase' | 'heat' | 'cool' | 'wind' | 'spark' | 'fill
 // once.
 export const paletteGroups: readonly [string, readonly Material[]][] = [
   ['Sypkie', [M.sand, M.gravel, M.salt, M.dust, M.ash, M.antiPowder]],
-  ['Ciecze', [M.water, M.oil, M.lava, M.mercury, M.acid, M.refrigLiquid, M.diesel]],
+  ['Ciecze', [M.water, M.oil, M.soap, M.lava, M.mercury, M.acid, M.refrigLiquid, M.diesel]],
   ['Stałe', [M.rock, M.wood, M.ice, M.glass, M.wall, M.grate, M.goo, M.shield1, M.shield2, M.shield3, M.shield4]],
   ['Gazy i ogień', [M.steam, M.smoke, M.fire, M.hydrogen, M.oilVapour, M.caustic, M.refrigGas]],
   ['Elektryczność', [M.metal, M.battery, M.heater, M.insulator, M.switch, M.wire, M.tesc, M.lcrv]],
@@ -339,6 +339,8 @@ export const materials: Definition[] = [
     colors: ['#141414', '#3c3c3c', '#828282', '#dcdcdc'], info: 'Zmienia kolor, gdy jest naładowany: żywy krzem P obok budzi ciemny kryształ i zaczyna ładowanie (+2 na krok do 10), żywy krzem N popycha pełny w rozładowanie (−2 na krok). Fala ładku płynie po sąsiadach: ładowanie zapala ciemne, rozładowanie gasi pełne. Jasność to ładowanie. TPT LCRY.' },
   { name: 'Akcelerator', phase: 'solid', density: 12, conduct: .63, temperature: 20,
     colors: ['#004d66', '#007399', '#0099cc', '#40c2e8'], info: 'Przyspiesza sąsiadów: każdy niestały proch, ciecz lub gaz na cztery strony mnoży swój pęd przez 1,1 co krok — źródłowa stała; ścieżka life-owa do 11× niczym w źródle nie jest karmiona. W Pyre pęd żyje w drift/fall, a pass ruchu przycina obie wartości, więc reguła tylko mnoży. TPT ACEL.' },
+  { name: 'Mydło', phase: 'liquid', density: 1.5, conduct: .07, temperature: 18,
+    colors: ['#9c9c82', '#c2c2a8', '#dcdcc4', '#f5f5dc'], info: 'Lejąca się pianą ciecz: ciśnienie |pv| > 0,25 (TPT: 0,5) zamienia ją w bąbel z licznikiem dziesięciu, a bąbel unosi się w górę — komórkę na krok — dopóki jest cieplejszy niż −25 °C i ma sąsiada w pianie; samotliwy bąbel po odliczeniu topi się z powrotem w mydło. Z olejem w promieniu 2 dzieli pęd — źródłowa pianka mydło+olej. Nie ma w Pyre kolorów deco ani wirusów, które mydło prało. TPT SOAP.' },
 ];
 
 // Bilingual surface: the Polish literals above become live getters that answer

@@ -151,6 +151,31 @@ scale with proportionally mapped thresholds.
   the refrigerant and is in with it.) Acid's and caustic's life is a
   dissolution budget, not a countdown, so age() leaves them be like
   deuterium's concentration.
+- The soap: SOAP is in, the last big material of the master diff — a
+  liquid that foams under pressure and floats. Plain soap stirred past
+  |pv| 0.25, the source's 0.5 halved like every small trigger, becomes a
+  bubble with the source's born counter of ten, spent by the age clock like
+  any other life field. A bubble rises while it is warmer than the source's
+  freezing point, 248.15 K — −25 °C — trading places with the empty or
+  gaseous cell above through the existing swapParticles, a cell a step:
+  the source's steady buoyant vy of −0.1 cannot be Pyre's rate, because a
+  liquid that falls one cell a step cannot float at a tenth of one, and the
+  full hop is the only rate that floats. The source's mate chains,
+  relinking and spring forces live in float positions the Pyre grid does
+  not have; the grid's reading of them is the foam's cohesion — a bubble
+  with no bubble beside it, once its counter has run out, is alone, and
+  alone it is no bubble: it settles back into plain soap, exactly as the
+  source's one-sided chains burst, and pressure re-foams it at once in the
+  oscillation the source has too. Bubbles that reach the ceiling and stand
+  alone collapse there, as the debug run showed they must. With oil within
+  radius two the soap shares its momentum, drift and fall averaged both
+  ways — the source's foam averaged against the gravity field. The deco
+  colour wash and the virus cure have no Pyre counterparts: the soap washes
+  nothing but the air. Six tests: the quiet liquid, the foam and its
+  counter, the climb, the frozen foam that stays, the alone grain melting
+  back while the locked pair stands (lids and side walls, because a liquid
+  spreads sideways before a bubble can rise), and the oil's shared
+  momentum.
 - The crystal and the accelerator: LCRY and ACEL are in. LCRY is the
   charge-state machine — state in meltProduct (dark, discharging, charging,
   full), charge in life, climbed and drained by hand at two a step with the
@@ -483,15 +508,30 @@ lands, so it stays open there.
    reason. Fan walls remain a paused wall type.
 2. **Per-element Gravity table** — replacing density buoyancy would be a
    model swap for similar outcomes; not worth it.
-3. The rest of the material gap list ports stage by stage under the active
-   goal; mercury, diamond, the nitro/C-4 line, the acid cluster, the
-   refrigerant pair, the pipe network, diesel, the C-5/calm-flame cold
-   line, the shield family, the pressure oddities (GOO, VIBR, SING), the
-   strikers and traders (THDR, WARP, BCLN, FSEP), the sensor family
-   (VSNS, LSNS, DTEC, LDTC, TESC) and the crystal and accelerator (LCRY,
-   ACEL) are in. BCOL was covered long ago by crushedCoal, which shares
-   the source's coal rule; PSCN/NSCN by krzem P/N and NTCT/PTCT by the
-   thermistors; LOVE stays out on purpose as a hidden easter egg with a
-   bespoke global pass. What remains of the master diff is SOAP (bubbles,
-   the biggest single material left) and the fan walls, which are Pyre's
-   own paused wall type rather than a TPT element.
+3. The material gap list under the active goal: with SOAP in, every major
+   mechanics cluster of the master diff is ported — but the honest tally
+   still leaves about thirty-three menu elements Pyre does not have, and
+   they are counted here rather than waved away. Design skips, Pyre's own
+   choices, each documented where it was made: the breakable family (BMTL,
+   BRMT, BREL, BVBR — Pyre's metals and vibranium do not break; the pipe
+   bursts to empty), the energy particles (ELEC, PHOT, PLSM, EXOT, LIGH,
+   DMG — Pyre maps them onto plasma, spark and THDR), the deco and virus
+   ecosystem (BIZR, VIRS, and the soap's wash-and-cure half), the
+   Newtonian-gravity trio (BHOL, GRVT, WHOL — they want a gravity mode
+   Pyre does not have, like the fan walls) and the stickmen NPCs (STKM,
+   STK2, FIGH — "don't kill him" easter eggs outside the sandbox). The
+   portable remainder, in rough order of easiness: DCEL (the decelerator,
+   ACEL's mirror), IGNC (the ignition cord), RBDM and LRBD (rubidium —
+   the acid cluster skipped its triggers), POLO (polonium decaying to
+   neutrons), PROT (protons), TTAN (titanium), STNE (stone), ANAR (the
+   cold-burning anti-air dust), GAS, GLOW, GRAV, CONV, BASE, VENT, STOR,
+   HSWC, INST, DLAY, ISZS, the PRTI/PRTO/WIFI portal-and-wireless trio,
+   PVOD, RPEL, RSSS, RSST, EMP, ETRD, TRON, WWLD, INVS and VIRS should
+   Pyre ever grow a virus concept. Covered by equivalents and mappings:
+   BCOL by crushedCoal, PSCN/NSCN by krzem P/N, NTCT/PTCT by the
+   thermistors, BGLA by shards, VOID by the drain, NICE by solid
+   nitrogen, PQRT by quartz dust, BUBW by carbonated water, CLST by clay
+   dust, ARAY/CRAY/DRAY/FRAY by the ray family, PSTN/PUMP/DEST/FILT by
+   the piston, pump, demolition material and optical filter; and LOVE
+   stays out on purpose as a hidden easter egg with a bespoke global
+   pass.
