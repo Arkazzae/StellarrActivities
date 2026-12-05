@@ -204,6 +204,31 @@ scale with proportionally mapped thresholds.
   the 195 menu elements — driven by a bespoke global pass in Simulation.cpp
   over its own 9×9 rule table, with a partner (LOLZ) Pyre does not know;
   porting it would be porting a private physics, not a menu material.
+- The portal-and-wireless trio: PRTI, PRTO and WIFI are in, on the
+  source's temperature channels — a 100-degree band counted from the
+  cell's own temperature, (temp−73.15)/100+1 over kelvin written in the
+  degrees Pyre keeps, clamped to the source's 101. The source PRTI buffers
+  its guests in portalp — 80 slots a direction a channel — and PRTO drains
+  the buffer when a neighbour stands open, sparks bursting into all eight
+  cells; Pyre delivers them direct: the IN portal hands each guest to the
+  nearest OUT portal of the same channel and drops it into an empty cell
+  beside it, one guest a step, and the queue forms by itself because every
+  guest waits at the rim until the trip finds room. The PRTO is therefore
+  passive — in Pyre's project it is the IN portal that does the carrying —
+  and the buffer's quirks (the spark burst, the STOR hand-off, the
+  stickman powers, the orbital rendering) stay behind with the buffer. The
+  domes are perfect heat insulators, so their channels never drift. WIFI
+  relays sparks through the air on the same channels: a live krzem P
+  beside a dome transmits; every other dome on the channel receives and
+  turns its own neighbours — krzem P, krzem N, wire — into sparks, as the
+  source's receiver does; the sender's own gate is never sparked, because
+  in Pyre the sender IS the gate and sparking it would eat the hand that
+  feeds it. The source's global wireless[][] frame state is read stateless:
+  each dome asks the map whether a sender stands on its channel, and the
+  whole-map scan is the honest reading of "wireless". Four tests: the
+  guest crossing the map on its channel with only the one guest existing,
+  the wrong channel keeping it home, the wifi sparking its neighbour
+  through the air, and the silent channel sparing the krzem.
 - The fourth gap batch: WWLD, ETRD and the whole virus ecosystem — VIRS,
   VRSS and VRSG — are in. WWLD is Conway's automaton on wires: the state
   lives in content (wire, head, tail), a live krzem P lights a head, the
@@ -664,15 +689,12 @@ lands, so it stays open there.
    Newtonian-gravity trio (BHOL, GRVT, WHOL — they want a gravity mode
    Pyre does not have, like the fan walls) and the stickmen NPCs (STKM,
    STK2, FIGH — "don't kill him" easter eggs outside the sandbox). The
-   portable remainder: the PRTI/PRTO/WIFI portal-and-wireless trio, EMP,
-   TRON and INVS. The trio wants the portal buffer and the wireless channel
-   state — TPT infrastructure Pyre's pulse system covers circuit-wise, and
-   a true port wants a buffer layer of its own; EMP's activation exists in
-   the spark code but its DeltaTempGenerator destruction has no update
-   running it in master, dead machinery like WARP's overload branch; TRON
-   is a bitmask smart-particle automaton with growth; INVS's permeability
-   lives in TPT's can_move table plus its pressure flash, and the exact
-   pressure coupling wants a deeper trace than this batch allowed. PROT is
+   portable remainder: EMP, TRON and INVS. EMP's activation exists in the
+   spark code but its DeltaTempGenerator destruction has no update running
+   it in master, dead machinery like WARP's overload branch; TRON is a
+   bitmask smart-particle automaton with growth; INVS's permeability lives
+   in TPT's can_move table plus its pressure flash, and the exact pressure
+   coupling wants a deeper trace than this batch allowed. PROT is
    deferred with the energy cluster: its update reaches into sparks,
    deuterium implosions, powered crystals and exotic matter, and wants a
    stage of its own. BASE waits for its own stage too, tangled in the BOYL
