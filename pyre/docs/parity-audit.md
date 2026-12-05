@@ -120,6 +120,18 @@ scale with proportionally mapped thresholds.
   silent wrap: FLAMMABLE lived in a Uint8, so gunpowder's and oil vapour's
   600 had been running as 88 all along; the table is Uint16 now and keeps
   the source's whole numbers, with a test pinning them.
+- Exotics: MERC and DMND are in. Mercury is the heavy conducting liquid
+  whose volume moves with temperature — cold mercury soaks its neighbours
+  into one fat bead, warm mercury splits the excess into fresh drops beside
+  it (the source keeps a condensed volume in tmp under a 10000/(T+1) − 1 cap
+  over kelvin; Pyre keeps the shape, drops the source's random dither on the
+  cap and starts fresh drops at zero volume instead of ten, which only
+  matters for mercury born above 720 °C). Neutrons pass through it — TPT's
+  PROP_NEUTABSORB has no counterpart in Pyre's neutron rule, which ignores
+  everything it does not react with, mercury included. Diamond is
+  indestructible by absence: no melting, pressure or burning table in Pyre
+  touches it, it conducts heat better than anything else in the palette, and
+  the optics bench bends light through it at its true 2.42.
 
 ## Mechanics: where the models differ, not the behaviours
 

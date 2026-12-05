@@ -33,6 +33,9 @@ const index = Float32Array.from(materials, (_, k) => {
     case M.shards:
     case M.filter:
       return 1.5;
+    case M.diamond:
+      // The real stone's index — the ray bends hard through it.
+      return 2.42;
     // TPT's broken glass and powdered quartz pass light like the solid.
     case M.quartz:
     case M.quartzDust:

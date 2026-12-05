@@ -1269,6 +1269,45 @@ rules[M.c4] = (w, i, t) => {
   if (w.air.pressure[w.air.map[i]] > PRESSURE_TRIGGER || kindles(w, i, t, 400, true)) w.ignite(i);
 };
 
+// TPT's mercury: the liquid metal whose volume changes with temperature.
+// Every drop carries a condensed-volume count; cold mercury holds more of it
+// (the source's maxtmp = 10000/(T+1) − 1 over kelvin) and soaks its
+// neighbours up on a third of the steps, while warm mercury holds less and
+// splits the excess into fresh drops beside it — a pool gathers when chilled
+// and spreads when heated. Pyre keeps the shape and drops the source's
+// random dither on the cap; its fresh drops start at zero volume instead of
+// ten, which only matters for mercury born above 720 °C.
+rules[M.mercury] = (w, i, t) => {
+  const max = Math.max(0, Math.floor(10000 / (t + 274.15)) - 1);
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  let held = w.content[i];
+  if (held < max) {
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if ((!dx && !dy) || x + dx < 0 || y + dy < 0 || x + dx >= W || y + dy >= H) continue;
+        const j = (y + dy) * W + x + dx;
+        if (w.kind[j] !== M.mercury) continue;
+        if (held + w.content[j] + 1 > max || w.random() >= 1 / 3) continue;
+        held += w.content[j] + 1;
+        w.set(j, M.empty);
+      }
+    }
+    w.content[i] = held;
+  } else if (held > 0) {
+    // The excess splits into fresh drops in the empty neighbours.
+    for (let dy = -1; dy <= 1 && held > max; dy++) {
+      for (let dx = -1; dx <= 1 && held > max; dx++) {
+        if ((!dx && !dy) || x + dx < 0 || y + dy < 0 || x + dx >= W || y + dy >= H) continue;
+        const j = (y + dy) * W + x + dx;
+        if (w.kind[j]) continue;
+        w.set(j, M.mercury, t, w.shade[i]);
+        held--;
+      }
+    }
+    w.content[i] = held;
+  }
+};
+
 // TPT BOMB: any eight-neighbour it does not recognise dies and detonates it —
 // a radius-8 kill core, every cell of it vented, and a radius-9 ring of spark
 // shrapnel into whatever the core left empty. TPT keeps two whitelists here:
