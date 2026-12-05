@@ -458,7 +458,9 @@ const absorb       = (w, i, t, p) => {
     w.ignite(i);
     return;
   }
-  if (t > 101 || Math.abs(p) > 1.5) {
+  // TPT's sponge drinks only while |pv| stays under 3 and the heat under
+  // 374 K; past either it gives back what it holds.
+  if (t > 101 || Math.abs(p) > 3) {
     if (stored) {
       let hole = find(w, i, M.empty);
       if (hole < 0) {
@@ -948,7 +950,9 @@ const coal       = (w, i, t, p) => {
     }
   }
   if (!w.life[i]) {
-    if (touches(w, i, CARBON_FLAME) || t > 700 && aired(w, i)) w.life[i] = 99;
+    // TPT's COAL reads pv: past 4.3 the pressure suppresses the burn, so a
+    // coal bed under a heavy head of air sits out the flame.
+    if (p <= 4.3 && (touches(w, i, CARBON_FLAME) || t > 700 && aired(w, i))) w.life[i] = 99;
     return;
   }
   const W = w.width, x = i % W, y = (i - x) / W;
