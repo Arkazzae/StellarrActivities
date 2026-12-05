@@ -498,7 +498,27 @@ export class World {
   }
 
           conductivityAt(i        ) {
-    return this.kind[i] === M.gel ? .04 + this.content[i] * .026 : conduct[this.kind[i]];
+    // TPT scales gel's heat conduction by its temperature (gel_scale =
+    // tmp * 2.55, rolled over 250): a cold gel insulates, a warm one conducts.
+    // The roll caps at 1 and floors at 0 — a rate outside [0, 1] would
+    // overshoot the neighbour (or diverge away from it) out of range.
+    return this.kind[i] === M.gel
+      ? (.04 + this.content[i] * .026) * Math.max(0, Math.min(1, this.temp[i] * 2.55 / 250))
+      : conduct[this.kind[i]];
+  }
+
+  /** TPT's liquid convection: swap heat with the same medium down-gravity. */
+          convect(i        , x        , y        , a        ) {
+    const ox = Math.max(-1, Math.min(1, Math.round(this.gravity.gx[a] + x) - x));
+    const oy = Math.max(-1, Math.min(1, Math.round(this.gravity.gy[a] + y) - y));
+    if (!ox && !oy) return;
+    const nx = x + ox, ny = y + oy;
+    if (nx < 0 || ny < 0 || nx >= this.width || ny >= this.height) return;
+    const j = ny * this.width + nx;
+    if (this.kind[j] !== this.kind[i] || this.temp[i] <= this.temp[j]) return;
+    const hot = this.temp[i];
+    this.temp[i] = this.temp[j];
+    this.temp[j] = hot;
   }
 
   // PT's ParticleCreate: a spawner shoves its new particle in even when the
@@ -1607,6 +1627,13 @@ export class World {
     const a = this.air.map[i];
     const localPressure = this.pressureAt(i);
     const w = this.width;
+    // TPT's liquid convection (TransitionPhase): a liquid trades its heat
+    // with the same medium one step along the gravity field, so a warm pocket
+    // climbs through the pool instead of sitting still. Gel only convects
+    // while its temperature scale (tmp * 2.55) clears TPT's random gate.
+    if (phase[type] === 'liquid') {
+      if (type !== M.gel || t * 2.55 > 1 + this.random() * 254) this.convect(i, x, y, a);
+    }
     if (type === M.switch) {
       // The gate is read even while the contact is mid-pulse, so a control
       // signal is never swallowed by a working pulse that arrived a tick ago.
