@@ -144,6 +144,46 @@ against walls, pressure caps. Where they part:
   (TPT's reaches hundreds, Pyre's stops at ±12; the lava bands were mapped
   in `9c2c04a`, the −200 platinum path is unreachable by construction).
 
+## Compression: every pressure-driven material, mapped
+
+TPT's whole pressure table, read off master (engine transitions in
+`Simulation.cpp`, thresholds in the element files), against Pyre's:
+
+| TPT element | trigger | Pyre | status |
+|---|---|---|---|
+| ICEI → SNOW | pv > 0.8 | p > 0.8 (+ shock jump > 1.15) | parity, same number |
+| ROCK → STNE | pv > 120 | p > 10 held 80 ticks → gravel | mapped (sustained form is Pyre's) |
+| BRCK → STNE | pv > 8.8 | p > 4.5 → gravel | mapped |
+| GAS → OIL | pv > 6.0 | p > 3 → oil | mapped |
+| PSTE ↔ PSTS | pv > 0.5 / < 0.5 | p > 0.65 / < 0.32 | Pyre hysteresis — its columnLoad presses past 0.5 too easily; deliberate |
+| CRMC → CLST | pv < −30 | p < −3.2 → clay | mapped, reachable (pumps) |
+| LAVA(ROCK) bands | ≤ −9 → STNE; ≥ 25 → ores; ≥ 30 → ROCK | −9 / > 10 / > 8 | mapped (`9c2c04a`) |
+| kindles ignition roll | Flammable + pv·10 / 1000 | same | parity (`9f10ed8` era) |
+| sponge drink gate | \|pv\| ≤ 3 | same | parity |
+| AMTR annihilation | pv −= 2 | vent −2 | parity |
+| BMTL → BRMT | pv > 1.0 (flagged) / 2.5, or gravity field | — | N/A: Pyre's Metal is TPT's METL, which never breaks |
+| PIPE → BRMT / WIFI → BRMT | pv > 10 / 15 | — | N/A: no such elements in Pyre |
+| SHLD1-4 → NONE | pv > 7/15/25/40 | — | N/A: shields are a paused wall type |
+| FRZZ → SNOW, DESL → FIRE, RFGL ↔ RFRG | pv > 1.8 / 5 / ±2 | — | N/A: no such elements |
+| Explosive&2 (NITR, PLEX) → FIRE | pv > 2.5, +0.25 | — | N/A: Pyre's charges carry their own +0.25 on catch |
+| LAVA(GOLD) → PTNM | pv < −200 | — | unreachable at ±12, by construction |
+| CO2 easter egg | pv > 200 && 9773 K | — | unreachable |
+
+The scale itself: TPT clamps pv at ±256, Pyre's air at ±12 (air.ts). The
+mappings above keep the *ratio* of everyday pressure to threshold, not the
+number: TPT's hydrogen bang adds +30 against rock's 120, Pyre's deflagration
+adds 2.6 against rock's 10 — both need a serious blast. Where the two truly
+part is the sources: TPT couples heat to pressure only weakly (HotAir walks
+pv towards ~3.5 over hundreds of steps), Pyre books PV = nRT directly, and
+adds columnLoad, which TPT does not have at all — so Pyre's pressure-driven
+materials (sponge, uranium, paste, lava bands) fire *more* often in daily
+play, not less. Two notes from the same reading: TPT's fire-melting roll
+(`Meltable·max(pv,1)/1000`) lives behind `legacy_enable` and is not default
+behaviour, so it is no gap; and TPT's strong gravity fields crush ice, paste
+and rock on their own (the `gravtot > HighPressure/4` path) — Pyre's
+stabiliser wells do not, and the mapping would be ad hoc until radial gravity
+lands, so it stays open there.
+
 ## Gravity: what Pyre has, what it deferred
 
 - **Present and parity**: weightless chambers, sealed gravWall cages with
