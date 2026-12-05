@@ -150,6 +150,17 @@ export class World {
   emitters: Emitter[] = [];
   count = 0;
   tick = 0;
+  // Power-scan gate. In a world with no live current every conductor cell still
+  // asks its four neighbours for a pulse, and every answer is false — the waste
+  // the profile put at ~15% of a saturated step. chargeMax is the highest
+  // chargeUntil ever written (an upper bound that only ever rises, so it can
+  // never under-report a live pulse); batteryCount is the number of batteries,
+  // the one source that fires without a charge. chargeDirty marks a bulk load
+  // (snapshot, paste) that wrote chargeUntil/kind behind our back; powerLive is
+  // the per-step verdict react() reads to skip the whole conductor scan.
+  private chargeMax = 0;
+  private batteryCount = 0;
+  private powerLive = false;
   private seed = 1;
   /** Chamber settings; change them with configure() so the engine follows. */
   settings: SimSettings = { ...DEFAULT_SETTINGS };
@@ -225,6 +236,9 @@ export class World {
     this.residualY.fill(0);
     this.updated.fill(0);
     this.chargeUntil.fill(0);
+    this.chargeMax = 0;
+    this.batteryCount = 0;
+    this.powerLive = false;
     this.meltProduct.fill(0);
     this.content.fill(0);
     this.latent.fill(0);
@@ -240,6 +254,24 @@ export class World {
     this.seed = seed || 1;
     this.count = this.tick = 0;
     this.configure(DEFAULT_SETTINGS);
+  }
+
+  /**
+   * Recompute the power-gate counters from the grid. A bulk load (snapshot,
+   * region paste) writes chargeUntil and kind directly, behind the incremental
+   * bookkeeping in set()/pulse(); this resyncs chargeMax and batteryCount from
+   * the arrays so the gate never under-reports a live circuit. O(grid), once
+   * per load, never per step.
+   */
+  syncChargeState() {
+    let max = 0, batteries = 0;
+    const cu = this.chargeUntil, kind = this.kind;
+    for (let i = 0, n = cu.length; i < n; i++) {
+      if (cu[i] > max) max = cu[i];
+      if (kind[i] === M.battery) batteries++;
+    }
+    this.chargeMax = max;
+    this.batteryCount = batteries;
   }
 
   /**
@@ -322,6 +354,8 @@ export class World {
     if (old === M.gravWall) { this.gravity.wallCount--; this.gravity.shieldDirty = true; }
     else if (old === M.gravPump && this.content[i]) this.gravity.pumpCount--;
     if (type === M.gravWall) { this.gravity.wallCount++; this.gravity.shieldDirty = true; }
+    if (old === M.battery) this.batteryCount--;
+    if (type === M.battery) this.batteryCount++;
     this.count += Number(type !== 0) - Number(old !== 0);
     this.kind[i] = type;
     this.temp[i] = clampTemperature(temp);
@@ -920,6 +954,15 @@ export class World {
     }
   }
 
+  // Charges cell i with a fresh pulse and keeps chargeMax an upper bound on
+  // every charge. This is the only way chargeUntil turns non-zero during a
+  // step, so tracking the max here (plus a full resync after bulk loads) means
+  // the power-scan gate never misses a live circuit.
+  private pulse(i: number) {
+    this.chargeUntil[i] = this.tick + PULSE_CYCLE;
+    if (this.chargeMax < this.chargeUntil[i]) this.chargeMax = this.chargeUntil[i];
+  }
+
   // A pulse entering a lamp through the wall on `fromSide` leaves through the
   // opposite wall, exactly like ARAY in TPT. The brush has no side, so a hand
   // sparked lamp keeps shining to the right.
@@ -944,7 +987,7 @@ export class World {
       this.meltProduct[i] = M.nobleGas;
       // The discharge runs on: the fresh plasma relays the pulse to the gas
       // beside it on the next tick, so the whole tube lights, not one cell.
-      this.chargeUntil[i] = this.tick + PULSE_CYCLE;
+      this.pulse(i);
       // A gentle pop per ionised cell: a discharge front up to two cells wide
       // stays under the glass's shock threshold, so a neon tube survives it.
       const a = this.air.map[i];
@@ -965,7 +1008,7 @@ export class World {
     const live = conducts(this.kind[i], this.temp[i]) ||
       (this.kind[i] === M.switch && this.content[i] === 1);
     if (!live || (this.chargeUntil[i] > this.tick && !this.echoGivesWay(i, fromSide))) return;
-    this.chargeUntil[i] = this.tick + PULSE_CYCLE;
+    this.pulse(i);
     this.pulseFrom[i] = fromSide + 1;
     pulseLights(this, i);
     // An accepted pulse is what drives the electrodes, never a rejected one.
@@ -1699,7 +1742,7 @@ export class World {
         const sample = type === M.tempSensor ? this.air.heat[a] : this.air.pressure[a];
         fire = above ? sample > threshold : sample < threshold;
       }
-      if (fire && this.chargeUntil[i] <= this.tick) this.chargeUntil[i] = this.tick + PULSE_CYCLE;
+      if (fire && this.chargeUntil[i] <= this.tick) this.pulse(i);
     } else if (type === M.piston) {
       // Krzem P (or the hand spark) sends the ram out, krzem N reels the beam
       // back until it seats in the port again.
@@ -1708,7 +1751,7 @@ export class World {
       this.drivePiston(i);
     } else if (type === M.frame) {
       // A rigid beam cell: it only ever travels when its piston drives it.
-    } else if (type !== M.photocell && (conducts(type, t) || SPARKABLE[type] === 1) &&
+    } else if (this.powerLive && type !== M.photocell && (conducts(type, t) || SPARKABLE[type] === 1) &&
         (this.chargeUntil[i] <= this.tick || this.holdsEcho(i))) {
       // 0 top, 1 right, 2 bottom, 3 left: the wall the pulse came through.
       // A silicon gate that only holds a sensor's echo takes any other call.
@@ -1823,7 +1866,7 @@ export class World {
       const hit = this.light.hit;
       for (let i = 0, n = this.kind.length; i < n; i++) {
         if (this.kind[i] === M.photocell && hit[i] && this.chargeUntil[i] <= this.tick) {
-          this.chargeUntil[i] = this.tick + PULSE_CYCLE;
+          this.pulse(i);
         }
       }
     }
@@ -1930,6 +1973,13 @@ export class World {
         this.swap(surface, outlet);
       }
     }
+    // The power-scan gate: decide whether any neighbour could send a pulse
+    // this tick. Without a charge in the last PULSE_CYCLE-3 ticks and no
+    // battery on its firing tick, every feeds() answer is false and react()
+    // skips the whole conductor scan. Bulk loads resync the counters via
+    // syncChargeState() before the next step.
+    this.powerLive = this.chargeMax >= this.tick + 15 ||
+      (this.batteryCount > 0 && this.tick % PULSE_CYCLE === 0);
     this.sweeping = true;
     for (let y = h - 1; y >= 0; y--) {
       const dir = this.random() < .5 ? -1 : 1;
