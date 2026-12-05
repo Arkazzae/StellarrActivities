@@ -398,6 +398,9 @@ export class World {
     // The liquid crystal is born dark: the state machine paints the shade
     // from the charge every step, so the first frame is not a random grey.
     if (type === M.lcrv) this.shade[i] = 8;
+    // The ignition cord is born with its three, as the source's
+    // DefaultProperties says, and they wait for a flame to spend them.
+    if (type === M.ignt) this.life[i] = 3;
     this.fall[i] = 0;
     this.drift[i] = this.residual[i] = this.residualY[i] = 0;
     this.meltProduct[i] = 0;
@@ -1902,6 +1905,9 @@ export class World {
     // The liquid crystal's counter is the charge its state machine climbs
     // and drains by hand; the clock must not spend it.
     if (this.kind[i] === M.lcrv) return;
+    // The ignition cord's three are spent by its own rule, by hand, inside
+    // the burning branch only — PROP_LIFE_KILL, never PROP_LIFE_DEC.
+    if (this.kind[i] === M.ignt) return;
     if (--this.life[i] !== 0) return;
     switch (this.kind[i]) {
       case M.calmFlame:
