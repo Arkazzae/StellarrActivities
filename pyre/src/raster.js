@@ -61,7 +61,7 @@ export const bandColor = { normal: linearColor('#f4ead0'), erase: linearColor('#
 
 // The additive ceiling of the wide tail, in 0..255 steps: a fully lit coarse
 // cell adds this much light to the room around it (TPT's splat, scaled).
-const WIDE_TAIL = 110;
+const WIDE_TAIL = 65;
 // A molten particle glows in the colour of the alloy it will freeze into,
 // so a gold pour reads gold and an iron pour reads white-hot steel, while
 // plain magma (0 / rock) keeps the classic volcanic ramp.
@@ -307,9 +307,9 @@ export class Raster {
         // room around a fire gets real light without a lemon-white blowout.
         const c = pixels[i];
         const cr = c & 255, cg = c >>> 8 & 255, cb = c >>> 16 & 255;
-        const sr = cr + Math.min(1, r * .55) * (255 - cr);
-        const sg = cg + Math.min(1, g * .55) * (255 - cg);
-        const sb = cb + Math.min(1, b * .55) * (255 - cb);
+        const sr = cr + Math.min(1, r * .68) * (255 - cr);
+        const sg = cg + Math.min(1, g * .68) * (255 - cg);
+        const sb = cb + Math.min(1, b * .68) * (255 - cb);
         pixels[i] = (0xff000000 |
           (Math.min(255, sb + wb * WIDE_TAIL) << 16) |
           (Math.min(255, sg + wg * WIDE_TAIL) << 8) |
@@ -466,7 +466,7 @@ export class Raster {
           continue;
         } else if (k === M.spark) {
           const c = palettes[k][tone];
-          this.emit(x, y, (c & 255) * .0004, (c >>> 8 & 255) * .0004, (c >>> 16 & 255) * .0004);
+          this.emit(x, y, (c & 255) * .0009, (c >>> 8 & 255) * .0009, (c >>> 16 & 255) * .0009);
           this.pixels[i] = c;
           continue;
         } else if (k === M.piston) {
@@ -515,11 +515,11 @@ export class Raster {
           const tint = moltenTint[world.meltProduct[i]];
           if (tint) {
             const c = tint[bounded(level, 255)];
-            if (world.meltProduct[i] !== M.lithium) this.emit(x, y, (c & 255) * .00022, (c >>> 8 & 255) * .00018, (c >>> 16 & 255) * .00015);
+            if (world.meltProduct[i] !== M.lithium) this.emit(x, y, (c & 255) * .0005, (c >>> 8 & 255) * .00042, (c >>> 16 & 255) * .00035);
             this.pixels[i] = c;
             continue;
           }
-          this.emit(x, y, .06, .022, .006);
+          this.emit(x, y, .16, .06, .016);
         } else if (k === M.rock) {
           level = surface ? 206 + (tone >> 3) : tone * .82;
           if (temp[i] > 280) {
@@ -530,8 +530,8 @@ export class Raster {
           level = 211 + (tone >> 3);
         } else if (k === M.fire || k === M.plasma) {
           level = (tone + tick * 7) % 256;
-          if (k === M.fire) this.emit(x, y, .11, .042, .008);
-          else this.emit(x, y, .09, .065, .12);
+          if (k === M.fire) this.emit(x, y, .28, .11, .02);
+          else this.emit(x, y, .22, .16, .3);
         } else if (glowsHot(k)) {
           // TPT's PROP_HOT_GLOW: the last 800 degrees before the melt redden
           // the matter and then white it out, the halo climbing with the heat.
