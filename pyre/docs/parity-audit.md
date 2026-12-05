@@ -196,31 +196,35 @@ lands, so it stays open there.
 - **Present and parity**: weightless chambers, sealed gravWall cages with
   zeroG interiors, switched stabilisers as field sources with hot-pulls /
   cold-shoves signs, Gauss-Seidel potential solve with shield zones.
-- **Radial — in, first phase**: TPT's GRAV_RADIAL aims its field at the
-  world's centre (`GetGravityField`, XCNTR/YCNTR), per-element Gravity
-  carrying the strength and the Newtonian wall field on top. Pyre accepts
-  'radial' now: weight, ember fall and gas buoyancy project onto the unit
-  vector towards the centre — powders stream in, antipowder streams out,
-  light gas flees — and the vertical-only machinery stands down (columnLoad
-  zeroes, the liquid levels idle). In the default mode the projection is the
-  identity and every term is bit-for-bit what it was; the golden hashes do
-  not move. What the first phase does not do yet is *shape*: the contact
-  phase still settles along the vertical axis, so a mass collects as a lens
-  at the centre's height rather than a round planet.
+- **Radial — in**: TPT's GRAV_RADIAL aims its field at the world's centre
+  (`GetGravityField`, XCNTR/YCNTR), per-element Gravity carrying the
+  strength and the Newtonian wall field on top. Pyre accepts 'radial':
+  weight, ember fall and gas buoyancy project onto the unit vector towards
+  the centre — powders stream in, antipowder streams out, light gas flees —
+  and the vertical-only machinery stands down (columnLoad zeroes, the liquid
+  levels idle). The contact phase then settles, slides and spreads along the
+  field's dominant axis instead of the vertical: a sand heap and a water
+  mass thrown at it from opposite corners meet at the centre, stratify by
+  density — the density rule reads each move as sinking or rising along the
+  settling axis, so heavy sand owns the core and the water lies in a mantle
+  around it — and the world grows a round planet. In the default mode every
+  projection is the identity and every term is bit-for-bit what it was; the
+  golden hashes never moved. Deviations that remain, all in code comments:
+  the sweep still runs bottom-up, the air solver's convection and lift stay
+  vertical, no radial hydrostatic head is modelled, and only the contact
+  phase swaps densities — the flight pass keeps its vertical rule.
 - **Deferred with a reason**: custom gravity is still rejected by
-  `normalizeSettings` — it needs the same rewrite as radial's shaping phase
-  (2D settling, perpendicular spreading, field-aware column load), which is
-  engine work, not a rule.
+  `normalizeSettings`. The shaping machinery it needed now exists (a uniform
+  hand-set field would feed the same settling axis); what is missing is its
+  own wiring and a direction control in the settings, so it waits.
 - **Not present**: fan walls (persistent forced air) — a wall type, and new
   types are paused.
 
 ## Still open, in the order worth doing
 
-1. **Radial gravity, shaping phase** — the mode is in and converges; the
-   contact phase still settles vertically, so masses form lenses at the
-   centre's height instead of round planets. 2D settling along the field,
-   perpendicular spreading and a field-aware load are the open piece — and
-   custom gravity rides on the same rewrite.
+1. **Custom gravity** — radial's settling machinery is the piece it needed
+   and it is in; custom waits on its own wiring (a uniform field vector)
+   and a direction control in the settings.
 2. **Solver ornaments** — wind self-advection, vorticity confinement, fan
    walls: character, not behaviour; each would drift the golden hashes.
    Advection was prototyped and reverted: TPT's semi-Lagrangian path checks a
