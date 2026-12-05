@@ -151,6 +151,34 @@ scale with proportionally mapped thresholds.
   the refrigerant and is in with it.) Acid's and caustic's life is a
   dissolution budget, not a countdown, so age() leaves them be like
   deuterium's concentration.
+- The crystal and the accelerator: LCRY and ACEL are in. LCRY is the
+  charge-state machine — state in meltProduct (dark, discharging, charging,
+  full), charge in life, climbed and drained by hand at two a step with the
+  age clock standing down for it, as for the fuse powder. A live krzem P
+  beside it wakes a dark crystal into charging and a live krzem N pulls a
+  full one into discharging; the source reads these from its travelling
+  PSCN and NSCN sparks at |offset| < 2, and Pyre reads the silicon itself
+  at the same reach, without the spark in between. The machine runs with
+  the source's C fallthrough — charging and full both turn dark neighbours
+  into charging, discharging and dark both pull full neighbours into
+  discharging — so a charged row lights cell by cell and calms the same
+  way. The source's tmp2, the render copy of the charge, is Pyre's shade:
+  dark at zero, bright at ten, so the crystal shows its charge through the
+  existing 256-step gradient with no renderer change at all, and set()
+  paints it dark on placement so the first frame is not a random grey.
+  ACEL is the solid that multiplies momentum: the four orthogonal
+  neighbours, unstuck only, by 1.1 each step — the source's constant,
+  because its life-scaled path up to elevenfold has nothing feeding it
+  life, as in the source. Measured before shipping, the lesson of the wind
+  applied: a sand grain alone stands at row 15 after eight steps, flanked
+  by accelerators at row 18 — the multiplication compounds against the
+  0.9 damping and the gain is real, so it ships. Pyre's momentum lives in
+  drift and fall and the movement pass clamps both, so the rule only
+  multiplies; the source's MAX_VELOCITY rescue is Pyre's own clampSpeed.
+  LOVE stays out on purpose: it is MenuVisible 0 — an easter egg outside
+  the 195 menu elements — driven by a bespoke global pass in Simulation.cpp
+  over its own 9×9 rule table, with a partner (LOLZ) Pyre does not know;
+  porting it would be porting a private physics, not a menu material.
 - The sensor family: VSNS, LSNS, DTEC, LDTC and TESC are in, joining the
   temperature and pressure probes as one-way pulse sources — they feed the
   insulated line and never take working current back, and the doped
@@ -459,11 +487,11 @@ lands, so it stays open there.
    goal; mercury, diamond, the nitro/C-4 line, the acid cluster, the
    refrigerant pair, the pipe network, diesel, the C-5/calm-flame cold
    line, the shield family, the pressure oddities (GOO, VIBR, SING), the
-   strikers and traders (THDR, WARP, BCLN, FSEP) and the sensor family
-   (VSNS, LSNS, DTEC, LDTC, TESC) are in. BCOL was covered long ago by
-   crushedCoal, which shares the source's coal rule; PSCN/NSCN by krzem
-   P/N and NTCT/PTCT by the thermistors. From the master diff the
-   remaining candidates are LCRY (wants a pulse interface and rendered
-   charge states), ACEL (its velocity multiplication has almost nothing to
-   grab in Pyre's dp-driven air — measure before porting, like the wind),
-   SOAP, LOVE and the fan walls.
+   strikers and traders (THDR, WARP, BCLN, FSEP), the sensor family
+   (VSNS, LSNS, DTEC, LDTC, TESC) and the crystal and accelerator (LCRY,
+   ACEL) are in. BCOL was covered long ago by crushedCoal, which shares
+   the source's coal rule; PSCN/NSCN by krzem P/N and NTCT/PTCT by the
+   thermistors; LOVE stays out on purpose as a hidden easter egg with a
+   bespoke global pass. What remains of the master diff is SOAP (bubbles,
+   the biggest single material left) and the fan walls, which are Pyre's
+   own paused wall type rather than a TPT element.

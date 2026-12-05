@@ -35,6 +35,7 @@ export const M = {
   goo: 128, vibr: 129, sing: 130,
   thdr: 131, warp: 132, bcln: 133, fsep: 134,
   vsns: 135, lsns: 136, dtec: 137, ldtc: 138, tesc: 139,
+  lcrv: 140, acel: 141,
 }         ;
                                                 
                                                                     
@@ -50,14 +51,14 @@ export const paletteGroups                                           = [
   ['Ciecze', [M.water, M.oil, M.lava, M.mercury, M.acid, M.refrigLiquid, M.diesel]],
   ['Stałe', [M.rock, M.wood, M.ice, M.glass, M.wall, M.grate, M.goo, M.shield1, M.shield2, M.shield3, M.shield4]],
   ['Gazy i ogień', [M.steam, M.smoke, M.fire, M.hydrogen, M.oilVapour, M.caustic, M.refrigGas]],
-  ['Elektryczność', [M.metal, M.battery, M.heater, M.insulator, M.switch, M.wire, M.tesc]],
+  ['Elektryczność', [M.metal, M.battery, M.heater, M.insulator, M.switch, M.wire, M.tesc, M.lcrv]],
   ['Glina i minerały', [M.clay, M.paste, M.pressedPaste, M.brick, M.ceramic, M.quartz, M.quartzDust, M.shards, M.cement, M.concrete, M.diamond]],
   ['Woda i sorbenty', [M.sponge, M.gel, M.distilled, M.brine, M.soda, M.co2, M.dryIce]],
   ['Przemiany fazowe', [M.wax, M.meltedWax, M.snow, M.rime, M.fog, M.liquidNitrogen, M.solidNitrogen, M.nitrogen, M.liquidOxygen, M.freezePowder]],
   ['Rośliny', [M.seed, M.plant, M.vine, M.soil, M.sawdust, M.oxygen, M.yeast, M.deadYeast]],
   ['Metale i optyka', [M.iron, M.rust, M.filings, M.gold, M.ntc, M.ptc, M.lamp, M.filter, M.photocell]],
   ['Hutnictwo', [M.tungsten, M.tungstenGrit, M.platinum, M.silicon, M.pSilicon, M.nSilicon, M.coal, M.crushedCoal, M.nobleGas, M.gunpowder, M.thermite, M.lithium, M.magnesium, M.uranium, M.fusePowder, M.firework, M.fsep]],
-  ['Komponenty i pola', [M.gravWall, M.gravPump, M.pump, M.forceEmitter, M.tempSensor, M.pressureSensor, M.vsns, M.lsns, M.dtec, M.ldtc, M.cloner, M.bcln, M.drain, M.piston, M.frame, M.pipe]],
+  ['Komponenty i pola', [M.gravWall, M.gravPump, M.pump, M.forceEmitter, M.tempSensor, M.pressureSensor, M.vsns, M.lsns, M.dtec, M.ldtc, M.cloner, M.bcln, M.drain, M.piston, M.frame, M.pipe, M.acel]],
   ['Wybuchy', [M.tnt, M.bomb, M.gravityBomb, M.demolish, M.nitro, M.c4, M.c5, M.calmFlame, M.thdr]],
   ['Promienie', [M.rayEmitter, M.rayPoint, M.particleRay, M.dupRay]],
   ['Jądro', [M.neutron, M.deuterium, M.antiMatter, M.isotopeZ, M.plutonium, M.vibr, M.sing, M.warp]],
@@ -334,6 +335,10 @@ export const materials               = [
     colors: ['#337f33', '#4bb04b', '#66ff66', '#a3ffab'], info: 'Wykrywacz z wzrokiem: uczy się typu od sąsiada, a potem rzuca osiem promieni aż do krawędzi mapy — pierwszy trafiony promień w typie ucznia puszcza impuls, ale sam uczeń jest wzrokiem zasłonięty. Flagi źródła (kolor, energia, filtr) są ostatecznie TPT-owym splataniem i tu ich nie ma. TPT LDTC.' },
   { name: 'Cewka tesli', phase: 'solid', density: 12, conduct: .63, temperature: 20,
     colors: ['#383820', '#4f4f2d', '#707040', '#94945c'], info: 'Przewodnik, który bije piorunem: dopóki trzyma impuls, co krok sypie pioruny (THDR) dwa pola przez pustą sąsiadkę z szansą 1/25. Źródło skaluje częstotliwość i życie błyskawic napięciem malowanym w cewce (tmp ≤ 300); pędzel Pyre nie niesie wartości, więc cewka gra na stałym, grywalnym tempie. TPT TESC.' },
+  { name: 'Kryształ ciekły', phase: 'solid', density: 12, conduct: .63, temperature: 20,
+    colors: ['#141414', '#3c3c3c', '#828282', '#dcdcdc'], info: 'Zmienia kolor, gdy jest naładowany: żywy krzem P obok budzi ciemny kryształ i zaczyna ładowanie (+2 na krok do 10), żywy krzem N popycha pełny w rozładowanie (−2 na krok). Fala ładku płynie po sąsiadach: ładowanie zapala ciemne, rozładowanie gasi pełne. Jasność to ładowanie. TPT LCRY.' },
+  { name: 'Akcelerator', phase: 'solid', density: 12, conduct: .63, temperature: 20,
+    colors: ['#004d66', '#007399', '#0099cc', '#40c2e8'], info: 'Przyspiesza sąsiadów: każdy niestały proch, ciecz lub gaz na cztery strony mnoży swój pęd przez 1,1 co krok — źródłowa stała; ścieżka life-owa do 11× niczym w źródle nie jest karmiona. W Pyre pęd żyje w drift/fall, a pass ruchu przycina obie wartości, więc reguła tylko mnoży. TPT ACEL.' },
 ];
 
 // Bilingual surface: the Polish literals above become live getters that answer
