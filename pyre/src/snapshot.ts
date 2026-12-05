@@ -364,6 +364,9 @@ export function unpackWorld(bytes: Uint8Array, target?: World): World {
     gravity.solving = new DataView(grav.buffer, grav.byteOffset, grav.byteLength).getUint32(0, true) === 1;
     bytesOf(gravity.potential, blocks * 4).set(grav.subarray(8, 8 + blocks * 4));
   }
+  // chargeUntil and kind were restored above, behind World's incremental
+  // power-gate bookkeeping; resync chargeMax/batteryCount from the grid.
+  world.syncChargeState();
   return world;
 }
 
@@ -566,6 +569,8 @@ export function pasteRegion(world: World, bytes: Uint8Array, x: number, y: numbe
     world.emitters.push({ x: tx, y: ty, material: m as Material, every });
   }
   recount(world);
+  // The paste wrote chargeUntil/kind directly; resync the power-gate counters.
+  world.syncChargeState();
 }
 
 /** Rebuild the particle count, Air openness and the gravity bookkeeping. */
