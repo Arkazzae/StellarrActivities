@@ -1,6 +1,6 @@
 import { celsius, clampTemperature } from './temperature.ts';
 import { M, materials, type Material } from './materials.ts';
-import { BRINE_FREEZING, FIRE_IONIZATION, FLAME, FLAMMABLE, KINDLE_DEFLAGRATE, KINDLE_DUST_FLASH, KINDLE_HYDROGEN, LAVA_LIGHTS, LATENT_CHARGING, LATENT_IDLE, heatInert, waterLike, WATER_BOIL, WATER_MELT, WATER_SUBLIME, capacity, meltingPoint, poreLimit, porous } from './properties.ts';
+import { BRINE_FREEZING, FIRE_IONIZATION, FLAME, FLAMMABLE, KINDLE_DEFLAGRATE, KINDLE_DUST_FLASH, KINDLE_HYDROGEN, LAVA_LIGHTS, LATENT_CHARGING, LATENT_IDLE, heatInert, waterLike, WATER_BOIL, WATER_MELT, WATER_SUBLIME, ACID_TRIGGER, acidVuln, capacity, meltingPoint, poreLimit, porous } from './properties.ts';
 import type { World } from './world.ts';
 
 // Additional substances use the same particle storage, heat, air and clock as
@@ -1307,6 +1307,77 @@ rules[M.mercury] = (w, i, t) => {
     w.content[i] = held;
   }
 };
+
+// TPT's acid and its caustic cousin: the source's Hardness is how eagerly a
+// material dissolves, rolled out of 1000 against every neighbour within
+// radius 2, with the acid paying (60 − Hardness)·7 degrees of heat per bite
+// and spending one of its 75 lives. Glass, the noble metals, quartz and
+// diamond roll never; the structural machines are the table's zeros, the way
+// the source protects CLNE and PCLN. Acid that meets a charge it cannot hold
+// — nitro, C-4, gunpowder — sets both cells alight; acid meeting steam turns
+// caustic one two-hundred-fiftieth of the steps; lithium gives up its
+// hydrogen instead of dying. Spent acid (life ≤ 50) dies on the first thing
+// it cannot dissolve, and acid within two cells trades life with acid, so a
+// pool keeps its young. Caustic is the same eater as a gas, minus the charge
+// trigger and the lithium quirk, plus TPT's caustic's own diffusion.
+const acidTouch = (w: World, i: number, t: number, caustic: boolean) => {
+  if (!w.life[i]) w.life[i] = 75;
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  for (let dy = -2; dy <= 2; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      const k = w.kind[j];
+      if (!k || k === M.acid || k === M.caustic) continue;
+      if (!caustic && ACID_TRIGGER.has(k)) {
+        // The source's pair rule: both cells become fire. Pyre gives the
+        // flash a real flame's life and a shove of air instead of its four.
+        const hot = Math.max(t, 1000);
+        w.changeType(j, M.fire, hot);
+        w.life[j] = 40 + Math.floor(w.random() * 40);
+        w.changeType(i, M.fire, hot);
+        w.life[i] = 40 + Math.floor(w.random() * 40);
+        vent(w, j, .5);
+        vent(w, i, .5);
+        return;
+      }
+      if (!caustic && k === M.steam && w.random() < 1 / 250) {
+        // Acid meeting steam turns caustic, its life rolling 25 to 74.
+        w.changeType(i, M.caustic, t);
+        w.life[i] = 25 + Math.floor(w.random() * 50);
+        w.set(j, M.empty);
+        return;
+      }
+      const vuln = acidVuln[k];
+      if (vuln > 0 && w.life[i] > 50 && w.random() * 1000 < vuln) {
+        w.temp[i] = clampTemperature(w.temp[i] + Math.max(0, (60 - vuln) * 7));
+        w.life[i]--;
+        if (!caustic && k === M.lithium) w.set(j, M.hydrogen, Math.max(w.temp[j], 60));
+        else w.set(j, M.empty);
+        continue;
+      }
+      if (w.life[i] <= 50) { w.set(i, M.empty); return; }
+    }
+  }
+  // Two life trades a step with an acid within two cells: the young feed
+  // the old, so a pool spends its budget as one body.
+  for (let trade = 0; trade < 2; trade++) {
+    const rx = Math.floor(w.random() * 5) - 2, ry = Math.floor(w.random() * 5) - 2;
+    if (!rx && !ry) continue;
+    const nx = x + rx, ny = y + ry;
+    if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+    const j = ny * W + nx;
+    if (w.kind[j] !== (caustic ? M.caustic : M.acid)) continue;
+    if (w.life[i] <= w.life[j] || !w.life[i]) continue;
+    const d = w.life[i] - w.life[j];
+    if (d === 1) { w.life[j]++; w.life[i]--; }
+    else { w.life[j] += d >> 1; w.life[i] -= d >> 1; }
+  }
+};
+rules[M.acid] = (w, i, t) => { acidTouch(w, i, t, false); };
+rules[M.caustic] = (w, i, t) => { acidTouch(w, i, t, true); };
 
 // TPT BOMB: any eight-neighbour it does not recognise dies and detonates it —
 // a radius-8 kill core, every cell of it vented, and a radius-9 ring of spark

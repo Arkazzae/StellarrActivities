@@ -29,6 +29,7 @@ export const M = {
   rayEmitter: 103, rayPoint: 104, particleRay: 105, dupRay: 106,
   neutron: 107, deuterium: 108, antiMatter: 109, isotopeZ: 110, plutonium: 111,
   nitro: 112, c4: 113, mercury: 114, diamond: 115,
+  acid: 116, caustic: 117,
 } as const;
 export type Material = typeof M[keyof typeof M];
 export type Phase = 'empty' | 'powder' | 'liquid' | 'solid' | 'gas';
@@ -41,9 +42,9 @@ export type Tool = 'draw' | 'erase' | 'heat' | 'cool' | 'wind' | 'spark' | 'fill
 // once.
 export const paletteGroups: readonly [string, readonly Material[]][] = [
   ['Sypkie', [M.sand, M.gravel, M.salt, M.dust, M.ash, M.antiPowder]],
-  ['Ciecze', [M.water, M.oil, M.lava, M.mercury]],
+  ['Ciecze', [M.water, M.oil, M.lava, M.mercury, M.acid]],
   ['Stałe', [M.rock, M.wood, M.ice, M.glass, M.wall, M.grate]],
-  ['Gazy i ogień', [M.steam, M.smoke, M.fire, M.hydrogen, M.oilVapour]],
+  ['Gazy i ogień', [M.steam, M.smoke, M.fire, M.hydrogen, M.oilVapour, M.caustic]],
   ['Elektryczność', [M.metal, M.battery, M.heater, M.insulator, M.switch, M.wire]],
   ['Glina i minerały', [M.clay, M.paste, M.pressedPaste, M.brick, M.ceramic, M.quartz, M.quartzDust, M.shards, M.cement, M.concrete, M.diamond]],
   ['Woda i sorbenty', [M.sponge, M.gel, M.distilled, M.brine, M.soda, M.co2, M.dryIce]],
@@ -280,6 +281,10 @@ export const materials: Definition[] = [
     colors: ['#3a3f4a', '#565d6b', '#848d9e', '#b9c2d0'], info: 'Ciekły metal najcięższy w palecie: przewodzi impulsy i ciepło, a jego objętość zmienia się z temperaturą — wychłodzona rteń zbiera sąsiednie krople w jedną zgrubiałą bryłę, rozgrzana rozpada nadmiar w nowe krople obok (TPT MERC trzyma objętość skroploną w tmp). TPT MERC.' },
   { name: 'Diament', phase: 'solid', density: 15, conduct: .5, temperature: 20,
     colors: ['#7de3ea', '#a8f0f5', '#d7fbfd', '#ffffff'], info: 'Niezniszczalny: nie topi go lawa, nie kruszy ciśnienie, nie pali ogień — a ciepło przewodzi lepiej niż cokolwiek w palecie i światło łamie go jak prawdziwy diament (współczynnik 2.42). TPT DMND.' },
+  { name: 'Kwas', phase: 'liquid', density: 4.5, conduct: .1, temperature: 20,
+    colors: ['#571a5e', '#8a2a92', '#c43ad0', '#e879ef'], info: 'Rozpuszcza prawie wszystko: co krok losuje twardość sąsiada w promieniu 2 komórek (na 1000) — drewno i lód padają szybko, żelazo i rdza wolniej, złoto, szkło, kwarc i diament wcale (twardość 0). Każde rozpuszczenie grzeje kwas i zużywa jedno z jego 75 życi; zużyty kwas ginie przy pierwszym, czego nie rozpuścił. Dotknięty ładunek (nitrogliceryna, C-4, proch) zapala obie komórki; para wodna zamienia kwas w gaz żrący (raz na 250 kroków); lit oddaje wodór zamiast znikać. TPT ACID.' },
+  { name: 'Gaz żrący', phase: 'gas', density: 1.2, conduct: .1, temperature: 20,
+    colors: ['#1a5e3a', '#2a925e', '#3ad08a', '#79efb8'], info: 'Żrący gaz — kwas, który zamienił się w parę: rozpuszcza dokładnie jak ciecz (twardość, promień 2, budżet 75 życi, wymiana życia między sąsiadami), tylko że unosi się i wnosi żercie wszędzie. Powstaje z kontaktu kwasu z parą wodną. TPT CAUS, „acts like ACID”.' },
 ];
 
 // Bilingual surface: the Polish literals above become live getters that answer
