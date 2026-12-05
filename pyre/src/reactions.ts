@@ -2380,6 +2380,108 @@ rules[M.virs] = virusStep;
 rules[M.vrss] = virusStep;
 rules[M.vrsg] = virusStep;
 
+// TPT's portal-and-wireless trio, on temperature channels: a 100-degree
+// band counted from the cell's own temperature, the source's
+// (temp−73.15)/100+1 over kelvin written here in the degrees Pyre keeps.
+// The source PRTI buffers its guests in portalp — 80 slots a direction a
+// channel — and PRTO drains the buffer when a neighbour stands open;
+// Pyre delivers them direct: the IN portal hands each guest to the nearest
+// OUT portal of the same channel and drops it into an empty cell beside
+// it, and the queue forms by itself, because every guest waits at the rim
+// until the trip finds room. One guest a step, as the source's drain rate
+// reads in play; the spark-into-eight-bursts and the STOR hand-off are the
+// source's buffer quirks and stay behind with it.
+const portalChannel = (t: number) => Math.max(0, Math.min(100, Math.floor((t + 200) / 100) + 1));
+rules[M.prti] = (w, i, t) => {
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  // The first unstuck guest within radius one.
+  let guest = -1, gk = 0, gt = 0;
+  for (let dy = -1; dy <= 1 && guest < 0; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      const k = w.kind[j];
+      if (!k || phase[k] === 'solid') continue;
+      guest = j; gk = k; gt = w.temp[j];
+      break;
+    }
+  }
+  if (guest < 0) return;
+  // The nearest OUT portal on the same channel.
+  const chan = portalChannel(t);
+  let out = -1, bestD = Infinity;
+  for (let j = 0; j < w.kind.length; j++) {
+    if (w.kind[j] !== M.prto || portalChannel(w.temp[j]) !== chan) continue;
+    const dx = (j % W) - x, dy = ((j / W) | 0) - y;
+    const d = dx * dx + dy * dy;
+    if (d < bestD) { bestD = d; out = j; }
+  }
+  if (out < 0) return;
+  // An empty cell beside it, or the trip does not happen and the guest waits.
+  const ox = out % W, oy = (out / W) | 0;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nx = ox + dx, ny = oy + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      if (w.kind[j]) continue;
+      w.set(j, gk as Material, gt);
+      w.set(guest, M.empty);
+      return;
+    }
+  }
+};
+
+// TPT's wifi: the wireless spark relay on temperature channels. A live
+// krzem P beside a dome transmits on its channel; every other dome on the
+// same channel receives and turns its own neighbours — krzem P, krzem N,
+// insulated wire — into sparks with life 4's own span, as the source's
+// receiver does. The source keeps the channel state in a global
+// wireless[][] for the frame; Pyre reads it stateless, each dome asking
+// the map whether a sender stands on its channel — the whole-map scan is
+// the honest reading of "wireless". The sender's own neighbours are never
+// sparked: in Pyre the sender IS the gate, and sparking it would eat the
+// hand that feeds it.
+rules[M.wifi] = (w, i, t) => {
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  const chan = portalChannel(t);
+  const liveSender = (j: number) => {
+    const sx = j % W, sy = (j / W) | 0;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        const nx = sx + dx, ny = sy + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const q = ny * W + nx;
+        if (w.kind[q] === M.pSilicon && w.chargeUntil[q] > w.tick) return true;
+      }
+    }
+    return false;
+  };
+  if (liveSender(i)) return; // this dome transmits; its gate must survive
+  // Any sender on the channel lights this dome's neighbours.
+  let heard = false;
+  for (let j = 0; j < w.kind.length && !heard; j++) {
+    if (w.kind[j] !== M.wifi || j === i) continue;
+    if (portalChannel(w.temp[j]) !== chan) continue;
+    heard = liveSender(j);
+  }
+  if (!heard) return;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      const k = w.kind[j];
+      if ((k === M.pSilicon || k === M.nSilicon || k === M.wire) && !w.life[j]) w.set(j, M.spark);
+    }
+  }
+};
+
 // TPT's mercury: the liquid metal whose volume changes with temperature.
 // Every drop carries a condensed-volume count; cold mercury holds more of it
 // (the source's maxtmp = 10000/(T+1) − 1 over kelvin) and soaks its
