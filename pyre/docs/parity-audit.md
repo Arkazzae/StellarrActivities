@@ -4,6 +4,13 @@ Working notes for the physics-parity pass: where Pyre already matches The Powder
 Toy (master branch, read from source), where it deviates on purpose, and what
 remains. Temperatures quoted in °C (TPT source is Kelvin: subtract 273.15).
 
+The reference is TPT master: where it defines a behaviour, Pyre matches it or
+records why it does not. But parity is not a ceiling — where Pyre's own
+mechanics are better for its players, they stay and the deviation is
+deliberate: PV = nRT (heat really presses on a sealed room), columnLoad
+(liquid heads really push), the paste's hysteresis band, and the ±12 air
+scale with proportionally mapped thresholds.
+
 ## Verified parity (same numbers, same shape of rule)
 
 | behaviour | TPT | Pyre |
