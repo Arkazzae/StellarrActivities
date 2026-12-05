@@ -715,16 +715,44 @@ export class World {
     // bit-for-bit what it always was.
     let fxn = 0, fyn = 1;
     if (this.radial) {
-      const dx = w * .5 - x, dy = this.height * .5 - y;
-      const dist = Math.hypot(dx, dy);
-      if (dist > .01) { fxn = dx / dist; fyn = dy / dist; }
+      const cdx = w * .5 - x, cdy = this.height * .5 - y;
+      const dist = Math.hypot(cdx, cdy);
+      if (dist > .01) { fxn = cdx / dist; fyn = cdy / dist; }
       else { fxn = 0; fyn = 0; }
+    }
+    // The settling axis: the dominant cell step of the field the particle
+    // falls along. Powders and liquids fall in towards the centre,
+    // antipowder falls out, and a gas floats out when it is lighter than the
+    // air (or submerged) and sinks when it is heavier. At the exact centre,
+    // in a zeroG cage, or in the default mode this stays 0/0 and the velocity
+    // rule below takes over exactly as it always did.
+    let sgx = 0, sgy = 0, sSink = 1;
+    if (this.radial && !weightless && (fxn || fyn)) {
+      let s = anti;
+      if (gas) {
+        const l = density[type] * 273 / Math.max(40, this.temp[i] + 273);
+        s = (l < 1 || (y > 0 && phase[this.kind[i - w]] === 'liquid')) ? -1 : 1;
+      }
+      // The density rule reads a move as sinking (+1) when it runs with the
+      // particle's own gravity and rising (−1) against it: everything falling
+      // in towards the centre sinks, a light gas floating out of it rises.
+      sSink = gas ? s : 1;
+      if (Math.abs(fxn) >= Math.abs(fyn)) sgx = Math.sign(fxn) * s;
+      else sgy = Math.sign(fyn) * s;
     }
     let dir = this.random() < .5 ? -1 : 1;
     if (Math.abs(windX) > .13 && this.random() < Math.min(.96, Math.abs(windX))) dir = Math.sign(windX);
     const mobile = state !== 'liquid' || this.random() <= liquidMobility(type, this.content[i]);
     // Exposed: the face it would rest on is open (below it for antipowder).
-    const exposed = gas || (anti > 0 ? y > 0 && !this.kind[i - w] : y + 1 < this.height && !this.kind[i + w]);
+    // Under radial gravity the resting face is the one away from the
+    // settling axis — the side the wind and the drag read.
+    let restFace = -1;
+    if (this.radial && (sgx || sgy)) {
+      const ex = x - sgx, ey = y - sgy;
+      if (ex >= 0 && ex < w && ey >= 0 && ey < this.height) restFace = ey * w + ex;
+    }
+    const exposed = gas || (restFace >= 0 ? !this.kind[restFace]
+      : anti > 0 ? y > 0 && !this.kind[i - w] : y + 1 < this.height && !this.kind[i + w]);
     // Air drags the particle, pressure pushes against its gradient. Both
     // velocity components persist across ticks until something absorbs them.
     this.drift[i] = clampSpeed(this.drift[i] * (ember ? .9 : exposed ? .87 : .55) +
@@ -872,7 +900,15 @@ export class World {
     if (!mobile || ember) return;
     // Still airborne: the banked velocity owns the next flight pass, so the
     // contact phase (and its sideways slide) must not touch a moving particle.
-    const rest = this.fall[i] < 0 ? (y > 0 ? i - w : -1) : (y + 1 < this.height ? i + w : -1);
+    // Under radial gravity the cell that matters is the one the settling
+    // axis points at; in the default mode it is the one the velocity does.
+    let rest = -1;
+    if (this.radial && (sgx || sgy)) {
+      const rx = x + sgx, ry = y + sgy;
+      if (rx >= 0 && rx < w && ry >= 0 && ry < this.height) rest = ry * w + rx;
+    } else {
+      rest = this.fall[i] < 0 ? (y > 0 ? i - w : -1) : (y + 1 < this.height ? i + w : -1);
+    }
     if (flew && (rest < 0 || !this.kind[rest])) return;
     // Weightless settling: with no column weight behind it, a particle that
     // drifts slower than one cell per tick rides its banked residual alone.
@@ -881,12 +917,21 @@ export class World {
     if (weightless && Math.abs(this.fall[i]) < 1) return;
     // Contact phase: density swaps, buoyancy and spreading. The flight above
     // already consumed the empty-space travel, so multi-cell jumps stay at 1
-    // once the free-flight pass has run.
-    const dy = this.fall[i] < 0 ? -1 : 1;
+    // once the free-flight pass has run. The step runs along the settling
+    // axis under radial gravity and straight down (or up, for a rising
+    // particle) in the default mode.
+    let dx = 0;
+    let dy = this.fall[i] < 0 ? -1 : 1;
+    if (this.radial && (sgx || sgy)) { dx = sgx; dy = sgy; }
+    // Under radial gravity "down" is the settling axis, so the density rule
+    // asks whether the move sinks or rises in that frame; in the default
+    // mode it reads the grid step exactly as it always did.
+    const sink = this.radial && (sgx || sgy) ? sSink : dy;
+    const nextX = x + dx;
     const nextY = y + dy;
-    if (this.voidEdges && (nextY < 0 || nextY >= this.height)) { this.set(i, M.empty); return; }
-    if (nextY >= 0 && nextY < this.height) {
-      const below = i + dy * w;
+    if (this.voidEdges && (nextY < 0 || nextY >= this.height || nextX < 0 || nextX >= w)) { this.set(i, M.empty); return; }
+    if (nextY >= 0 && nextY < this.height && nextX >= 0 && nextX < w) {
+      const below = i + dy * w + dx;
       const belowKind = this.kind[below];
       // Landing straight on a liquid surface (no free-flight step this tick)
       // splashes just like a hit in flight.
@@ -898,12 +943,13 @@ export class World {
         }
       }
       // Resting on mesh, a fluid keeps sinking (or a bubble keeps rising)
-      // straight through the grate into the space below.
-      if (belowKind === M.grate && this.grateJump(i, 0, dy, false)) return;
+      // straight through the grate into the space below. Only a vertical
+      // settle reads the mesh; a sideways one walks past it.
+      if (belowKind === M.grate && dy !== 0 && this.grateJump(i, 0, dy, false)) return;
       // Empty-space travel past this cell already happened in free flight.
       // A cell waiting for its queued flame is not anyone's to swap away.
-      if (this.canMove(i, below, dy) && !this.holdsKindled(below) && (!flew || belowKind)) {
-        const distance = gas || flew ? 1 : Math.max(1, Math.floor(Math.abs(this.fall[i])));
+      if (this.canMove(i, below, sink) && !this.holdsKindled(below) && (!flew || belowKind)) {
+        const distance = gas || flew || this.radial ? 1 : Math.max(1, Math.floor(Math.abs(this.fall[i])));
         let target = below;
         // Only cross empty cells. A density swap must involve direct neighbours.
         if (!this.kind[below]) {
@@ -926,17 +972,23 @@ export class World {
         return;
       }
       for (const side of [dir, -dir]) {
-        if (x + side < 0 || x + side >= w) {
+        // The slide runs perpendicular to the settling axis: sideways under
+        // a vertical gravity, up and down under a horizontal one.
+        const sx = dy !== 0 ? side : 0;
+        const sy = dy !== 0 ? 0 : side;
+        const nx = x + sx, ny = y + dy + sy;
+        if (nx < 0 || nx >= w || ny < 0 || ny >= this.height) {
           // A heap against a passage spills over into the neighbour.
-          const pass = this.passage(x + side, nextY);
-          if (pass !== -1) { this.depart(i, pass, nextY); return; }
+          const pass = this.passage(nx, ny);
+          if (pass !== -1) { this.depart(i, pass, ny); return; }
           continue;
         }
         // Two closed faces make an impermeable corner.
-        if (phase[this.kind[i + side]] === 'solid' && phase[this.kind[below]] === 'solid') continue;
-        if (this.canMove(i, below + side, dy) && !this.holdsKindled(below + side)) {
+        if (phase[this.kind[i + sx + sy * w]] === 'solid' && phase[this.kind[below]] === 'solid') continue;
+        const slideCell = below + sx + sy * w;
+        if (this.canMove(i, slideCell, sink) && !this.holdsKindled(slideCell)) {
           this.fall[i] = 0;
-          this.swap(i, below + side);
+          this.swap(i, slideCell);
           return;
         }
       }
@@ -944,24 +996,41 @@ export class World {
     this.fall[i] = 0;
     if (state === 'powder' && Math.abs(windX) < 1) return;
     const range = waterLike.has(type) ? 4 : type === M.gel ? 1 + (this.content[i] >> 2) : 1;
+    // The spread runs perpendicular to the settling axis: sideways under a
+    // vertical gravity, up and down under a horizontal one — which is what
+    // rounds a radial ocean into a world-ocean instead of a band at the
+    // centre's height.
+    const vertical = dy === 0 && dx !== 0;
     for (const side of [dir, -dir]) {
+      const sx = vertical ? 0 : side;
+      const sy = vertical ? side : 0;
       // A liquid at a passage spreads on into the neighbour's chamber.
-      if (x + side < 0 || x + side >= w) {
-        const pass = this.passage(x + side, y);
-        if (pass !== -1 && state === 'liquid') { this.depart(i, pass, y); return; }
+      if (vertical ? (y + side < 0 || y + side >= this.height) : (x + side < 0 || x + side >= w)) {
+        const pass = this.passage(x + sx, y + sy);
+        if (pass !== -1 && state === 'liquid') { this.depart(i, pass, y + sy); return; }
         continue;
       }
       let target = i;
-      for (let d = 1; d <= range && x + side * d >= 0 && x + side * d < w; d++) {
-        const cell = i + side * d;
+      for (let d = 1; d <= range; d++) {
+        const cx = x + sx * d, cy = y + sy * d;
+        if (cx < 0 || cx >= w || cy < 0 || cy >= this.height) break;
+        const cell = cy * w + cx;
         if (this.kind[cell]) {
           // Spreading along a channel closed by mesh: seep through it instead.
           if (this.kind[cell] === M.grate && (state === 'liquid' || gas) &&
-              this.grateJump(i, side, 0, true)) return;
+              this.grateJump(i, sx, sy, !vertical)) return;
           break;
         }
         target = cell;
-        if (nextY >= 0 && nextY < this.height && !this.kind[cell + dy * w]) break;
+        // The target keeps its place only while the settling side still
+        // holds it — a liquid never spreads out over a hole it would fall
+        // into. In the default mode that side is straight below, as always.
+        if (!this.radial) {
+          if (nextY >= 0 && nextY < this.height && !this.kind[cell + dy * w]) break;
+        } else {
+          const tx = cx + dx, ty = cy + dy;
+          if (tx >= 0 && tx < w && ty >= 0 && ty < this.height && !this.kind[ty * w + tx]) break;
+        }
       }
       if (target !== i) {
         this.swap(i, target);
