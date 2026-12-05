@@ -1,4 +1,4 @@
-import { celsius, clampTemperature } from './temperature.ts';
+import { MIN_TEMPERATURE, celsius, clampTemperature } from './temperature.ts';
 import { M, materials, type Material } from './materials.ts';
 import { BRINE_FREEZING, FIRE_IONIZATION, FLAME, FLAMMABLE, KINDLE_DEFLAGRATE, KINDLE_DUST_FLASH, KINDLE_HYDROGEN, LAVA_LIGHTS, LATENT_CHARGING, LATENT_IDLE, heatInert, waterLike, WATER_BOIL, WATER_MELT, WATER_SUBLIME, ACID_TRIGGER, acidVuln, capacity, meltingPoint, poreLimit, porous } from './properties.ts';
 import type { World } from './world.ts';
@@ -244,6 +244,14 @@ rules[M.oilVapour] = (w, i, t, p) => {
   if (kindles(w, i, t, 300)) { w.kindle(i, KINDLE_DUST_FLASH); return; }
   if (p > 3) { w.changeType(i, M.oil, t); return; }
   phaseChange(w, i, M.oil, oilBoilsAt(p) - 5, 8, -1, -.4);
+};
+// TPT's diesel: the compression-ignition fuel. A flame barely touches it
+// (Flammable 2 — the source's own near-nothing) and it lights twice over by
+// itself: past 335 K — 61.85 °C — on its table row, or past the source's pv
+// 5, mapped here to 2.5 like the other small triggers. Its Explosive is 0,
+// so the fire it becomes carries no charge of pressure behind it.
+rules[M.diesel] = (w, i, t) => {
+  if (t > celsius(335) || w.air.pressure[w.air.map[i]] > 2.5) w.ignite(i);
 };
 rules[M.fire] = (w, i, t) => {
   if (t >= FIRE_IONIZATION) {
@@ -1267,6 +1275,33 @@ rules[M.nitro] = (w, i, t) => {
 };
 rules[M.c4] = (w, i, t) => {
   if (w.air.pressure[w.air.map[i]] > PRESSURE_TRIGGER || kindles(w, i, t, 400, true)) w.ignite(i);
+};
+
+// TPT's C-5, the cold charge: anything colder than 100 K — −173 °C — within
+// radius two, or any calm flame at all, gives it one step in six to turn.
+// Both cells fall to absolute zero, the charge becomes a sub-zero flame with
+// the source's born span, and the block takes 1.5 of pressure — Pyre's 0.75
+// at the mapped ratio. The cold then travels by conduction, which is the
+// whole trick; the photonic emission the source wires to C-5's ctype has no
+// Pyre counterpart, and neutrons pass through for free.
+rules[M.c5] = (w, i) => {
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  for (let dy = -2; dy <= 2; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      const k = w.kind[j];
+      if (!k || k === M.c5) continue;
+      const cold = k === M.calmFlame || (w.temp[j] < celsius(100) && !heatInert[k]);
+      if (!cold || w.random() >= 1 / 6) continue;
+      w.temp[j] = MIN_TEMPERATURE;
+      w.changeType(i, M.calmFlame, MIN_TEMPERATURE);
+      w.air.push(w.air.map[i], .75);
+      return;
+    }
+  }
 };
 
 // TPT's mercury: the liquid metal whose volume changes with temperature.

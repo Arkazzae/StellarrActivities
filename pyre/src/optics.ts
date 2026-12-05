@@ -15,6 +15,10 @@ const index = Float32Array.from(materials, (_, k) => {
     case M.nitrogen:
     case M.nobleGas:
     case M.hydrogen:
+    case M.calmFlame:
+      return 1;
+    case M.c5:
+      // TPT's C-5 carries PROP_PHOTPASS: light walks through it.
       return 1;
     case M.water:
     case M.distilled:

@@ -30,6 +30,7 @@ export const M = {
   neutron: 107, deuterium: 108, antiMatter: 109, isotopeZ: 110, plutonium: 111,
   nitro: 112, c4: 113, mercury: 114, diamond: 115,
   acid: 116, caustic: 117, refrigLiquid: 118, refrigGas: 119, pipe: 120,
+  diesel: 121, c5: 122, calmFlame: 123,
 } as const;
 export type Material = typeof M[keyof typeof M];
 export type Phase = 'empty' | 'powder' | 'liquid' | 'solid' | 'gas';
@@ -42,7 +43,7 @@ export type Tool = 'draw' | 'erase' | 'heat' | 'cool' | 'wind' | 'spark' | 'fill
 // once.
 export const paletteGroups: readonly [string, readonly Material[]][] = [
   ['Sypkie', [M.sand, M.gravel, M.salt, M.dust, M.ash, M.antiPowder]],
-  ['Ciecze', [M.water, M.oil, M.lava, M.mercury, M.acid, M.refrigLiquid]],
+  ['Ciecze', [M.water, M.oil, M.lava, M.mercury, M.acid, M.refrigLiquid, M.diesel]],
   ['Stałe', [M.rock, M.wood, M.ice, M.glass, M.wall, M.grate]],
   ['Gazy i ogień', [M.steam, M.smoke, M.fire, M.hydrogen, M.oilVapour, M.caustic, M.refrigGas]],
   ['Elektryczność', [M.metal, M.battery, M.heater, M.insulator, M.switch, M.wire]],
@@ -53,7 +54,7 @@ export const paletteGroups: readonly [string, readonly Material[]][] = [
   ['Metale i optyka', [M.iron, M.rust, M.filings, M.gold, M.ntc, M.ptc, M.lamp, M.filter, M.photocell]],
   ['Hutnictwo', [M.tungsten, M.tungstenGrit, M.platinum, M.silicon, M.pSilicon, M.nSilicon, M.coal, M.crushedCoal, M.nobleGas, M.gunpowder, M.thermite, M.lithium, M.magnesium, M.uranium, M.fusePowder, M.firework]],
   ['Komponenty i pola', [M.gravWall, M.gravPump, M.pump, M.forceEmitter, M.tempSensor, M.pressureSensor, M.cloner, M.drain, M.piston, M.frame, M.pipe]],
-  ['Wybuchy', [M.tnt, M.bomb, M.gravityBomb, M.demolish, M.nitro, M.c4]],
+  ['Wybuchy', [M.tnt, M.bomb, M.gravityBomb, M.demolish, M.nitro, M.c4, M.c5, M.calmFlame]],
   ['Promienie', [M.rayEmitter, M.rayPoint, M.particleRay, M.dupRay]],
   ['Jądro', [M.neutron, M.deuterium, M.antiMatter, M.isotopeZ, M.plutonium]],
 ];
@@ -290,7 +291,13 @@ export const materials: Definition[] = [
   { name: 'Chłodziwo', phase: 'gas', density: 1.3, conduct: .02, temperature: 20,
     colors: ['#245e60', '#3a9497', '#62ccd0', '#a8eef0'], info: 'Chłodziwo w gazie: rozprzestrzenia się szybko (dyfuzja 1.3), skrapla się nad progiem ciśnienia (pv > 1), a jego temperatura co krok jedzie z ciśnieniem — sprężone grzeje, rozprężone chłodzi; pompy ciepła z fazą przejścia. Gaz żrący w kontakcie z oparami oleju powyżej ciśnienia zrzuca obie komórki do tego gazu. TPT RFRG.' },
   { name: 'Rura', phase: 'solid', density: 12, conduct: .45, temperature: 20,
-    colors: ['#23262b', '#3a3f47', '#5c636e', '#8d94a0'], info: 'Łańcuch rur tworzy sieć transportową: każda pusta rura chłonie stykający się proszek, ciecz lub gaz jako ładunek (temperatury mieszają się ważoną pojemnością) i ładunek wchodzi do sieci do środka, podążając swoim kierunkiem krok po kroku. Na rozwidleniu jedzie wprosto, a skręca do odnogi dopiero gdy przód jest zator; na otwartym końcu wychodzi z powrotem cząstką, a pierścień zrzuca ładunek na pierwszym rogu, którego kierunek kończy się w przestrzeni. Żywy krzem N pauzuje sieć, krzem P albo iskra uruchamia ją ponownie — jak pompy. Powyżej pv 5 (TPT: 10 → BRMT) rura pęka i wentyluje. Pyre: kierownik deterministyczny zamiast losowego pchania i wyuczonych kolorów TPT. TPT PIPE/PPIP.' },
+    colors: ['#23262b', '#3a3f47', '#5c636e', '#8d94a0'], info: 'Łańcuch rur tworzy sieć transportową: każda pusta rura chłonie stykający się proszek, ciecz lub gaz jako ładunek (temperatury mieszają się ważoną pojemnością) i ładunek wchodzi do sieci do środka, podążając swoim kierunkiem krok po kroku. Na rozwidleniu jedzie wprosto, a skręca do odnogi dopiero gdy przód jest zator; na otwartym końcu wychodzi z powrotem cząstką, a pierścień zrzuca ładunek na pierwszym rogu, którego kierunek kończy się w przestrzeni. Żywy krzem N pauzuje sieć, krzem P albo iskra uruchamia ją ponownie — jak pompy. Powyżej pv 5 (TPT: 10 → BRMT) rura pęka i wentyluje. Pyre: kierunek deterministyczny zamiast losowego pchania i wyuczonych kolorów TPT. TPT PIPE/PPIP.' },
+  { name: 'Olej napędowy', phase: 'liquid', density: 5.5, conduct: .11, temperature: 20,
+    colors: ['#260000', '#400a0a', '#5e1414', '#8a2424'], info: 'Paliwo zapłonowe samosprężne: płomień pali je ledwie (Flammable 2), ale 61,85 °C zapala je samo z siebie, a silne ciśnienie w komorze (pv > 2,5 — TPT: 5) błyskawicznie zamienia je w ogień. Cięższy od wody. TPT DESL.' },
+  { name: 'C-5', phase: 'solid', density: 9, conduct: .22, temperature: 20,
+    colors: ['#0a1a4a', '#12307a', '#2050e0', '#5a80f0'], info: 'Zimny ładunek: wszystko zimniejsze niż −173 °C w promieniu dwóch komórek (albo każdy zimny płomień) daje mu jedną szansę na sześć, żeby się zmienić — obie komórki spadają do zera bezwzględnego, C-5 staje się zimnym płomieniem, a komora bierze impuls ciśnienia. Neutrony przechodzą przez niego bez śladu. TPT C-5.' },
+  { name: 'Zimny płomień', phase: 'gas', density: .12, conduct: .22, temperature: -273.15,
+    colors: ['#2a2a5e', '#4a4a8a', '#7a7ac4', '#a8a8f0'], info: 'Płomień poniżej zera: gaz o temperaturze 0 K, który unosi się jak ogień i wytrąca ciepło ze wszystkiego, czego dotknie — mróz podróżuje przewodzeniem, a płomień gaśnie własną śmiercią (50–199 kroków). Powstaje z C-5 dotkniętego zimnem. TPT CFLM.' },
 ];
 
 // Bilingual surface: the Polish literals above become live getters that answer
