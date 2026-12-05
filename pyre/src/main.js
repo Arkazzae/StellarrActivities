@@ -16,6 +16,7 @@ import { Session,              } from './session.js';
 import { Lockstep, fnv1a,           } from './lockstep.js';
 import { LinkedEdges, incomingKind, linkOrder, ring,                } from './linked.js';
 import { particles, probe, probeLine } from './probe.js';
+import { sampleCell } from './cell-sample.js';
 import { icon } from './icons.js';
 import { WORLD_HEIGHT, WORLD_WIDTH, centreOn, clampView, home, pan, percent, pinch, showsWhole, visibleFraction, wholeView, zoomAt,               } from './viewport.js';
 import { browse, describe, families, familyOf, materialsCount, mosaic, paletteSize, phaseName, pushRecent, search, startTemperature, swatch, toggleFavorite } from './palette.js';
@@ -937,7 +938,8 @@ element('help').onclick = help;
 // ---- Pinned inspector -----------------------------------------------------
 var inspector                                              ;
 inspector = initInspector(element('inspector'), element('ins-marker'), document.getElementById('ins-leader')                            , {
-  world: () => world,
+  dims: () => [world.width, world.height],
+  sample: (x, y) => sampleCell(world, x, y),
   toStage: (x, y) => [camera.x + x * camera.scale, camera.y + y * camera.scale],
   stageSize: () => [...stageSize()]                    ,
   retrim: (x, y, change) => {
@@ -1344,7 +1346,7 @@ function readProbe() {
     element('probe-chip').textContent = '';
     return;
   }
-  const r = probe(world, pointer.x, pointer.y, view);
+  const r = probe(sampleCell(world, pointer.x, pointer.y), view);
   element('probe').textContent = probeLine(r, pointer.x, pointer.y);
   element('probe-chip').textContent = r.name + ' · ' + r.value;
   if (!probeTip.hidden) {
