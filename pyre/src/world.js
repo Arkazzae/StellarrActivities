@@ -18,7 +18,7 @@ const PULSE_CYCLE = 18;
 // PSTN pushes 31).
 const BEAM_LIMIT = 4096;
 const FILE_LIMIT = 31;
-const SENSORS = new Set        ([M.tempSensor, M.pressureSensor, M.vsns, M.lsns, M.dtec, M.ldtc]);
+const SENSORS = new Set        ([M.tempSensor, M.pressureSensor, M.vsns, M.lsns, M.dtec, M.ldtc, M.dlay]);
 // Fuels whose flame sometimes leaves ash behind instead of only smoke.
 const ASHES = new Set        ([M.wood, M.sawdust, M.plant, M.vine, M.soil, M.coal, M.crushedCoal]);
 // Components the inspector can retrim (state and/or housing temperature).
@@ -534,6 +534,11 @@ export class World {
   }
 
           conductivityAt(i        ) {
+    // The heat switch conducts only when it is on: TPT's IsHeatInsulator
+    // lists a life that is not 10 among the insulators, and Pyre's off
+    // state is content 0 — the switch is a perfect insulator until the
+    // krzem turns it on.
+    if (this.kind[i] === M.hswc && this.content[i] !== 1) return 0;
     // TPT scales gel's heat conduction by its temperature (gel_scale =
     // tmp * 2.55, rolled over 250): a cold gel insulates, a warm one conducts.
     // The roll caps at 1 and floors at 0 — a rate outside [0, 1] would
@@ -1219,6 +1224,49 @@ export class World {
       }
     }
     if (fire && this.chargeUntil[i] <= this.tick) this.pulse(i);
+  }
+
+  /** TPT's delay: the relay whose countdown is its own temperature. A live
+   *  krzem P within two arms it — the counter takes the probe's degrees,
+   *  floored at one exactly as the source floors its temperature — and the
+   *  age clock spends it down like any life field. When the count ends, a
+   *  live krzem N beside it takes the pulse into the line, in that one
+   *  moment the source's oldl == 1 allows; without the taker, the moment
+   *  passes. The chain synchronisation between delays was TPT pulse
+   *  wiring, and Pyre's wires chain themselves. */
+          delayStep(i        ) {
+    if (this.temp[i] < 1) this.temp[i] = 1;
+    const W = this.width, H = this.height, x = i % W, y = (i - x) / W;
+    if (this.content[i]) {
+      if (this.life[i] !== 0) return; // still counting down
+      let taker = false;
+      for (let dy = -2; dy <= 2 && !taker; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          if (!dx && !dy) continue;
+          const nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+          const j = ny * W + nx;
+          if (this.kind[j] === M.nSilicon && this.chargeUntil[j] > this.tick) { taker = true; break; }
+        }
+      }
+      this.content[i] = 0; // the moment passes either way
+      if (taker) this.pulse(i);
+      return;
+    }
+    if (this.life[i]) return;
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        if (!dx && !dy) continue;
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const j = ny * W + nx;
+        if (this.kind[j] === M.pSilicon && this.chargeUntil[j] > this.tick) {
+          this.content[i] = 1;
+          this.life[i] = Math.max(1, Math.round(this.temp[i]));
+          return;
+        }
+      }
+    }
   }
 
           pulse(i        ) {
@@ -2133,6 +2181,8 @@ export class World {
       if (fire && this.chargeUntil[i] <= this.tick) this.pulse(i);
     } else if (type === M.vsns || type === M.lsns || type === M.dtec || type === M.ldtc) {
       this.senseProbe(i, type);
+    } else if (type === M.dlay) {
+      this.delayStep(i);
     } else if (type === M.piston) {
       // Krzem P (or the hand spark) sends the ram out, krzem N reels the beam
       // back until it seats in the port again.

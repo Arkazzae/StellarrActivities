@@ -1977,11 +1977,11 @@ rules[M.gas] = (w, i, t, p) => {
 
 // TPT's glow: the liquid that gives water its nucleus. One step in four
 // hundred, a water neighbour turns into deuterium with the source's born
-// concentration of ten, and the glow is spent doing it. Gel turned the
-// glow into resist, and resist is not in Pyre, so that half waits; and the
-// glow itself — the source's ctype of pressure times sixteen feeding its
-// graphics — has no ambient-emission hook in Pyre's ray-based light, so
-// the liquid is ported for its chemistry and left dark.
+// concentration of ten, and the glow is spent doing it. Gel turns the glow
+// into resist — that half is in now that resist is — and the glow itself,
+// the source's ctype of pressure times sixteen feeding its graphics, has no
+// ambient-emission hook in Pyre's ray-based light, so the liquid is ported
+// for its chemistry and left dark.
 rules[M.glow] = (w, i) => {
   const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
   for (let dy = -1; dy <= 1; dy++) {
@@ -1990,6 +1990,7 @@ rules[M.glow] = (w, i) => {
       const nx = x + dx, ny = y + dy;
       if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
       const j = ny * W + nx;
+      if (w.kind[j] === M.gel) { w.changeType(j, M.rsst, w.temp[j]); w.set(i, M.empty); return; }
       if (w.kind[j] !== M.water || w.random() >= 1 / 400) continue;
       w.changeType(j, M.deuterium, w.temp[j]);
       w.life[j] = 10;
@@ -2103,6 +2104,124 @@ rules[M.stor] = (w, i) => {
       w.latent[i] = w.temp[j];
       w.set(j, M.empty);
       return;
+    }
+  }
+};
+
+// TPT's heat switch: a solid that conducts heat only when it is on. The
+// state lives in content — a live krzem P within two turns the switch and
+// its whole cluster on, a live krzem N turns it off — and the insulation
+// itself is wired into conductivityAt, where TPT's IsHeatInsulator lists a
+// life that is not 10 among the insulators. The source's drain state (life
+// 9 counting down) and its FILT serialisation have no Pyre reading; off is
+// off.
+rules[M.hswc] = (w, i) => {
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  for (let dy = -2; dy <= 2; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      const k = w.kind[j];
+      if ((k === M.pSilicon || k === M.nSilicon) && w.chargeUntil[j] > w.tick) {
+        w.content[i] = k === M.pSilicon ? 1 : 0;
+        return;
+      }
+      if (k === M.hswc && w.content[j] === 1) w.content[i] = 1; // the cluster carries
+    }
+  }
+};
+
+// TPT's solid isotopZ: the frozen isotope that decays into light under
+// suction — one step in two hundred times (−4·pv)/1000, the family's own
+// consolidated roll — and Pyre has no photon particle, so, exactly as its
+// liquid cousin already does, the flash is plasma. Warmed past 300 K,
+// 26.85 °C, it melts back into isotopZ through its own rule, because the
+// melting table would take it to lava and the source's transition does not.
+rules[M.iszs] = (w, i, t) => {
+  if (t >= 26.85) { w.changeType(i, M.isotopeZ, t); return; }
+  const p = w.air.pressure[w.air.map[i]];
+  if (p >= -0.05) return;
+  if (w.random() < (1 / 200) * Math.min(1, -4 * p / 1000)) {
+    w.changeType(i, M.plasma, Math.max(t, 1000));
+  }
+};
+
+// TPT's powered void: the void that works only when activated. A live
+// krzem P within two turns it and its cluster on, krzem N turns it off,
+// and the active void eats every unstuck neighbour within radius one. The
+// source eats the particles that fly into it, checked in eval_move; the
+// grid eats whatever it touches, which is the honest reading. The silicon
+// verdict and the cluster carry are collected, not returned on — the eat
+// has to run in the same step that turns the void on.
+rules[M.pvod] = (w, i) => {
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  let gate = -1, carried = false;
+  for (let dy = -2; dy <= 2 && gate < 0; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      const k = w.kind[j];
+      if ((k === M.pSilicon || k === M.nSilicon) && w.chargeUntil[j] > w.tick) {
+        gate = k === M.pSilicon ? 1 : 0;
+        break;
+      }
+      if (k === M.pvod && w.content[j] === 1) carried = true;
+    }
+  }
+  if (gate >= 0) w.content[i] = gate;
+  else if (carried) w.content[i] = 1;
+  if (!w.content[i]) return;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      const k = w.kind[j];
+      if (!k || phase[k] === 'solid') continue;
+      w.set(j, M.empty);
+    }
+  }
+};
+
+// TPT's repeller: the temperature-driven field. Eleven random cells within
+// radius ten, sampled a step, and every unstuck particle gains (temp)/10
+// on each axis — pushed away when the field is warm, pulled in when cold,
+// the sign of the offset doing the steering. The source's ctype filter is
+// a painted value Pyre's brush does not carry, so the field pushes
+// everything; the movement pass clamps what the kick leaves.
+rules[M.rpel] = (w, i, t) => {
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  for (let n = 0; n < 11; n++) {
+    const dx = Math.floor(w.random() * 21) - 10, dy = Math.floor(w.random() * 21) - 10;
+    if (!dx && !dy) continue;
+    const nx = x + dx, ny = y + dy;
+    if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+    const j = ny * W + nx;
+    const k = w.kind[j];
+    if (!k || phase[k] === 'solid') continue;
+    w.drift[j] += Math.sign(dx) * (t / 10);
+    w.fall[j] += Math.sign(dy) * (t / 10);
+  }
+};
+
+// TPT's resist: the conducting liquid that a spark destroys, as the source
+// says of its electrons and sparks — Pyre has the sparks. The neutron does
+// not destroy it; the neutron makes it, liquefying the solidified resist
+// into it, and that half rides in the neutron's own rule. The photon
+// solidification road waits for photons Pyre does not have.
+rules[M.rsst] = (w, i) => {
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      if (w.kind[ny * W + nx] === M.spark) { w.set(i, M.empty); return; }
     }
   }
 };
@@ -2483,6 +2602,13 @@ rules[M.neutron] = (w, i, t) => {
       if (!k) continue;
       if (k === M.deuterium) { deutExplosion(w, j); return; }
       if (k === M.plutonium) { fission(w, j); continue; }
+      if (k === M.rsss) {
+        // The neutron liquefies the solidified resist into its liquid and
+        // is consumed doing it, as NEUT's own update says.
+        w.changeType(j, M.rsst, w.temp[j]);
+        w.set(i, M.empty);
+        return;
+      }
       if (k === M.yeast) change(w, j, M.deadYeast);
       else if (k === M.deadYeast) change(w, j, M.yeast);
       else if (k === M.dust) change(w, j, M.firework);
