@@ -232,7 +232,13 @@ test('a lit firework rises, then bursts into coloured sparks that light what the
   const touch = new World(5, 5);
   touch.set(12, M.wood);
   touch.set(13, M.spark);
-  touch.step();
+  touch.life[13] = 1000;
+  // TPT's spark rolls Flammable a frame at a time while it lingers, so the
+  // catch is a roll, not a touch; hold the spark still and let it roll.
+  for (let n = 0; n < 400 && touch.kind[12] === M.wood; n++) {
+    touch.drift[13] = 0; touch.fall[13] = 0; touch.life[13] = 1000;
+    touch.step();
+  }
   assert.equal(count(touch, M.wood), 0, 'a spark sets the wood it touches alight');
 });
 

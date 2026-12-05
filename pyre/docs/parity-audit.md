@@ -46,16 +46,16 @@ remains. Temperatures quoted in °C (TPT source is Kelvin: subtract 273.15).
 
 ## Remaining gaps, in priority order
 
-1. **Ignition system shape**: TPT rolls `chance(Flammable + pv·10, 1000)` from
-   any flammable within radius 2 (wood Flammable 20 → 2 %/tick, oil 20,
-   gunpowder 600); Pyre uses per-material `kindles(threshold)` temperatures
-   (wood 245 vs TPT's 600 direct). Outcome similar, rates and radii differ.
-   Porting the roll system means touching every rule and re-basing golden.
+1. ~~Ignition system shape~~ — **closed**: `kindles` now rolls TPT's
+   `Flammable + pv·10` out of 1000 from the per-step `nearFlame` mask
+   (radius 2), gunpowder/dust/vapour add the explosive quarter-pressure on
+   catch, and matter TPT never lists as flammable keeps its one-cell touch.
+   What stays Pyre's: the direct `HighTemp` thresholds per rule (wood 245 vs
+   TPT's 600) are Pyre's balance, not the source's.
 2. **Lava pressure transmutation bands**: TPT's LAVA ctype reads pv across
    −200…≥100 for gold/quartz/titanium/uranium paths; Pyre has the quartz/gold
    story but not the full band table.
-3. **Fire ignition radius 2**: TPT's flammable roll reaches two cells; Pyre's
-   contact checks are radius 1.
+3. ~~Ignition radius 2~~ — closed with (1).
 4. **GEL stickiness**: TPT couples gel velocity to neighbours (viscous motion
    scaling with saturation); Pyre models gel by mobility only.
 5. **ICEI ctype FRZW self-cooling** (−1 K/frame for frozen-origin ice) and

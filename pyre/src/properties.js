@@ -133,6 +133,21 @@ const hotGlowIds           = [M.metal, M.iron, M.gold, M.platinum, M.silicon, M.
 export const HOT_GLOW = Uint8Array.from(materials, (_, k) => Number(hotGlowIds.includes(k)));
 export const glowsHot = (k        ) => HOT_GLOW[k] === 1;
 
+// TPT's flame family: the kinds that light their neighbours, lava only once
+// it is hot enough to glow. Flammables roll from anything in the family
+// within two cells (chance(Flammable + pv·10, 1000)); the table carries TPT's
+// Flammable values for the materials it lists.
+export const FLAME = Uint8Array.from(materials, (_, k) => k === M.fire || k === M.plasma || k === M.lava || k === M.spark ? 1 : 0);
+export const LAVA_LIGHTS = 400;
+const flammableIds           = [M.wood, M.oil, M.plant, M.sponge, M.gunpowder, M.dust, M.oilVapour];
+const flammableValues = [20, 20, 20, 20, 600, 10, 600];
+export const FLAMMABLE = Uint8Array.from(materials, (_, k) => {
+  const at = flammableIds.indexOf(k);
+  return at < 0 ? 0 : flammableValues[at];
+});
+const explosiveIds           = [M.gunpowder, M.dust, M.oilVapour];
+export const EXPLOSIVE = Uint8Array.from(materials, (_, k) => Number(explosiveIds.includes(k)));
+
 export const FIRE_IONIZATION = celsius(2773);
 // What a cell's meltProduct holds. For nearly every material it is a
 // material id (the solid a melt sets into, the water a frost came from, the

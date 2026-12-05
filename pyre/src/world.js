@@ -2,7 +2,7 @@ import { brushTemperature, celsius, clampTemperature } from './temperature.js';
 import { LiquidLevels } from './level.js';
 import { Light, filterBands } from './optics.js';
 import { phaseChange, reactSubstance, kindleNow, pulseLights } from './reactions.js';
-import { FIRE_IONIZATION, KINDLE_DEFLAGRATE, KINDLE_FLAME, KINDLE_HYDROGEN, LATENT_CHARGING, LATENT_IDLE, WATER_SUBLIME, canLink, heatInert, capacity, conducts, fireproof, liquidMobility, melting, meltingPoint, meltsInRule, noDisplace, porous, waterLike } from './properties.js';
+import { EXPLOSIVE, FIRE_IONIZATION, FLAME, KINDLE_DEFLAGRATE, KINDLE_FLAME, KINDLE_HYDROGEN, LAVA_LIGHTS, LATENT_CHARGING, LATENT_IDLE, WATER_SUBLIME, canLink, heatInert, capacity, conducts, fireproof, liquidMobility, melting, meltingPoint, meltsInRule, noDisplace, porous, waterLike } from './properties.js';
 import { NO_DISPLACE, NO_POWDER_DISPLACE, SPARKABLE, WATER_LIKE } from './properties.js';
 import { Air, AIR_CELL } from './air.js';
 import { Gravity } from './gravity.js';
@@ -79,7 +79,7 @@ export const CELL_SCHEMA = {
   updated: { moves: false, travels: false, saved: true },
 }         ;
 /** Per-cell scratch buffers: no state, never saved or moved. */
-export const CELL_SCRATCH = ['fillQueue', 'fillSeen', 'pushQueue', 'pushPrev', 'beamMark', 'beamCells', 'beamMovers', 'beamDone', 'beamOrder']         ;
+export const CELL_SCRATCH = ['fillQueue', 'fillSeen', 'pushQueue', 'pushPrev', 'beamMark', 'beamCells', 'beamMovers', 'beamDone', 'beamOrder', 'nearFlame']         ;
 
 /** A note written on the board; it never touches the physics. */
                                                                                           
@@ -121,6 +121,8 @@ export class World {
   // modulo divisions it used to lean on. The chamber is fixed-size, so it is
   // built once here and never again.
                    nbrTable            ;
+  /** One dilation of the flame family: which cells sit within two of a flame. */
+           nearFlame            ;
   // Preallocated BFS buffers for the flood-fill bucket tool.
                    fillQueue            ;
                    fillSeen             ;
@@ -214,6 +216,7 @@ export class World {
     // Fill the neighbour table: side 0 up, 1 right, 2 down, 3 left; -1 at an
     // edge, exactly as neighbour() returned by hand.
     const nbr = this.nbrTable = new Int32Array(size * 4);
+    this.nearFlame = new Uint8Array(size);
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
         const i = y * width + x, s = i << 2;
@@ -1471,6 +1474,8 @@ export class World {
 
   /** Set fuel i alight at the end of this step (see `kindled`). */
   ignite(i        ) {
+    // TPT adds a quarter of pressure to anything explosive that catches.
+    if (EXPLOSIVE[this.kind[i]]) this.air.push(this.air.map[i], .25);
     this.kindle(i, KINDLE_FLAME);
   }
 
@@ -2013,6 +2018,23 @@ export class World {
     // syncChargeState() before the next step.
     this.powerLive = this.chargeMax >= this.tick + 15 ||
       (this.batteryCount > 0 && this.tick % PULSE_CYCLE === 0);
+    // TPT's flammables roll from anything burning within two cells; one
+    // dilation pass per step keeps that lookup O(1) inside the reactions.
+    const nf = this.nearFlame;
+    nf.fill(0);
+    for (let i = 0, n = kind.length; i < n; i++) {
+      const k = kind[i];
+      if (!FLAME[k] || (k === M.lava && temp[i] <= LAVA_LIGHTS)) continue;
+      const fx = i % w, fy = (i / w) | 0;
+      for (let dy = -2; dy <= 2; dy++) {
+        const ny = fy + dy;
+        if (ny < 0 || ny >= h) continue;
+        for (let dx = -2; dx <= 2; dx++) {
+          const nx = fx + dx;
+          if (nx >= 0 && nx < w) nf[ny * w + nx] = 1;
+        }
+      }
+    }
     this.sweeping = true;
     for (let y = h - 1; y >= 0; y--) {
       const dir = this.random() < .5 ? -1 : 1;

@@ -363,7 +363,13 @@ test('a flame, lava or a spark at its side lights every fuel (lava smelts coal i
       w.set(5, fuel, 20);
       w.set(6, flame, flame === M.lava ? 1500 : undefined);
       if (flame !== M.lava) w.life[6] = 100;
-      w.step();
+      // Flammables catch on TPT's roll, so one step is not enough for them;
+      // the unflammable still catch at the touch on the first step. A spark
+      // is held still with its long fuse, the way TPT's SPRK lingers frames.
+      for (let n = 0; n < 400 && !lit(w, 5, fuel); n++) {
+        if (flame === M.spark) { w.drift[6] = 0; w.fall[6] = 0; w.life[6] = 1000; }
+        w.step();
+      }
       assert.ok(lit(w, 5, fuel), `${materials[fuel].name} next to ${materials[flame].name} caught`);
     }
   }
