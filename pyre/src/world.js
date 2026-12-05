@@ -1716,10 +1716,12 @@ export class World {
   }
 
           age(i        ) {
-    // Two life fields are not countdowns: deuterium's is concentration and
-    // anti-matter's a contact tally. The clock runs before displacement,
-    // including for particles later moved by neighbours.
+    // These life fields are not countdowns: deuterium's is concentration,
+    // anti-matter's a contact tally, and acid's and caustic's the
+    // dissolution budget their own rules spend, bite by bite. The clock runs
+    // before displacement, including for particles later moved by neighbours.
     if (this.kind[i] === M.deuterium || this.kind[i] === M.antiMatter) return;
+    if (this.kind[i] === M.acid || this.kind[i] === M.caustic) return;
     if (--this.life[i] !== 0) return;
     switch (this.kind[i]) {
       case M.fire:

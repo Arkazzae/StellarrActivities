@@ -160,8 +160,8 @@ export const glowsHot = (k        ) => HOT_GLOW[k] === 1;
 // Flammable values for the materials it lists.
 export const FLAME = Uint8Array.from(materials, (_, k) => k === M.fire || k === M.plasma || k === M.lava || k === M.spark ? 1 : 0);
 export const LAVA_LIGHTS = 400;
-const flammableIds           = [M.wood, M.oil, M.plant, M.sponge, M.gunpowder, M.dust, M.oilVapour, M.nitro, M.c4];
-const flammableValues = [20, 20, 20, 20, 600, 10, 600, 1000, 1000];
+const flammableIds           = [M.wood, M.oil, M.plant, M.sponge, M.gunpowder, M.dust, M.oilVapour, M.nitro, M.c4, M.acid];
+const flammableValues = [20, 20, 20, 20, 600, 10, 600, 1000, 1000, 40];
 // Uint16, not Uint8: the source's Flammable reaches 1000 for the pressure
 // sensitive charges, and a byte silently wrapped gunpowder's and oil vapour's
 // 600 down to 88 — the source's own numbers, now kept whole.
@@ -171,6 +171,52 @@ export const FLAMMABLE = Uint16Array.from(materials, (_, k) => {
 });
 const explosiveIds           = [M.gunpowder, M.dust, M.oilVapour, M.nitro, M.c4];
 export const EXPLOSIVE = Uint8Array.from(materials, (_, k) => Number(explosiveIds.includes(k)));
+
+// TPT's acid vulnerability per material, read off the source's Hardness: the
+// acid rolls the neighbour's number out of 1000 against every contact within
+// radius 2, so 0 — gold, glass, quartz, the noble metals, diamond, uranium,
+// the inert gases, the structural machines — never dissolves, while rust (50)
+// and iron (49) fall fast and wood (16) and the ices (20) give up steadily.
+// Pyre's own materials take their closest counterpart's value: filings and
+// crushedCoal from iron and coal, the ray machines from ARAY, magnesium from
+// LITH, ash and soil from the mineral and water families, nitrogen and the
+// noble gas from the inert O2 row. The source protects CLNE and PCLN with an
+// explicit whitelist; here the same immunity is the table's zero.
+const acidVulnIds           = [
+  M.sand, M.gravel, M.salt, M.water, M.oil, M.lava, M.rock, M.wood, M.ice, M.steam,
+  M.smoke, M.fire, M.brine, M.glass, M.shards, M.metal, M.battery, M.heater, M.insulator, M.clay,
+  M.paste, M.pressedPaste, M.brick, M.ceramic, M.wax, M.meltedWax, M.sawdust, M.sponge, M.gel, M.co2,
+  M.dryIce, M.soda, M.snow, M.rime, M.fog, M.iron, M.rust, M.filings, M.gold, M.quartz,
+  M.quartzDust, M.seed, M.plant, M.oxygen, M.liquidNitrogen, M.solidNitrogen, M.nitrogen, M.distilled, M.liquidOxygen, M.ntc,
+  M.ptc, M.lamp, M.filter, M.plasma, M.tungsten, M.tungstenGrit, M.silicon, M.nSilicon, M.pSilicon, M.platinum,
+  M.nobleGas, M.coal, M.crushedCoal, M.hydrogen, M.gunpowder, M.thermite, M.switch, M.wire, M.photocell,
+  M.wall, M.grate, M.gravWall, M.gravPump, M.pump, M.forceEmitter, M.tempSensor, M.pressureSensor,
+  M.cloner, M.drain, M.piston, M.frame, M.dust, M.cement, M.concrete, M.lithium, M.magnesium, M.antiPowder,
+  M.uranium, M.fusePowder, M.firework, M.spark, M.yeast, M.deadYeast, M.freezePowder, M.ash, M.soil, M.vine,
+  M.oilVapour, M.tnt, M.bomb, M.gravityBomb, M.demolish, M.rayEmitter, M.rayPoint, M.particleRay, M.dupRay, M.neutron,
+  M.deuterium, M.antiMatter, M.isotopeZ, M.plutonium, M.nitro, M.c4, M.mercury, M.diamond,
+];
+const acidVulnValues = [
+  1, 1, 1, 20, 5, 2, 1, 16, 20, 4,
+  1, 1, 20, 0, 0, 1, 1, 0, 10, 2,
+  18, 18, 1, 0, 10, 2, 29, 31, 19, 0,
+  20, 20, 20, 32, 30, 49, 50, 49, 0, 0,
+  0, 19, 10, 0, 0, 20, 0, 20, 0, 1,
+  1, 1, 1, 0, 1, 1, 0, 0, 0, 0,
+  0, 18, 18, 0, 10, 2, 1, 1, 1,
+  0, 0, 0, 1, 9, 1, 1, 1,
+  0, 0, 1, 0, 30, 2, 2, 14, 14, 29,
+  0, 19, 28, 21, 31, 31, 20, 1, 20, 10,
+  1, 1, 20, 20, 20, 1, 1, 1, 1, 0,
+  19, 0, 0, 0, 3, 1, 18, 0,
+];
+export const acidVuln = Uint16Array.from(materials, (_, k) => {
+  const at = acidVulnIds.indexOf(k);
+  return at < 0 ? 0 : acidVulnValues[at];
+});
+// The charges acid sets off on contact: TPT's PLEX, NITR, GUNP, RBDM and
+// LRBD — the two radioactive bulks have no Pyre counterpart, the rest do.
+export const ACID_TRIGGER = new Set        ([M.nitro, M.c4, M.gunpowder]);
 
 export const FIRE_IONIZATION = celsius(2773);
 // What a cell's meltProduct holds. For nearly every material it is a

@@ -132,6 +132,24 @@ scale with proportionally mapped thresholds.
   indestructible by absence: no melting, pressure or burning table in Pyre
   touches it, it conducts heat better than anything else in the palette, and
   the optics bench bends light through it at its true 2.42.
+- The acid cluster: ACID and CAUS are in. The source's Hardness is how
+  eagerly a material dissolves, and Pyre's new acid table carries the
+  number for every material it has — rust 50, iron and filings 49, the
+  ices and waters 20, wood 16, nitro 3, the machines and the noble metals,
+  glass, quartz and diamond 0 — rolled out of 1000 against every contact
+  within radius 2. The acid pays (60 − Hardness)·7 degrees per bite and
+  spends one of its 75 lives; spent acid dies on the first thing it cannot
+  dissolve, and acid within two cells trades life with acid, so a pool keeps
+  its young. A charge it touches — nitro, C-4, gunpowder — sets both cells
+  alight; steam turns it caustic one step in 250; lithium gives up its
+  hydrogen instead of dying. Caustic is the same eater as a gas, minus the
+  charge trigger and the lithium quirk, born of acid meeting steam. Three
+  source details Pyre does not carry: the RBDM/LRBD triggers (no Pyre
+  counterpart), CAUS's GAS→RFRG conversion (no refrigerant yet), and its
+  parts_avg glass guard, redundant once glass rolls a hard zero — the source
+  protects CLNE and PCLN with a whitelist where Pyre's table carries their
+  zeros. Acid's and caustic's life is a dissolution budget, not a countdown,
+  so age() leaves them be like deuterium's concentration.
 
 ## Mechanics: where the models differ, not the behaviours
 
@@ -274,7 +292,9 @@ lands, so it stays open there.
 2. **Per-element Gravity table** — replacing density buoyancy would be a
    model swap for similar outcomes; not worth it.
 3. The rest of the material gap list ports stage by stage under the active
-   goal; from the master diff the next candidates are acid (ACID, CAUS),
-   mercury (MERC), diamond (DMND), the pipe logistics (PIPE, PPIP, PBCN,
-   PCLN), refrigerant (RFGL/RFRG), the shields (SHLD1-4), diesel (DESL) and
-   C5's cold-explosive line (which drags CFLM, the sub-zero flame, with it).
+   goal; mercury, diamond, the nitro/C-4 line and the acid cluster are in.
+   From the master diff the next candidates are the pipe logistics (PIPE,
+   PPIP, PBCN, PCLN), refrigerant (RFGL/RFRG), the shields (SHLD1-4),
+   diesel (DESL), C5's cold-explosive line (which drags CFLM, the sub-zero
+   flame, with it) and the smaller exotics (GOO, VIBR, WARP, SING, LCRY,
+   THDR, ACEL, FSEP, BCLN/BCOL, SOAP, LOVE and the sensor family).
