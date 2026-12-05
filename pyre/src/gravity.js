@@ -96,7 +96,7 @@ export class Gravity {
     let pumps = 0;
     for (let i = 0, n = kind.length; i < n; i++) {
       if (kind[i] === M.gravWall) walls++;
-      else if (kind[i] === M.gravPump && content[i] === 1) pumps++;
+      else if ((kind[i] === M.gravPump || kind[i] === M.gravityBomb) && content[i] === 1) pumps++;
     }
     this.wallCount = walls;
     this.pumpCount = pumps;
@@ -245,7 +245,7 @@ export class Gravity {
     source.fill(0);
     for (let y = 0; y < h; y++) {
       for (let x = 0, i = y * w; x < w; x++, i++) {
-        if (kind[i] !== M.gravPump || !content[i]) continue;
+        if ((kind[i] !== M.gravPump && kind[i] !== M.gravityBomb) || !content[i]) continue;
         const q = pumpStrength(temp[i]);
         if (q) source[this.pumpBlock(x, y, kind)] += q;
       }

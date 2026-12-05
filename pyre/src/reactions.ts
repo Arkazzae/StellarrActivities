@@ -1157,6 +1157,153 @@ export function reactMolten(w: World, i: number, product: Material, pressure: nu
   }
 }
 
+// ---- Charges after The Powder Toy (BANG, BOMB, GBMB, DMG) -------------------
+// TPT's four charges lean on machinery Pyre already has: the air-pressure
+// field takes their impulses, drift and fall carry their shrapnel, and a
+// flood fill chains them. The whitelist each charge refuses to touch is the
+// same idea as TPT's indestructible set: the instruments, and the sparks or
+// sister charges that set them off.
+
+const TNT_CONTACT = Uint8Array.from(materials, (_, k) => k === M.fire || k === M.plasma || k === M.spark ? 1 : 0);
+
+/** True when an eight-neighbour (diagonals included) is not on `safe`. */
+function touches8(w: World, i: number, safe: Uint8Array) {
+  const W = w.width, x = i % W, y = (i - x) / W;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if ((!dx && !dy) || x + dx < 0 || y + dy < 0 || x + dx >= W || y + dy >= w.height) continue;
+      const k = w.kind[i + dy * W + dx];
+      if (k && !safe[k]) return true;
+    }
+  }
+  return false;
+}
+
+// TPT BANG: TNT ignites past 400 °C or from a flame, plasma or spark, and
+// flood_prop chains the whole connected heap before any of it goes off. The
+// heap takes its pressure impulse per cell; a third becomes fire, a fifteenth
+// of the rest a carried spark, the remainder smoke.
+rules[M.tnt] = (w, i, t) => {
+  if (t < 400 && !touches(w, i, TNT_CONTACT)) return;
+  const heap = [i];
+  const seen = new Set<number>(heap);
+  for (let n = 0; n < heap.length; n++) {
+    for (let side = 0; side < 4; side++) {
+      const j = w.neighbour(heap[n], side);
+      if (j >= 0 && w.kind[j] === M.tnt && !seen.has(j)) { seen.add(j); heap.push(j); }
+    }
+  }
+  for (const j of heap) {
+    vent(w, j, .5);
+    const roll = w.random();
+    if (roll < 1 / 3) w.changeType(j, M.fire, Math.max(w.temp[j], 1250));
+    else if (roll < 1 / 3 + 1 / 15) {
+      w.changeType(j, M.spark, Math.max(w.temp[j], 900));
+      w.life[j] = 50;
+      w.fall[j] = (w.random() - .5) * 2 - .6;
+      w.drift[j] = (w.random() - .5) * 2;
+    } else {
+      w.changeType(j, M.smoke, Math.max(w.temp[j], 300));
+      w.life[j] = 500 + w.random() * 50;
+    }
+  }
+};
+
+// TPT BOMB: any eight-neighbour it does not recognise dies and detonates it —
+// a radius-8 kill core, every cell of it vented, and a radius-9 ring of spark
+// shrapnel into whatever the core left empty. TPT keeps two whitelists here:
+// bombs do not trigger each other, but the core does kill them; only the
+// instruments and structural walls survive the blast.
+const BOMB_TOUCH = Uint8Array.from(materials, (_, k) =>
+  k === M.bomb || k === M.spark || k === M.cloner || k === M.drain ? 1 : 0);
+const BOMB_KILL = Uint8Array.from(materials, (_, k) =>
+  k === M.cloner || k === M.drain || k === M.wall || k === M.gravWall || k === M.frame ? 1 : 0);
+rules[M.bomb] = (w, i) => {
+  if (touches8(w, i, BOMB_TOUCH)) bombBlast(w, i);
+};
+function bombBlast(w: World, i: number) {
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  for (let dy = -8; dy <= 8; dy++) {
+    for (let dx = -8; dx <= 8; dx++) {
+      if (dx * dx + dy * dy > 64) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      if (w.kind[j] && !BOMB_KILL[w.kind[j]]) w.set(j, M.empty);
+      vent(w, j, .1);
+    }
+  }
+  for (let dy = -9; dy <= 9; dy++) {
+    for (let dx = -9; dx <= 9; dx++) {
+      if (dx * dx + dy * dy > 81) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      if (!w.kind[j]) {
+        w.set(j, M.spark, Math.max(w.temp[j], 900));
+        w.life[j] = 50;
+        w.fall[j] = (w.random() - .5) * 2 - .8;
+        w.drift[j] = (w.random() - .5) * 2;
+      }
+    }
+  }
+  w.set(i, M.empty);
+}
+
+// TPT GBMB: sticks to anything unrecognised, then pulls hard while its fuse
+// burns through the first forty ticks and shoves harder for the last twenty.
+// The gravity solver reads a switched-on pump, so the bomb borrows it: hot to
+// attract, cold to repel, at TPT's 20-to-80 mass ratio.
+const GBMB_SAFE = Uint8Array.from(materials, (_, k) =>
+  k === M.bomb || k === M.gravityBomb || k === M.cloner || k === M.drain ? 1 : 0);
+rules[M.gravityBomb] = (w, i) => {
+  if (!w.life[i]) {
+    if (touches8(w, i, GBMB_SAFE)) w.life[i] = 60;
+    return;
+  }
+  // The gravity solver skips its sweep unless a pump counter is up, and the
+  // counter only moves through set()/rebuild(): the fuse lights content
+  // mid-step, so the rule raises it by hand and set() pays it back on death.
+  if (!w.content[i]) { w.content[i] = 1; w.gravity.pumpCount++; }
+  w.temp[i] = w.life[i] > 20 ? 25 : -80;
+  if (--w.life[i] === 0) w.set(i, M.empty);
+};
+
+// TPT DMG: the demolition charge — a radius-25 blast that shoves particles
+// and the air field outward and shatters what Pyre has a shattered form for.
+const DMG_SAFE = Uint8Array.from(materials, (_, k) =>
+  k === M.demolish || k === M.spark || k === M.cloner || k === M.drain ? 1 : 0);
+rules[M.demolish] = (w, i) => {
+  if (touches8(w, i, DMG_SAFE)) demolishBlast(w, i);
+};
+function demolishBlast(w: World, i: number) {
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  for (let dy = -25; dy <= 25; dy++) {
+    for (let dx = -25; dx <= 25; dx++) {
+      if (dx * dx + dy * dy > 625) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      vent(w, j, 1);
+      const k = w.kind[j];
+      if (!k) continue;
+      // Shatter before the shove: changeType runs through set(), which zeroes
+      // the velocity fields, so the push has to land last.
+      if (k === M.glass) change(w, j, M.shards);
+      else if (k === M.quartz) change(w, j, M.quartzDust);
+      else if (k === M.wood) change(w, j, M.sawdust);
+      else if (k === M.coal || k === M.crushedCoal) change(w, j, M.crushedCoal);
+      const d = Math.sqrt(dx * dx + dy * dy) || 1;
+      w.drift[j] = Math.max(-3, Math.min(3, w.drift[j] + dx / d * 1.4));
+      w.fall[j] = Math.max(-3, Math.min(3, w.fall[j] + dy / d * 1.4));
+      const a = w.air.map[j];
+      w.air.u[a] = Math.max(-3, Math.min(3, w.air.u[a] + dx / d * 1.4));
+      w.air.v[a] = Math.max(-3, Math.min(3, w.air.v[a] + dy / d * 1.4));
+    }
+  }
+  w.set(i, M.empty);
+}
+
 export function reactSubstance(w: World, i: number, k: Material, t: number, p: number) {
   rules[k]?.(w, i, t, p);
 }
