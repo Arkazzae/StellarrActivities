@@ -1250,6 +1250,25 @@ rules[M.tnt] = (w, i, t) => {
   }
 };
 
+// Nitroglycerin and C-4 carry TPT's Explosive&2 — the engine's generic rule
+// that lights any pressure-sensitive charge the moment the air block around
+// it passes 2.5 of the source's ±256, turning it to fire with a quarter of
+// pressure added. Pyre's air stops at ±12 and the mapped trigger is 1.25: a
+// hard blast or a hot pump's head, never the ambient. Both also burn past
+// 400 °C (the source's 673 K) on their own table row and take any flame at
+// a Flammable of 1000 — a certain roll.
+const PRESSURE_TRIGGER = 1.25;
+rules[M.nitro] = (w, i, t) => {
+  // The clay recipe first: TPT's CLST turns clay and nitro into two bangs
+  // on contact, with no roll and no heat asked for.
+  const j = find(w, i, M.clay);
+  if (j >= 0) { w.changeType(i, M.tnt, t); w.changeType(j, M.tnt, t); return; }
+  if (w.air.pressure[w.air.map[i]] > PRESSURE_TRIGGER || kindles(w, i, t, 400, true)) w.ignite(i);
+};
+rules[M.c4] = (w, i, t) => {
+  if (w.air.pressure[w.air.map[i]] > PRESSURE_TRIGGER || kindles(w, i, t, 400, true)) w.ignite(i);
+};
+
 // TPT BOMB: any eight-neighbour it does not recognise dies and detonates it —
 // a radius-8 kill core, every cell of it vented, and a radius-9 ring of spark
 // shrapnel into whatever the core left empty. TPT keeps two whitelists here:

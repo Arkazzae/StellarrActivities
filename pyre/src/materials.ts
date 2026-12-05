@@ -28,6 +28,7 @@ export const M = {
   tnt: 99, bomb: 100, gravityBomb: 101, demolish: 102,
   rayEmitter: 103, rayPoint: 104, particleRay: 105, dupRay: 106,
   neutron: 107, deuterium: 108, antiMatter: 109, isotopeZ: 110, plutonium: 111,
+  nitro: 112, c4: 113,
 } as const;
 export type Material = typeof M[keyof typeof M];
 export type Phase = 'empty' | 'powder' | 'liquid' | 'solid' | 'gas';
@@ -51,7 +52,7 @@ export const paletteGroups: readonly [string, readonly Material[]][] = [
   ['Metale i optyka', [M.iron, M.rust, M.filings, M.gold, M.ntc, M.ptc, M.lamp, M.filter, M.photocell]],
   ['Hutnictwo', [M.tungsten, M.tungstenGrit, M.platinum, M.silicon, M.pSilicon, M.nSilicon, M.coal, M.crushedCoal, M.nobleGas, M.gunpowder, M.thermite, M.lithium, M.magnesium, M.uranium, M.fusePowder, M.firework]],
   ['Komponenty i pola', [M.gravWall, M.gravPump, M.pump, M.forceEmitter, M.tempSensor, M.pressureSensor, M.cloner, M.drain, M.piston, M.frame]],
-  ['Wybuchy', [M.tnt, M.bomb, M.gravityBomb, M.demolish]],
+  ['Wybuchy', [M.tnt, M.bomb, M.gravityBomb, M.demolish, M.nitro, M.c4]],
   ['Promienie', [M.rayEmitter, M.rayPoint, M.particleRay, M.dupRay]],
   ['Jądro', [M.neutron, M.deuterium, M.antiMatter, M.isotopeZ, M.plutonium]],
 ];
@@ -271,6 +272,10 @@ export const materials: Definition[] = [
     colors: ['#3a0a4a', '#6a1a80', '#aa30d0', '#d88af0'], info: 'Radioaktywny: pod ujemnym ciśnieniem rozpaada się w błysk energii (u nas plazma, bo Pyre nie ma cząstek światła). Neutrony przez niego przechodzą. TPT ISOZ.' },
   { name: 'Pluton', phase: 'solid', density: 9, conduct: .1, temperature: 20,
     colors: ['#2a2a30', '#4a4a52', '#6a6a74', '#9a9aa4'], info: 'Rozszczepialny: neutron zamienia go w lawę albo uran przy maksymalnej temperaturze, z impulem ciśnienia i często kolejnym neutronem — łańcuch reakcji. TPT PLUT.' },
+  { name: 'Nitrogliceryna', phase: 'liquid', density: 5.5, conduct: .15, temperature: 20,
+    colors: ['#0d4a0a', '#157a12', '#20c419', '#5df052'], info: 'Cięższa od wody ciecz, która zapala się bez wyjątku: każdy płomień w pobliżu pali ją (Flammable 1000), 400 °C zapala ją samą z siebie, a silne ciśnienie w komorze detonuje (TPT Explosive 2: pv > 2.5 — odwzorowane na 1.25 przy suficie powietrza ±12). Glina, której dotknie, zamienia się z nim w TNT — dokładna receptura CLST + NITR. TPT NITR.' },
+  { name: 'C-4', phase: 'solid', density: 8, conduct: .22, temperature: 20,
+    colors: ['#4a2a52', '#7a4a86', '#b06ab8', '#e0a0e8'], info: 'Stabilna kostka, która nie jest stabilna: przetrwa każdy spacer i każde dotknięcie, ale płomień w pobliżu zapala ją bez wyjątku (Flammable 1000), 400 °C zapala ją samą z siebie, a silne ciśnienie w komorze detonuje (TPT Explosive 2 — tu odwzorowane na 1.25). Neutrony przechodzą przez nią bez śladu (PROP_NEUTPENETRATE). TPT PLEX.' },
 ];
 
 // Bilingual surface: the Polish literals above become live getters that answer
