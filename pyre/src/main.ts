@@ -16,7 +16,8 @@ import { Session, type Command } from './session.ts';
 import { Lockstep, fnv1a, type Json } from './lockstep.ts';
 import { LinkedEdges, incomingKind, linkOrder, ring, type EdgeState } from './linked.ts';
 import { particles, probe, probeLine } from './probe.ts';
-import { sampleCell } from './cell-sample.ts';
+import { sampleCell, type CellSample } from './cell-sample.ts';
+import { SimLink, type WorkerFrame } from './sim-link.ts';
 import { icon } from './icons.ts';
 import { WORLD_HEIGHT, WORLD_WIDTH, centreOn, clampView, home, pan, percent, pinch, showsWhole, visibleFraction, wholeView, zoomAt, type Viewport } from './viewport.ts';
 import { browse, describe, families, familyOf, materialsCount, mosaic, paletteSize, phaseName, pushRecent, search, startTemperature, swatch, toggleFavorite } from './palette.ts';
@@ -124,9 +125,144 @@ function edit(command: Command) {
     session.flush();
     changedSinceAutosave = true;
     inLibrary = false;
+    // The host gets the very same command, in order: a pack request sent
+    // before an edit lands on the worker's queue before that edit.
+    link?.send(command);
   }
   dirty = true;
 }
+
+// ---- The chamber hosted by a worker (solo) ----------------------------------
+// In solo play the chamber can live on another thread: sim-worker-app.js owns
+// the World and steps it, the page presents the frames and forwards every
+// edit. The page's own World stays a dormant mirror that receives the same
+// commands — settings, labels and dimensions stay true there — but nothing
+// simulated is read from it: probes, undo, autosave and exports all ask the
+// host. Shared and linked chambers keep stepping on the page thread: lockstep
+// drives shared.tick() directly and must stay deterministic, and the edge
+// reports reach into the page's World.
+let link: SimLink | null = null;
+let workerMode = false;
+let workerFailed = false;
+let hostStopping = false;
+let hostPaused = false;
+let lastFrame: WorkerFrame | null = null;
+// Whether the host has presented at least one frame; before that the page
+// shows its own (fresh at boot) mirror instead of an empty canvas.
+let gotHostFrame = false;
+// The watch cache: samples for the cursor cell and the pinned cell, valid
+// only while the key matches the position they were last sent for.
+let probeSample: CellSample | null = null, probeKey = '';
+let pinSample: CellSample | null = null, pinKey = '';
+let simTick = 0, simCount = 0;
+
+const workerCapable = typeof Worker !== 'undefined';
+const hostWanted = () => workerCapable && !workerFailed && !shared && !edges;
+
+function startHost() {
+  if (link) return;
+  let host: SimLink;
+  try {
+    host = new SimLink();
+  } catch {
+    workerFailed = true;
+    return;
+  }
+  link = host;
+  host.onError = () => {
+    // The host held the only live copy of the chamber and the dormant mirror
+    // is far too stale to resume from; the autosave (every 10 s) is the
+    // newest state there is.
+    toast(s.ui.hostLost, { icon: 'warn', timeout: 9000 });
+    location.reload();
+  };
+  host.onDims = (w, h) => {
+    renderer.resizeWorld(w, h);
+    pointer.x = Math.min(pointer.x, w - 1);
+    pointer.y = Math.min(pointer.y, h - 1);
+    fitSheet();
+    dirty = true;
+  };
+  host.onFrame = f => {
+    lastFrame = f;
+    simTick = f.tick;
+    simCount = f.count;
+    dirty = true;
+    changedSinceAutosave = true;
+  };
+  host.onStats = st => {
+    simTick = st.tick;
+    simCount = st.count;
+    stepsInWindow += st.steps;
+    if (st.probe) probeSample = st.probe;
+    if (st.pin) pinSample = st.pin;
+    syncWatch();
+  };
+  host.onWatched = w => {
+    // The host answers a watch change right away, not only at the stats beat.
+    // Assign unconditionally: a cleared position clears the cached sample.
+    probeSample = w.probe ?? null;
+    pinSample = w.pin ?? null;
+  };
+  workerMode = true;
+  gotHostFrame = false;
+  hostPaused = hostHold();
+  host.pause(hostPaused);
+  host.setView(view);
+  host.setDecorShow(decorShow.checked);
+  // Hand over exactly what the page holds, then start the frame rotation with
+  // one spare buffer in the host's hands.
+  host.adopt(packWorld(world));
+  host.spare(new Uint8ClampedArray(world.width * world.height * 4));
+}
+
+function stopHost() {
+  if (!link || hostStopping) return;
+  hostStopping = true;
+  const host = link;
+  host.pause(true);
+  // The page resumes stepping only once the host's latest state is in hand;
+  // workerMode stays true until the adopt lands, so nothing steps on the
+  // stale mirror in between.
+  const back = (b?: Uint8Array) => {
+    link = null;
+    workerMode = false;
+    if (b) adopt(unpackWorld(b));
+    host.terminate();
+    hostStopping = false;
+    dirty = true;
+  };
+  void host.pack().then(back, () => back());
+}
+
+/** Keep the host's watched positions in step with the cursor and the pin. */
+function syncWatch() {
+  if (!link) return;
+  const pk = pointer.visible ? pointer.x + ',' + pointer.y : '';
+  const pin = inspector?.pinned ?? null;
+  const ik = pin ? pin.x + ',' + pin.y : '';
+  if (pk === probeKey && ik === pinKey) return;
+  probeKey = pk;
+  pinKey = ik;
+  // A new position means the old answers are for another cell: drop them,
+  // however briefly, rather than let a stale reading match the new key.
+  probeSample = null;
+  pinSample = null;
+  link.watch(pk ? { x: pointer.x, y: pointer.y } : null, pin);
+}
+
+/**
+ * The host's pause follows the page's state everywhere it can stop the page's
+ * own loop: the pause button, a blocking modal, and a hidden tab (rAF stops,
+ * so nothing else would tell the host).
+ */
+const hostHold = () => paused || simBlocked() || document.visibilityState === 'hidden';
+function syncHostPause() {
+  if (!workerMode || !link) return;
+  const hold = hostHold();
+  if (hold !== hostPaused) { hostPaused = hold; link.pause(hold); }
+}
+document.addEventListener('visibilitychange', syncHostPause);
 const pointer = { id: -1, x: 0, y: 0, dx: 0, dy: 0, visible: false, erase: false, mouse: false };
 let material: Material = M.sand;
 let tool: UiTool = 'draw';
@@ -487,6 +623,8 @@ function setViewMenu(open: boolean) {
 viewChip.onclick = () => setViewMenu(!viewMenu.classList.contains('open'));
 function chooseView(next: View) {
   view = next;
+  // The host paints with the same view; its frames and arrows follow.
+  link?.setView(next);
   for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-view]')) btn.setAttribute('aria-checked', String(btn.dataset.view === next));
   const entry = VIEWS.find(v => v.id === next)!;
   const label = entry.label();
@@ -752,13 +890,14 @@ function switchScene(next: Scene) {
   session ??= new Session(world);
   session.world = world;
   renderer.resizeWorld(world.width, world.height);
-  renderer.showDecor = decorShow?.checked ?? true;
+  setDecor(decorShow?.checked ?? true);
   pointer.x = world.width >> 1;
   pointer.y = world.height >> 1;
   fitSheet();
   updateCursor();
   session.submit({ type: 'scene', scene: next });
   session.flush();
+  link?.send({ type: 'scene', scene: next });
   settingsPanel.sync();
   accumulator = 0;
   dirty = true;
@@ -772,7 +911,7 @@ function adopt(next: World) {
     world = next;
     session.world = next;
     renderer.resizeWorld(world.width, world.height);
-    renderer.showDecor = decorShow.checked;
+    setDecor(decorShow.checked);
     fitSheet();
   }
   lineAnchor = null;
@@ -865,7 +1004,7 @@ async function openFile(file: File) {
 }
 async function exportPyre() {
   try {
-    download(new Blob([await encodeWorld(world)], { type: 'application/octet-stream' }), 'osyp-' + stamp() + '.osyp');
+    download(new Blob([await (link ? link.encode() : encodeWorld(world))], { type: 'application/octet-stream' }), 'osyp-' + stamp() + '.osyp');
   } catch (error) {
     showDialog(s.ui.saveTitle, (error as Error).message);
   }
@@ -939,7 +1078,7 @@ element('help').onclick = help;
 var inspector: ReturnType<typeof initInspector> | undefined;
 inspector = initInspector(element('inspector'), element('ins-marker'), document.getElementById('ins-leader') as unknown as SVGSVGElement, {
   dims: () => [world.width, world.height],
-  sample: (x, y) => sampleCell(world, x, y),
+  sample: (x, y) => (workerMode ? (pinKey === x + ',' + y ? pinSample : null) : sampleCell(world, x, y)),
   toStage: (x, y) => [camera.x + x * camera.scale, camera.y + y * camera.scale],
   stageSize: () => [...stageSize()] as [number, number],
   retrim: (x, y, change) => {
@@ -1023,9 +1162,11 @@ function syncTime() {
       btn.dataset.tip = lock ? s.ui.tempoHost(lock) : btn.dataset.hint;
     }
   }
-  if (world.tick !== shownTick) {
-    shownTick = world.tick;
-    clock.textContent = clockText(world.tick);
+  // The clock reads the host's tick in worker mode; the mirror never steps.
+  const tick = workerMode ? simTick : world.tick;
+  if (tick !== shownTick) {
+    shownTick = tick;
+    clock.textContent = clockText(tick);
   }
 }
 // Tempo guard: when the machine cannot keep 2× or 4×, step down and say so.
@@ -1087,7 +1228,8 @@ async function thumbnail(): Promise<Blob | null> {
 }
 async function recordOf(kind: SaveKind, id: string, name: string): Promise<SaveRecord> {
   session.flush();
-  const data = await deflate(packWorld(world));
+  // In worker mode the live chamber is the host's; encodeWorld runs there.
+  const data = link ? await link.encode() : await deflate(packWorld(world));
   const now = Date.now();
   return {
     id, kind, name, created: now, updated: now, thumbnail: await thumbnail(),
@@ -1244,6 +1386,8 @@ function restore(bytes: Uint8Array) {
   session.submit({ type: 'load', snapshot: bytes });
   session.flush();
   adopt(session.world);
+  // The host loads the very same bytes; undo/redo order it after its pack.
+  link?.send({ type: 'load', snapshot: bytes });
 }
 function syncHistory() {
   element<HTMLButtonElement>('undo').disabled = !undoRing.length;
@@ -1255,9 +1399,25 @@ function pushUndo() {
   if (edges) return;
   // Bank the chamber as it is now, including edits still in the queue.
   session.flush();
+  redoRing.length = 0;
+  if (link) {
+    // The host packs before any command that follows travels (its queue is
+    // ordered), so the entry is the pre-edit state; the ring takes it when
+    // the bytes answer. A mode switch in between drops the stale pack.
+    const host = link;
+    void host.pack().then(b => {
+      if (link !== host) return;
+      undoRing.push(entry(b));
+      if (undoRing.length > 16) undoRing.shift();
+      squeezeOlder(undoRing);
+      syncHistory();
+      settleHistory();
+    });
+    syncHistory();
+    return;
+  }
   undoRing.push(entry(packWorld(world)));
   if (undoRing.length > 16) undoRing.shift();
-  redoRing.length = 0;
   squeezeOlder(undoRing);
   syncHistory();
   settleHistory();
@@ -1275,9 +1435,12 @@ const undo = () => queueHistory(async () => {
   const previous = undoRing.pop();
   if (!previous) return;
   session.flush();
-  redoRing.push(entry(packWorld(world)));
-  squeezeOlder(redoRing);
+  // Bank the state restore is about to replace — from the host, and packed
+  // before the load command travels, so the redo entry is exact.
+  const redoPack = link ? link.pack() : Promise.resolve(packWorld(world));
   restore(await bytesOf(previous));
+  redoRing.push(entry(await redoPack));
+  squeezeOlder(redoRing);
   setOrigin(previous.origin);
   syncHistory();
   settleHistory();
@@ -1287,9 +1450,10 @@ const redo = () => queueHistory(async () => {
   const next = redoRing.pop();
   if (!next) return;
   session.flush();
-  undoRing.push(entry(packWorld(world)));
-  squeezeOlder(undoRing);
+  const undoPack = link ? link.pack() : Promise.resolve(packWorld(world));
   restore(await bytesOf(next));
+  undoRing.push(entry(await undoPack));
+  squeezeOlder(undoRing);
   setOrigin(next.origin);
   syncHistory();
   settleHistory();
@@ -1341,12 +1505,20 @@ function placeProbeTip() {
   probeTip.style.transform = left ? 'translateY(-50%)' : 'translate(-100%, -50%)';
 }
 function readProbe() {
+  // Keep the host's watched positions in step with the cursor and the pin.
+  syncWatch();
   if (!pointer.visible) {
     element('probe').textContent = '';
     element('probe-chip').textContent = '';
     return;
   }
-  const r = probe(sampleCell(world, pointer.x, pointer.y), view);
+  // In worker mode the watch cache answers for the cursor cell, valid only
+  // while it was sent for that very cell; before the first answer the last
+  // line stays up rather than flash a stale world's reading.
+  const key = pointer.x + ',' + pointer.y;
+  const sample = workerMode ? (probeKey === key ? probeSample : null) : sampleCell(world, pointer.x, pointer.y);
+  if (!sample) return;
+  const r = probe(sample, view);
   element('probe').textContent = probeLine(r, pointer.x, pointer.y);
   element('probe-chip').textContent = r.name + ' · ' + r.value;
   if (!probeTip.hidden) {
@@ -1358,8 +1530,7 @@ function readProbe() {
   // In the heat view the legend marks where the probed temperature sits.
   const marker = legend.querySelector<HTMLElement>('.marker');
   if (marker && view === 'heat') {
-    const i = pointer.y * world.width + pointer.x;
-    const t = world.kind[i] ? world.temp[i] : world.air.heat[world.air.map[i]];
+    const t = sample.kind ? sample.temp : sample.heat;
     marker.hidden = false;
     marker.style.left = heatIndex(t) / 2.55 + '%';
     marker.firstElementChild!.textContent = formatTemperature(Math.round(t));
@@ -1398,7 +1569,22 @@ function paint(x: number, y: number) {
     edit({ type: 'decor', x, y, radius, shape: brushShape, color: pointer.erase ? 0 : decorColor });
   } else if (tool === 'fill' && !pointer.erase) {
     const target = replaceWith();
-    if (target === undefined || world.kind[y * world.width + x] === target) edit({ type: 'fill', x, y, material });
+    if (target === undefined) { edit({ type: 'fill', x, y, material }); return; }
+    // Zamiana fires the fill only on the target material. In worker mode the
+    // kind under the cursor is the host's answer: the watch cache when it is
+    // for this very cell, otherwise one sample asked for right now.
+    if (link) {
+      const key = x + ',' + y;
+      if (probeKey === key && probeSample) {
+        if (probeSample.kind === target) edit({ type: 'fill', x, y, material });
+        return;
+      }
+      void link.probe(x, y).then(sample => {
+        if (sample && sample.kind === target) edit({ type: 'fill', x, y, material });
+      });
+      return;
+    }
+    if (world.kind[y * world.width + x] === target) edit({ type: 'fill', x, y, material });
   } else {
     edit({ type: 'brush', x, y, radius, tool: engineTool(), erase: pointer.erase, material, dx: pointer.dx, dy: pointer.dy,
       shape: brushShape, strength: STRENGTHS[strength], replace: replaceWith() });
@@ -1443,13 +1629,20 @@ function moveTo(p: StagePointer, stroke: boolean) {
   updateCursor();
 }
 function pickUnderPointer() {
-  const k = world.kind[pointer.y * world.width + pointer.x] as Material;
-  // With Zamiana on, the pipette picks what to replace, not what to paint.
-  if (replaceOn) {
-    if (k) { replaceTarget = k; syncOptions(); }
+  const pick = (k: Material) => {
+    // With Zamiana on, the pipette picks what to replace, not what to paint.
+    if (replaceOn) {
+      if (k) { replaceTarget = k; syncOptions(); }
+      return;
+    }
+    if (families.some(f => f.items.includes(k))) chooseMaterial(k);
+  };
+  if (link) {
+    // The cell under the cursor lives on the host; one sample answers.
+    void link.probe(pointer.x, pointer.y).then(sample => { if (sample) pick(sample.kind); });
     return;
   }
-  if (families.some(f => f.items.includes(k))) chooseMaterial(k);
+  pick(world.kind[pointer.y * world.width + pointer.x] as Material);
 }
 
 // ---- Rectangles, selection and stamps ----------------------------------------
@@ -1597,6 +1790,7 @@ function placeStamp() {
   pushUndo();
   session.submit({ type: 'paste', region: pasting.region, x, y, rotation: pasting.rotation, flip: pasting.flip });
   session.flush();
+  link?.send({ type: 'paste', region: pasting.region, x, y, rotation: pasting.rotation, flip: pasting.flip });
   dirty = true;
   stopPaste();
   void shared?.resyncAll();
@@ -1666,8 +1860,14 @@ renderDecorColors();
 element<HTMLInputElement>('decor-custom').oninput = e => { decorColor = decorOf((e.target as HTMLInputElement).value); syncOptions(); };
 const decorShow = element<HTMLInputElement>('decor-show');
 try { decorShow.checked = localStorage.getItem('osyp.decor') !== 'hidden'; } catch { /* no storage */ }
+// Decoration visibility lives in two rasterizers: the page's, presenting its
+// own frames, and the host's, painting the worker's. Keep both in step.
+function setDecor(v: boolean) {
+  renderer.showDecor = v;
+  link?.setDecorShow(v);
+}
 decorShow.onchange = () => {
-  renderer.showDecor = decorShow.checked;
+  setDecor(decorShow.checked);
   try { localStorage.setItem('osyp.decor', decorShow.checked ? 'shown' : 'hidden'); } catch { /* no storage */ }
   dirty = true;
 };
@@ -2006,7 +2206,24 @@ let gpuAlive = true;
 function paintView() {
   if (!gpuAlive) return;
   try {
-    renderer.draw(world, view);
+    if (workerMode) {
+      if (lastFrame) {
+        // A frame the host painted: present it and hand the buffer straight
+        // back as the next spare, so the rotation keeps turning.
+        renderer.presentBytes(lastFrame.b, lastFrame.ov);
+        const used = lastFrame.b;
+        lastFrame = null;
+        gotHostFrame = true;
+        link?.spare(used);
+      } else if (!gotHostFrame) {
+        // Boot, before the host's first frame: the mirror is exactly what
+        // was handed over, so it presents truthfully for once.
+        renderer.draw(world, view);
+      }
+      // Otherwise the last presented frame simply stays on the canvas.
+    } else {
+      renderer.draw(world, view);
+    }
     dirty = false;
     strokeLinePreview();
   } catch (error) {
@@ -2026,6 +2243,9 @@ function frame(now: number) {
     gpuAlive = false;
     toast(s.ui.gpuLost, { icon: 'warn' });
   }
+  // The host's pause always follows the page's state, modals and a hidden
+  // tab included: a blocked simulation must not keep stepping behind them.
+  syncHostPause();
   if (!simBlocked()) {
     if (pointer.id !== -1 && pendingTouch === -1 && !lineAnchor && !dragBox && tool !== 'picker' && (tool !== 'fill' || pointer.erase) && now - paintClock >= 35) {
       paint(pointer.x, pointer.y);
@@ -2037,7 +2257,16 @@ function frame(now: number) {
     // Linked edges set passages, blocked rows and the neighbours' ghost air
     // before any step runs.
     if (edges) edges.prepare(world, now);
-    if (shared) {
+    // A solo chamber may live on the worker host; shared and linked stay on
+    // this thread, and the handover (host pack/unpack) bridges the two. The
+    // check is central, so every mode path lands here without new call sites.
+    if (workerMode !== hostWanted()) {
+      if (hostWanted()) startHost(); else stopHost();
+    }
+    if (workerMode) {
+      // The host steps; frames keep the page's paint, counters and clock
+      // moving on their own.
+    } else if (shared) {
       // The shared chamber advances in lockstep slots; the host's tempo sets
       // how fast frames come, guests just keep up.
       accumulator += elapsed;
@@ -2077,7 +2306,7 @@ function frame(now: number) {
   frames++;
   checkTempo(now);
   if (now - statsAt >= 250) {
-    element('particles').textContent = particles(world.count);
+    element('particles').textContent = particles(workerMode ? simCount : world.count);
     element('fps').textContent = s.ui.fps(Math.round(frames * 1000 / (now - statsAt)));
     element('steps').textContent = s.ui.stepsPerSecond(STEP_HZ * world.settings.tempo);
     syncTime();
