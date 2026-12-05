@@ -105,4 +105,8 @@ export const EN                                         = [
   ['Bomb', 'A powder that dies and detonates when anything it does not recognise touches it. A total-kill core, and a ring of spark shrapnel around it. TPT BOMB.'],
   ['Gravity bomb', 'Sticks to anything, then pulls hard for a moment and shoves harder before it dies out. TPT GBMB.'],
   ['Demolition material', 'A radius-25 blast shoves particles and air outward and shatters glass, quartz, wood and coal. TPT DMG.'],
+  ['Ray emitter', 'Wakes on a spark beside it and walks a beam away from the spark: empty cells catch white dots, and any other material catches a spark and stops it. TPT ARAY.'],
+  ['Ray point', 'The beam\'s trace: a white dot that dies after thirty steps. A fresh dot re-lights an old one. TPT BRAY.'],
+  ['Particle ray', 'Adopts the type of a neighbour particle it does not know yet, then on a spark sends a beam of that matter forward. TPT CRAY.'],
+  ['Duplicator ray', 'Looks for the first matter ahead of it and on a spark copies it cell for cell, two fields further along. TPT DRAY.'],
 ];
