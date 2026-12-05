@@ -1304,6 +1304,106 @@ function demolishBlast(w: World, i: number) {
   w.set(i, M.empty);
 }
 
+// ---- Rays after The Powder Toy (ARAY, BRAY, CRAY, DRAY) ---------------------
+// TPT's rays are static emitters that wake on a spark beside them and walk a
+// beam away from the spark, cell by cell. Pyre has no second particle layer
+// and no ctype on sparks, so the wake is a spark neighbour and the three modes
+// TPT takes from the spark's ctype (destroy / nostop / make-sparks) stay out
+// of this cluster; the beam itself is the shared walk below.
+
+/** The eight-neighbour holding `k`, or -1. */
+function find8(w: World, i: number, k: number) {
+  const W = w.width, x = i % W, y = (i - x) / W;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if ((!dx && !dy) || x + dx < 0 || y + dy < 0 || x + dx >= W || y + dy >= w.height) continue;
+      if (w.kind[i + dy * W + dx] === k) return i + dy * W + dx;
+    }
+  }
+  return -1;
+}
+
+/** One cell along the beam, away from the wake spark; -1 at an edge. */
+function rayStep(w: World, i: number, s: number) {
+  const W = w.width, x = i % W, y = (i - x) / W;
+  const sx = s % W, sy = (s - sx) / W;
+  const dx = Math.sign(x - sx), dy = Math.sign(y - sy);
+  if (!dx && !dy) return -1;
+  const nx = x + dx, ny = y + dy;
+  if (nx < 0 || ny < 0 || nx >= W || ny >= w.height) return -1;
+  return ny * W + nx;
+}
+
+// TPT ARAY: empty cells catch a short-lived ray point, points re-light, and
+// filters and fellow rays pass; anything else catches the spark and stops it.
+rules[M.rayEmitter] = (w, i, t) => {
+  const s = find8(w, i, M.spark);
+  if (s < 0) return;
+  for (let j = rayStep(w, i, s); j >= 0; j = rayStep(w, j, s)) {
+    const k = w.kind[j];
+    if (!k) { w.set(j, M.rayPoint, t); w.life[j] = 30; continue; }
+    if (k === M.rayPoint) { w.life[j] = 30; continue; }
+    if (k === M.filter || k === M.rayEmitter || k === M.particleRay || k === M.dupRay) continue;
+    w.set(j, M.spark, Math.max(t, 900));
+    break;
+  }
+};
+
+// TPT CRAY: adopt the type of an ordinary neighbour when unset, then fire that
+// matter along the beam until something stops it.
+rules[M.particleRay] = (w, i, t) => {
+  const s = find8(w, i, M.spark);
+  if (s < 0) return;
+  if (!w.meltProduct[i]) {
+    for (let side = 0; side < 4; side++) {
+      const j = w.neighbour(i, side);
+      const k = j >= 0 ? w.kind[j] : 0;
+      if (k && k !== M.spark && k !== M.rayEmitter && k !== M.rayPoint && k !== M.particleRay && k !== M.dupRay) {
+        w.meltProduct[i] = k;
+        break;
+      }
+    }
+  }
+  const ctype = w.meltProduct[i];
+  if (!ctype) return;
+  for (let j = rayStep(w, i, s); j >= 0; j = rayStep(w, j, s)) {
+    const k = w.kind[j];
+    if (!k) { w.set(j, ctype as Material, t); continue; }
+    if (k === M.filter || k === M.rayEmitter || k === M.rayPoint || k === M.particleRay || k === M.dupRay) continue;
+    break;
+  }
+};
+
+// TPT DRAY: find the first matter ahead, then copy that run cell for cell two
+// fields further along into whatever is free.
+rules[M.dupRay] = (w, i, t) => {
+  const s = find8(w, i, M.spark);
+  if (s < 0) return;
+  const W = w.width;
+  const x = i % W, y = (i - x) / W;
+  const dx = Math.sign(x - (s % W)), dy = Math.sign(y - (s - (s % W)) / W);
+  if (!dx && !dy) return;
+  let j = rayStep(w, i, s);
+  while (j >= 0 && !w.kind[j]) j = rayStep(w, j, s);
+  if (j < 0) return;
+  const run = [j], kind = w.kind[j], temp = w.temp[j], life = w.life[j];
+  for (let n = 1; n < 64; n++) {
+    const k = rayStep(w, j, s);
+    if (k < 0 || w.kind[k] !== kind) break;
+    run.push(k);
+    j = k;
+  }
+  for (const c of run) {
+    const cx = c % W, cy = (c - cx) / W;
+    const tx = cx + dx * 2, ty = cy + dy * 2;
+    if (tx < 0 || ty < 0 || tx >= W || ty >= w.height) continue;
+    const target = ty * W + tx;
+    if (w.kind[target]) continue;
+    w.set(target, kind as Material, temp);
+    w.life[target] = life;
+  }
+};
+
 export function reactSubstance(w: World, i: number, k: Material, t: number, p: number) {
   rules[k]?.(w, i, t, p);
 }

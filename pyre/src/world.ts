@@ -1616,6 +1616,7 @@ export class World {
         } else this.set(i, M.empty);
         break;
       case M.smoke: this.set(i, M.empty); break;
+      case M.rayPoint: this.set(i, M.empty); break;
       case M.coal:
       case M.crushedCoal: this.ignite(i); break;
       // Fog's timer only controls deposition. The gas itself persists.

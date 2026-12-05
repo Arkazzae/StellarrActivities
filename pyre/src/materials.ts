@@ -26,6 +26,7 @@ export const M = {
   fusePowder: 89, firework: 90, spark: 91, yeast: 92, deadYeast: 93, freezePowder: 94, ash: 95,
   soil: 96, vine: 97, oilVapour: 98,
   tnt: 99, bomb: 100, gravityBomb: 101, demolish: 102,
+  rayEmitter: 103, rayPoint: 104, particleRay: 105, dupRay: 106,
 } as const;
 export type Material = typeof M[keyof typeof M];
 export type Phase = 'empty' | 'powder' | 'liquid' | 'solid' | 'gas';
@@ -50,6 +51,7 @@ export const paletteGroups: readonly [string, readonly Material[]][] = [
   ['Hutnictwo', [M.tungsten, M.tungstenGrit, M.platinum, M.silicon, M.pSilicon, M.nSilicon, M.coal, M.crushedCoal, M.nobleGas, M.gunpowder, M.thermite, M.lithium, M.magnesium, M.uranium, M.fusePowder, M.firework]],
   ['Komponenty i pola', [M.gravWall, M.gravPump, M.pump, M.forceEmitter, M.tempSensor, M.pressureSensor, M.cloner, M.drain, M.piston, M.frame]],
   ['Wybuchy', [M.tnt, M.bomb, M.gravityBomb, M.demolish]],
+  ['Promienie', [M.rayEmitter, M.rayPoint, M.particleRay, M.dupRay]],
 ];
 
 interface Definition {
@@ -249,6 +251,14 @@ export const materials: Definition[] = [
     colors: ['#0a2a6a', '#1144bb', '#2a6ad9', '#7aa8f0'], info: 'Przykleja się do wszystkiego, potem na krótko przyciąga wszystko do siebie, a na koniec popycha mocniej, zanim zgaśnie. TPT GBMB.' },
   { name: 'Materia wyburzeniowa', phase: 'powder', density: 4, conduct: .08, temperature: 20,
     colors: ['#2a5a2a', '#4a8a4a', '#88ff88', '#d0ffd0'], info: 'Wyburzenie w czystej formie: wybuch o promieniu 25 komórek popycha cząstki i powietrze na zewnątrz i rozbija szkło, kwarc, drewno i węgiel. TPT DMG.' },
+  { name: 'Emiter promienia', phase: 'solid', density: 8, conduct: 0, temperature: 20,
+    colors: ['#6a4a00', '#96690a', '#ffbb00', '#ffd766'], info: 'Budzi się iskrą obok siebie i idzie promieniem od niej: puste komórki zapala białymi punktami, a na każdym innym materiale zostawia iskrę i gaśnie. TPT ARAY.' },
+  { name: 'Punkt promienia', phase: 'solid', density: 8, conduct: 0, temperature: 20,
+    colors: ['#5a5a52', '#9a9a90', '#e8e8e0', '#ffffff'], info: 'Ślad po promieniu: biała kropla, która gaśnie po trzydziestu krokach. Nowy punkt podświetla stary. TPT BRAY.' },
+  { name: 'Promień cząstek', phase: 'solid', density: 8, conduct: 0, temperature: 20,
+    colors: ['#3a6a00', '#5c9a0a', '#bbff00', '#ddff88'], info: 'Przyjmuje kształt sąsiedniej cząstki, której dotąd nie znał, i po iskrze wysyła promień tej materii naprzód. TPT CRAY.' },
+  { name: 'Promień duplikacji', phase: 'solid', density: 8, conduct: 0, temperature: 20,
+    colors: ['#6a3a00', '#96560a', '#ffaa22', '#ffd088'], info: 'Szuka pierwszego materiału przed sobą i po iskrze kopiuje go komórkę po komórce dwa pola dalej. TPT DRAY.' },
 ];
 
 // Bilingual surface: the Polish literals above become live getters that answer
