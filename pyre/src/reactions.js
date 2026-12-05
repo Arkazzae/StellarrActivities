@@ -191,7 +191,17 @@ rules[M.lava] = (w, i, _t, p) => {
   if ((!product || product === M.gravel) && air > 8) product = w.meltProduct[i] = M.rock;
   else if (product === M.rock) {
     if (air < -9) product = w.meltProduct[i] = M.gravel;
-    else if (air > 10 && w.random() < 1 / 8000) product = w.meltProduct[i] = w.random() < 1 / 8 ? M.gold : M.quartz;
+    else if (air > 10 && w.random() < 1 / 8000) {
+      // TPT's whole ore table under the heaviest pressure: gold and quartz
+      // first, then uranium, tungsten and iron where the source splits the
+      // band (its titanium path has no Pyre counterpart, and its broken
+      // metal does not either). The source's −200 platinum path sits far
+      // below Pyre's −12 floor and stays out.
+      const ore = w.random();
+      product = w.meltProduct[i] =
+        ore < 1 / 8 ? M.gold : ore < 2 / 8 ? M.quartz : ore < 3 / 8 ? M.uranium :
+        ore < 4 / 8 ? M.tungsten : M.iron;
+    }
   }
   // Lava painted on its own sets as gravel, TPT's stone.
   if (phaseChange(w, i, product || M.gravel, meltingPoint(product, p), 6, -1)) return;
