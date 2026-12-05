@@ -28,7 +28,7 @@ export const M = {
   tnt: 99, bomb: 100, gravityBomb: 101, demolish: 102,
   rayEmitter: 103, rayPoint: 104, particleRay: 105, dupRay: 106,
   neutron: 107, deuterium: 108, antiMatter: 109, isotopeZ: 110, plutonium: 111,
-  nitro: 112, c4: 113,
+  nitro: 112, c4: 113, mercury: 114, diamond: 115,
 }         ;
                                                 
                                                                     
@@ -41,11 +41,11 @@ export const M = {
 // once.
 export const paletteGroups                                           = [
   ['Sypkie', [M.sand, M.gravel, M.salt, M.dust, M.ash, M.antiPowder]],
-  ['Ciecze', [M.water, M.oil, M.lava]],
+  ['Ciecze', [M.water, M.oil, M.lava, M.mercury]],
   ['Stałe', [M.rock, M.wood, M.ice, M.glass, M.wall, M.grate]],
   ['Gazy i ogień', [M.steam, M.smoke, M.fire, M.hydrogen, M.oilVapour]],
   ['Elektryczność', [M.metal, M.battery, M.heater, M.insulator, M.switch, M.wire]],
-  ['Glina i minerały', [M.clay, M.paste, M.pressedPaste, M.brick, M.ceramic, M.quartz, M.quartzDust, M.shards, M.cement, M.concrete]],
+  ['Glina i minerały', [M.clay, M.paste, M.pressedPaste, M.brick, M.ceramic, M.quartz, M.quartzDust, M.shards, M.cement, M.concrete, M.diamond]],
   ['Woda i sorbenty', [M.sponge, M.gel, M.distilled, M.brine, M.soda, M.co2, M.dryIce]],
   ['Przemiany fazowe', [M.wax, M.meltedWax, M.snow, M.rime, M.fog, M.liquidNitrogen, M.solidNitrogen, M.nitrogen, M.liquidOxygen, M.freezePowder]],
   ['Rośliny', [M.seed, M.plant, M.vine, M.soil, M.sawdust, M.oxygen, M.yeast, M.deadYeast]],
@@ -276,6 +276,10 @@ export const materials               = [
     colors: ['#0d4a0a', '#157a12', '#20c419', '#5df052'], info: 'Cięższa od wody ciecz, która zapala się bez wyjątku: każdy płomień w pobliżu pali ją (Flammable 1000), 400 °C zapala ją samą z siebie, a silne ciśnienie w komorze detonuje (TPT Explosive 2: pv > 2.5 — odwzorowane na 1.25 przy suficie powietrza ±12). Glina, której dotknie, zamienia się z nim w TNT — dokładna receptura CLST + NITR. TPT NITR.' },
   { name: 'C-4', phase: 'solid', density: 8, conduct: .22, temperature: 20,
     colors: ['#4a2a52', '#7a4a86', '#b06ab8', '#e0a0e8'], info: 'Stabilna kostka, która nie jest stabilna: przetrwa każdy spacer i każde dotknięcie, ale płomień w pobliżu zapala ją bez wyjątku (Flammable 1000), 400 °C zapala ją samą z siebie, a silne ciśnienie w komorze detonuje (TPT Explosive 2 — tu odwzorowane na 1.25). Neutrony przechodzą przez nią bez śladu (PROP_NEUTPENETRATE). TPT PLEX.' },
+  { name: 'Rtęć', phase: 'liquid', density: 13, conduct: .45, temperature: 20,
+    colors: ['#3a3f4a', '#565d6b', '#848d9e', '#b9c2d0'], info: 'Ciekły metal najcięższy w palecie: przewodzi impulsy i ciepło, a jego objętość zmienia się z temperaturą — wychłodzona rteń zbiera sąsiednie krople w jedną zgrubiałą bryłę, rozgrzana rozpada nadmiar w nowe krople obok (TPT MERC trzyma objętość skroploną w tmp). TPT MERC.' },
+  { name: 'Diament', phase: 'solid', density: 15, conduct: .5, temperature: 20,
+    colors: ['#7de3ea', '#a8f0f5', '#d7fbfd', '#ffffff'], info: 'Niezniszczalny: nie topi go lawa, nie kruszy ciśnienie, nie pali ogień — a ciepło przewodzi lepiej niż cokolwiek w palecie i światło łamie go jak prawdziwy diament (współczynnik 2.42). TPT DMND.' },
 ];
 
 // Bilingual surface: the Polish literals above become live getters that answer
