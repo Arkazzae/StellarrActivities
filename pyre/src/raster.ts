@@ -469,6 +469,13 @@ export class Raster {
           this.emit(x, y, (c & 255) * .0009, (c >>> 8 & 255) * .0009, (c >>> 16 & 255) * .0009);
           this.pixels[i] = c;
           continue;
+        } else if (k === M.rayPoint) {
+          // The beam's trace: white-hot while its short life lasts, dimming
+          // into the glow as it fades.
+          const a = Math.min(1, world.life[i] / 30);
+          this.emit(x, y, a * .22, a * .22, a * .2);
+          this.pixels[i] = packed(120 + 135 * a, 120 + 135 * a, 110 + 145 * a);
+          continue;
         } else if (k === M.piston) {
           // The housing reads at a glance: dark seated ram, lit steel face
           // while the piston drives its beam out.
