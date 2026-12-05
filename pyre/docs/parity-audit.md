@@ -151,6 +151,32 @@ scale with proportionally mapped thresholds.
   the refrigerant and is in with it.) Acid's and caustic's life is a
   dissolution budget, not a countdown, so age() leaves them be like
   deuterium's concentration.
+- The sensor family: VSNS, LSNS, DTEC, LDTC and TESC are in, joining the
+  temperature and pressure probes as one-way pulse sources — they feed the
+  insulated line and never take working current back, and the doped
+  silicon trims them like the rest of the cluster. VSNS samples the
+  unstuck neighbourhood at radius two, the source's own tmp2 default, and
+  fires when any of them moves faster than the probe's own temperature —
+  four degrees by default, the source's setting — with the above/below trim
+  on content exactly like its elders. LSNS reads the same radius for life
+  counters against the same four-degree bar and leaves metal alone, as
+  TYP(r) != PT_METL says. The two detectors are Pyre's answer to the
+  brush carrying no values: like the clone, they eavesdrop the first
+  neighbouring type and stand watch — DTEC at radius two, LDTC down eight
+  rays to the edge of the map with its teacher screened from the sight,
+  because the source's rays run away from the trigger that woke them. The
+  source's serialization modes (velocity and life written into FILT chains
+  by ctype-encoded wiring) and the detector's photon watch have no Pyre
+  counterparts and are left out. TESC is the coil that strikes: a
+  conductor, so a pulse flows into it like any wire load, and while the
+  pulse holds it rains THDR two cells beyond an open neighbour — the
+  source's LIGH placement — at a fixed one in twenty-five, since the
+  source scales its rate and its bolts' life by a painted voltage (tmp,
+  capped at 300) that Pyre's brush cannot carry. PSCN and NSCN were covered
+  all along by krzem P and N — the nSilicon-never-pulses-pSilicon rule is
+  the source's own — and NTCT/PTCT by the ntc and ptc thermistors at their
+  shared 100 °C, so the charger pair and the thermistors join crushedCoal
+  on the covered-long-ago list.
 - The strikers and the traders: THDR, WARP, BCLN and FSEP are in. THDR is
   a powder that falls at 9000 °C and dies on first contact: a conductor
   within radius two becomes a spark, with the source's own exemptions —
@@ -432,10 +458,12 @@ lands, so it stays open there.
 3. The rest of the material gap list ports stage by stage under the active
    goal; mercury, diamond, the nitro/C-4 line, the acid cluster, the
    refrigerant pair, the pipe network, diesel, the C-5/calm-flame cold
-   line, the shield family, the pressure oddities (GOO, VIBR, SING) and
-   the strikers and traders (THDR, WARP, BCLN, FSEP) are in. BCOL was
-   covered long ago by crushedCoal, which shares the source's coal rule.
-   From the master diff the remaining candidates are LCRY (wants a pulse
-   interface and rendered charge states), ACEL (its velocity multiplication
-   has almost nothing to grab in Pyre's dp-driven air — measure before
-   porting, like the wind), SOAP, LOVE and the sensor family.
+   line, the shield family, the pressure oddities (GOO, VIBR, SING), the
+   strikers and traders (THDR, WARP, BCLN, FSEP) and the sensor family
+   (VSNS, LSNS, DTEC, LDTC, TESC) are in. BCOL was covered long ago by
+   crushedCoal, which shares the source's coal rule; PSCN/NSCN by krzem
+   P/N and NTCT/PTCT by the thermistors. From the master diff the
+   remaining candidates are LCRY (wants a pulse interface and rendered
+   charge states), ACEL (its velocity multiplication has almost nothing to
+   grab in Pyre's dp-driven air — measure before porting, like the wind),
+   SOAP, LOVE and the fan walls.
