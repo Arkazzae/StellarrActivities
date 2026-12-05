@@ -45,6 +45,41 @@ the current server (`tools/serve.mjs`) does not send anyway. The simulation
 core is already worker-clean: no DOM anywhere in `world.ts` / `raster.ts` and
 the PRNG is seeded, so determinism survives the move.
 
+## Measurement hygiene (learned the hard way)
+
+Two runs of the same benchmark disagreed by 2.5x until the noise sources were
+found: a leftover test process burning ~200% CPU and a `bench.html` tab left
+open (the worker simulates forever at 60 fps). Rules that keep the numbers
+honest:
+
+- kill stray `node` test processes and close bench tabs before measuring;
+- compare variants **interleaved in one process** (fresh/old chambers stepping
+  alternately, medians of 7x150 steps) — machine drift between processes is
+  larger than most optimisation wins;
+- every pure change passes the golden gate (6 scenes, 32-bit FNV at tick 0/20/40/
+  ...) before it is believed. One "equivalent" refactor rounded a double into a
+  `Float32Array` cache and the golden caught it instantly; caches over double
+  math must be `Float64Array`.
+
+## Micro-optimisation ledger (full 448x252 chamber, this desktop)
+
+| change | water | gas | determinism |
+| --- | --- | --- | --- |
+| material tables + `nbrTable` (6b27280) | −14% | — | golden identical |
+| sealed-face bytes (fdf2ab4) | −2..4% | −2% | golden identical |
+| per-block wind/pressure cache (tried, stashed) | ~0% | −3% | golden identical after Float64 fix; 93.8% hit rate |
+
+The block cache is the cautionary tale: correct, well-hit, and still not worth
+the invalidation surface it adds (six mutators, three bulk paths). Verified
+correct — golden identical, verify-mode (recompute every hit, compare) found
+zero stale samples across all six scenes — and still reverted, because the hot
+`move()` prologue was simply not the bottleneck: the CPU handled it while doing
+everything else, so caching it bought nothing on the water scenario that defines
+the cliff. It lives in a stash if a future change ever makes the prologue hot
+again. The remaining wins are structural (worker phases below) or bigger
+algorithmic skips (gating the power scan in unpowered worlds), not another few
+percent of bookkeeping.
+
 ## Worker phases from here
 
 1. **Integrate into `main.ts` for solo play.** The worker becomes the only
