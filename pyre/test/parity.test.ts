@@ -58,6 +58,17 @@ test('the heaviest pressure grows uranium, tungsten and iron out of rock melt', 
   assert.ok(ore > 0, 'the ore table grew under the pressure');
 });
 
+test('gel pulls its own velocity toward the gel beside it', () => {
+  const w = new World(8, 8);
+  for (let x = 0; x < 8; x++) w.set(5 * 8 + x, M.rock);
+  w.set(4 * 8 + 3, M.gel);
+  w.set(4 * 8 + 4, M.gel);
+  w.drift[4 * 8 + 3] = 2;
+  w.step();
+  assert.ok(w.drift[4 * 8 + 4] > 0, 'the dry gel pulls its neighbour along');
+  assert.ok(w.drift[4 * 8 + 3] < 2, 'and gives a little of its own speed');
+});
+
 test('flammables catch from a flame at TPT\'s roll, not at a touch', () => {
   const w = new World(32, 32);
   for (let x = 8; x < 24; x++) w.set(16 * 32 + x, M.wood);
