@@ -60,10 +60,14 @@ remains. Temperatures quoted in °C (TPT source is Kelvin: subtract 273.15).
    source's finer sub-bands (≤50 / ≤75 / ≤100) collapse into the one roll on
    Pyre's ad hoc pressure scale, noted in the rule's comment.
 3. ~~Ignition radius 2~~ — closed with (1).
-4. **GEL stickiness**: TPT couples gel velocity to neighbours (viscous motion
-   scaling with saturation); Pyre models gel by mobility only.
-5. **ICEI ctype FRZW self-cooling** (−1 K/frame for frozen-origin ice) and
-   **SPNG denom vs poreLimit**: outcome-close, mechanics differ.
+4. ~~GEL stickiness~~ — **closed**: gel now pulls its velocity toward the gel
+   beside it, scaled by how dry it is (TPT's 1 − tmp/100 over a saturation of
+   100, damped a tenth), read against Pyre's pore count for the same shape.
+5. **ICEI ctype FRZW self-cooling** is already parity: Pyre's frost marker
+   (`content = FROST`) cools the ice −1 K a frame down to −200 and creeps the
+   frost into touching water at 1/14, the source's shape. **SPNG denom vs
+   poreLimit** remains a deliberate design choice — outcome-close, mechanics
+   differ.
 6. **RNG call order**: TPT's `rng.chance` sequences differ from Pyre's
    `w.random()` usage, so probability-driven parity is statistical, never
    bit-exact, without a full order rewrite. Not pursued.
