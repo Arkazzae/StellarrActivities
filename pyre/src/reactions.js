@@ -1,6 +1,6 @@
 import { celsius, clampTemperature } from './temperature.js';
 import { M, materials,               } from './materials.js';
-import { BRINE_FREEZING, FIRE_IONIZATION, KINDLE_DEFLAGRATE, KINDLE_DUST_FLASH, KINDLE_HYDROGEN, LATENT_CHARGING, LATENT_IDLE, heatInert, waterLike, WATER_BOIL, WATER_MELT, WATER_SUBLIME, capacity, meltingPoint, poreLimit, porous } from './properties.js';
+import { BRINE_FREEZING, FIRE_IONIZATION, FLAME, FLAMMABLE, KINDLE_DEFLAGRATE, KINDLE_DUST_FLASH, KINDLE_HYDROGEN, LAVA_LIGHTS, LATENT_CHARGING, LATENT_IDLE, heatInert, waterLike, WATER_BOIL, WATER_MELT, WATER_SUBLIME, capacity, meltingPoint, poreLimit, porous } from './properties.js';
                                         
 
 // Additional substances use the same particle storage, heat, air and clock as
@@ -33,7 +33,6 @@ function findIn(w       , i        , kinds                     ) {
 // empty cell, oxygen or a flame), or past 1200 °C; a fuel that carries its
 // own oxidiser (gunpowder, fuse powder, fireworks, magnesium) needs no air.
 // Lookup tables, not Sets: every fuel cell asks every tick.
-const FLAME = Uint8Array.from(materials, (_, k) => k === M.fire || k === M.plasma || k === M.lava || k === M.spark ? 1 : 0);
 const AIR = Uint8Array.from(materials, (_, k) => FLAME[k] && k !== M.lava || k === M.empty || k === M.oxygen || k === M.liquidOxygen ? 1 : 0);
 function touches(w       , i        , table            ) {
   const W = w.width, kind = w.kind, x = i % W;
@@ -42,7 +41,6 @@ function touches(w       , i        , table            ) {
 }
 // Lava lights a fuel only while it is hot. Every melt but lithium is well
 // past this anyway; molten lithium at 200 °C is a liquid metal, not magma.
-const LAVA_LIGHTS = 400;
 const lights = (w       , j        ) => FLAME[w.kind[j]] === 1 && (w.kind[j] !== M.lava || w.temp[j] > LAVA_LIGHTS);
 function touchesFlame(w       , i        ) {
   const W = w.width, x = i % W;
@@ -51,7 +49,17 @@ function touchesFlame(w       , i        ) {
 }
 const aired = (w       , i        ) => touches(w, i, AIR);
 function kindles(w       , i        , t        , ignition        , ownOxidiser = false) {
-  if (touchesFlame(w, i)) return true;
+  // TPT rolls Flammable (plus a pressure bonus of pv·10) out of 1000 for
+  // anything flammable within two cells of a flame; matter TPT never lists as
+  // flammable keeps its old touch at one cell. The per-step mask keeps the
+  // radius lookup O(1) here.
+  if (w.nearFlame[i]) {
+    const flam = FLAMMABLE[w.kind[i]];
+    if (flam > 0) {
+      const p = w.air.pressure[w.air.map[i]];
+      if (w.random() * 1000 < flam + p * 10) return true;
+    } else if (touchesFlame(w, i)) return true;
+  }
   return t > ignition && (ownOxidiser || t > 1200 || aired(w, i));
 }
 
