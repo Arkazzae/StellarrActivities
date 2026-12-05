@@ -1675,6 +1675,85 @@ rules[M.tesc] = (w, i) => {
   }
 };
 
+// TPT's liquid crystal and its accelerator. LCRY is the charge-state
+// machine: state in meltProduct (0 dark, 1 discharging, 2 charging, 3
+// full), the charge itself in life — the source's own field, climbed and
+// drained by hand at two a step, excluded from the age clock. A live krzem
+// P beside it starts a dark crystal charging; a live krzem N pulls a full
+// one into discharging — the source reads these from its travelling PSCN
+// and NSCN sparks at |offset| < 2, Pyre reads the silicon itself at the
+// same reach, without the spark in between. The state machine runs with
+// the source's C fallthrough: charging and full both turn dark neighbours
+// into charging (the wave that lights the field), discharging and dark
+// both pull full neighbours into discharging (the wave that calms it).
+// The source's tmp2 — the render copy of the charge — is Pyre's shade:
+// dark at zero, bright at ten, so the crystal shows its charge exactly as
+// LCRY's graphics do.
+rules[M.lcrv] = (w, i) => {
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      const k = w.kind[j];
+      if (k !== M.pSilicon && k !== M.nSilicon) continue;
+      if (w.chargeUntil[j] <= w.tick) continue;
+      if (k === M.pSilicon && w.meltProduct[i] === 0) w.meltProduct[i] = 2;
+      else if (k === M.nSilicon && w.meltProduct[i] === 3) w.meltProduct[i] = 1;
+    }
+  }
+  let charge = w.life[i];
+  let state = w.meltProduct[i];
+  let check        , setto        ;
+  if (state === 1) {
+    if (charge <= 0) state = 0;
+    else { charge = Math.max(0, charge - 2); w.life[i] = charge; }
+    check = 3; setto = 1;
+  } else if (state === 2) {
+    if (charge >= 10) state = 3;
+    else { charge = Math.min(10, charge + 2); w.life[i] = charge; }
+    check = 0; setto = 2;
+  } else if (state === 3) {
+    check = 0; setto = 2;
+  } else {
+    check = 3; setto = 1;
+  }
+  w.meltProduct[i] = state;
+  w.shade[i] = 8 + charge * 24;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      if (w.kind[j] === M.lcrv && w.meltProduct[j] === check) w.meltProduct[j] = setto;
+    }
+  }
+};
+
+// TPT's accelerator: a solid that multiplies the velocity of everything
+// unstuck beside it — the four orthogonal neighbours, powders, liquids and
+// gases, by one and a tenth each step. The source's life-scaled path (up
+// to elevenfold) has nothing feeding it life, so the constant is the whole
+// truth; Pyre's momentum lives in drift and fall, and the movement pass
+// clamps both every step, so the rule only multiplies and the source's
+// MAX_VELOCITY rescue is Pyre's own clamp.
+const ACEL_DIRECTIONS = [[1, 0], [-1, 0], [0, 1], [0, -1]]         ;
+rules[M.acel] = (w, i) => {
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  for (const [dx, dy] of ACEL_DIRECTIONS) {
+    const nx = x + dx, ny = y + dy;
+    if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+    const j = ny * W + nx;
+    const k = w.kind[j];
+    if (!k || phase[k] === 'solid') continue;
+    w.drift[j] *= 1.1;
+    w.fall[j] *= 1.1;
+  }
+};
+
 // TPT's mercury: the liquid metal whose volume changes with temperature.
 // Every drop carries a condensed-volume count; cold mercury holds more of it
 // (the source's maxtmp = 10000/(T+1) − 1 over kelvin) and soaks its
