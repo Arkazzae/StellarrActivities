@@ -284,6 +284,7 @@ export const pl = {
     gpuTitle: 'Brakuje WebGPU',
     gpuBody: 'Komora Pyre działa na silniku Zorza w WebGPU. Włącz WebGPU w przeglądarce i przeładuj stronę.',
     gpuLost: 'Karta graficzna zgubiła połączenie — przeładuj stronę, aby wrócić do komory.',
+    hostLost: 'Host komory przerwał pracę — przeładuj stronę; najświeższy stan zostaje w autozapisie.',
   },
   shortcuts: {
     title: 'Skróty klawiszowe',
