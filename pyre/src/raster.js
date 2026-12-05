@@ -9,7 +9,7 @@
 import { heatIndex } from './temperature.js';
 import { M, materials,                          } from './materials.js';
 import { filterBand } from './optics.js';
-import { meltingPoint, porous, waterLike } from './properties.js';
+import { meltingPoint, porous, waterLike, glowsHot } from './properties.js';
 import { World } from './world.js';
 
                                     
@@ -59,6 +59,9 @@ export const flowLineColor = linearColor('#98d9e6');
 export const gravityLineColor = linearColor('#c3aefc');
 export const bandColor = { normal: linearColor('#f4ead0'), erase: linearColor('#e07a6c') }         ;
 
+// The additive ceiling of the wide tail, in 0..255 steps: a fully lit coarse
+// cell adds this much light to the room around it (TPT's splat, scaled).
+const WIDE_TAIL = 110;
 // A molten particle glows in the colour of the alloy it will freeze into,
 // so a gold pour reads gold and an iron pour reads white-hot steel, while
 // plain magma (0 / rock) keeps the classic volcanic ramp.
@@ -183,6 +186,12 @@ export class Raster {
                    blurR              ;
                    blurG              ;
                    blurB              ;
+  // The far additive tail: the same seed blurred wider, added on top of the
+  // screen halo so a fire reads as light in the room (TPT's PMODE_GLOW splat
+  // reaches ~7 cells; a separable wide blur is the same shape, O(grid)).
+                   wideR              ;
+                   wideG              ;
+                   wideB              ;
                    mixX0            ;
                    mixX1            ;
                    mixXF              ;
@@ -208,6 +217,9 @@ export class Raster {
     this.blurR = new Float32Array(coarse);
     this.blurG = new Float32Array(coarse);
     this.blurB = new Float32Array(coarse);
+    this.wideR = new Float32Array(coarse);
+    this.wideG = new Float32Array(coarse);
+    this.wideB = new Float32Array(coarse);
     // Precomputed bilinear taps: coarse cell centres are 4 px apart, so the
     // weight tables depend only on the pixel position, never on the content.
     [this.mixX0, this.mixX1, this.mixXF] = Raster.axisWeights(w, this.gw);
@@ -259,11 +271,17 @@ export class Raster {
           bloom(w        , h        ) {
     if (!this.lit) return;
     this.lit = false;
-    const { gw, glowR, glowG, glowB, blurR, blurG, blurB, mixX0, mixX1, mixXF, mixY0, mixY1, mixYF } = this;
+    const { gw, glowR, glowG, glowB, blurR, blurG, blurB, wideR, wideG, wideB, mixX0, mixX1, mixXF, mixY0, mixY1, mixYF } = this;
     // Two separable passes spread the halo wider and dissolve any tile edge.
     this.blur(glowR, blurR); this.blur(glowR, blurR);
     this.blur(glowG, blurG); this.blur(glowG, blurG);
     this.blur(glowB, blurB); this.blur(glowB, blurB);
+    // The far tail: two more passes on a copy, so the additive light reaches
+    // well past the screen halo without the core blowing out.
+    wideR.set(glowR); wideG.set(glowG); wideB.set(glowB);
+    this.blur(wideR, blurR); this.blur(wideR, blurR);
+    this.blur(wideG, blurG); this.blur(wideG, blurG);
+    this.blur(wideB, blurB); this.blur(wideB, blurB);
     const pixels = this.pixels;
     for (let y = 0; y < h; y++) {
       const ya = mixY0[y] * gw, yb = mixY1[y] * gw;
@@ -277,15 +295,25 @@ export class Raster {
           (glowG[yb + xa] + (glowG[yb + xb] - glowG[yb + xa]) * fx) * fy;
         const b = (glowB[ya + xa] + (glowB[ya + xb] - glowB[ya + xa]) * fx) * ify +
           (glowB[yb + xa] + (glowB[yb + xb] - glowB[yb + xa]) * fx) * fy;
-        // Screen blend, not additive: dark rock and sky drink in the coloured
-        // halo, while an already-hot lava core keeps its convective waves
-        // instead of blowing out to flat lemon white.
+        const wr = (wideR[ya + xa] + (wideR[ya + xb] - wideR[ya + xa]) * fx) * ify +
+          (wideR[yb + xa] + (wideR[yb + xb] - wideR[yb + xa]) * fx) * fy;
+        const wg = (wideG[ya + xa] + (wideG[ya + xb] - wideG[ya + xa]) * fx) * ify +
+          (wideG[yb + xa] + (wideG[yb + xb] - wideG[yb + xa]) * fx) * fy;
+        const wb = (wideB[ya + xa] + (wideB[ya + xb] - wideB[ya + xa]) * fx) * ify +
+          (wideB[yb + xa] + (wideB[yb + xb] - wideB[yb + xa]) * fx) * fy;
+        // Screen blend, not additive, for the soft halo: dark rock and sky
+        // drink in the coloured light while an already-hot lava core keeps
+        // its convective waves. The wide tail then adds on top, clamped: the
+        // room around a fire gets real light without a lemon-white blowout.
         const c = pixels[i];
         const cr = c & 255, cg = c >>> 8 & 255, cb = c >>> 16 & 255;
+        const sr = cr + Math.min(1, r * .55) * (255 - cr);
+        const sg = cg + Math.min(1, g * .55) * (255 - cg);
+        const sb = cb + Math.min(1, b * .55) * (255 - cb);
         pixels[i] = (0xff000000 |
-          ((cb + Math.min(1, b * .55) * (255 - cb)) << 16) |
-          ((cg + Math.min(1, g * .55) * (255 - cg)) << 8) |
-          (cr + Math.min(1, r * .55) * (255 - cr))) >>> 0;
+          (Math.min(255, sb + wb * WIDE_TAIL) << 16) |
+          (Math.min(255, sg + wg * WIDE_TAIL) << 8) |
+          Math.min(255, sr + wr * WIDE_TAIL)) >>> 0;
       }
     }
     glowR.fill(0);
@@ -504,6 +532,18 @@ export class Raster {
           level = (tone + tick * 7) % 256;
           if (k === M.fire) this.emit(x, y, .11, .042, .008);
           else this.emit(x, y, .09, .065, .12);
+        } else if (glowsHot(k)) {
+          // TPT's PROP_HOT_GLOW: the last 800 degrees before the melt redden
+          // the matter and then white it out, the halo climbing with the heat.
+          const lo = meltingPoint(k            , 0) - 800;
+          if (temp[i] > lo) {
+            const q = Math.min(1, (temp[i] - lo) / 800);
+            const base = palettes[k][bounded(level, 255)], hot = incandescent[bounded(q * 255, 255)];
+            const mix = (shift        ) => (base >>> shift & 255) * (1 - q) + (hot >>> shift & 255) * q;
+            this.pixels[i] = packed(mix(0), mix(8), mix(16));
+            this.emit(x, y, q * .14, q * .07, q * .03);
+            continue;
+          }
         }
         this.pixels[i] = palettes[k][bounded(level, 255)];
       }
