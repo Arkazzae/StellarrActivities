@@ -68,6 +68,7 @@ honest:
 | material tables + `nbrTable` (6b27280) | −14% | — | golden identical |
 | sealed-face bytes (fdf2ab4) | −2..4% | −2% | golden identical |
 | per-block wind/pressure cache (tried, stashed) | ~0% | −3% | golden identical after Float64 fix; 93.8% hit rate |
+| **power-scan gate (44de457)** | **−24%** | ~0% (gas does not conduct) | golden identical; 372/372 |
 
 The block cache is the cautionary tale: correct, well-hit, and still not worth
 the invalidation surface it adds (six mutators, three bulk paths). Verified
@@ -76,8 +77,23 @@ zero stale samples across all six scenes — and still reverted, because the hot
 `move()` prologue was simply not the bottleneck: the CPU handled it while doing
 everything else, so caching it bought nothing on the water scenario that defines
 the cliff. It lives in a stash if a future change ever makes the prologue hot
-again. The remaining wins are structural (worker phases below) or bigger
-algorithmic skips (gating the power scan in unpowered worlds), not another few
+again.
+
+The power-scan gate is the counter-example: an algorithmic skip, not bookkeeping.
+Water conducts, so `canLink` passes and `sendsPower` runs all the way to
+`conducts()` for every water cell against every neighbour — always false in an
+unpowered world. Gating the whole conductor branch on a per-step `powerLive`
+verdict (`chargeMax >= tick + PULSE_CYCLE - 3`, or a battery on its firing tick)
+took the saturated water chamber from 19.6 to 15.0 ms/step. Gas is untouched
+because nitrogen does not conduct and never entered the branch. The gate is
+exact, not a heuristic: when `powerLive` is false no cell can emit, so every
+`feeds()` answer is false and the scan could only leave `from = -1`. The one
+correctness edge is bulk loads that write `chargeUntil`/`kind` behind `set()`'s
+back (snapshot, region paste); those resync the counters via `syncChargeState()`.
+
+The remaining wins are structural (worker phases below) — the per-step CPU work
+in a saturated chamber is now dominated by real physics (`move`, heat exchange,
+column load), which only threading or sleeping regions can cut, not another few
 percent of bookkeeping.
 
 ## Worker phases from here
