@@ -538,7 +538,22 @@ const absorb       = (w, i, t, p) => {
     }
   }
 };
-rules[M.sponge] = rules[M.gel] = absorb;
+rules[M.sponge] = absorb;
+// TPT's gel is sticky: its velocity pulls toward the neighbours' gel, scaled
+// by how dry the gel still is (TPT scales by 1 - tmp/100 over a saturation of
+// 100 and damps liquids by a tenth). Pyre's saturation is the pore count, so
+// the same shape reads the content against the gel's pore limit.
+function stick(w       , i        ) {
+  const k = .1 * (1 - w.content[i] / poreLimit(M.gel));
+  if (k <= 0) return;
+  for (let side = 0; side < 4; side++) {
+    const j = w.neighbour(i, side);
+    if (j < 0 || w.kind[j] !== M.gel) continue;
+    w.drift[i] += (w.drift[j] - w.drift[i]) * k;
+    w.fall[i] += (w.fall[j] - w.fall[i]) * k;
+  }
+}
+rules[M.gel] = (w, i, t, p) => { absorb(w, i, t, p); stick(w, i); };
 // Damp humus besides drinks like a sponge, and freezes: the frost presses an
 // ice crystal out of the pores and pays back a little latent heat. Thawed,
 // the soil simply drinks the melt back. Dry humus over 320 °C smoulders away
