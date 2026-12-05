@@ -98,13 +98,19 @@ percent of bookkeeping.
 
 ## Worker phases from here
 
-1. **Integrate into `main.ts` for solo play.** The worker becomes the only
-   `World` owner: commands (brush strokes, settings, scene loads) already
-   arrive as serialisable session commands; the page keeps Zorza, input,
-   minimap and inspector fed from the transferred frame and a small field
-   mirror. Shared/lockstep play can keep stepping on the page thread first —
-   lockstep drives `shared.tick()` directly and must stay deterministic — and
-   move later by feeding inputs into the worker at slot boundaries.
+1. **Integrate into `main.ts` for solo play. — DONE** (branch commits below).
+   The worker became the only simulated `World` owner: `sim-worker-app.ts`
+   steps and paints, `sim-link.ts` is the page bridge, and `main.ts` forwards
+   every command (session commands, scene/load/paste), asks the host for
+   packs (undo, autosave, export), samples (probe, inspector, pipette) and
+   frames (transferable rotation, newest wins). The page keeps a dormant
+   mirror World that receives the same commands — settings, labels and
+   dimensions stay true there — while probes/undo/exports come from the host.
+   Shared and linked chambers keep stepping on the page thread; a central
+   `hostWanted()` check in the frame loop hands the world over via
+   pack/unpack at every mode boundary. Measured in the app: 112,896 water at
+   tempo 2× holds **60 fps** (the page loop collapsed to 6 fps at the same
+   setting) and the host kept the full 2× cadence.
 2. **SharedArrayBuffer.** With COOP/COEP headers (add in `serve.mjs`, verify
    what Stellar hosting allows) the world's typed arrays move into one shared
    block: raster upload needs no messages at all, and the page can read live
