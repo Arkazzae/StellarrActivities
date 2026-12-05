@@ -63,10 +63,10 @@ export const capacity = Float32Array.from(materials, (_, k) => {
 /**
  * TPT's per-element Diffusion, read off master's element files: the random
  * walk a gas takes through still air. WTRV (steam) 0.75, FOG 0.99, HYGN 3,
- * OXYG 3, CO2 1, PLSM 0.3, GAS (oil vapour) 0.75; smoke and fire carry 0 and
- * move on wind and buoyancy alone. Nitrogen and the noble gas have no master
- * counterpart and stay at 0; Pyre's own grains (spark, neutron, antimatter)
- * are not gases TPT diffuses.
+ * OXYG 3, CO2 1, PLSM 0.3, GAS (oil vapour) 0.75, RFRG (refrigerant gas)
+ * 1.3; smoke and fire carry 0 and move on wind and buoyancy alone.
+ * Nitrogen and the noble gas have no master counterpart and stay at 0;
+ * Pyre's own grains (spark, neutron, antimatter) are not gases TPT diffuses.
  */
 export const diffusion = Float32Array.from(materials, (_, k) => {
   switch (k) {
@@ -77,6 +77,7 @@ export const diffusion = Float32Array.from(materials, (_, k) => {
     case M.co2: return 1;
     case M.plasma: return .3;
     case M.oilVapour: return .75;
+    case M.refrigGas: return 1.3;
     default: return 0;
   }
 });
@@ -195,6 +196,7 @@ const acidVulnIds: number[] = [
   M.uranium, M.fusePowder, M.firework, M.spark, M.yeast, M.deadYeast, M.freezePowder, M.ash, M.soil, M.vine,
   M.oilVapour, M.tnt, M.bomb, M.gravityBomb, M.demolish, M.rayEmitter, M.rayPoint, M.particleRay, M.dupRay, M.neutron,
   M.deuterium, M.antiMatter, M.isotopeZ, M.plutonium, M.nitro, M.c4, M.mercury, M.diamond,
+  M.refrigLiquid, M.refrigGas,
 ];
 const acidVulnValues = [
   1, 1, 1, 20, 5, 2, 1, 16, 20, 4,
@@ -209,6 +211,7 @@ const acidVulnValues = [
   0, 19, 28, 21, 31, 31, 20, 1, 20, 10,
   1, 1, 20, 20, 20, 1, 1, 1, 1, 0,
   19, 0, 0, 0, 3, 1, 18, 0,
+  21, 21,
 ];
 export const acidVuln = Uint16Array.from(materials, (_, k) => {
   const at = acidVulnIds.indexOf(k);
