@@ -20,6 +20,9 @@ const index = Float32Array.from(materials, (_, k) => {
     case M.c5:
       // TPT's C-5 carries PROP_PHOTPASS: light walks through it.
       return 1;
+    case M.bcln:
+      // TPT's BCLN carries PROP_PHOTPASS too.
+      return 1;
     case M.water:
     case M.distilled:
     case M.brine:
