@@ -151,6 +151,25 @@ scale with proportionally mapped thresholds.
   the refrigerant and is in with it.) Acid's and caustic's life is a
   dissolution budget, not a countdown, so age() leaves them be like
   deuterium's concentration.
+- The pipe logistics: PIPE is in as Pyre's single pipe with the pump-style
+  gate — TPT splits it into PIPE and a PPIP whose PSCN/NSCN triggers pause,
+  reverse and light a surrounding brick; Pyre's convention is one machine
+  and a live silicon: a live nSilicon pauses the pipe, a live pSilicon or a
+  hand spark runs it again. A chain of touching pipes becomes a network;
+  every empty pipe drinks the powder, liquid or gas touching it as cargo —
+  sparks are triggers, not cargo — the temperatures mixing by capacity like
+  between the source's conducting pipes. The cargo walks its heading one
+  cell a step: straight on through a junction, turning into a branch only
+  when the line ahead is closed, out as a particle at an open end with a
+  little of its heading so it never walks home into an intake, and a pipe
+  that just stepped cargo out refuses to drink again for three steps. TPT
+  pushes with random walks at two cells a frame and learns colours to keep
+  it honest; Pyre's heading rides in meltProduct — the field the drain
+  already uses as its filter, content being a byte — and is deterministic.
+  The source's reverse trigger, heat-pipe flood, brick status glow, STOR
+  and PRTI integrations have no Pyre counterpart yet, and the pipe bursts
+  past pv 5 (TPT's 10 into BRMT) and pops and vents. PBCN/PCLN's powered
+  cloning is already Pyre's silicon-gated cloner.
 - The refrigerant pair: RFRG (the gas, menu-visible in the source) and
   RFGL (the liquid, hidden there — paintable here, Pyre's convention that
   every state is offered). They share the source's one update: every step
@@ -229,7 +248,8 @@ TPT's whole pressure table, read off master (engine transitions in
 | sponge drink gate | \|pv\| ≤ 3 | same | parity |
 | AMTR annihilation | pv −= 2 | vent −2 | parity |
 | BMTL → BRMT | pv > 1.0 (flagged) / 2.5, or gravity field | — | N/A: Pyre's Metal is TPT's METL, which never breaks |
-| PIPE → BRMT / WIFI → BRMT | pv > 10 / 15 | — | N/A: no such elements in Pyre |
+| PIPE bursts → BRMT | pv > 10 | pops and vents at pv 5 | in — Pyre has no broken metal to leave |
+| WIFI → BRMT | pv > 15 | — | N/A: no wifi in Pyre |
 | SHLD1-4 → NONE | pv > 7/15/25/40 | — | N/A: shields are a paused wall type |
 | FRZZ → SNOW | pv > 1.8 | pv > 1.8, the exact number | in — freezePowder already carried it |
 | DESL → FIRE | pv > 5 | — | N/A: no diesel in Pyre |
@@ -315,9 +335,9 @@ lands, so it stays open there.
 2. **Per-element Gravity table** — replacing density buoyancy would be a
    model swap for similar outcomes; not worth it.
 3. The rest of the material gap list ports stage by stage under the active
-   goal; mercury, diamond, the nitro/C-4 line, the acid cluster and the
-   refrigerant pair are in. From the master diff the next candidates are
-   the pipe logistics (PIPE, PPIP, PBCN, PCLN), the shields (SHLD1-4),
-   diesel (DESL), C5's cold-explosive line (which drags CFLM, the sub-zero
-   flame, with it) and the smaller exotics (GOO, VIBR, WARP, SING, LCRY,
-   THDR, ACEL, FSEP, BCLN/BCOL, SOAP, LOVE and the sensor family).
+   goal; mercury, diamond, the nitro/C-4 line, the acid cluster, the
+   refrigerant pair and the pipe network are in. From the master diff the
+   next candidates are the shields (SHLD1-4), diesel (DESL), C5's
+   cold-explosive line (which drags CFLM, the sub-zero flame, with it) and
+   the smaller exotics (GOO, VIBR, WARP, SING, LCRY, THDR, ACEL, FSEP,
+   BCLN/BCOL, SOAP, LOVE and the sensor family).
