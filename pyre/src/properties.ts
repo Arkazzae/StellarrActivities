@@ -11,7 +11,7 @@ export const noDisplace = new Set<number>([M.gel]);
 // distilled water insulates.
 const conductors = new Set<number>([M.metal, M.heater, M.brine, M.water, M.soda, M.iron, M.rust, M.filings, M.gold, M.lamp,
   M.tungsten, M.tungstenGrit, M.platinum, M.silicon, M.pSilicon, M.nSilicon, M.nobleGas,
-  M.wire, M.photocell, M.forceEmitter, M.tempSensor, M.pressureSensor]);
+  M.wire, M.photocell, M.forceEmitter, M.tempSensor, M.pressureSensor, M.mercury]);
 // Materials an electric pulse lights up even though they are not conductors.
 // Not hydrogen: TPT's H2 (Flammable 0) takes fire only from a flame, plasma
 // or lava, so a pulse through wet wiring never sets off its bubbles.
@@ -198,6 +198,10 @@ export function liquidMobility(k: number, water: number) {
       return 0.18;
     case M.meltedWax:
       return 0.53;
+    case M.mercury:
+      // The liquid metal beads rather than pours: slower than water, far
+      // faster than lava.
+      return 0.7;
     case M.gel:
       return 0.1 + 0.09 * water;
     default:
