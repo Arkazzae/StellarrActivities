@@ -1,6 +1,6 @@
 import { MIN_TEMPERATURE, celsius, clampTemperature } from './temperature.ts';
 import { M, materials, type Material } from './materials.ts';
-import { BRINE_FREEZING, FIRE_IONIZATION, FLAME, FLAMMABLE, KINDLE_DEFLAGRATE, KINDLE_DUST_FLASH, KINDLE_HYDROGEN, LAVA_LIGHTS, LATENT_CHARGING, LATENT_IDLE, heatInert, waterLike, WATER_BOIL, WATER_MELT, WATER_SUBLIME, ACID_TRIGGER, acidVuln, capacity, meltingPoint, poreLimit, porous } from './properties.ts';
+import { BRINE_FREEZING, FIRE_IONIZATION, FLAME, FLAMMABLE, KINDLE_DEFLAGRATE, KINDLE_DUST_FLASH, KINDLE_HYDROGEN, LAVA_LIGHTS, LATENT_CHARGING, LATENT_IDLE, heatInert, waterLike, WATER_BOIL, WATER_MELT, WATER_SUBLIME, ACID_TRIGGER, acidVuln, capacity, conducts, meltingPoint, poreLimit, porous } from './properties.ts';
 import type { World } from './world.ts';
 
 // Additional substances use the same particle storage, heat, air and clock as
@@ -1385,6 +1385,130 @@ rules[M.shield1] = (w, i) => { shieldStep(w, i, 1); };
 rules[M.shield2] = (w, i) => { shieldStep(w, i, 2); };
 rules[M.shield3] = (w, i) => { shieldStep(w, i, 3); };
 rules[M.shield4] = (w, i) => { shieldStep(w, i, 4); };
+
+// TPT's pressure oddities: the goo that deforms away under load, the
+// vibranium that drinks heat and pressure, and the singularity that eats
+// matter. GOO lies still like a stone until its cell's pressure passes
+// 0.5 — the source's 1.0, halved like every small trigger — and then a
+// 300 to 379 step countdown starts (TPT's own between) while the wind of
+// the block carries it one cell a step, until it kills away with no
+// residue. The source's advection accumulates momentum in the goo; Pyre's
+// air has no per-particle velocity to ride, so the hop is the whole carry.
+rules[M.goo] = (w, i) => {
+  const a = w.air.map[i];
+  if (!w.life[i]) {
+    if (w.air.pressure[a] > .5) w.life[i] = 300 + w.random() * 79;
+    return;
+  }
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  const u = w.air.u[a], v = w.air.v[a];
+  let dx = 0, dy = 0;
+  if (Math.abs(u) >= Math.abs(v)) { if (Math.abs(u) >= .05) dx = u > 0 ? 1 : -1; }
+  else if (Math.abs(v) >= .05) dy = v > 0 ? 1 : -1;
+  if (!dx && !dy) return;
+  const nx = x + dx, ny = y + dy;
+  if (nx < 0 || ny < 0 || nx >= W || ny >= H) return;
+  const j = ny * W + nx;
+  if (w.kind[j]) return;
+  const life = w.life[i];
+  w.set(j, M.goo, w.temp[i]);
+  w.life[j] = life; // set() spends the countdown; the goo keeps its clock
+  w.set(i, M.empty);
+};
+
+// VIBR is a solid battery at zero degrees. While its countdown rests
+// (life 0) it drinks its own temperature towards 1.5 °C — one charge a
+// step while warm and three degrees colder, the same in reverse below
+// −1.5 — and it drinks the block's pressure: past 1.25 (the source's 2.5)
+// it takes seven a step and gives half a bar back, below −1.25 it sheds
+// two and takes half a bar back. Above 1000 charge the 750-step
+// countdown begins and the case in age() fires the burst; while it runs
+// the stored heat pours into one neighbour within radius three as the
+// source dumps tmp times three, and sparks fly off one conductor a step.
+// The source's four-step spark is Pyre's own born span, and the burst's
+// plasma stands in for ELEC, PHOT and BREC.
+rules[M.vibr] = (w, i) => {
+  const a = w.air.map[i];
+  if (!w.life[i]) {
+    const t = w.temp[i];
+    if (t > 1.5) { w.latent[i] += 1; w.temp[i] = clampTemperature(t - 3); }
+    else if (t < -1.5) { w.latent[i] -= 1; w.temp[i] = clampTemperature(t + 3); }
+    const pv = w.air.pressure[a];
+    if (pv > 1.25) { w.latent[i] += 7; w.air.push(a, -.5); }
+    else if (pv < -1.25) { w.latent[i] -= 2; w.air.push(a, .5); }
+    if (w.latent[i] > 1000) w.life[i] = 750;
+    return;
+  }
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  // The heat dump: all of it, into one cell, or none of it.
+  if (w.life[i] < 500) {
+    const dx = Math.floor(w.random() * 7) - 3, dy = Math.floor(w.random() * 7) - 3;
+    const nx = x + dx, ny = y + dy;
+    if (nx >= 0 && ny >= 0 && nx < W && ny < H) {
+      const j = ny * W + nx;
+      const k = w.kind[j];
+      if (k && k !== M.vibr && !heatInert[k]) {
+        w.temp[j] = clampTemperature(w.temp[j] + w.latent[i] * 3);
+        w.latent[i] = 0;
+      }
+    }
+  }
+  // The spark shower: one conductor a step turns into a spark.
+  if (w.life[i] < 300) {
+    const dx = Math.floor(w.random() * 3) - 1, dy = Math.floor(w.random() * 3) - 1;
+    if (dx || dy) {
+      const nx = x + dx, ny = y + dy;
+      if (nx >= 0 && ny >= 0 && nx < W && ny < H) {
+        const j = ny * W + nx;
+        const k = w.kind[j];
+        if (k && k !== M.spark && !w.life[j] && conducts(k, w.temp[j])) w.set(j, M.spark);
+      }
+    }
+  }
+};
+
+// SING is a powder with an appetite. Every step it pulls the pressure of
+// the nine blocks around it down towards its hunger — the source pulls
+// towards −life at a tenth of the gap, and its floor is Pyre's −12 — and
+// it swallows its eight neighbours one chance in three, diamond excepted
+// exactly as the source exempts PT_DMND. A bite adds three to its life
+// (capped at 255) and one to the belly tally in meltProduct; a bigger
+// singularity beside it (life over ten) is absorbed whole instead, the
+// temperature merging either way. When no more meals come, the countdown
+// wins and the case in age() pops it. The source's overflow spawn — a
+// one-in-a-thousand chance to seed a fresh singularity when the belly is
+// full — has no meaning here and is left out.
+rules[M.sing] = (w, i) => {
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  const pull = Math.max(-12, -w.life[i]);
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      w.air.relax(w.air.map[ny * W + nx], pull, .1);
+    }
+  }
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      const k = w.kind[j];
+      if (!k || k === M.diamond || w.random() >= 1 / 3) continue;
+      if (k === M.sing) {
+        if (w.life[j] > 10 && w.life[i] + w.life[j] <= 255) w.life[i] += w.life[j];
+        else continue;
+      } else {
+        if (w.life[i] + 3 > 255) continue;
+        w.life[i] += 3;
+        if (w.meltProduct[i] < 255) w.meltProduct[i]++;
+      }
+      w.temp[i] = clampTemperature(w.temp[i] + w.temp[j]);
+      w.set(j, M.empty);
+    }
+  }
+};
 
 // TPT's mercury: the liquid metal whose volume changes with temperature.
 // Every drop carries a condensed-volume count; cold mercury holds more of it

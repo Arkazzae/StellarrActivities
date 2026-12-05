@@ -32,6 +32,7 @@ export const M = {
   acid: 116, caustic: 117, refrigLiquid: 118, refrigGas: 119, pipe: 120,
   diesel: 121, c5: 122, calmFlame: 123,
   shield1: 124, shield2: 125, shield3: 126, shield4: 127,
+  goo: 128, vibr: 129, sing: 130,
 }         ;
                                                 
                                                                     
@@ -45,7 +46,7 @@ export const M = {
 export const paletteGroups                                           = [
   ['Sypkie', [M.sand, M.gravel, M.salt, M.dust, M.ash, M.antiPowder]],
   ['Ciecze', [M.water, M.oil, M.lava, M.mercury, M.acid, M.refrigLiquid, M.diesel]],
-  ['Stałe', [M.rock, M.wood, M.ice, M.glass, M.wall, M.grate, M.shield1, M.shield2, M.shield3, M.shield4]],
+  ['Stałe', [M.rock, M.wood, M.ice, M.glass, M.wall, M.grate, M.goo, M.shield1, M.shield2, M.shield3, M.shield4]],
   ['Gazy i ogień', [M.steam, M.smoke, M.fire, M.hydrogen, M.oilVapour, M.caustic, M.refrigGas]],
   ['Elektryczność', [M.metal, M.battery, M.heater, M.insulator, M.switch, M.wire]],
   ['Glina i minerały', [M.clay, M.paste, M.pressedPaste, M.brick, M.ceramic, M.quartz, M.quartzDust, M.shards, M.cement, M.concrete, M.diamond]],
@@ -57,7 +58,7 @@ export const paletteGroups                                           = [
   ['Komponenty i pola', [M.gravWall, M.gravPump, M.pump, M.forceEmitter, M.tempSensor, M.pressureSensor, M.cloner, M.drain, M.piston, M.frame, M.pipe]],
   ['Wybuchy', [M.tnt, M.bomb, M.gravityBomb, M.demolish, M.nitro, M.c4, M.c5, M.calmFlame]],
   ['Promienie', [M.rayEmitter, M.rayPoint, M.particleRay, M.dupRay]],
-  ['Jądro', [M.neutron, M.deuterium, M.antiMatter, M.isotopeZ, M.plutonium]],
+  ['Jądro', [M.neutron, M.deuterium, M.antiMatter, M.isotopeZ, M.plutonium, M.vibr, M.sing]],
 ];
 
                       
@@ -307,6 +308,12 @@ export const materials               = [
     colors: ['#1e1e1e', '#333333', '#4a4a4a', '#686868'], info: 'Trzecia stopnia: dorosła tarcza (licznik > 3) podnosi sąsiednie tarcze I do stopnia II; iska podnosi ją z szansą 3/500 do stopnia IV; skrajnie rzadko (1/2500) sama spada do II, zasiewając nową tarczę I. Pęka przy pv > 12,5 (TPT: 25) — nad sufitem Pyre, więc niezniszczalna. TPT SHD3.' },
   { name: 'Tarcza IV', phase: 'solid', density: 12, conduct: 0, temperature: 20,
     colors: ['#0c0c0c', '#171717', '#232323', '#383838'], info: 'Czwarta stopnia, najciemniejsza: dorosła tarcza podnosi sąsiednie tarcze II do stopnia III; iska zasiewa wokół siebie nowe tarcze I; skrajnie rzadko (1/5500) sama spada do II. Pęka przy pv > 20 (TPT: 40) — nigdy w Pyre. TPT SHD4.' },
+  { name: 'Glut', phase: 'solid', density: 12, conduct: .19, temperature: 20,
+    colors: ['#4a2600', '#6b3800', '#8f4d00', '#b8641a'], info: 'Brązowy glut, który pod ciśnieniem się odkształca i znika: pv > 0,5 (TPT: 1) uruchamia licznik 300–379 kroków, a glut w ruchu unosi się z wiatrem komórki. Po odliczeniu wyparowuje bez śladu. W ciszy leży nieruchomo jak kamień. TPT GOO.' },
+  { name: 'Wibranium', phase: 'solid', density: 12, conduct: .63, temperature: 0,
+    colors: ['#002a00', '#003f00', '#005900', '#0a7a1a'], info: 'Zielony akumulator: pije ciepło i ciśnienie — każde ciepło powyżej 1,5 °C ładuje go o 1, a komora o pv > 1,25 dorzuca 7 za krok, oddając ciśnienie. Powyżej 1000 ładunku zaczyna 750-krokowy odliczający wybuch: sypie iskrami z przewodników, wypluwa cały zgromadzony ładunek jako ciepło do sąsiada, a na końcu pęka w plazmę 6727 °C. TPT VIBR.' },
+  { name: 'Osobliwość', phase: 'powder', density: 9, conduct: .18, temperature: 20,
+    colors: ['#101010', '#1c1c1c', '#2a2a2a', '#3d3d3d'], info: 'Pochłaniacz materii: zasysa ciśnienie wokół siebie do −12 i połyka wszystko w promieniu 1 (z szansą 1/3 na sąsiada na krok), z wyjątkiem diamentu — każdy kęs dokłada 3 do jej życia (max 255) i scala temperaturę. Gdy głodna, jej życie odlicza w dół; zero znaczy wybuch: fala ciśnienia i plazma 4727 °C wokół. TPT SING.' },
 ];
 
 // Bilingual surface: the Polish literals above become live getters that answer
