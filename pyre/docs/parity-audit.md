@@ -76,3 +76,65 @@ remains. Temperatures quoted in °C (TPT source is Kelvin: subtract 273.15).
 
 - `d757ad6` — coal pressure suppression (pv > 4.3) and the sponge drink gate
   (|pv| ≤ 3), with parity tests.
+- `9f10ed8` — the ignition roll from a radius-2 flame family.
+- `9c2c04a` — the whole ore table under lava's heaviest pressure.
+- `84170ce` — gel stickiness.
+
+## Mechanics: where the models differ, not the behaviours
+
+Pyre and TPT solve motion with different mathematics that agree on outcomes:
+
+- **Motion**: TPT carries sub-cell velocity (vx/vy, advection, air drag,
+  loss, diffusion, collision per element); Pyre moves whole cells by
+  probability (mobility per material, canMove vetoes, drift/fall as velocity).
+  A grain piles into the same slope in both; the path inside a pile differs.
+- **Buoyancy**: TPT gives every element a constant Gravity (fire −0.1, light
+  gases negative); Pyre derives rise and fall from density against the air.
+  Fire rises in both; a hydrogen bubble levels out at the same height.
+- **Convection**: TPT's Boussinesq weight (hv − ambient)/10000, capped at
+  0.01, feeds the velocity field; Pyre's lift is a separate face field
+  carrying heat and particles but not pressure, so a plume leaving a room
+  does not drain its pressure (Pyre's comment says exactly this). Same
+  picture, different bookkeeping.
+
+## Pressure: parity of scheme, differences of tuning and design
+
+TPT's `update_air` and Pyre's `Air.step` are the same staggered scheme:
+face flux from the pressure difference, cell pressure from the flux
+divergence, edge relaxation towards the boundary value, airtight faces
+against walls, pressure caps. Where they part:
+
+- **Coefficients**: TPT's AIR_TSTEPP/AIR_TSTEPV/AIR_PLOSS/AIR_VLOSS and its
+  3×3 Gaussian kernel plus semi-Lagrangian advection and vorticity
+  confinement (0.1) smooth the field; Pyre's face coupling (0.30/0.42, 0.92
+  damping) is crisper and carries no self-advection of the wind itself.
+  Blasts read like blasts in both; eddies persist longer in TPT.
+- **Pressure from heat**: Pyre books PV = nRT — warm gas presses on its lid
+  and lets go as it cools; TPT's pv never sees temperature (hv is separate).
+  A sealed hot room holds pressure in Pyre and not in TPT. Deliberate.
+- **Sources**: explosions, pumps, fans (a wall type Pyre does not have) and
+  the lava transmutation bands read or write pv in both, on their own scales
+  (TPT's reaches hundreds, Pyre's stops at ±12; the lava bands were mapped
+  in `9c2c04a`, the −200 platinum path is unreachable by construction).
+
+## Gravity: what Pyre has, what it deferred
+
+- **Present and parity**: weightless chambers, sealed gravWall cages with
+  zeroG interiors, switched stabilisers as field sources with hot-pulls /
+  cold-shoves signs, Gauss-Seidel potential solve with shield zones.
+- **Deferred with a reason**: radial and custom gravity are listed in the
+  settings UI but rejected by `normalizeSettings` — Pyre's engine assumes
+  "down is i + width" in movement, column load and liquid levels, so a field
+  that turns needs all three rewritten. That is engine work, not a rule.
+- **Not present**: fan walls (persistent forced air) — a wall type, and new
+  types are paused.
+
+## Still open, in the order worth doing
+
+1. **Radial gravity** — the engine rewrite above; the visible TPT mode that
+   Pyre lacks outright.
+2. **Solver ornaments** — wind self-advection, vorticity confinement, fan
+   walls: character, not behaviour; each would drift the golden hashes.
+3. **Per-element Gravity table** — replacing density buoyancy would be a
+   model swap for similar outcomes; not worth it.
+4. Everything else in the material gap list remains paused by decision.
