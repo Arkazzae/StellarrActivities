@@ -12,7 +12,7 @@ export const noDisplace = new Set<number>([M.gel]);
 const conductors = new Set<number>([M.metal, M.heater, M.brine, M.water, M.soda, M.iron, M.rust, M.filings, M.gold, M.lamp,
   M.tungsten, M.tungstenGrit, M.platinum, M.silicon, M.pSilicon, M.nSilicon, M.nobleGas,
   M.wire, M.photocell, M.forceEmitter, M.tempSensor, M.pressureSensor, M.mercury, M.tesc,
-  M.rubidium, M.liquidRubidium, M.ttan, M.inst, M.rsst]);
+  M.rubidium, M.liquidRubidium, M.ttan, M.inst, M.rsst, M.etrd]);
 // Materials an electric pulse lights up even though they are not conductors.
 // Not hydrogen: TPT's H2 (Flammable 0) takes fire only from a flame, plasma
 // or lava, so a pulse through wet wiring never sets off its bubbles.
@@ -80,6 +80,7 @@ export const diffusion = Float32Array.from(materials, (_, k) => {
     case M.plasma: return .3;
     case M.oilVapour: return .75;
     case M.gas: return .75;
+    case M.vrsg: return .75;
     case M.refrigGas: return 1.3;
     default: return 0;
   }
@@ -216,6 +217,7 @@ const acidVulnIds: number[] = [
   M.dcel, M.ignt, M.rubidium, M.liquidRubidium, M.polo, M.anar, M.stone, M.ttan,
   M.gas, M.glow, M.grav, M.conv, M.stor,
   M.hswc, M.inst, M.dlay, M.iszs, M.pvod, M.rpel, M.rsss, M.rsst,
+  M.wwld, M.etrd, M.virs, M.vrss, M.vrsg,
 ];
 const acidVulnValues = [
   1, 1, 1, 20, 5, 2, 1, 16, 20, 4,
@@ -240,6 +242,7 @@ const acidVulnValues = [
   1, 1, 1, 2, 0, 29, 1, 48,
   1, 2, 30, 1, 1,
   1, 1, 1, 1, 1, 1, 0, 50,
+  0, 1, 20, 1, 0,
 ];
 export const acidVuln = Uint16Array.from(materials, (_, k) => {
   const at = acidVulnIds.indexOf(k);
