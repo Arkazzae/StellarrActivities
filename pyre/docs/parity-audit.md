@@ -79,6 +79,11 @@ remains. Temperatures quoted in °C (TPT source is Kelvin: subtract 273.15).
 - `9f10ed8` — the ignition roll from a radius-2 flame family.
 - `9c2c04a` — the whole ore table under lava's heaviest pressure.
 - `84170ce` — gel stickiness.
+- Steam condensation gained its dew point: saturated steam (within eight
+  degrees of sub-boiling air) now rains out on its own, the way TPT's
+  temperature table rains WTRV without asking for a cold neighbour. Before,
+  Pyre's steam at 60 °C in 55 °C air sat in the room forever; TPT's condenses
+  on temperature alone below 97.85 °C.
 
 ## Mechanics: where the models differ, not the behaviours
 

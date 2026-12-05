@@ -176,6 +176,10 @@ rules[M.steam] = (w, i, t, p) => {
       const j = w.neighbour(i, side);
       if (j >= 0 && w.kind[j] && phase[w.kind[j]] !== 'gas' && w.temp[j] < boiling - 6) { rain = true; break; }
     }
+    // Dew point: steam that has cooled to within a hair of sub-boiling air is
+    // saturated and rains out on its own, the way TPT's temperature table
+    // rains it without asking for a cold neighbour to touch.
+    if (!rain && t < boiling - 6 && t - w.air.heat[w.air.map[i]] < 8) rain = true;
     // Rain gives back the pressure the boiling made.
     if (rain) w.waterLatent(i, M.water, boiling, WATER_BOIL, -1, -.6);
   }
