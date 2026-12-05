@@ -353,6 +353,7 @@ export class World {
     // Keep the gravity field's bookkeeping in step with every stroke.
     if (old === M.gravWall) { this.gravity.wallCount--; this.gravity.shieldDirty = true; }
     else if (old === M.gravPump && this.content[i]) this.gravity.pumpCount--;
+    if (old === M.gravityBomb && this.content[i]) this.gravity.pumpCount--;
     if (type === M.gravWall) { this.gravity.wallCount++; this.gravity.shieldDirty = true; }
     if (old === M.battery) this.batteryCount--;
     if (type === M.battery) this.batteryCount++;

@@ -101,4 +101,8 @@ export const EN: readonly (readonly [string, string])[] = [
   ['Soil', 'Humus: born from ash or dead yeast on damp sand. It soaks water like a sponge; seeds sprout on it without a droplet nearby. In winter it sheds ice from its pores, dry it smoulders above 320 °C, and melted in lava it sets as sterile gravel.'],
   ['Vine', 'Climbs over wood, diagonally and across gaps in a trellis too, and grows into water. Takes in CO₂ and gives off oxygen, like a plant. Brine beside it kills it.'],
   ['Oil vapour', 'Oil boils off into it above 60 °C. Highly flammable: a flame turns a whole cloud into a fireball, and above 300 °C with air it lights by itself. Cooled or pressed, it condenses back into oil.'],
+  ['TNT', 'Burns from 400 °C or from a flame, spark or plasma — and then the whole touching heap goes off as one blast: pressure, fire, smoke and carried sparks. TPT BANG.'],
+  ['Bomb', 'A powder that dies and detonates when anything it does not recognise touches it. A total-kill core, and a ring of spark shrapnel around it. TPT BOMB.'],
+  ['Gravity bomb', 'Sticks to anything, then pulls hard for a moment and shoves harder before it dies out. TPT GBMB.'],
+  ['Demolition material', 'A radius-25 blast shoves particles and air outward and shatters glass, quartz, wood and coal. TPT DMG.'],
 ];

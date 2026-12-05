@@ -25,6 +25,7 @@ export const M = {
   dust: 82, cement: 83, concrete: 84, lithium: 85, magnesium: 86, antiPowder: 87, uranium: 88,
   fusePowder: 89, firework: 90, spark: 91, yeast: 92, deadYeast: 93, freezePowder: 94, ash: 95,
   soil: 96, vine: 97, oilVapour: 98,
+  tnt: 99, bomb: 100, gravityBomb: 101, demolish: 102,
 } as const;
 export type Material = typeof M[keyof typeof M];
 export type Phase = 'empty' | 'powder' | 'liquid' | 'solid' | 'gas';
@@ -32,9 +33,9 @@ export type View = 'matter' | 'heat' | 'pressure' | 'flow' | 'gravity' | 'veloci
 export type BrushShape = 'circle' | 'square' | 'triangle' | 'ellipse';
 export type Tool = 'draw' | 'erase' | 'heat' | 'cool' | 'wind' | 'spark' | 'fill' | 'press' | 'vacuum' | 'mix' | 'grav';
 
-// The paintable palette the editor offers, grouped by family. The engine
-// knows 82 materials; every state except the empty vacuum and reaction-born
-// plasma must appear here exactly once.
+// The paintable palette the editor offers, grouped by family. Every state
+// except the empty vacuum and reaction-born plasma must appear here exactly
+// once.
 export const paletteGroups: readonly [string, readonly Material[]][] = [
   ['Sypkie', [M.sand, M.gravel, M.salt, M.dust, M.ash, M.antiPowder]],
   ['Ciecze', [M.water, M.oil, M.lava]],
@@ -48,6 +49,7 @@ export const paletteGroups: readonly [string, readonly Material[]][] = [
   ['Metale i optyka', [M.iron, M.rust, M.filings, M.gold, M.ntc, M.ptc, M.lamp, M.filter, M.photocell]],
   ['Hutnictwo', [M.tungsten, M.tungstenGrit, M.platinum, M.silicon, M.pSilicon, M.nSilicon, M.coal, M.crushedCoal, M.nobleGas, M.gunpowder, M.thermite, M.lithium, M.magnesium, M.uranium, M.fusePowder, M.firework]],
   ['Komponenty i pola', [M.gravWall, M.gravPump, M.pump, M.forceEmitter, M.tempSensor, M.pressureSensor, M.cloner, M.drain, M.piston, M.frame]],
+  ['Wybuchy', [M.tnt, M.bomb, M.gravityBomb, M.demolish]],
 ];
 
 interface Definition {
@@ -239,6 +241,14 @@ export const materials: Definition[] = [
     colors: ['#2f5a26', '#3d7231', '#4c8a3d', '#6aa853'], info: 'Pnie się po drewnie, także po skosie i przez przerwy w kratce, i wrasta w wodę. Pobiera CO₂ i wydziela tlen, jak roślina. Solanka obok je zabija.' },
   { name: 'Opary oleju', phase: 'gas', density: .9, conduct: .06, temperature: 70,
     colors: ['#6f7330', '#8c913d', '#aab04e', '#cdd36a'], info: 'Olej odparowuje w nie powyżej 60 °C. Bardzo łatwo palne: płomień zamienia całą chmurę w kulę ognia, a powyżej 300 °C z dostępem powietrza zapalają się same. Ochłodzone albo ściśnięte skraplają się z powrotem w olej.' },
+  { name: 'TNT', phase: 'solid', density: 5, conduct: .12, temperature: 20,
+    colors: ['#5e1f1f', '#832828', '#c05050', '#e08b8b'], info: 'Płonie od 400 °C albo od płomienia, iskry czy plazmy — a wtedy cała sąsiednia bryka wybucha razem: ciśnienie, ogień, dym i roznoszone iskry. TPT BANG.' },
+  { name: 'Bomba', phase: 'powder', density: 4, conduct: .08, temperature: 20,
+    colors: ['#6a5a2a', '#94803c', '#d9c06a', '#fff288'], info: 'Proch, który umiera i detonuje, gdy dotknie go cokolwiek nierozpoznawanego. Rdzeń zabija wszystko bez wyjątku, a pierścień wokół wysyła odłamki iskier. TPT BOMB.' },
+  { name: 'Bomba grawitacyjna', phase: 'powder', density: 4, conduct: 0, temperature: 20,
+    colors: ['#0a2a6a', '#1144bb', '#2a6ad9', '#7aa8f0'], info: 'Przykleja się do wszystkiego, potem na krótko przyciąga wszystko do siebie, a na koniec popycha mocniej, zanim zgaśnie. TPT GBMB.' },
+  { name: 'Materia wyburzeniowa', phase: 'powder', density: 4, conduct: .08, temperature: 20,
+    colors: ['#2a5a2a', '#4a8a4a', '#88ff88', '#d0ffd0'], info: 'Wyburzenie w czystej formie: wybuch o promieniu 25 komórek popycha cząstki i powietrze na zewnątrz i rozbija szkło, kwarc, drewno i węgiel. TPT DMG.' },
 ];
 
 // Bilingual surface: the Polish literals above become live getters that answer
