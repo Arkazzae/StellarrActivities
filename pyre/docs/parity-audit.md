@@ -135,6 +135,13 @@ against walls, pressure caps. Where they part:
    Pyre lacks outright.
 2. **Solver ornaments** — wind self-advection, vorticity confinement, fan
    walls: character, not behaviour; each would drift the golden hashes.
+   Advection was prototyped and reverted: TPT's semi-Lagrangian path checks a
+   binary block-air map, while Pyre's openness is a per-particle fraction, so
+   the prototype sipped pressure across partially open faces (the airtight
+   one-cell wall stopped being airtight) and changed sealed-vessel ringing.
+   Vorticity at TPT's 0.1 is an order of magnitude weaker than Pyre's 8%-a-step
+   face damping — ported as-is it is dead code. Both wait on a binary air-block
+   map (TPT's bmap_blockair) or a retuned damping.
 3. **Per-element Gravity table** — replacing density buoyancy would be a
    model swap for similar outcomes; not worth it.
 4. Everything else in the material gap list remains paused by decision.
