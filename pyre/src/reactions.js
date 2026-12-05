@@ -2226,6 +2226,160 @@ rules[M.rsst] = (w, i) => {
   }
 };
 
+// TPT's WireWorld wire: Conway's automaton on a line of solids. The state
+// lives in content — 0 wire, 1 head, 2 tail — and the source's cycle is
+// kept whole: a live krzem P beside the wire lights a head, the head fades
+// to a tail, the tail to wire, and a wire with one or two head neighbours
+// lights by itself, so the spark runs along the wire. The source reads its
+// neighbour counts from the previous generation held in tmp; Pyre's
+// per-cell sweep means a neighbour may already have moved this step, so
+// the count reads the head in content or in meltProduct — the generation
+// before — and the spark propagates in every sweep direction. The source's
+// NSCN discharge had no Pyre reading either, so the wire keeps its half of
+// the deal. The head burns bright and the tail dims, as the graphics do.
+rules[M.wwld] = (w, i) => {
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  const prev = w.content[i];
+  let next = 0, triggered = false;
+  for (let dy = -1; dy <= 1 && !triggered; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      if (w.kind[ny * W + nx] === M.pSilicon && w.chargeUntil[ny * W + nx] > w.tick) { triggered = true; break; }
+    }
+  }
+  if (triggered) next = 1;
+  else if (prev === 1) next = 2;
+  else if (prev === 2) next = 0;
+  else {
+    let heads = 0;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const j = ny * W + nx;
+        if (w.kind[j] === M.wwld && (w.content[j] === 1 || w.meltProduct[j] === 1)) heads++;
+      }
+    }
+    if (heads === 1 || heads === 2) next = 1;
+  }
+  w.meltProduct[i] = w.content[i];
+  w.content[i] = next;
+  w.shade[i] = next === 1 ? 255 : next === 2 ? 80 : w.shade[i];
+};
+
+// TPT's electrode: the conductor that arcs with electricity. A pulse on a
+// cooled electrode burns a plasma bridge to the nearest flammable thing —
+// the source searches the whole map diagonal, and Pyre does too — sparks
+// the target and counts twenty steps of cooldown. The source draws its
+// line as plain plasma; Pyre's plasma is born hotter than the source's, so
+// the bridge is capped at twelve cells and lit at the source's own arc
+// temperature, 3227 °C — "use sparingly" became arithmetic.
+rules[M.etrd] = (w, i) => {
+  if (w.chargeUntil[i] <= w.tick || w.life[i] > 0) return;
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  let best = -1, bestD = Infinity;
+  for (let j = 0; j < w.kind.length; j++) {
+    const k = w.kind[j];
+    if (!k || !FLAMMABLE[k]) continue;
+    const dx = (j % W) - x, dy = ((j / W) | 0) - y;
+    const d = dx * dx + dy * dy;
+    if (d < bestD) { bestD = d; best = j; }
+  }
+  if (best < 0) return;
+  const tx = best % W, ty = (best / W) | 0;
+  const steps = Math.max(Math.abs(tx - x), Math.abs(ty - y));
+  let drawn = 0;
+  for (let s = 1; s < steps && drawn < 12; s++) {
+    const lx = Math.round(x + (tx - x) * s / steps), ly = Math.round(y + (ty - y) * s / steps);
+    if (lx === x && ly === y) continue;
+    const j = ly * W + lx;
+    if (!w.kind[j]) { w.set(j, M.plasma, 3227); drawn++; }
+  }
+  w.set(best, M.spark);
+  w.life[i] = 20;
+};
+
+// TPT's virus: the plague in its three forms, one rule for all. The
+// liquid form is born at 72 °C, the solid below 31.85 and the gas above
+// 399.85, and the triangle's boundaries are the source's own transition
+// temperatures — 305 K and 673 K. Infection is the source's one roll a
+// step: when it passes, every eligible neighbour turns at once, in the
+// form its own temperature calls, remembering its original type in
+// content and inheriting the death counter in meltProduct; diamond and the
+// plague's own family are exempt, as PT_DMND is everywhere. The cure:
+// soap adds ten counted steps and may die doing it, a cured neighbour
+// carries the cure along, and the countdown returns each cell to what it
+// was — painted virus with nothing to return to dies cured, as the
+// source's NONE transition says. Plasma burns the plague on (10 + pv)
+// percent, the source's own roll. And the death: the born counter of 250,
+// spent one step in eight, kills the plague by itself after some two
+// thousand steps. The source's surround_space gate on the plasma branch
+// and the stickman lethality have no Pyre reading.
+const virusStep = (w       , i        , t        ) => {
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  if (w.latent[i] > 0) {
+    if (w.random() < .5) {
+      w.latent[i] -= 1;
+      if (w.latent[i] <= 0) { w.changeType(i, w.content[i]            , t); return; }
+    }
+    return;
+  }
+  const roll = w.random() < 1 / 8;
+  if (w.meltProduct[i] > 0 && roll) {
+    w.meltProduct[i] -= 1;
+    if (w.meltProduct[i] === 0) { w.set(i, M.empty); return; }
+  }
+  const kind = w.kind[i];
+  if (kind === M.virs) {
+    if (t < 31.85) { const timer = w.meltProduct[i]; w.changeType(i, M.vrss, t); w.meltProduct[i] = timer; return; }
+    if (t > 399.85) { const timer = w.meltProduct[i]; w.changeType(i, M.vrsg, t); w.meltProduct[i] = timer; return; }
+  } else if (kind === M.vrss) {
+    if (t > 31.85) { const timer = w.meltProduct[i]; w.changeType(i, M.virs, t); w.meltProduct[i] = timer; return; }
+  } else if (kind === M.vrsg) {
+    if (t < 399.85) { const timer = w.meltProduct[i]; w.changeType(i, M.virs, t); w.meltProduct[i] = timer; return; }
+  }
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      const k = w.kind[j];
+      if (!k) continue;
+      if (k === M.virs || k === M.vrss || k === M.vrsg) {
+        if (w.latent[j] > 0) {
+          w.latent[i] = w.latent[j] + 1 + Math.floor(w.random() * 3);
+          return;
+        }
+        continue;
+      }
+      if (k === M.soap) {
+        w.latent[i] += 10;
+        if (w.random() < 1 / 4) w.set(j, M.empty);
+        return;
+      }
+      if (k === M.plasma) {
+        const pv = w.air.pressure[w.air.map[i]];
+        if (w.random() < (10 + pv) / 100) { w.changeType(i, M.plasma, t); return; }
+        continue;
+      }
+      if (k === M.diamond || !roll) continue;
+      const original = k;
+      const timer = w.meltProduct[i] > 0 ? w.meltProduct[i] + 1 : 0;
+      const form = w.temp[j] < 31.85 ? M.vrss : w.temp[j] > 399.85 ? M.vrsg : M.virs;
+      w.changeType(j, form, w.temp[j]);
+      w.meltProduct[j] = timer;
+      w.content[j] = original;
+    }
+  }
+};
+rules[M.virs] = virusStep;
+rules[M.vrss] = virusStep;
+rules[M.vrsg] = virusStep;
+
 // TPT's mercury: the liquid metal whose volume changes with temperature.
 // Every drop carries a condensed-volume count; cold mercury holds more of it
 // (the source's maxtmp = 10000/(T+1) − 1 over kelvin) and soaks its

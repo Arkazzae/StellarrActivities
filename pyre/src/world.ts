@@ -407,6 +407,10 @@ export class World {
     this.chargeUntil[i] = 0;
     this.pulseFrom[i] = 0;
     this.content[i] = 0;
+    // The virus is born with its death counter at two hundred and fifty,
+    // the source's DefaultProperties.tmp4, spent one step in eight by the
+    // rule. Form changes carry the counter through in the rule itself.
+    if (type === M.virs || type === M.vrss || type === M.vrsg) this.meltProduct[i] = 250;
     // The dispenser, the drain and both pumps are laboratory fixtures:
     // painted by hand they work straight away (TPT's PUMP and GPMP start
     // with life 10), and only nSilicon ever shuts them down.
