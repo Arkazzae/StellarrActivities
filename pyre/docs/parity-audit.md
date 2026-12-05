@@ -196,17 +196,31 @@ lands, so it stays open there.
 - **Present and parity**: weightless chambers, sealed gravWall cages with
   zeroG interiors, switched stabilisers as field sources with hot-pulls /
   cold-shoves signs, Gauss-Seidel potential solve with shield zones.
-- **Deferred with a reason**: radial and custom gravity are listed in the
-  settings UI but rejected by `normalizeSettings` — Pyre's engine assumes
-  "down is i + width" in movement, column load and liquid levels, so a field
-  that turns needs all three rewritten. That is engine work, not a rule.
+- **Radial — in, first phase**: TPT's GRAV_RADIAL aims its field at the
+  world's centre (`GetGravityField`, XCNTR/YCNTR), per-element Gravity
+  carrying the strength and the Newtonian wall field on top. Pyre accepts
+  'radial' now: weight, ember fall and gas buoyancy project onto the unit
+  vector towards the centre — powders stream in, antipowder streams out,
+  light gas flees — and the vertical-only machinery stands down (columnLoad
+  zeroes, the liquid levels idle). In the default mode the projection is the
+  identity and every term is bit-for-bit what it was; the golden hashes do
+  not move. What the first phase does not do yet is *shape*: the contact
+  phase still settles along the vertical axis, so a mass collects as a lens
+  at the centre's height rather than a round planet.
+- **Deferred with a reason**: custom gravity is still rejected by
+  `normalizeSettings` — it needs the same rewrite as radial's shaping phase
+  (2D settling, perpendicular spreading, field-aware column load), which is
+  engine work, not a rule.
 - **Not present**: fan walls (persistent forced air) — a wall type, and new
   types are paused.
 
 ## Still open, in the order worth doing
 
-1. **Radial gravity** — the engine rewrite above; the visible TPT mode that
-   Pyre lacks outright.
+1. **Radial gravity, shaping phase** — the mode is in and converges; the
+   contact phase still settles vertically, so masses form lenses at the
+   centre's height instead of round planets. 2D settling along the field,
+   perpendicular spreading and a field-aware load are the open piece — and
+   custom gravity rides on the same rewrite.
 2. **Solver ornaments** — wind self-advection, vorticity confinement, fan
    walls: character, not behaviour; each would drift the golden hashes.
    Advection was prototyped and reverted: TPT's semi-Lagrangian path checks a

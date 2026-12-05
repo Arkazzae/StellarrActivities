@@ -117,6 +117,7 @@ export const pl = {
     down: 'Pionowa', downHint: 'Wszystko spada w dół komory.',
     none: 'Brak', noneHint: 'Nieważkość: ziarna i ciecze zostają tam, gdzie je postawisz.',
     radial: 'Radialna',
+    radialHint: 'Wszystko spada do środka komory: masa zbija się tam w kopiec, a gaz ucieka na zewnątrz.',
     custom: 'Własna', customHint: 'Jeszcze niedostępna: ruch i poziom cieczy zakładają dziś, że dół to dół komory.',
     vacuum: 'Próżnia', vacuumHint: 'Cząstka, która wyjdzie poza komorę, znika, a brzegi wypuszczają ciśnienie i ciepło.',
     wall: 'Ściana', wallHint: 'Cząstki zatrzymują się na brzegu komory.',

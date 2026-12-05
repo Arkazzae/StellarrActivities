@@ -182,3 +182,70 @@ test('a gravPump outside a closed gravWall cage never reaches into the cage', ()
   assert.equal(restored.gravity.pumpCount, 1, 'the loaded pump is live again');
   assert.equal(restored.gravity.zeroG[grain], 1, 'the loaded cage shields again');
 });
+
+// --- Radial gravity: TPT's GRAV_RADIAL aims the field at the world's centre.
+
+const sealed = (w: World) => {
+  for (let x = 0; x < w.width; x++) { w.set(x, M.wall); w.set((w.height - 1) * w.width + x, M.wall); }
+  for (let y = 0; y < w.height; y++) { w.set(y * w.width, M.wall); w.set(y * w.width + w.width - 1, M.wall); }
+};
+const meanDist = (w: World, mat: Material) => {
+  let s = 0, n = 0;
+  for (let i = 0; i < w.kind.length; i++) if (w.kind[i] === mat) {
+    const x = i % w.width - w.width / 2 + .5, y = ((i / w.width) | 0) - w.height / 2 + .5;
+    s += Math.hypot(x, y); n++;
+  }
+  return n ? s / n : 0;
+};
+
+test('radial gravity pulls powder in from every side towards the centre', () => {
+  const w = new World(41, 41);
+  w.configure({ gravity: 'radial' });
+  sealed(w);
+  for (let y = 2; y < 8; y++) for (let x = 2; x < 9; x++) w.set(y * 41 + x, M.sand);
+  for (let y = 15; y < 25; y++) for (let x = 33; x < 39; x++) w.set(y * 41 + x, M.sand);
+  const before = meanDist(w, M.sand);
+  advance(w, 250);
+  const after = meanDist(w, M.sand);
+  assert.ok(after < before * .6, `the sand converged on the centre (${before.toFixed(1)} → ${after.toFixed(1)})`);
+  let heart = 0;
+  for (let i = 0; i < w.kind.length; i++) if (w.kind[i] === M.sand) {
+    const x = i % 41 - 20.5, y = ((i / 41) | 0) - 20.5;
+    if (Math.hypot(x, y) < 6) heart++;
+  }
+  assert.ok(heart > 10, `and it piled up near the heart of the chamber (${heart} grains)`);
+});
+
+test('radial gravity drives light gas out of the centre', () => {
+  const w = new World(41, 41);
+  w.configure({ gravity: 'radial' });
+  sealed(w);
+  place(w, M.hydrogen, 20, 20);
+  place(w, M.hydrogen, 21, 20);
+  const before = meanDist(w, M.hydrogen);
+  advance(w, 100);
+  const after = meanDist(w, M.hydrogen);
+  assert.ok(after > before + 10, `the hydrogen fled outwards (${before.toFixed(1)} → ${after.toFixed(1)})`);
+});
+
+test('radial gravity stands the vertical column load down', () => {
+  const w = new World(12, 20);
+  w.configure({ gravity: 'radial' });
+  sealed(w);
+  for (let y = 8; y < 19; y++) for (let x = 1; x < 11; x++) w.set(y * 12 + x, M.water);
+  advance(w, 30);
+  let load = 0;
+  for (let i = 0; i < w.columnLoad.length; i++) load = Math.max(load, Math.abs(w.columnLoad[i]));
+  assert.strictEqual(load, 0, 'no vertical head is carried under radial gravity');
+});
+
+test('a sealed cage stays weightless under radial gravity', () => {
+  const w = new World(32, 32);
+  w.configure({ gravity: 'radial' });
+  cage(w, 10, 10, 20, 20);
+  const grain = place(w, M.sand, 15, 15);
+  advance(w, 60);
+  assert.equal(w.kind[grain], M.sand, 'the caged grain does not fall towards the centre');
+  assert.equal(grain % 32, 15);
+  assert.equal((grain / 32) | 0, 15);
+});
