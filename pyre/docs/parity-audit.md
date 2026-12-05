@@ -213,19 +213,22 @@ lands, so it stays open there.
   the sweep still runs bottom-up, the air solver's convection and lift stay
   vertical, no radial hydrostatic head is modelled, and only the contact
   phase swaps densities — the flight pass keeps its vertical rule.
-- **Deferred with a reason**: custom gravity is still rejected by
-  `normalizeSettings`. The shaping machinery it needed now exists (a uniform
-  hand-set field would feed the same settling axis); what is missing is its
-  own wiring and a direction control in the settings, so it waits.
+- **Custom — in**: TPT's GRAV_CUSTOM is a raw (customGravityX, customGravityY)
+  pair its Lua alone can set, multiplied into every particle's gravity. Pyre
+  takes the same vector through `SimSettings.customGravity`, normalises it
+  onto the settling axis radial already drives — the contact phase, the
+  density rule and the spread all follow it — and gives it what TPT never
+  did: a compass dial in the settings panel, eight directions with
+  weightlessness at the centre. The zero vector holds everything weightless
+  while the air still carries it, the vertical machinery stands down for it
+  exactly as for radial, and the default mode remains bit-for-bit itself:
+  the golden hashes never moved.
 - **Not present**: fan walls (persistent forced air) — a wall type, and new
   types are paused.
 
 ## Still open, in the order worth doing
 
-1. **Custom gravity** — radial's settling machinery is the piece it needed
-   and it is in; custom waits on its own wiring (a uniform field vector)
-   and a direction control in the settings.
-2. **Solver ornaments** — wind self-advection, vorticity confinement, fan
+1. **Solver ornaments** — wind self-advection, vorticity confinement, fan
    walls: character, not behaviour; each would drift the golden hashes.
    Advection was prototyped and reverted: TPT's semi-Lagrangian path checks a
    binary block-air map, while Pyre's openness is a per-particle fraction, so
@@ -234,6 +237,6 @@ lands, so it stays open there.
    Vorticity at TPT's 0.1 is an order of magnitude weaker than Pyre's 8%-a-step
    face damping — ported as-is it is dead code. Both wait on a binary air-block
    map (TPT's bmap_blockair) or a retuned damping.
-3. **Per-element Gravity table** — replacing density buoyancy would be a
+2. **Per-element Gravity table** — replacing density buoyancy would be a
    model swap for similar outcomes; not worth it.
-4. Everything else in the material gap list remains paused by decision.
+3. Everything else in the material gap list remains paused by decision.

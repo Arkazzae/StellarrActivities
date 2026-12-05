@@ -365,6 +365,8 @@ dialog::backdrop{background:#08080aad}
 .set-edges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .set-edges button{height:auto;flex-direction:column;gap:8px;padding:10px 6px 8px;border-radius:9px;border:1px solid #26272a;background:var(--well);color:var(--muted);font-size:12.5px}
 .set-edges button[aria-checked=true]{border-color:var(--select-line);background:var(--select);color:var(--bright)}
+.set-dir button{padding:13px 0;gap:0}
+.set-dir button svg{display:block;margin:0 auto}
 .set-slider{display:flex;align-items:center;gap:12px}
 .set-slider input{flex:1;accent-color:#d6d5cf}
 .set-slider output{min-width:64px;text-align:right;color:var(--bright)}

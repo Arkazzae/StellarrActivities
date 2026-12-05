@@ -19,22 +19,30 @@ import { MAX_TEMPERATURE, MIN_TEMPERATURE } from './temperature.js';
                   
                                                                           
                 
+     
+                                                                          
+                                                                          
+                                                                           
+                          
+     
+                                  
  
 
 export const DEFAULT_SETTINGS                        = Object.freeze({
   gravity: 'down', edges: 'wall', air: 'on', ambient: 20, tempo: 1,
+  customGravity: [0, 1]                    ,
 });
 
-// Radial gravity is in: its "down" is a unit vector towards the world's
-// centre, projected onto weight, ember fall and gas buoyancy, with the
-// vertical-only machinery (column load, liquid levels) standing down. Custom
-// gravity and the looping edge still need the engine to stop assuming that
-// "down" is i + width everywhere (movement, contact phase), so they are
-// listed for the UI but not accepted yet.
+// Radial and custom gravity are in: their "down" is a direction — towards
+// the world's centre for radial, a set vector for custom — projected onto
+// weight, ember fall and gas buoyancy, with the vertical-only machinery
+// (column load, liquid levels) standing down while either rules. The looping
+// edge still needs the engine to stop assuming that "down" is i + width
+// everywhere, so it is listed for the UI but not accepted yet.
 export const GRAVITY_MODES                         = ['down', 'off', 'radial', 'custom'];
 export const EDGE_MODES                      = ['wall', 'void', 'loop'];
 export const AIR_MODES                     = ['on', 'no-pressure', 'no-velocity', 'off', 'frozen'];
-export const SUPPORTED_GRAVITY                         = ['down', 'off', 'radial'];
+export const SUPPORTED_GRAVITY                         = ['down', 'off', 'radial', 'custom'];
 export const SUPPORTED_EDGES                      = ['wall', 'void'];
 export const TEMPOS                    = [.25, .5, 1, 2, 4];
 export const AMBIENT_RANGE                            = [-50, 200];
@@ -46,6 +54,11 @@ const pick =    (value         , allowed              , fallback   ) =>
 export function normalizeSettings(next                                                , current              = DEFAULT_SETTINGS)              {
   const ambient = Number(next.ambient);
   const tempo = Number(next.tempo);
+  const cg = (next                        ).customGravity;
+  const customGravity                   = Array.isArray(cg) && cg.length === 2 &&
+    Number.isFinite(Number(cg[0])) && Number.isFinite(Number(cg[1]))
+    ? [Number(cg[0]), Number(cg[1])]
+    : current.customGravity;
   return {
     gravity: pick(next.gravity, SUPPORTED_GRAVITY, current.gravity),
     edges: pick(next.edges, SUPPORTED_EDGES, current.edges),
@@ -54,11 +67,13 @@ export function normalizeSettings(next                                          
       ? Math.max(Math.max(MIN_TEMPERATURE, AMBIENT_RANGE[0]), Math.min(Math.min(MAX_TEMPERATURE, AMBIENT_RANGE[1]), ambient))
       : current.ambient,
     tempo: pick(tempo, TEMPOS, current.tempo),
+    customGravity,
   };
 }
 
 export const sameSettings = (a             , b             ) =>
-  a.gravity === b.gravity && a.edges === b.edges && a.air === b.air && a.ambient === b.ambient && a.tempo === b.tempo;
+  a.gravity === b.gravity && a.edges === b.edges && a.air === b.air && a.ambient === b.ambient && a.tempo === b.tempo &&
+  a.customGravity[0] === b.customGravity[0] && a.customGravity[1] === b.customGravity[1];
 
 /** One step faster (dir 1) or slower (dir −1) through TEMPOS, held at both ends. */
 export function shiftTempo(tempo        , dir        ) {

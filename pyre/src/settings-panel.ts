@@ -92,6 +92,35 @@ export function initSettingsPanel(panel: HTMLElement, hooks: SettingsHooks) {
   };
 
   segments('gravity', s.settings.gravity, GRAVITY(), v => SUPPORTED_GRAVITY.includes(v), v => hooks.apply({ gravity: v }));
+  // The custom gravity dial: a compass of eight directions with weightless
+  // at its centre, shown while the custom mode rules. TPT's custom gravity
+  // is a raw pair only its Lua can set; a dial is the better half of that.
+  {
+    const control = section('gravityDir', s.settings.gravityDir);
+    const group = document.createElement('div');
+    group.className = 'set-edges set-dir';
+    group.setAttribute('role', 'radiogroup');
+    group.setAttribute('aria-label', s.settings.gravityDir);
+    const DIRS: [number, number, number, string][] = [
+      [-1, -1, 315, '↖'], [0, -1, 0, '↑'], [1, -1, 45, '↗'],
+      [-1, 0, 270, '←'], [0, 0, -1, '◦'], [1, 0, 90, '→'],
+      [-1, 1, 225, '↙'], [0, 1, 180, '↓'], [1, 1, 135, '↘'],
+    ];
+    for (const [gx, gy, rot, glyph] of DIRS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('role', 'radio');
+      b.dataset.value = `${gx},${gy}`;
+      b.title = s.settings.gravityDirHint;
+      b.setAttribute('aria-label', glyph);
+      b.innerHTML = rot < 0
+        ? '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="2.6" fill="currentColor"/></svg>'
+        : `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="rotate(${rot} 12 12)"><path d="M12 19V5M6 11l6-6 6 6"/></g></svg>`;
+      b.onclick = () => { if (hooks.lockedBy() === null) hooks.apply({ customGravity: [gx, gy] }); };
+      group.append(b);
+    }
+    control.append(group);
+  }
   {
     const control = section('edges', s.settings.edges);
     const group = document.createElement('div');
@@ -154,6 +183,12 @@ export function initSettingsPanel(panel: HTMLElement, hooks: SettingsHooks) {
     if (locked) lockNote.querySelector('span')!.textContent = s.settings.hostEdits(locked);
     const find = <T>(list: Option<T>[], v: T) => list.find(o => o[0] === v)!;
     mark('gravity', sim.gravity, sim.gravity !== DEFAULT_SETTINGS.gravity, find(GRAVITY(), sim.gravity)[2]);
+    // The compass only lives while the custom mode rules, and only counts
+    // towards "changed" when it actually departs from the default vector.
+    const dirChanged = sim.gravity === 'custom' &&
+      (sim.customGravity[0] !== DEFAULT_SETTINGS.customGravity[0] || sim.customGravity[1] !== DEFAULT_SETTINGS.customGravity[1]);
+    sections.get('gravityDir')!.hidden = sim.gravity !== 'custom';
+    mark('gravityDir', `${sim.customGravity[0]},${sim.customGravity[1]}`, dirChanged, s.settings.gravityDirHint);
     mark('edges', sim.edges, sim.edges !== DEFAULT_SETTINGS.edges, find(EDGES(), sim.edges)[2]);
     mark('air', sim.air, sim.air !== DEFAULT_SETTINGS.air, find(AIR(), sim.air)[2]);
     mark('tempo', String(sim.tempo), sim.tempo !== DEFAULT_SETTINGS.tempo, find(TEMPO(), sim.tempo)?.[2] ?? '');
@@ -166,7 +201,7 @@ export function initSettingsPanel(panel: HTMLElement, hooks: SettingsHooks) {
     ambient.querySelector<HTMLElement>('.set-hint')!.textContent =
       s.settings.ambientHint(formatTemperature(DEFAULT_SETTINGS.ambient));
     const changed = (['gravity', 'edges', 'air', 'ambient', 'tempo'] as const).filter(k => sim[k] !== DEFAULT_SETTINGS[k]).length +
-      Number(hooks.unit() !== 'C');
+      Number(hooks.unit() !== 'C') + Number(dirChanged);
     footer.textContent = changed ? s.settings.changed(changed, settingsWord(changed)) : s.settings.allDefault;
     reset.setAttribute('aria-disabled', String(!changed || !!locked));
   }

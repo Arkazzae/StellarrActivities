@@ -174,6 +174,13 @@ export class World {
   // Radial gravity mode: every free particle's weight aims at the world's
   // centre, TPT's GRAV_RADIAL. Set by configure() from the settings.
           radial = false;
+  // Tilted gravity: radial, or custom — TPT's GRAV_CUSTOM, a uniform
+  // vector the source sets from Lua alone and Pyre's settings panel sets
+  // with a dial. While it rules, "down" is not the cell below, so the
+  // vertical-only machinery (column load, liquid levels) stands down.
+          tilted = false;
+          customX = 0;
+          customY = 0;
           voidEdges = false;
   /**
    * Linked chambers: a side edge that is a passage to a neighbour. A particle
@@ -295,6 +302,9 @@ export class World {
     if (wasFrozen && s.air !== 'frozen') this.air.thermalFlux.fill(0);
     this.weightless = s.gravity === 'off';
     this.radial = s.gravity === 'radial';
+    this.tilted = this.radial || s.gravity === 'custom';
+    this.customX = s.customGravity[0];
+    this.customY = s.customGravity[1];
     this.voidEdges = s.edges === 'void';
     this.air.ambient = s.ambient;
     this.air.buoyancy = this.weightless ? 0 : 1;
@@ -706,28 +716,36 @@ export class World {
     const anti = type === M.antiPowder ? -1 : 1;
     const fieldX = this.gravity.gx[a] * anti;
     const fieldY = this.gravity.gy[a] * anti;
-    // Radial gravity, TPT's GRAV_RADIAL: the field aims at the world's
-    // centre (its GetGravityField's XCNTR/YCNTR), so this step's "down" is
-    // a unit vector instead of the cell below. Weight, ember fall and gas
-    // buoyancy project onto it; the vertical-only machinery — column load,
-    // liquid levels — stands down while it rules. In the default mode the
-    // projection is the identity (fxn 0, fyn 1) and every term below is
-    // bit-for-bit what it always was.
+    // Radial gravity, TPT's GRAV_RADIAL, or custom gravity, TPT's
+    // GRAV_CUSTOM: the field is a direction — towards the world's centre
+    // (its GetGravityField's XCNTR/YCNTR) for radial, the set vector for
+    // custom — so this step's "down" is a unit vector instead of the cell
+    // below. Weight, ember fall and gas buoyancy project onto it; the
+    // vertical-only machinery — column load, liquid levels — stands down
+    // while it rules. In the default mode the projection is the identity
+    // (fxn 0, fyn 1) and every term below is bit-for-bit what it always was.
     let fxn = 0, fyn = 1;
     if (this.radial) {
       const cdx = w * .5 - x, cdy = this.height * .5 - y;
       const dist = Math.hypot(cdx, cdy);
       if (dist > .01) { fxn = cdx / dist; fyn = cdy / dist; }
       else { fxn = 0; fyn = 0; }
+    } else if (this.tilted) {
+      // TPT's raw pair, normalised to a direction; a zero vector holds
+      // everything weightless while the air still carries it.
+      const d = Math.hypot(this.customX, this.customY);
+      if (d > 1e-9) { fxn = this.customX / d; fyn = this.customY / d; }
+      else { fxn = 0; fyn = 0; }
     }
     // The settling axis: the dominant cell step of the field the particle
-    // falls along. Powders and liquids fall in towards the centre,
-    // antipowder falls out, and a gas floats out when it is lighter than the
-    // air (or submerged) and sinks when it is heavier. At the exact centre,
-    // in a zeroG cage, or in the default mode this stays 0/0 and the velocity
-    // rule below takes over exactly as it always did.
+    // falls along. Powders and liquids fall with it, antipowder against it,
+    // and a gas floats out when it is lighter than the air (or submerged)
+    // and sinks when it is heavier. At the exact centre of a radial field,
+    // on a zero custom vector, in a zeroG cage, or in the default mode this
+    // stays 0/0 and the velocity rule below takes over exactly as it always
+    // did.
     let sgx = 0, sgy = 0, sSink = 1;
-    if (this.radial && !weightless && (fxn || fyn)) {
+    if (this.tilted && !weightless && (fxn || fyn)) {
       let s = anti;
       if (gas) {
         const l = density[type] * 273 / Math.max(40, this.temp[i] + 273);
@@ -747,7 +765,7 @@ export class World {
     // Under radial gravity the resting face is the one away from the
     // settling axis — the side the wind and the drag read.
     let restFace = -1;
-    if (this.radial && (sgx || sgy)) {
+    if (this.tilted && (sgx || sgy)) {
       const ex = x - sgx, ey = y - sgy;
       if (ex >= 0 && ex < w && ey >= 0 && ey < this.height) restFace = ey * w + ex;
     }
@@ -903,7 +921,7 @@ export class World {
     // Under radial gravity the cell that matters is the one the settling
     // axis points at; in the default mode it is the one the velocity does.
     let rest = -1;
-    if (this.radial && (sgx || sgy)) {
+    if (this.tilted && (sgx || sgy)) {
       const rx = x + sgx, ry = y + sgy;
       if (rx >= 0 && rx < w && ry >= 0 && ry < this.height) rest = ry * w + rx;
     } else {
@@ -915,6 +933,10 @@ export class World {
     // The gravity-driven slide below would otherwise drag it cell by cell
     // down to the floor even with zero velocity.
     if (weightless && Math.abs(this.fall[i]) < 1) return;
+    // A custom vector of zero holds everything weightless while the air
+    // still carries it: a slow particle has no field to settle along and
+    // simply stays, exactly as the weightless chamber keeps its grain.
+    if (this.tilted && !(fxn || fyn) && Math.abs(this.fall[i]) < 1) return;
     // Contact phase: density swaps, buoyancy and spreading. The flight above
     // already consumed the empty-space travel, so multi-cell jumps stay at 1
     // once the free-flight pass has run. The step runs along the settling
@@ -922,11 +944,11 @@ export class World {
     // particle) in the default mode.
     let dx = 0;
     let dy = this.fall[i] < 0 ? -1 : 1;
-    if (this.radial && (sgx || sgy)) { dx = sgx; dy = sgy; }
+    if (this.tilted && (sgx || sgy)) { dx = sgx; dy = sgy; }
     // Under radial gravity "down" is the settling axis, so the density rule
     // asks whether the move sinks or rises in that frame; in the default
     // mode it reads the grid step exactly as it always did.
-    const sink = this.radial && (sgx || sgy) ? sSink : dy;
+    const sink = this.tilted && (sgx || sgy) ? sSink : dy;
     const nextX = x + dx;
     const nextY = y + dy;
     if (this.voidEdges && (nextY < 0 || nextY >= this.height || nextX < 0 || nextX >= w)) { this.set(i, M.empty); return; }
@@ -949,7 +971,7 @@ export class World {
       // Empty-space travel past this cell already happened in free flight.
       // A cell waiting for its queued flame is not anyone's to swap away.
       if (this.canMove(i, below, sink) && !this.holdsKindled(below) && (!flew || belowKind)) {
-        const distance = gas || flew || this.radial ? 1 : Math.max(1, Math.floor(Math.abs(this.fall[i])));
+        const distance = gas || flew || this.tilted ? 1 : Math.max(1, Math.floor(Math.abs(this.fall[i])));
         let target = below;
         // Only cross empty cells. A density swap must involve direct neighbours.
         if (!this.kind[below]) {
@@ -1025,7 +1047,7 @@ export class World {
         // The target keeps its place only while the settling side still
         // holds it — a liquid never spreads out over a hole it would fall
         // into. In the default mode that side is straight below, as always.
-        if (!this.radial) {
+        if (!this.tilted) {
           if (nextY >= 0 && nextY < this.height && !this.kind[cell + dy * w]) break;
         } else {
           const tx = cx + dx, ty = cy + dy;
@@ -2039,7 +2061,7 @@ export class World {
         // In free fall a liquid column carries no weight at all. Radial
         // gravity has no vertical head to carry: the load stands down and
         // everything that reads it sees a zero column.
-        if (!this.radial && y > 0 && phase[kind[i]] !== 'gas' && !this.weightless && !this.gravity.zeroG[i]) {
+        if (!this.tilted && y > 0 && phase[kind[i]] !== 'gas' && !this.weightless && !this.gravity.zeroG[i]) {
           const above = i - w, k = kind[above];
           if ((phase[k] === 'liquid' || phase[k] === 'powder' || k === M.pressedPaste) && this.fall[above] < 1) {
             this.columnLoad[i] = Math.min(8, this.columnLoad[above] + density[k] * .0035);
@@ -2051,7 +2073,7 @@ export class World {
               this.columnLoad[i] = Math.min(8, this.columnLoad[above] + density[ks] * .0035);
           }
         }
-        if (balance && !this.radial && !this.weightless && !this.gravity.zeroG[i] && (WATER_LIKE[kind[i]] === 1 || kind[i] === M.oil)) {
+        if (balance && !this.tilted && !this.weightless && !this.gravity.zeroG[i] && (WATER_LIKE[kind[i]] === 1 || kind[i] === M.oil)) {
           const over = y > 0 ? kind[i - w] : 0;
           if (!over || (phase[over] !== 'solid' && density[over] < density[kind[i]])) {
             if (this.random() * ++surfaces < 1) surface = i;
