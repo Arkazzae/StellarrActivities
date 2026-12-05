@@ -204,6 +204,43 @@ scale with proportionally mapped thresholds.
   the 195 menu elements — driven by a bespoke global pass in Simulation.cpp
   over its own 9×9 rule table, with a partner (LOLZ) Pyre does not know;
   porting it would be porting a private physics, not a menu material.
+- The third gap batch, eight materials: HSWC, INST, DLAY, ISZS, PVOD,
+  RPEL, RSSS and RSST are in. HSWC is the heat switch: the state lives in
+  content — a live krzem P within two turns the switch and its whole
+  cluster on, krzem N off — and the insulation itself is wired into
+  conductivityAt, where TPT's IsHeatInsulator lists a life that is not 10
+  among the insulators; off is a perfect insulator, on conducts like the
+  source's 251. INST is the honest port of a conductor Pyre's pulse system
+  already makes instant: the material plus the conductor table, its
+  charge-and-take semantics living in the krzem gates. DLAY is the
+  temperature-delayed relay: a live krzem P arms the counter with the
+  probe's own degrees, floored at one exactly as the source floors its
+  temperature, the age clock spends it down, and a live krzem N beside it
+  takes the pulse in the one moment the source's oldl == 1 allows; it joins
+  the sensors as a one-way source, and the source's chain synchronisation
+  between delays was pulse wiring Pyre's wires do themselves. ISZS is the
+  frozen isotope that decays into light under suction — one step in two
+  hundred times (−4·pv)/1000, the family's consolidated roll — and Pyre has
+  no photon particle, so exactly as its liquid cousin already does, the
+  flash is plasma; warmed past 26.85 °C it melts back into isotopZ through
+  its own rule, the melting table sending it to lava instead. PVOD is the
+  powered void: krzem P turns it and its cluster on, and the active void
+  eats every unstuck neighbour within radius one — the source eats the
+  particles that fly into it, the grid eats whatever it touches. The bug
+  the test caught is recorded in the rule: the silicon verdict has to be
+  collected, not returned on, or the eat never runs in the step that turns
+  the void on. RPEL is the temperature field: eleven random cells within
+  radius ten a step, every unstuck particle gaining (temp)/10 on each axis,
+  pushed when warm and pulled when cold, the source's sparse sampling kept
+  as-is and the ctype filter left to the brush that does not carry values.
+  The resist pair closes the loop: RSSS blocks pressure like any sealed
+  solid, insulates electricity (no conductor-table entry) and a neutron
+  liquefies it into RSST and is spent doing it, in the neutron's own rule;
+  RSST conducts, carries PROP_PHOTPASS into the optics table, and a spark
+  destroys it as the source says — while the photon-solidification road
+  waits for photons Pyre does not have. And GLOW's finished chemistry
+  arrives with the pair: gel turned the glow into resist at last, so the
+  glow's rule now runs both halves.
 - The second gap batch, five materials: GAS, GLOW, GRAV, CONV and STOR
   are in. GAS is the quick-spreading flammable at the oil vapour's own 600:
   pressure past 3 — the source's 6.0 halved — liquefies it into oil, and
@@ -595,15 +632,13 @@ lands, so it stays open there.
    Newtonian-gravity trio (BHOL, GRVT, WHOL — they want a gravity mode
    Pyre does not have, like the fan walls) and the stickmen NPCs (STKM,
    STK2, FIGH — "don't kill him" easter eggs outside the sandbox). The
-   portable remainder, in rough order of easiness: HSWC, INST, DLAY, ISZS,
-   the PRTI/PRTO/WIFI portal-and-wireless trio, PVOD, RPEL, RSSS, RSST,
-   EMP, ETRD, TRON, WWLD, INVS and VIRS should Pyre ever grow a virus
-   concept. PROT is deferred with the energy cluster: its update reaches
-   into sparks, deuterium implosions, powered crystals and exotic matter,
-   and wants a stage of its own. BASE waits for its own stage too, tangled
-   in the BOYL and breakable-metal ecosystem; VENT is the renamed white
-   hole and joins the gravity trio's skip. Covered by equivalents and
-   mappings:
+   portable remainder: the PRTI/PRTO/WIFI portal-and-wireless trio, EMP,
+   ETRD, TRON, WWLD, INVS and VIRS should Pyre ever grow a virus concept.
+   PROT is deferred with the energy cluster: its update reaches into
+   sparks, deuterium implosions, powered crystals and exotic matter, and
+   wants a stage of its own. BASE waits for its own stage too, tangled in
+   the BOYL and breakable-metal ecosystem; VENT is the renamed white hole
+   and joins the gravity trio's skip. Covered by equivalents and mappings:
    BCOL by crushedCoal, PSCN/NSCN by krzem P/N, NTCT/PTCT by the
    thermistors, BGLA by shards, VOID by the drain, NICE by solid
    nitrogen, PQRT by quartz dust, BUBW by carbonated water, CLST by clay
