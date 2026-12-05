@@ -79,6 +79,9 @@ alloy([M.lithium], ['#6f737e', '#9a9eaa', '#c4c7d0', '#eceef2']);
  * One frame's worth of line segments: positions in chamber cells, a width in
  * cells and a linear-RGBA colour. Preallocated; a full redraw never allocates.
  */
+/** One arrow batch as it left collectOverlay, for crossing threads whole. */
+                                                                                                       
+
 export class Overlay {
            capacity        ;
   /** Per segment: x0, y0, x1, y1 in chamber cells, then its width. */

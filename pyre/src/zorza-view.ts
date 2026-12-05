@@ -9,7 +9,7 @@
 // panning the sheet, so cells stay crisp squares at every scale.
 import { createEngine2D, type Camera2D, type Engine2D, type Scene2D, type Texture2D } from 'zorzajs/2d';
 import type { View } from './materials.ts';
-import { bandColor, collectOverlay, Overlay, Raster } from './raster.ts';
+import { bandColor, collectOverlay, Overlay, Raster, type OverlayData } from './raster.ts';
 import type { World } from './world.ts';
 
 /** Worst case: an arrow every 2 air cells, two segments each, plus the band. */
@@ -102,6 +102,24 @@ export class ZorzaView {
     this.engine.writeTexture(this.texture, this.raster.bytes);
     this.overlay.clear();
     collectOverlay(world, view, this.overlay);
+    this.present();
+  }
+
+  /**
+   * Worker mode: present a frame the chamber host painted, arrows included.
+   * The bytes are copied into the view's own raster, so the frame mirror,
+   * exports and the minimap keep working off the presented frame alone.
+   */
+  presentBytes(b: Uint8ClampedArray, ov?: OverlayData) {
+    this.raster.bytes.set(b);
+    this.engine.writeTexture(this.texture, this.raster.bytes);
+    this.overlay.clear();
+    if (ov) {
+      for (let n = 0; n < ov.n; n++) {
+        this.overlay.add(ov.seg[n * 4], ov.seg[n * 4 + 1], ov.seg[n * 4 + 2], ov.seg[n * 4 + 3],
+          ov.widths[n], ov.rgba[n * 4], ov.rgba[n * 4 + 1], ov.rgba[n * 4 + 2], ov.rgba[n * 4 + 3]);
+      }
+    }
     this.present();
   }
 

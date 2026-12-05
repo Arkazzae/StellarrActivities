@@ -284,6 +284,7 @@ export const en          = {
     gpuTitle: 'WebGPU is missing',
     gpuBody: 'The Pyre chamber runs on the Zorza engine in WebGPU. Enable WebGPU in your browser and reload the page.',
     gpuLost: 'The graphics device was lost — reload the page to get the chamber back.',
+    hostLost: 'The chamber host stopped — reload the page; your recent state is in the autosave.',
   },
   shortcuts: {
     title: 'Keyboard shortcuts',
