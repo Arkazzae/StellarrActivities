@@ -151,6 +151,37 @@ scale with proportionally mapped thresholds.
   the refrigerant and is in with it.) Acid's and caustic's life is a
   dissolution budget, not a countdown, so age() leaves them be like
   deuterium's concentration.
+- The strikers and the traders: THDR, WARP, BCLN and FSEP are in. THDR is
+  a powder that falls at 9000 °C and dies on first contact: a conductor
+  within radius two becomes a spark, with the source's own exemptions —
+  waters never spark (WATR and SLTW mapped onto Pyre's waterLike family,
+  which does conduct here, so the exemption is load-bearing), and clones,
+  the strike itself, sparks, diamond and fire are not touched at all.
+  Everything else takes the block's pressure to the ceiling (the source's
+  +100, clamped at Pyre's ±12) and kills the bolt; one step in two hundred
+  it leaves fire behind instead — the source's legacy-mode mercy, kept on
+  for flavour though the 9000 °C fire ionises away at once. WARP is a gas
+  at diffusion 3, the source's own value, that trades places: five random
+  tries a step, one swap at most, never with itself, diamond or the clones,
+  and every trade feeds four steps to its born clock of 70 to 164; the
+  trade runs through a new public swapParticles(), the full particle
+  exchange with the air's solid bookkeeping kept in step, so a solid can
+  be traded into open air and still seals its block. The source's
+  overloaded-warp branch (tmp2 past 2000) has no counter feeding it in
+  master and is left out. BCLN is the solid that learns and clones: with
+  nothing learned it takes the last valid neighbour's type in scan order —
+  no clones among them — then spits one copy a step into a random cell of
+  the 3×3, and pressure past 2 (TPT's 4) starts its 80-to-119 break, with
+  the wind carrying the breaking clone along the goo's hop. FSEP is the
+  loose fuse beside its cousin in the palette: born with a counter of
+  fifty that the age clock never spends — its exclusion is written into
+  age() beside acid's — lit by a spark within radius two or its own
+  400 °C on one step in fifteen per neighbour, burning thirty-nine steps
+  while sprinkling plasma one chance in ten, and turning to plasma itself
+  at the end. The sprinkled plasma carries the powder's own heat rather
+  than Pyre's default of 9999 °C, which would be a different kind of
+  weapon. The LIGH one-in-thirty and LIFE tally quirks of BCLN have no
+  Pyre counterparts and are left out.
 - The pressure oddities: GOO, VIBR and SING are in as three materials
   defined by their relation to pressure. GOO lies still until its cell's
   pressure passes 0.5 (the source's 1.0, halved like every small trigger),
@@ -401,8 +432,10 @@ lands, so it stays open there.
 3. The rest of the material gap list ports stage by stage under the active
    goal; mercury, diamond, the nitro/C-4 line, the acid cluster, the
    refrigerant pair, the pipe network, diesel, the C-5/calm-flame cold
-   line, the shield family and the pressure oddities (GOO, VIBR, SING)
-   are in. BCOL was covered long ago by crushedCoal, which shares the
-   source's coal rule. From the master diff the next candidates are the
-   remaining exotics: WARP, LCRY, THDR, ACEL, FSEP, BCLN, SOAP, LOVE and
-   the sensor family.
+   line, the shield family, the pressure oddities (GOO, VIBR, SING) and
+   the strikers and traders (THDR, WARP, BCLN, FSEP) are in. BCOL was
+   covered long ago by crushedCoal, which shares the source's coal rule.
+   From the master diff the remaining candidates are LCRY (wants a pulse
+   interface and rendered charge states), ACEL (its velocity multiplication
+   has almost nothing to grab in Pyre's dp-driven air — measure before
+   porting, like the wind), SOAP, LOVE and the sensor family.

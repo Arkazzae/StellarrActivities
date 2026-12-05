@@ -390,6 +390,11 @@ export class World {
     if (type === M.calmFlame) this.life[i] = 50 + this.random() * 150;
     // The singularity is born hungry: TPT's own span, 60 to 109 steps.
     if (type === M.sing) this.life[i] = 60 + Math.floor(this.random() * 50);
+    // The warper dies of its own clock: TPT's between, 70 to 164 steps.
+    if (type === M.warp) this.life[i] = 70 + Math.floor(this.random() * 95);
+    // The fuse powder is born with its counter at fifty, and it does not
+    // run on its own — the rule spends it by hand, like the source.
+    if (type === M.fsep) this.life[i] = 50;
     this.fall[i] = 0;
     this.drift[i] = this.residual[i] = this.residualY[i] = 0;
     this.meltProduct[i] = 0;
@@ -1771,6 +1776,23 @@ export class World {
     this.set(i, M.empty);
   }
 
+  /** A full particle exchange — the warper's displacement — with the air's
+   *  solid bookkeeping kept in step for both cells, so a solid traded into
+   *  open air still seals its block and vice versa. */
+  swapParticles(i: number, j: number) {
+    const sealedOf = (k: number) => phase[k] === 'solid' && k !== M.grate;
+    const si = sealedOf(this.kind[i]) ? 1 : 0, sj = sealedOf(this.kind[j]) ? 1 : 0;
+    if (si !== sj) {
+      const ai = this.air.map[i], aj = this.air.map[j];
+      this.air.solid[ai] += sj - si;
+      this.air.solid[aj] += si - sj;
+      const W = this.width;
+      this.airBlock(i % W, (i / W) | 0, !!sj);
+      this.airBlock(j % W, (j / W) | 0, !!si);
+    }
+    this.swap(i, j);
+  }
+
   private age(i: number) {
     // These life fields are not countdowns: deuterium's is concentration,
     // anti-matter's a contact tally, and acid's and caustic's the
@@ -1778,6 +1800,9 @@ export class World {
     // before displacement, including for particles later moved by neighbours.
     if (this.kind[i] === M.deuterium || this.kind[i] === M.antiMatter) return;
     if (this.kind[i] === M.acid || this.kind[i] === M.caustic) return;
+    // The fuse powder's counter is spent by its own rule, by hand, exactly
+    // as the source decrements it inside the burning branch only.
+    if (this.kind[i] === M.fsep) return;
     if (--this.life[i] !== 0) return;
     switch (this.kind[i]) {
       case M.calmFlame:
@@ -1792,6 +1817,16 @@ export class World {
         break;
       case M.vibr: this.vibrBurst(i); break;
       case M.sing: this.singPop(i); break;
+      case M.warp:
+        // The warper's clock ran out far from anything to trade with:
+        // PROP_LIFE_KILL takes it, as the source says.
+        this.set(i, M.empty);
+        break;
+      case M.bcln:
+        // The pressure countdown ended: the breakable clone is gone, as
+        // PROP_LIFE_KILL_DEC says, with no residue.
+        this.set(i, M.empty);
+        break;
       case M.fire:
         // Only extreme overheating burns the flame away; a dying flame leaves
         // cool smoke behind so it cannot flash back into fire.

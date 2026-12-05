@@ -1510,6 +1510,146 @@ rules[M.sing] = (w, i) => {
   }
 };
 
+// TPT's strikers and traders. THDR falls at 9000 °C and dies on first
+// contact: a conductor within radius two — waters excepted, exactly as the
+// source exempts WATR and SLTW — becomes a spark, and anything that is not
+// a clone, the strike itself, a spark, diamond or fire takes the block's
+// pressure to the ceiling (the source's +100, clamped) and kills the bolt;
+// one step in two hundred it leaves fire behind instead, the source's
+// legacy-mode mercy. WARP is the black mist that trades places: five random
+// tries a step, one swap at most, never with itself, diamond or the clones,
+// and every trade feeds four steps to its own 70-to-164 clock. The source's
+// overloaded-warp branch (tmp2 past 2000) has no counter feeding it in
+// master and is left out. BCLN learns and clones: with nothing learned it
+// takes the last valid neighbour's type in scan order — no clones among
+// them — then spits one copy a step into a random cell of the 3×3; pressure
+// past 2 (TPT's 4) starts its 80-to-119 break, and the wind carries the
+// breaking clone along the goo's hop. FSEP is the loose fuse: born with a
+// counter of fifty that the age clock never spends, lit by a spark within
+// radius two or its own 400 °C on one step in fifteen, burning thirty-nine
+// steps while sprinkling plasma one chance in ten, and turning to plasma
+// itself at the end.
+rules[M.thdr] = (w, i) => {
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  let kill = false;
+  for (let dy = -2; dy <= 2; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      const k = w.kind[j];
+      if (!k) continue;
+      if (conducts(k, w.temp[j]) && !w.life[j] && !waterLike.has(k)) {
+        w.set(j, M.spark);
+        kill = true;
+      } else if (k !== M.cloner && k !== M.thdr && k !== M.spark && k !== M.diamond && k !== M.fire) {
+        w.air.push(w.air.map[i], 12);
+        if (w.random() < 1 / 200) {
+          w.changeType(i, M.fire, w.temp[i]);
+          w.life[i] = 120 + Math.floor(w.random() * 50);
+        } else kill = true;
+      }
+    }
+  }
+  if (kill) w.set(i, M.empty);
+};
+
+rules[M.warp] = (w, i) => {
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const dx = Math.floor(w.random() * 3) - 1, dy = Math.floor(w.random() * 3) - 1;
+    if (!dx && !dy) continue;
+    const nx = x + dx, ny = y + dy;
+    if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+    const j = ny * W + nx;
+    const k = w.kind[j];
+    if (!k || k === M.warp || k === M.diamond || k === M.cloner || k === M.bcln) continue;
+    w.swapParticles(i, j);
+    w.life[j] += 4; // the trade feeds the warper's own clock
+    return;
+  }
+};
+
+rules[M.bcln] = (w, i) => {
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  if (!w.life[i] && w.air.pressure[w.air.map[i]] > 2) w.life[i] = 80 + Math.floor(w.random() * 40);
+  if (w.life[i]) {
+    // The breaking clone rides the wind, one cell a step, the goo's hop.
+    const a = w.air.map[i];
+    const u = w.air.u[a], v = w.air.v[a];
+    let dx = 0, dy = 0;
+    if (Math.abs(u) >= Math.abs(v)) { if (Math.abs(u) >= .05) dx = u > 0 ? 1 : -1; }
+    else if (Math.abs(v) >= .05) dy = v > 0 ? 1 : -1;
+    if (dx || dy) {
+      const nx = x + dx, ny = y + dy;
+      if (nx >= 0 && ny >= 0 && nx < W && ny < H) {
+        const j = ny * W + nx;
+        if (!w.kind[j]) {
+          const life = w.life[i], learned = w.meltProduct[i];
+          w.set(j, M.bcln, w.temp[i]);
+          w.life[j] = life;
+          w.meltProduct[j] = learned;
+          w.set(i, M.empty);
+          return;
+        }
+      }
+    }
+  }
+  if (!w.meltProduct[i]) {
+    // The eavesdrop: the last valid neighbour in scan order wins, as the
+    // source's loop overwrites without breaking.
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const j = ny * W + nx;
+        const k = w.kind[j];
+        if (!k || k === M.cloner || k === M.bcln) continue;
+        w.meltProduct[i] = k;
+      }
+    }
+    return;
+  }
+  // The clone: one copy a step into a random cell of the 3×3, empty only.
+  const nx = x + Math.floor(w.random() * 3) - 1, ny = y + Math.floor(w.random() * 3) - 1;
+  if (nx < 0 || ny < 0 || nx >= W || ny >= H) return;
+  const j = ny * W + nx;
+  if (!w.kind[j]) w.set(j, w.meltProduct[i] as Material);
+};
+
+rules[M.fsep] = (w, i) => {
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  const life = w.life[i];
+  if (life <= 0) { w.changeType(i, M.plasma, w.temp[i]); return; }
+  if (life < 40) {
+    // The slow burn: the counter runs by hand, one chance in ten a step
+    // sprinkles plasma into a random cell of the 3×3.
+    w.life[i] = life - 1;
+    if (w.random() < 1 / 10) {
+      const nx = x + Math.floor(w.random() * 3) - 1, ny = y + Math.floor(w.random() * 3) - 1;
+      if (nx >= 0 && ny >= 0 && nx < W && ny < H) {
+        const j = ny * W + nx;
+        if (!w.kind[j]) w.set(j, M.plasma, w.temp[i]);
+      }
+    }
+    return;
+  }
+  // The ignition scan, radius two: a spark beside it, or its own 400 °C,
+  // rolls one step in fifteen per neighbour, as the source's loop does.
+  const hot = w.temp[i] >= 400;
+  for (let dy = -2; dy <= 2; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const k = w.kind[ny * W + nx];
+      if (!k) continue;
+      if ((k === M.spark || hot) && w.random() < 1 / 15) { w.life[i] = 39; return; }
+    }
+  }
+};
+
 // TPT's mercury: the liquid metal whose volume changes with temperature.
 // Every drop carries a condensed-volume count; cold mercury holds more of it
 // (the source's maxtmp = 10000/(T+1) − 1 over kelvin) and soaks its

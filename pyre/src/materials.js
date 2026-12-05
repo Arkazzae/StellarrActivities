@@ -33,6 +33,7 @@ export const M = {
   diesel: 121, c5: 122, calmFlame: 123,
   shield1: 124, shield2: 125, shield3: 126, shield4: 127,
   goo: 128, vibr: 129, sing: 130,
+  thdr: 131, warp: 132, bcln: 133, fsep: 134,
 }         ;
                                                 
                                                                     
@@ -54,11 +55,11 @@ export const paletteGroups                                           = [
   ['Przemiany fazowe', [M.wax, M.meltedWax, M.snow, M.rime, M.fog, M.liquidNitrogen, M.solidNitrogen, M.nitrogen, M.liquidOxygen, M.freezePowder]],
   ['Rośliny', [M.seed, M.plant, M.vine, M.soil, M.sawdust, M.oxygen, M.yeast, M.deadYeast]],
   ['Metale i optyka', [M.iron, M.rust, M.filings, M.gold, M.ntc, M.ptc, M.lamp, M.filter, M.photocell]],
-  ['Hutnictwo', [M.tungsten, M.tungstenGrit, M.platinum, M.silicon, M.pSilicon, M.nSilicon, M.coal, M.crushedCoal, M.nobleGas, M.gunpowder, M.thermite, M.lithium, M.magnesium, M.uranium, M.fusePowder, M.firework]],
-  ['Komponenty i pola', [M.gravWall, M.gravPump, M.pump, M.forceEmitter, M.tempSensor, M.pressureSensor, M.cloner, M.drain, M.piston, M.frame, M.pipe]],
-  ['Wybuchy', [M.tnt, M.bomb, M.gravityBomb, M.demolish, M.nitro, M.c4, M.c5, M.calmFlame]],
+  ['Hutnictwo', [M.tungsten, M.tungstenGrit, M.platinum, M.silicon, M.pSilicon, M.nSilicon, M.coal, M.crushedCoal, M.nobleGas, M.gunpowder, M.thermite, M.lithium, M.magnesium, M.uranium, M.fusePowder, M.firework, M.fsep]],
+  ['Komponenty i pola', [M.gravWall, M.gravPump, M.pump, M.forceEmitter, M.tempSensor, M.pressureSensor, M.cloner, M.bcln, M.drain, M.piston, M.frame, M.pipe]],
+  ['Wybuchy', [M.tnt, M.bomb, M.gravityBomb, M.demolish, M.nitro, M.c4, M.c5, M.calmFlame, M.thdr]],
   ['Promienie', [M.rayEmitter, M.rayPoint, M.particleRay, M.dupRay]],
-  ['Jądro', [M.neutron, M.deuterium, M.antiMatter, M.isotopeZ, M.plutonium, M.vibr, M.sing]],
+  ['Jądro', [M.neutron, M.deuterium, M.antiMatter, M.isotopeZ, M.plutonium, M.vibr, M.sing, M.warp]],
 ];
 
                       
@@ -314,6 +315,14 @@ export const materials               = [
     colors: ['#002a00', '#003f00', '#005900', '#0a7a1a'], info: 'Zielony akumulator: pije ciepło i ciśnienie — każde ciepło powyżej 1,5 °C ładuje go o 1, a komora o pv > 1,25 dorzuca 7 za krok, oddając ciśnienie. Powyżej 1000 ładunku zaczyna 750-krokowy odliczający wybuch: sypie iskrami z przewodników, wypluwa cały zgromadzony ładunek jako ciepło do sąsiada, a na końcu pęka w plazmę 6727 °C. TPT VIBR.' },
   { name: 'Osobliwość', phase: 'powder', density: 9, conduct: .18, temperature: 20,
     colors: ['#101010', '#1c1c1c', '#2a2a2a', '#3d3d3d'], info: 'Pochłaniacz materii: zasysa ciśnienie wokół siebie do −12 i połyka wszystko w promieniu 1 (z szansą 1/3 na sąsiada na krok), z wyjątkiem diamentu — każdy kęs dokłada 3 do jej życia (max 255) i scala temperaturę. Gdy głodna, jej życie odlicza w dół; zero znaczy wybuch: fala ciśnienia i plazma 4727 °C wokół. TPT SING.' },
+  { name: 'Piorun', phase: 'powder', density: 1, conduct: .0025, temperature: 9000,
+    colors: ['#fff4b0', '#ffee90', '#ffffa0', '#ffffd0'], info: 'Uderza z 9000 °C i umiera przy pierwszym kontakcie: przewodnik w promieniu 2 zamienia się w iskrę, a wszystko inne poza klona, diamentem i ogniem dostaje fala ciśnienia do sufitu — z szansą 1/200 zostawia po sobie ogień. Wody nie iskri (źródłowe wyłączenie WATR/SLTW). TPT THDR.' },
+  { name: 'Wykrzywiacz', phase: 'gas', density: .05, conduct: .25, temperature: 20,
+    colors: ['#0a0a12', '#14141e', '#1e1e2c', '#2c2c3e'], info: 'Czarna mgła, która zamienia miejscami sąsiadów: pięć losowych prób na krok, a każdy skuteczny zamiania go z komórką wykrzywiacza i dokłada mu 4 do życia (max żywotność 70–164 kroków, potem ginie). Nie sięga po siebie, diament ani klony. TPT WARP.' },
+  { name: 'Łamliwy klon', phase: 'solid', density: 12, conduct: .63, temperature: 20,
+    colors: ['#a8842a', '#d0a436', '#ffd040', '#ffe27a'], info: 'Uczy się i klonuje: kiedy nie ma jeszcze czego klonować, podsłuchuje sąsiadów w promieniu 1 (bez klonów i iskier) i przejmuje ich typ; potem co krok pluje kopią w losowej pustej komórce sąsiedztwa. Pod ciśnieniem pv > 2 (TPT: 4) pęka: licznik 80–119 kroków, wiatr niesie go w drodze, a zero zabiera go bez śladu. TPT BCLN.' },
+  { name: 'Proszek lontowy', phase: 'powder', density: 7, conduct: .18, temperature: 20,
+    colors: ['#3d6b3a', '#4f8a4b', '#63ad5f', '#8fce8a'], info: 'Lont sypki: narodził się z licznikiem 50, który sam z siebie nie płynie. Iska w promieniu 2 albo własne 400 °C daje 1/15 na krok, żeby zapalić powolne palenie (licznik 39): z szansą 1/10 co krok sypie plazmą w sąsiedztwo, a na końcu proszek sam staje się plazmą. TPT FSEP.' },
 ];
 
 // Bilingual surface: the Polish literals above become live getters that answer
