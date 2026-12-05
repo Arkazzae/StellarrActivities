@@ -42,6 +42,7 @@ export const M = {
   hswc: 156, inst: 157, dlay: 158, iszs: 159, pvod: 160,
   rpel: 161, rsss: 162, rsst: 163,
   wwld: 164, etrd: 165, virs: 166, vrss: 167, vrsg: 168,
+  prti: 169, prto: 170, wifi: 171,
 }         ;
                                                 
                                                                     
@@ -57,14 +58,14 @@ export const paletteGroups                                           = [
   ['Ciecze', [M.water, M.oil, M.soap, M.lava, M.mercury, M.acid, M.refrigLiquid, M.diesel, M.glow, M.rsst, M.virs]],
   ['Stałe', [M.rock, M.wood, M.ice, M.glass, M.wall, M.grate, M.goo, M.rsss, M.vrss, M.shield1, M.shield2, M.shield3, M.shield4]],
   ['Gazy i ogień', [M.steam, M.smoke, M.fire, M.hydrogen, M.oilVapour, M.caustic, M.refrigGas, M.anar, M.gas, M.vrsg]],
-  ['Elektryczność', [M.metal, M.battery, M.heater, M.insulator, M.switch, M.wire, M.tesc, M.lcrv, M.hswc, M.inst, M.dlay, M.wwld, M.etrd]],
+  ['Elektryczność', [M.metal, M.battery, M.heater, M.insulator, M.switch, M.wire, M.tesc, M.lcrv, M.hswc, M.inst, M.dlay, M.wwld, M.etrd, M.wifi]],
   ['Glina i minerały', [M.clay, M.paste, M.pressedPaste, M.brick, M.ceramic, M.quartz, M.quartzDust, M.shards, M.cement, M.concrete, M.diamond]],
   ['Woda i sorbenty', [M.sponge, M.gel, M.distilled, M.brine, M.soda, M.co2, M.dryIce]],
   ['Przemiany fazowe', [M.wax, M.meltedWax, M.snow, M.rime, M.fog, M.liquidNitrogen, M.solidNitrogen, M.nitrogen, M.liquidOxygen, M.freezePowder]],
   ['Rośliny', [M.seed, M.plant, M.vine, M.soil, M.sawdust, M.oxygen, M.yeast, M.deadYeast]],
   ['Metale i optyka', [M.iron, M.rust, M.filings, M.gold, M.ntc, M.ptc, M.lamp, M.filter, M.photocell, M.ttan]],
   ['Hutnictwo', [M.tungsten, M.tungstenGrit, M.platinum, M.silicon, M.pSilicon, M.nSilicon, M.coal, M.crushedCoal, M.nobleGas, M.gunpowder, M.thermite, M.lithium, M.magnesium, M.uranium, M.fusePowder, M.firework, M.fsep, M.ignt, M.rubidium, M.liquidRubidium]],
-  ['Komponenty i pola', [M.gravWall, M.gravPump, M.pump, M.forceEmitter, M.tempSensor, M.pressureSensor, M.vsns, M.lsns, M.dtec, M.ldtc, M.cloner, M.bcln, M.drain, M.piston, M.frame, M.pipe, M.acel, M.dcel, M.conv, M.stor, M.pvod, M.rpel]],
+  ['Komponenty i pola', [M.gravWall, M.gravPump, M.pump, M.forceEmitter, M.tempSensor, M.pressureSensor, M.vsns, M.lsns, M.dtec, M.ldtc, M.cloner, M.bcln, M.drain, M.piston, M.frame, M.pipe, M.acel, M.dcel, M.conv, M.stor, M.pvod, M.rpel, M.prti, M.prto]],
   ['Wybuchy', [M.tnt, M.bomb, M.gravityBomb, M.demolish, M.nitro, M.c4, M.c5, M.calmFlame, M.thdr]],
   ['Promienie', [M.rayEmitter, M.rayPoint, M.particleRay, M.dupRay]],
   ['Jądro', [M.neutron, M.deuterium, M.antiMatter, M.isotopeZ, M.iszs, M.plutonium, M.vibr, M.sing, M.warp, M.polo]],
@@ -399,6 +400,12 @@ export const materials               = [
     colors: ['#6a0466', '#9d0699', '#d408cd', '#e85add'], info: 'Zimna forma zarazy — poniżej 31,85 °C; ogrzana powyżej tego wraca w płynną. Działa ta sama zasada: zarażanie, leczenie mydłem, licznik śmierci. TPT VRSS.' },
   { name: 'Gazowy wirus', phase: 'gas', density: .05, conduct: .63, temperature: 248.85,
     colors: ['#7f347f', '#b348b3', '#fe68fe', '#ff9dff'], info: 'Gorąca forma zarazy — powyżej 399,85 °C; schłodzona poniżej wraca w płynną, a rozprasza się jak gaz (dyfuzja 0,75). Ta sama zasada zarażania i leczenia. TPT VRSG.' },
+  { name: 'Portal WE', phase: 'solid', density: 12, conduct: 0, temperature: 20,
+    colors: ['#752c0b', '#a83f10', '#eb5917', '#ff8a52'], info: 'Wejście do kanału temperaturowego: łapie pierwszą niestałą komórkę w promieniu 1 i dostarcza ją do najbliższego portalu WY tej samej kanału — kanałem jest pasmo 100 °C liczone od temperatury samej czaszy (20 °C i 150 °C to różne kanały). Źródło buforuje cząstki w portalp; Pyre dostarcza wprost — kolejność powstaje sama, bo gość czeka na brzegu. TPT PRTI.' },
+  { name: 'Portal WY', phase: 'solid', density: 12, conduct: 0, temperature: 20,
+    colors: ['#001075', '#001aa8', '#0020eb', '#4d63ff'], info: 'Wyjście z kanału temperaturowego — sam w sobie bierny: w projekcie Pyre to portal WE dowozi gościa do pustej komórki obok tej czaszy. Kanałem jest pasmo 100 °C liczony od temperatury czaszy. TPT PRTO.' },
+  { name: 'Wifi', phase: 'solid', density: 12, conduct: 0, temperature: 20,
+    colors: ['#205030', '#2f7546', '#40a060', '#66c78a'], info: 'Bezprzewodowy przekaźnik iskier: żywy krzem P obok czaszy nadaje na jej kanał temperaturowy; każda inna czasza na tym samym kanale odbiera i zamienia swoje sąsiadki (krzem P, krzem N, przewód) w iskry — bez przewodu, przez samo niebo. Idealny izolator ciepła. TPT WIFI.' },
 ];
 
 // Bilingual surface: the Polish literals above become live getters that answer
