@@ -249,3 +249,32 @@ test('a sealed cage stays weightless under radial gravity', () => {
   assert.equal(grain % 32, 15);
   assert.equal((grain / 32) | 0, 15);
 });
+
+test('a radial world grows a rocky core inside a water mantle', () => {
+  const W = 41, w = new World(W, W);
+  w.configure({ gravity: 'radial' });
+  sealed(w);
+  // Sand falls in from the top-left, water from the bottom-right; they meet
+  // at the centre of the world and stratify the way density demands.
+  for (let y = 2; y < 12; y++) for (let x = 2; x < 13; x++) w.set(y * W + x, M.sand);
+  for (let y = 28; y < 39; y++) for (let x = 28; x < 39; x++) w.set(y * W + x, M.water);
+  advance(w, 1200);
+  let coreSand = 0, ringSand = 0, ringWater = 0, shellWater = 0, cx = 0, cy = 0, cn = 0;
+  for (let i = 0; i < w.kind.length; i++) {
+    const x = i % W - W / 2 + .5, y = ((i / W) | 0) - W / 2 + .5;
+    const r = Math.hypot(x, y);
+    if (w.kind[i] === M.sand) {
+      cx += x; cy += y; cn++;
+      if (r < 4) coreSand++;
+      if (r >= 8 && r <= 13) ringSand++;
+    } else if (w.kind[i] === M.water) {
+      if (r >= 8 && r <= 13) ringWater++;
+      if (r >= 10) shellWater++;
+    }
+  }
+  const mx = cx / cn, my = cy / cn;
+  assert.ok(Math.hypot(mx, my) < 3, `the mass sits on the centre of the world (${mx.toFixed(1)}, ${my.toFixed(1)})`);
+  assert.ok(coreSand > 5, `sand sank into a core (${coreSand} grains inside r=4)`);
+  assert.ok(ringWater > ringSand, `the ring around it is water, not rock (${ringWater} vs ${ringSand})`);
+  assert.ok(shellWater > 10, `and the water lies in a shell outside (${shellWater} cells past r=10)`);
+});
