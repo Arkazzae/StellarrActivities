@@ -38,6 +38,7 @@ export const M = {
   lcrv: 140, acel: 141, soap: 142,
   dcel: 143, ignt: 144, rubidium: 145, liquidRubidium: 146,
   polo: 147, anar: 148, stone: 149, ttan: 150,
+  gas: 151, glow: 152, grav: 153, conv: 154, stor: 155,
 }         ;
                                                 
                                                                     
@@ -49,10 +50,10 @@ export const M = {
 // except the empty vacuum and reaction-born plasma must appear here exactly
 // once.
 export const paletteGroups                                           = [
-  ['Sypkie', [M.sand, M.gravel, M.salt, M.dust, M.ash, M.antiPowder, M.stone]],
-  ['Ciecze', [M.water, M.oil, M.soap, M.lava, M.mercury, M.acid, M.refrigLiquid, M.diesel]],
+  ['Sypkie', [M.sand, M.gravel, M.salt, M.dust, M.ash, M.antiPowder, M.stone, M.grav]],
+  ['Ciecze', [M.water, M.oil, M.soap, M.lava, M.mercury, M.acid, M.refrigLiquid, M.diesel, M.glow]],
   ['Stałe', [M.rock, M.wood, M.ice, M.glass, M.wall, M.grate, M.goo, M.shield1, M.shield2, M.shield3, M.shield4]],
-  ['Gazy i ogień', [M.steam, M.smoke, M.fire, M.hydrogen, M.oilVapour, M.caustic, M.refrigGas, M.anar]],
+  ['Gazy i ogień', [M.steam, M.smoke, M.fire, M.hydrogen, M.oilVapour, M.caustic, M.refrigGas, M.anar, M.gas]],
   ['Elektryczność', [M.metal, M.battery, M.heater, M.insulator, M.switch, M.wire, M.tesc, M.lcrv]],
   ['Glina i minerały', [M.clay, M.paste, M.pressedPaste, M.brick, M.ceramic, M.quartz, M.quartzDust, M.shards, M.cement, M.concrete, M.diamond]],
   ['Woda i sorbenty', [M.sponge, M.gel, M.distilled, M.brine, M.soda, M.co2, M.dryIce]],
@@ -60,7 +61,7 @@ export const paletteGroups                                           = [
   ['Rośliny', [M.seed, M.plant, M.vine, M.soil, M.sawdust, M.oxygen, M.yeast, M.deadYeast]],
   ['Metale i optyka', [M.iron, M.rust, M.filings, M.gold, M.ntc, M.ptc, M.lamp, M.filter, M.photocell, M.ttan]],
   ['Hutnictwo', [M.tungsten, M.tungstenGrit, M.platinum, M.silicon, M.pSilicon, M.nSilicon, M.coal, M.crushedCoal, M.nobleGas, M.gunpowder, M.thermite, M.lithium, M.magnesium, M.uranium, M.fusePowder, M.firework, M.fsep, M.ignt, M.rubidium, M.liquidRubidium]],
-  ['Komponenty i pola', [M.gravWall, M.gravPump, M.pump, M.forceEmitter, M.tempSensor, M.pressureSensor, M.vsns, M.lsns, M.dtec, M.ldtc, M.cloner, M.bcln, M.drain, M.piston, M.frame, M.pipe, M.acel, M.dcel]],
+  ['Komponenty i pola', [M.gravWall, M.gravPump, M.pump, M.forceEmitter, M.tempSensor, M.pressureSensor, M.vsns, M.lsns, M.dtec, M.ldtc, M.cloner, M.bcln, M.drain, M.piston, M.frame, M.pipe, M.acel, M.dcel, M.conv, M.stor]],
   ['Wybuchy', [M.tnt, M.bomb, M.gravityBomb, M.demolish, M.nitro, M.c4, M.c5, M.calmFlame, M.thdr]],
   ['Promienie', [M.rayEmitter, M.rayPoint, M.particleRay, M.dupRay]],
   ['Jądro', [M.neutron, M.deuterium, M.antiMatter, M.isotopeZ, M.plutonium, M.vibr, M.sing, M.warp, M.polo]],
@@ -359,6 +360,16 @@ export const materials               = [
     colors: ['#505050', '#737373', '#a0a0a0', '#cccccc'], info: 'Ciężki, topliwy kamień: sypie się jak żwir i topi w lawę powyżej 709,85 °C. Bliźniak skały z innego świata — w TPT to dwa różne materiały. TPT STNE.' },
   { name: 'Tytan', phase: 'solid', density: 12, conduct: .63, temperature: 20,
     colors: ['#484848', '#6e6e6e', '#909090', '#bcbcbc'], info: 'Metal o wysokim punkcie topnienia — 1667,85 °C, dopiero wtedy lawa — twardy na kwas (48), dobry przewodnik; zamyka komorę jak każdy solid. Ostatnie osiemset stopni rozżarza się jak źródłowe PROP_HOT_GLOW. TPT TTAN.' },
+  { name: 'Gaz', phase: 'gas', density: .05, conduct: .11, temperature: 22,
+    colors: ['#708010', '#a0b816', '#d0ee1c', '#eaff6e'], info: 'Szybko rozpraszający się gaz łatwopalny (Flammable 600, jak opary oleju): pod ciśnieniem pv ≥ 3 (TPT: 6) skrapla się w olej, a przy 299,85 °C (573 K) płonie ogniem. TPT GAS.' },
+  { name: 'Poświata', phase: 'liquid', density: 1.7, conduct: .11, temperature: 40,
+    colors: ['#222a32', '#333f4a', '#445464', '#66798c'], info: 'Ciecz, która oddaje wodzie jej jądro: woda w sąsiedztwie zamienia się z szansą 1/400 w deuter o stężeniu dziesięć, a poświata ginie przy tym dziele. Żel zamieniał ją w opór (RSST) — tego materiału w Pyre nie ma, więc ta połowa czeka; blask pod ciśnieniem nie ma w Pyre uchwytu emisji i pozostaje ciemny. TPT GLOW.' },
+  { name: 'Grawitonowy pył', phase: 'powder', density: 2, conduct: .175, temperature: 20,
+    colors: ['#101010', '#181818', '#202020', '#303030'], info: 'Bardzo lekki pył, którego kolor odpowiada prędkości: w spoczynku ciemny, w ruchu jaśniejszy im szybciej płynie; źródło animuje kanały RGB względem vx, Pyre maluje odcień z modułu prędkości. Ruch (prędkość² ≥ 0,1) daje raz na 512 kroków flagę życia 48. TPT GRAV.' },
+  { name: 'Konwerter', phase: 'solid', density: 12, conduct: .63, temperature: 20,
+    colors: ['#055205', '#077d07', '#0aab0a', '#3ddc3d'], info: 'Pole konwersji: podsłuchuje ostatni ważny typ sąsiada (bez klonów i konwertérów) i potem co krok zamienia wszystkich sąsiadów w promieniu 1 na ten typ, zachowując temperaturę. Diament jest odporny — jak PT_DMND u źródła. TPT CONV.' },
+  { name: 'Magazyn', phase: 'solid', density: 12, conduct: 0, temperature: 20,
+    colors: ['#286f6f', '#3aa5a5', '#50dfdf', '#8aecec'], info: 'Solid, który chowa jedną cząstkę: łapie pierwszy niestały gość w promieniu 2 (typ do content, ciepło do latent, gość znika), a żywy krzem P w promieniu 2 wypuszcza gościa w pustą komórkę obok, z dziesięciokrokowym chłodzeniem. Źródło kopiuje też życie i ctype gościa — komórka magazynu nie ma na to miejsca; rury nie piją solidów. TPT STOR.' },
 ];
 
 // Bilingual surface: the Polish literals above become live getters that answer
