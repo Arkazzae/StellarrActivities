@@ -395,6 +395,9 @@ export class World {
     // The fuse powder is born with its counter at fifty, and it does not
     // run on its own — the rule spends it by hand, like the source.
     if (type === M.fsep) this.life[i] = 50;
+    // The liquid crystal is born dark: the state machine paints the shade
+    // from the charge every step, so the first frame is not a random grey.
+    if (type === M.lcrv) this.shade[i] = 8;
     this.fall[i] = 0;
     this.drift[i] = this.residual[i] = this.residualY[i] = 0;
     this.meltProduct[i] = 0;
@@ -1896,6 +1899,9 @@ export class World {
     // The fuse powder's counter is spent by its own rule, by hand, exactly
     // as the source decrements it inside the burning branch only.
     if (this.kind[i] === M.fsep) return;
+    // The liquid crystal's counter is the charge its state machine climbs
+    // and drains by hand; the clock must not spend it.
+    if (this.kind[i] === M.lcrv) return;
     if (--this.life[i] !== 0) return;
     switch (this.kind[i]) {
       case M.calmFlame:
