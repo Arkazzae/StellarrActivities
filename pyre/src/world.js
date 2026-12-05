@@ -2,7 +2,7 @@ import { brushTemperature, celsius, clampTemperature } from './temperature.js';
 import { LiquidLevels } from './level.js';
 import { Light, filterBands } from './optics.js';
 import { phaseChange, reactSubstance, kindleNow, pulseLights } from './reactions.js';
-import { EXPLOSIVE, FIRE_IONIZATION, FLAME, KINDLE_DEFLAGRATE, KINDLE_FLAME, KINDLE_HYDROGEN, LAVA_LIGHTS, LATENT_CHARGING, LATENT_IDLE, WATER_SUBLIME, canLink, heatInert, capacity, conducts, fireproof, liquidMobility, melting, meltingPoint, meltsInRule, noDisplace, porous, waterLike } from './properties.js';
+import { EXPLOSIVE, FIRE_IONIZATION, FLAME, KINDLE_DEFLAGRATE, KINDLE_FLAME, KINDLE_HYDROGEN, LAVA_LIGHTS, LATENT_CHARGING, LATENT_IDLE, WATER_SUBLIME, canLink, heatInert, capacity, conducts, diffusion, fireproof, liquidMobility, melting, meltingPoint, meltsInRule, noDisplace, porous, waterLike } from './properties.js';
 import { NO_DISPLACE, NO_POWDER_DISPLACE, SPARKABLE, WATER_LIKE } from './properties.js';
 import { Air, AIR_CELL } from './air.js';
 import { Gravity } from './gravity.js';
@@ -140,7 +140,10 @@ export class World {
   // sweep, so whether a fire spreads never depends on scan order: every
   // cell decides against the same picture. Triples: cell, fuel, action.
           kindled           = [];
-          kindling = -1;
+  // Cells queued for a flame this step: a fuel that just caught stays put
+  // until its flame comes due, so nothing density-swaps it out from under
+  // its own ignition between the rule and the queue's application.
+          holdKindled           = [];
           sweeping = false;
                    pumpedAt             ;
                    drainedAt             ;
@@ -625,7 +628,7 @@ export class World {
     }
     // The sieve works both ways: a fluid never trades places with a grain on
     // the far side of the mesh, or the grain would slip through.
-    if (sideways ? !this.kind[j] : phase[this.kind[j]] !== 'powder' && this.canMove(i, j, sy)) {
+    if (sideways ? !this.kind[j] : phase[this.kind[j]] !== 'powder' && this.canMove(i, j, sy) && !this.holdsKindled(j)) {
       this.swap(i, j);
       return true;
     }
@@ -722,6 +725,15 @@ export class World {
       // vanishing at once.
       const target = windY + buoyancy - gradY + fieldY;
       this.fall[i] = clampSpeed(target + (this.fall[i] - target) * .6);
+      // Diffusion, TPT's per-element coefficient: every step the gas takes a
+      // uniform kick of ±d on the sideways axis — the source kicks vx and vy
+      // alike, but here buoyancy and the wind own the vertical and a resting
+      // gas banks no vertical residual, so the kick that moves it is the
+      // horizontal one. Steam wanders into every corner of a sealed room,
+      // oxygen bleeds through the whole chamber, and smoke or fire, whose
+      // coefficient is 0, holds its shape on wind and buoyancy alone.
+      const d = diffusion[type];
+      if (d) this.drift[i] = clampSpeed(this.drift[i] + d * (2 * this.random() - 1));
     } else if (mobile) {
       const lift = exposed ? anti * windY * .52 / Math.max(1, density[type]) : 0;
       // Antipowder weighs less than nothing: it "falls" towards the ceiling.
@@ -862,7 +874,8 @@ export class World {
       // straight through the grate into the space below.
       if (belowKind === M.grate && this.grateJump(i, 0, dy, false)) return;
       // Empty-space travel past this cell already happened in free flight.
-      if (this.canMove(i, below, dy) && (!flew || belowKind)) {
+      // A cell waiting for its queued flame is not anyone's to swap away.
+      if (this.canMove(i, below, dy) && !this.holdsKindled(below) && (!flew || belowKind)) {
         const distance = gas || flew ? 1 : Math.max(1, Math.floor(Math.abs(this.fall[i])));
         let target = below;
         // Only cross empty cells. A density swap must involve direct neighbours.
@@ -894,7 +907,7 @@ export class World {
         }
         // Two closed faces make an impermeable corner.
         if (phase[this.kind[i + side]] === 'solid' && phase[this.kind[below]] === 'solid') continue;
-        if (this.canMove(i, below + side, dy)) {
+        if (this.canMove(i, below + side, dy) && !this.holdsKindled(below + side)) {
           this.fall[i] = 0;
           this.swap(i, below + side);
           return;
@@ -1486,7 +1499,13 @@ export class World {
   kindle(i        , action        ) {
     if (!this.sweeping) { kindleNow(this, i, action); return; }
     this.kindled.push(i, this.kind[i], action);
-    this.kindling = i;
+    this.holdKindled.push(i);
+  }
+
+  /** Is this cell waiting for its queued flame? */
+          holdsKindled(i        ) {
+    for (let n = 0; n < this.holdKindled.length; n++) if (this.holdKindled[n] === i) return true;
+    return false;
   }
 
   /** An explosive front reaching fuel j while the queue is being applied. */
@@ -2036,6 +2055,7 @@ export class World {
       }
     }
     this.sweeping = true;
+    this.holdKindled.length = 0;
     for (let y = h - 1; y >= 0; y--) {
       const dir = this.random() < .5 ? -1 : 1;
       let x = dir === 1 ? 0 : w - 1;
@@ -2043,10 +2063,9 @@ export class World {
         const i = y * w + x;
         if (!kind[i] || this.updated[i] === this.tick) continue;
         this.updated[i] = this.tick;
-        this.kindling = -1;
         this.react(i, x, y);
         // A fuel that just caught stays put until its flame comes due.
-        if (kind[i] && this.kindling !== i) this.move(i, x, y);
+        if (kind[i] && !this.holdsKindled(i)) this.move(i, x, y);
       }
     }
     for (let n = 0; n < this.kindled.length; n += 3) {

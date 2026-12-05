@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../src/world.ts';
 import { M } from '../src/materials.ts';
+import { diffusion } from '../src/properties.ts';
 
 const count = (w: World, k: number) => {
   let n = 0;
@@ -75,6 +76,42 @@ test('saturated steam rains out on its own, without a cold touch', () => {
   for (let x = 8; x < 16; x++) w.set(12 * 24 + x, M.steam, 60);
   for (let n = 0; n < 8; n++) w.step();
   assert.ok(count(w, M.water) > 0, 'the cloud condenses in warm saturated air');
+});
+
+test('the diffusion table carries TPT’s per-element coefficients', () => {
+  assert.strictEqual(diffusion[M.steam], Math.fround(.75), 'WTRV');
+  assert.strictEqual(diffusion[M.fog], Math.fround(.99), 'FOG');
+  assert.strictEqual(diffusion[M.hydrogen], 3, 'HYGN');
+  assert.strictEqual(diffusion[M.oxygen], 3, 'OXYG');
+  assert.strictEqual(diffusion[M.co2], 1, 'CO2');
+  assert.strictEqual(diffusion[M.plasma], Math.fround(.3), 'PLSM');
+  assert.strictEqual(diffusion[M.oilVapour], Math.fround(.75), 'GAS');
+  assert.strictEqual(diffusion[M.smoke], 0, 'SMKE holds its shape on wind');
+  assert.strictEqual(diffusion[M.fire], 0, 'FIRE holds its shape on wind');
+});
+
+test('a gas diffuses through still air; zeroed, it stays put', () => {
+  const run = (kick: boolean) => {
+    diffusion[M.fog] = kick ? .99 : 0;
+    const W = 60, H = 30, w = new World(W, H);
+    w.configure({ gravity: 'off' }); // weightless: buoyancy owns nothing, the kick owns the walk
+    w.rngState = 7;
+    for (let x = 0; x < W; x++) { w.set(x, M.wall); w.set((H - 1) * W + x, M.wall); }
+    for (let y = 0; y < H; y++) { w.set(y * W, M.wall); w.set(y * W + W - 1, M.wall); }
+    for (let y = 12; y < 18; y++) for (let x = 8; x < 11; x++) w.set(y * W + x, M.fog, 20);
+    for (let n = 0; n < 150; n++) w.step();
+    let far = 0;
+    for (let i = 0; i < w.kind.length; i++) if (w.kind[i] === M.fog && i % W >= 30) far++;
+    return far;
+  };
+  try {
+    const wandering = run(true);
+    const still = run(false);
+    assert.ok(wandering > 0, `the fog crossed the still room to the far half (${wandering} cells)`);
+    assert.strictEqual(still, 0, 'with the coefficient zeroed the fog never crosses on its own');
+  } finally {
+    diffusion[M.fog] = .99;
+  }
 });
 
 test('flammables catch from a flame at TPT\'s roll, not at a touch', () => {
