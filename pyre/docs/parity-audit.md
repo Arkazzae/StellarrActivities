@@ -111,6 +111,15 @@ scale with proportionally mapped thresholds.
   Where TPT's rain is always distilled, Pyre's keeps the source liquid's
   identity through the cycle and purifies through the salt rule instead —
   the same separation, different bookkeeping.
+- Ordnance: NITR (nitroglycerin) and PLEX (C-4) ported with TPT's
+  Explosive&2 — the engine's generic pressure trigger, mapped 2.5 → 1.25 at
+  Pyre's ±12 ceiling — plus their 673 K self-burn, their certain flame roll
+  at Flammable 1000, and the CLST + NITR recipe that turns clay and nitro
+  into two bangs on contact, no roll and no heat asked for. Neutrons pass
+  through C-4 for free, as PROP_NEUTPENETRATE says. The port also fixed a
+  silent wrap: FLAMMABLE lived in a Uint8, so gunpowder's and oil vapour's
+  600 had been running as 88 all along; the table is Uint16 now and keeps
+  the source's whole numbers, with a test pinning them.
 
 ## Mechanics: where the models differ, not the behaviours
 
@@ -172,7 +181,7 @@ TPT's whole pressure table, read off master (engine transitions in
 | PIPE → BRMT / WIFI → BRMT | pv > 10 / 15 | — | N/A: no such elements in Pyre |
 | SHLD1-4 → NONE | pv > 7/15/25/40 | — | N/A: shields are a paused wall type |
 | FRZZ → SNOW, DESL → FIRE, RFGL ↔ RFRG | pv > 1.8 / 5 / ±2 | — | N/A: no such elements |
-| Explosive&2 (NITR, PLEX) → FIRE | pv > 2.5, +0.25 | — | N/A: Pyre's charges carry their own +0.25 on catch |
+| Explosive&2 (NITR, PLEX) → FIRE | pv > 2.5, +0.25 | nitro & C-4 at 1.25 | in — the charges are ported, the trigger mapped |
 | LAVA(GOLD) → PTNM | pv < −200 | — | unreachable at ±12, by construction |
 | CO2 easter egg | pv > 200 && 9773 K | — | unreachable |
 
@@ -252,4 +261,8 @@ lands, so it stays open there.
    reason. Fan walls remain a paused wall type.
 2. **Per-element Gravity table** — replacing density buoyancy would be a
    model swap for similar outcomes; not worth it.
-3. Everything else in the material gap list remains paused by decision.
+3. The rest of the material gap list ports stage by stage under the active
+   goal; from the master diff the next candidates are acid (ACID, CAUS),
+   mercury (MERC), diamond (DMND), the pipe logistics (PIPE, PPIP, PBCN,
+   PCLN), refrigerant (RFGL/RFRG), the shields (SHLD1-4), diesel (DESL) and
+   C5's cold-explosive line (which drags CFLM, the sub-zero flame, with it).

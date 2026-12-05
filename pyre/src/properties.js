@@ -160,13 +160,16 @@ export const glowsHot = (k        ) => HOT_GLOW[k] === 1;
 // Flammable values for the materials it lists.
 export const FLAME = Uint8Array.from(materials, (_, k) => k === M.fire || k === M.plasma || k === M.lava || k === M.spark ? 1 : 0);
 export const LAVA_LIGHTS = 400;
-const flammableIds           = [M.wood, M.oil, M.plant, M.sponge, M.gunpowder, M.dust, M.oilVapour];
-const flammableValues = [20, 20, 20, 20, 600, 10, 600];
-export const FLAMMABLE = Uint8Array.from(materials, (_, k) => {
+const flammableIds           = [M.wood, M.oil, M.plant, M.sponge, M.gunpowder, M.dust, M.oilVapour, M.nitro, M.c4];
+const flammableValues = [20, 20, 20, 20, 600, 10, 600, 1000, 1000];
+// Uint16, not Uint8: the source's Flammable reaches 1000 for the pressure
+// sensitive charges, and a byte silently wrapped gunpowder's and oil vapour's
+// 600 down to 88 — the source's own numbers, now kept whole.
+export const FLAMMABLE = Uint16Array.from(materials, (_, k) => {
   const at = flammableIds.indexOf(k);
   return at < 0 ? 0 : flammableValues[at];
 });
-const explosiveIds           = [M.gunpowder, M.dust, M.oilVapour];
+const explosiveIds           = [M.gunpowder, M.dust, M.oilVapour, M.nitro, M.c4];
 export const EXPLOSIVE = Uint8Array.from(materials, (_, k) => Number(explosiveIds.includes(k)));
 
 export const FIRE_IONIZATION = celsius(2773);
