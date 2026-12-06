@@ -93,7 +93,7 @@ A reaction-GIF party game for 3 to 8 players in a voice channel. English and Pol
 
 A real-time `448 × 252` matter laboratory running at `40` steps per second (`1/4×` to `4×` tempo), with English and Polish interfaces in light or dark mode.
 
-- **96 palette materials in 12 families:** Pour powders, liquids, gases, plasma, metals and electronics across `15` start experiments including `Volcano cross-section`, `Foundry` and `Fireworks show`.
+- **175 palette materials in 15 families:** Pour powders, liquids, gases, plasma, metals and electronics across `15` start experiments including `Volcano cross-section`, `Foundry` and `Fireworks show`.
 - **17 tools and 7 live inspection views:** Paint with brushes, stamps, heat, wind, sparks and pressure (`1`–`7` switch between **Matter**, **Temperature**, **Pressure**, **Flow**, **Gravity**, **Speed** and **Lifetime**), or `Ctrl + click` to pin the live **Cell inspector**.
 - **Solo or ring-linked voice chambers:** Up to `8` players can share one lockstep chamber or link neighbouring chambers in a ring where falling grains, fluids, heat and sparks cross edges.
 
