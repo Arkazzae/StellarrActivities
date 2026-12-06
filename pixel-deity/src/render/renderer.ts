@@ -42,7 +42,7 @@ export class WorldRenderer implements PassHost {
   private optionsRef!: RenderOptions;
   private viewRef!: ViewInfo;
 
-  private canvas!: HTMLCanvasElement;
+  private canvasEl!: HTMLCanvasElement;
   private stage!: HTMLDivElement;
   private washEl!: HTMLDivElement;
   private vignetteEl!: HTMLDivElement;
@@ -101,6 +101,11 @@ export class WorldRenderer implements PassHost {
     return this.engineRef?.lost ?? false;
   }
 
+  /** The canvas the engine presents to, for pointer input wiring. */
+  get canvas(): HTMLCanvasElement {
+    return this.canvasEl;
+  }
+
   static async create(host: HTMLElement, worldWidth: number, worldHeight: number): Promise<WorldRenderer> {
     const renderer = new WorldRenderer();
     await renderer.init(host, worldWidth, worldHeight);
@@ -110,8 +115,8 @@ export class WorldRenderer implements PassHost {
   private async init(host: HTMLElement, worldWidth: number, worldHeight: number): Promise<void> {
     this.stage = document.createElement("div");
     this.stage.className = "pd-stage";
-    this.canvas = document.createElement("canvas");
-    this.stage.appendChild(this.canvas);
+    this.canvasEl = document.createElement("canvas");
+    this.stage.appendChild(this.canvasEl);
     this.washEl = document.createElement("div");
     this.washEl.className = "pd-overlay pd-wash";
     this.vignetteEl = document.createElement("div");
@@ -120,7 +125,7 @@ export class WorldRenderer implements PassHost {
     this.stage.appendChild(this.vignetteEl);
     host.appendChild(this.stage);
 
-    this.engineRef = await createEngine2D(this.canvas, {
+    this.engineRef = await createEngine2D(this.canvasEl, {
       onError: (error) => console.error("[pixel-deity] renderer error", error),
     });
     this.sceneRef = this.engineRef.createScene({
