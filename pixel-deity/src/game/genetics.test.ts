@@ -1,7 +1,7 @@
-import { test } from 'vitest';
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRng, generateWorld } from './worldGen';
-import { createKingdom, spawnChildUnit, spawnUnit } from './simulation';
+import { createRng, generateWorld } from './worldGen.ts';
+import { createKingdom, spawnChildUnit, spawnUnit } from './simulation.ts';
 import {
   adjustRelationship,
   bondPartners,
@@ -12,9 +12,9 @@ import {
   inheritGenome,
   markUnitLineageDeath,
   stepKingdomFamiliesAndReproduction,
-} from './genetics';
-import { getUnitRenderScale, getUnitWalkPose } from './unitVisuals';
-import type { UnitGene, WorldState } from './types';
+} from './genetics.ts';
+import { getUnitRenderScale, getUnitWalkPose } from './unitVisuals.ts';
+import type { UnitGene, WorldState } from './types.ts';
 
 function makeFlatWorld(width = 48, height = 36): WorldState {
   const world = generateWorld('continent', 2026, width, height);

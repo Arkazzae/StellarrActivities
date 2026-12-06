@@ -1,6 +1,6 @@
-import type { BiomeType, CreatureKind, FloraType, WorldState } from './types';
-import { getWeatherProfile } from './weather';
-import { isWalkableLand, pickTreeForBiome, type Rng } from './worldGen';
+import type { BiomeType, CreatureKind, FloraType, WorldState } from './types.ts';
+import { getWeatherProfile } from './weather.ts';
+import { isWalkableLand, pickTreeForBiome, type Rng } from './worldGen.ts';
 
 export interface BiomeEcoProfile {
   /** Max mature trees + saplings allowed in a 5x5 neighborhood (25 tiles) */

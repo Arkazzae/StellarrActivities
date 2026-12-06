@@ -1,17 +1,17 @@
-import { describe, it } from 'vitest';
+import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRng, generateWorld } from './worldGen';
-import { spawnUnit, stepWorld } from './simulation';
+import { createRng, generateWorld } from './worldGen.ts';
+import { spawnUnit, stepWorld } from './simulation.ts';
 import {
   areSameLandmass,
   findTilePath,
   getLandmassId,
   pickSafeEscapeTarget,
-} from './pathfinding';
-import { spawnShipFromPort, stepMaritimeFleet } from './maritime';
-import { ROAD_COBBLE, setRoadTile } from './roads';
-import { initKingdomTech } from './tech';
-import type { Kingdom, TileType, WorldState } from './types';
+} from './pathfinding.ts';
+import { spawnShipFromPort, stepMaritimeFleet } from './maritime.ts';
+import { ROAD_COBBLE, setRoadTile } from './roads.ts';
+import { initKingdomTech } from './tech.ts';
+import type { Kingdom, TileType, WorldState } from './types.ts';
 
 function makeFlatWorld(width = 48, height = 48, fill: TileType = 'grass'): WorldState {
   const world = generateWorld('archipelago', 777, width, height);

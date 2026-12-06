@@ -1,15 +1,15 @@
-import { test } from 'vitest';
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { FloraType } from './types';
-import { createRng, generateWorld } from './worldGen';
-import { createKingdom, spawnUnit, stepWorld } from './simulation';
+import type { FloraType } from './types.ts';
+import { createRng, generateWorld } from './worldGen.ts';
+import { createKingdom, spawnUnit, stepWorld } from './simulation.ts';
 import {
   BUILDING_COSTS,
   RECRUIT_COST,
   UPGRADE_COST,
   stepKingdomEconomy,
   stepVillagerGathering,
-} from './economy';
+} from './economy.ts';
 
 function makeFlatMeadowWorld(width = 36, height = 36) {
   const world = generateWorld('continent', 101, width, height);

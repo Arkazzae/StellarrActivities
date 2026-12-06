@@ -1,17 +1,17 @@
-import { test } from 'vitest';
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRng, generateWorld } from './worldGen';
-import { createHudSnapshot, createKingdom, spawnUnit, stepWorld } from './simulation';
-import { stepVillagerGathering } from './economy';
-import { spawnShipFromPort, stepMaritimeFleet } from './maritime';
-import { SpatialUnitGrid, stepUnitLocomotion } from './pathfinding';
+import { createRng, generateWorld } from './worldGen.ts';
+import { createHudSnapshot, createKingdom, spawnUnit, stepWorld } from './simulation.ts';
+import { stepVillagerGathering } from './economy.ts';
+import { spawnShipFromPort, stepMaritimeFleet } from './maritime.ts';
+import { SpatialUnitGrid, stepUnitLocomotion } from './pathfinding.ts';
 import {
   WEATHER_PROFILES,
   cycleGlobalWeather,
   getWeatherProfile,
   setGlobalWeather,
   stepGlobalWeather,
-} from './weather';
+} from './weather.ts';
 
 test('global weather cycles cleanly clear -> rainy -> stormy -> clear and shifts automatically over time', () => {
   const world = generateWorld('continent', 9101, 64, 48);

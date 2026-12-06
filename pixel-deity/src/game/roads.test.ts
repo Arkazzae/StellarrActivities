@@ -1,7 +1,7 @@
-import { test } from 'vitest';
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRng, generateWorld } from './worldGen';
-import { createKingdom } from './simulation';
+import { createRng, generateWorld } from './worldGen.ts';
+import { createKingdom } from './simulation.ts';
 import {
   ROAD_COBBLE,
   ROAD_DIRT,
@@ -11,7 +11,7 @@ import {
   getRoadSpeedMultiplier,
   getTileRoadLevel,
   recordFootTraffic,
-} from './roads';
+} from './roads.ts';
 
 function makeFlatGrassWorld(width = 32, height = 32) {
   const world = generateWorld('continent', 101, width, height);

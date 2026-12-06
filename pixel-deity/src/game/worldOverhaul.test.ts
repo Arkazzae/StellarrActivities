@@ -1,28 +1,28 @@
-import { test } from 'vitest';
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WORLD_HEIGHT, WORLD_WIDTH, type WorldState } from './types';
-import { createRng, generateWorld, isWaterTile } from './worldGen';
-import { findTilePath } from './pathfinding';
+import { WORLD_HEIGHT, WORLD_WIDTH, type WorldState } from './types.ts';
+import { createRng, generateWorld, isWaterTile } from './worldGen.ts';
+import { findTilePath } from './pathfinding.ts';
 import {
   claimCityTerritory,
   destroyCityCompletely,
   stepDynamicBorders,
   surrenderCityToKingdom,
-} from './borders';
-import { dispatchTradeCaravan, stepTradeCaravans } from './trade';
+} from './borders.ts';
+import { dispatchTradeCaravan, stepTradeCaravans } from './trade.ts';
 import {
   declareWar,
   foundNewCity,
   getRelation,
   scoreSettlementSite,
-} from './diplomacy';
-import { spawnShipFromPort, stepMaritimeFleet } from './maritime';
+} from './diplomacy.ts';
+import { spawnShipFromPort, stepMaritimeFleet } from './maritime.ts';
 import {
   createKingdom,
   seedStarterCivilizations,
   spawnUnit,
   stepWorld,
-} from './simulation';
+} from './simulation.ts';
 
 function makeTwoIslandWorld(width = 64, height = 40, straitX0 = 29, straitX1 = 34): WorldState {
   const world = generateWorld('continent', 101, width, height);

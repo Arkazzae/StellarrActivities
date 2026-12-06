@@ -1,14 +1,14 @@
-import { test } from 'vitest';
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRng, generateWorld, isWaterTile } from './worldGen';
+import { createRng, generateWorld, isWaterTile } from './worldGen.ts';
 import {
   applyPower,
   createHudSnapshot,
   seedStarterCivilizations,
   stepWorld,
   triggerExplosion,
-} from './simulation';
-import { getLodTier } from '../render/lod';
+} from './simulation.ts';
+import { getLodTier } from '../render/lod.ts';
 
 test('LOD tier resolves strategic, standard, and closeup zoom levels accurately', () => {
   assert.equal(getLodTier(5.5), 'strategic');

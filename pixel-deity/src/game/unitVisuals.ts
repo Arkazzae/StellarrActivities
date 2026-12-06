@@ -1,5 +1,5 @@
-import { CHILD_ADULT_AGE, computeGenomeModifiers, isSentientRaceKind } from './genetics';
-import type { CreatureKind, TraitId, Unit, UnitGene, UnitRole } from './types';
+import { CHILD_ADULT_AGE, computeGenomeModifiers, isSentientRaceKind } from './genetics.ts';
+import type { CreatureKind, TraitId, Unit, UnitGene, UnitRole } from './types.ts';
 
 /**
  * Per-species, role, age, trait, and genetic scale hierarchy so animals, dwarves,

@@ -11,8 +11,8 @@ import type {
   UnitGene,
   UnitSex,
   WorldState,
-} from './types';
-import type { Rng } from './worldGen';
+} from './types.ts';
+import type { Rng } from './worldGen.ts';
 
 export interface GeneDefinition {
   id: GeneId;

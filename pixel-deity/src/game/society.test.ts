@@ -1,7 +1,7 @@
-import { test } from 'vitest';
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyPower, createKingdom, spawnUnit } from './simulation';
-import { createRng, generateWorld } from './worldGen';
+import { applyPower, createKingdom, spawnUnit } from './simulation.ts';
+import { createRng, generateWorld } from './worldGen.ts';
 import {
   MAX_ANIMALS_PER_PASTURE,
   feedAndHealUnit,
@@ -10,8 +10,8 @@ import {
   stepCitizenNeedsAndSocial,
   stepDomesticatedLivestock,
   stepPastureHusbandry,
-} from './society';
-import { getTileRoadLevel } from './roads';
+} from './society.ts';
+import { getTileRoadLevel } from './roads.ts';
 
 function makeFlatWorldWithKingdom(seed = 202) {
   const world = generateWorld('continent', seed, 40, 40);

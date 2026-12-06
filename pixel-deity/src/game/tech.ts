@@ -6,9 +6,9 @@ import type {
   TechBranch,
   TechId,
   WorldState,
-} from './types';
-import { computeGenomeModifiers } from './genetics';
-import { isWaterTile, type Rng } from './worldGen';
+} from './types.ts';
+import { computeGenomeModifiers } from './genetics.ts';
+import { isWaterTile, type Rng } from './worldGen.ts';
 
 export interface EpochDefinition {
   level: EpochLevel;

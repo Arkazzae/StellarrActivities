@@ -9,8 +9,8 @@ import {
   type TileType,
   type WorldPreset,
   type WorldState,
-} from './types';
-import { createInitialWeather } from './weather';
+} from './types.ts';
+import { createInitialWeather } from './weather.ts';
 
 export type Rng = () => number;
 

@@ -11,37 +11,37 @@ import {
   type Unit,
   type WorldEventLog,
   type WorldState,
-} from './types';
+} from './types.ts';
 import {
   createRng,
   isWalkableLand,
   isWaterTile,
   recomputeWaterDepthArea,
   type Rng,
-} from './worldGen';
+} from './worldGen.ts';
 import {
   canGrowBushAt,
   canPlantWoodyAt,
   stepEcosystemTiles,
   stepWildlifeEcosystem,
-} from './ecosystem';
+} from './ecosystem.ts';
 import {
   stepKingdomEconomy,
-} from './economy';
+} from './economy.ts';
 import {
   getWeatherProfile,
   stepGlobalWeather,
-} from './weather';
+} from './weather.ts';
 import {
   findAdjacentWater,
   spawnShipFromPort,
   stepMaritimeFleet,
-} from './maritime';
+} from './maritime.ts';
 import {
   ROAD_COBBLE,
   connectKingdomRoadNetwork,
   setRoadTile,
-} from './roads';
+} from './roads.ts';
 import {
   EPOCHS,
   TECH_MAP,
@@ -50,7 +50,7 @@ import {
   kingdomHasCoastalAccess,
   kingdomHasOreAccess,
   stepKingdomResearch,
-} from './tech';
+} from './tech.ts';
 import {
   feedAndHealUnit,
   initCitizenNeeds,
@@ -58,9 +58,9 @@ import {
   isLivestockKind,
   pickPastureLivestockKind,
   stepPastureHusbandry,
-} from './society';
-import { stepAllUnitsAiAndNavigation } from './ai';
-import { claimCityTerritory, stepDynamicBorders } from './borders';
+} from './society.ts';
+import { stepAllUnitsAiAndNavigation } from './ai.ts';
+import { claimCityTerritory, stepDynamicBorders } from './borders.ts';
 import {
   declareWar,
   ensureDiplomacyContainers,
@@ -78,9 +78,9 @@ import {
   stepDiplomacy,
   triggerCityRebellion,
   type DiplomacyHooks,
-} from './diplomacy';
-import { stepTradeCaravans } from './trade';
-import { computeHousingCapacity } from './economy';
+} from './diplomacy.ts';
+import { stepTradeCaravans } from './trade.ts';
+import { computeHousingCapacity } from './economy.ts';
 import {
   CHILD_ADULT_AGE,
   buildUnitFamilyTreeSnapshot,
@@ -96,7 +96,7 @@ import {
   seedStarterVillageRelationships,
   stepKingdomFamiliesAndReproduction,
   wireChildLineageAndGenes,
-} from './genetics';
+} from './genetics.ts';
 
 export interface SoundCue {
   kind:

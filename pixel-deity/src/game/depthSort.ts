@@ -1,4 +1,4 @@
-import type { BuildingKind, FloraType } from './types';
+import type { BuildingKind, FloraType } from './types.ts';
 
 export type DepthCategory = 'port' | 'flora' | 'building' | 'fire' | 'boat' | 'caravan' | 'tornado' | 'unit';
 

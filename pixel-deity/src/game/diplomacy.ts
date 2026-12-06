@@ -1,8 +1,8 @@
-import { claimCityTerritory } from './borders';
-import { isTreeFlora } from './ecosystem';
-import { areSameLandmass, getLandmassId } from './pathfinding';
-import { buildSmartRoadBetween } from './roads';
-import { initKingdomTech } from './tech';
+import { claimCityTerritory } from './borders.ts';
+import { isTreeFlora } from './ecosystem.ts';
+import { areSameLandmass, getLandmassId } from './pathfinding.ts';
+import { buildSmartRoadBetween } from './roads.ts';
+import { initKingdomTech } from './tech.ts';
 import type {
   Alliance,
   City,
@@ -16,8 +16,8 @@ import type {
   WarKind,
   WarRecord,
   WorldState,
-} from './types';
-import { createRng, isWalkableLand, isWaterTile, type Rng } from './worldGen';
+} from './types.ts';
+import { createRng, isWalkableLand, isWaterTile, type Rng } from './worldGen.ts';
 
 export interface DiplomacyHooks {
   claimTerritory?: (

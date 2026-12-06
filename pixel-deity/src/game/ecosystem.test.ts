@@ -1,8 +1,8 @@
-import { test } from 'vitest';
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { FloraType } from './types';
-import { createRng, generateWorld } from './worldGen';
-import { seedStarterCivilizations, stepWorld } from './simulation';
+import type { FloraType } from './types.ts';
+import { createRng, generateWorld } from './worldGen.ts';
+import { seedStarterCivilizations, stepWorld } from './simulation.ts';
 import {
   BIOME_ECO_PROFILES,
   canPlantWoodyAt,
@@ -10,7 +10,7 @@ import {
   isWoodyFlora,
   stepEcosystemTiles,
   stepWildlifeEcosystem,
-} from './ecosystem';
+} from './ecosystem.ts';
 
 test('long ecosystem simulation never spams trees beyond carrying capacity', () => {
   const world = generateWorld('archipelago', 1337, 100, 64);
