@@ -317,3 +317,57 @@ test('a zero custom vector holds everything weightless', () => {
   }
   assert.strictEqual(moved, 0, 'not one grain leaves the heap it was placed in');
 });
+
+// --- Newtonian gravity: TPT's EnableNewtonianGravity creates and destroys
+// the solver itself — off is not a mode but the absence of the machinery.
+
+test('the Newtonian enable off rests the field at zero and the grains hang', () => {
+  const w = new World(33, 33);
+  cage(w, 2, 2, 30, 30);
+  place(w, M.gravPump, 16, 16, 240); // +240 °C: a strong attractor
+  for (const [x, y] of [[16, 8], [16, 24], [8, 16], [24, 16]]) place(w, M.sand, x, y);
+  ignitePump(w, 16, 16);
+  advance(w, 10);
+  assert(fieldPeak(w) > 0.5, 'the running pump rolls a field while the enable is on');
+  // The wind is held still for the hanging phase: the hot pump would
+  // otherwise convection-stir the cage and blur the verdict.
+  w.configure({ newtonianGravity: false, air: 'no-velocity' });
+  assert.equal(w.gravity.enabled, false, 'the setting rides into the solver');
+  assert.equal(fieldPeak(w), 0, 'the flip rests the field at zero at once, the way TPT zeroes gravOut');
+  // The grains carry the momentum of the ten live-field steps; sixty steps
+  // let that drift die out, and then they hang exactly where they stood.
+  advance(w, 60);
+  assert.equal(fieldPeak(w), 0, 'and no step wakes the field again while the solver is gone');
+  assert.equal(w.gravity.pumpCount, 1, 'the pump keeps its bookkeeping for the day the enable returns');
+  assert.equal(w.gravity.zeroG[at(w, 16, 8)], 1, 'the cage keeps sealing — it lives in the air system');
+  const grains = () => {
+    const found: [number, number][] = [];
+    for (let i = 0; i < w.kind.length; i++) if (w.kind[i] === M.sand) found.push([i % w.width, (i / w.width) | 0]);
+    return found.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  };
+  const hung = grains();
+  assert.equal(hung.length, 4, 'nothing was destroyed while the field rested');
+  advance(w, 120);
+  assert.deepEqual(grains(), hung, 'the grains hang, frozen, where the resting field left them');
+  // The enable returns: the next step picks the pumps back up.
+  w.configure({ newtonianGravity: true, air: 'on' });
+  advance(w, 180);
+  assert(fieldPeak(w) > 0.5, 'the field rolls again the moment the solver returns');
+  const gathered = grains().map(([x, y]) => Math.abs(x - 16) + Math.abs(y - 16));
+  assert.equal(gathered.length, 4);
+  assert.ok(gathered.every(d => d < 8),
+    `the well hauls every grain back towards its core (${gathered.join(', ')})`);
+});
+
+test('antipowder answers the Newtonian field backwards, the way TPT ANAR says', () => {
+  const w = new World(33, 33);
+  cage(w, 2, 2, 30, 30);
+  place(w, M.gravPump, 16, 16, 240);
+  ignitePump(w, 16, 16);
+  place(w, M.antiPowder, 16, 8); // above the well
+  advance(w, 120);
+  assert.equal(where(w, M.antiPowder).length, 1, 'the antipowder survives the field');
+  const [gx, gy] = where(w, M.antiPowder)[0];
+  assert.ok(gy < 8, `it is shoved away from the attractor, up to y=${gy} (the grains fall towards it)`);
+  assert.ok(Math.abs(gx - 16) <= 2, `and it stays on the well's column (x=${gx})`);
+});

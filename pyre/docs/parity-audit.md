@@ -81,6 +81,25 @@ scale with proportionally mapped thresholds.
 
 ## Fixed during this pass
 
+- The Newtonian gravity enable: TPT governs its whole gravity subsystem
+  with one switch — EnableNewtonianGravity creates and destroys the solver
+  itself, and its prefs default it off. Pyre now carries the same enable
+  as a chamber setting: on, the gravPump and gravityBomb sources feed the
+  Poisson solver and the field pulls the loose particles — antipowder
+  answering backwards, as TPT's ANAR NewtonianGravity −1 says; off, the
+  flip quenches the field at zero at once (TPT's gravOut = {}), no step
+  wakes it again, and the pump bookkeeping waits for the enable's return.
+  The cage mask never waits for the switch — TPT's gravWall shielding
+  lives in the air system, not behind this one. Pyre keeps the enable on
+  by default, unlike TPT's off-by-default prefs: Pyre's pumps are palette
+  citizens, not niche elements, and a loaded chamber must keep its field —
+  the golden hashes stayed identical through the stage. The settings panel
+  gained the section (On / Off, marked like every other setting and counted
+  in the changed total), both catalogs gained the four keys, and the
+  setting travels in snapshots and resumes identically. Two new tests: the
+  flip rests the field and the grains hang frozen where it left them until
+  the enable returns and hauls them in; antipowder answers the field
+  backwards.
 - `d757ad6` — coal pressure suppression (pv > 4.3) and the sponge drink gate
   (|pv| ≤ 3), with parity tests.
 - `9f10ed8` — the ignition roll from a radius-2 flame family.
@@ -815,8 +834,10 @@ lands, so it stays open there.
    bursts to empty), the energy particles (ELEC, PHOT, PLSM, EXOT, LIGH,
    DMG — Pyre maps them onto plasma, spark and THDR), the deco and virus
    ecosystem (BIZR, VIRS, and the soap's wash-and-cure half), the
-   Newtonian-gravity trio (BHOL, GRVT, WHOL — they want a gravity mode
-   Pyre does not have, like the fan walls) and the stickmen NPCs (STKM,
+   Newtonian-gravity trio (BHOL, GRVT, WHOL — the subsystem now hangs off
+   Pyre's own Newtonian enable, and their niche is covered by the pump's
+   hot and cold sources and the gravity bomb; the trio stays a recorded
+   skip) and the stickmen NPCs (STKM,
    STK2, FIGH — "don't kill him" easter eggs outside the sandbox). The
    portable gap list is now empty: EMP and TRON are in, the portal trio is
    in, and INVS stays out with its trace finished — its can_move entry is

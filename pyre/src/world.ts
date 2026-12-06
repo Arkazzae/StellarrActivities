@@ -305,6 +305,10 @@ export class World {
     this.tilted = this.radial || s.gravity === 'custom';
     this.customX = s.customGravity[0];
     this.customY = s.customGravity[1];
+    // TPT's EnableNewtonianGravity rides along with the settings: off rests
+    // the solver's field at zero at once, on lets the next step pick the
+    // pumps back up. The cage mask never waits for this switch.
+    this.gravity.setEnabled(s.newtonianGravity);
     this.voidEdges = s.edges === 'void';
     this.air.ambient = s.ambient;
     this.air.buoyancy = this.weightless ? 0 : 1;

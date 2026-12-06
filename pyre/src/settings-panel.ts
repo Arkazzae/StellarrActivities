@@ -40,6 +40,14 @@ const AIR = (): Option<SimSettings['air']>[] => [
   ['off', s.settings.off, s.settings.offHint],
   ['frozen', s.settings.frozen, s.settings.frozenHint],
 ];
+// TPT's Newtonian gravity is an enable, not a mode: its options menu
+// creates and destroys the solver itself. Pyre keeps it on by default —
+// its pumps are palette citizens, not niche elements — but the switch is
+// there for parity, and it travels with the chamber like every setting.
+const NEWTONIAN = (): Option<boolean>[] => [
+  [true, s.settings.newtonianOn, s.settings.newtonianHint],
+  [false, s.settings.newtonianOff, s.settings.newtonianHint],
+];
 export const TEMPO = (): Option<number>[] => [
   [.25, '¼×', s.settings.steps(10)], [.5, '½×', s.settings.steps(20)], [1, '1×', s.settings.steps(40)],
   [2, '2×', s.settings.stepsIfFast(80)], [4, '4×', s.settings.stepsIfFast(160)],
@@ -121,6 +129,7 @@ export function initSettingsPanel(panel: HTMLElement, hooks: SettingsHooks) {
     }
     control.append(group);
   }
+  segments('newtonian', s.settings.newtonian, NEWTONIAN(), () => true, v => hooks.apply({ newtonianGravity: v }));
   {
     const control = section('edges', s.settings.edges);
     const group = document.createElement('div');
@@ -189,6 +198,7 @@ export function initSettingsPanel(panel: HTMLElement, hooks: SettingsHooks) {
       (sim.customGravity[0] !== DEFAULT_SETTINGS.customGravity[0] || sim.customGravity[1] !== DEFAULT_SETTINGS.customGravity[1]);
     sections.get('gravityDir')!.hidden = sim.gravity !== 'custom';
     mark('gravityDir', `${sim.customGravity[0]},${sim.customGravity[1]}`, dirChanged, s.settings.gravityDirHint);
+    mark('newtonian', String(sim.newtonianGravity), sim.newtonianGravity !== DEFAULT_SETTINGS.newtonianGravity, s.settings.newtonianHint);
     mark('edges', sim.edges, sim.edges !== DEFAULT_SETTINGS.edges, find(EDGES(), sim.edges)[2]);
     mark('air', sim.air, sim.air !== DEFAULT_SETTINGS.air, find(AIR(), sim.air)[2]);
     mark('tempo', String(sim.tempo), sim.tempo !== DEFAULT_SETTINGS.tempo, find(TEMPO(), sim.tempo)?.[2] ?? '');
@@ -201,7 +211,8 @@ export function initSettingsPanel(panel: HTMLElement, hooks: SettingsHooks) {
     ambient.querySelector<HTMLElement>('.set-hint')!.textContent =
       s.settings.ambientHint(formatTemperature(DEFAULT_SETTINGS.ambient));
     const changed = (['gravity', 'edges', 'air', 'ambient', 'tempo'] as const).filter(k => sim[k] !== DEFAULT_SETTINGS[k]).length +
-      Number(hooks.unit() !== 'C') + Number(dirChanged);
+      Number(hooks.unit() !== 'C') + Number(dirChanged) +
+      Number(sim.newtonianGravity !== DEFAULT_SETTINGS.newtonianGravity);
     footer.textContent = changed ? s.settings.changed(changed, settingsWord(changed)) : s.settings.allDefault;
     reset.setAttribute('aria-disabled', String(!changed || !!locked));
   }
