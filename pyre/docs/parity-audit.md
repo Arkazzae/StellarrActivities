@@ -204,6 +204,26 @@ scale with proportionally mapped thresholds.
   the 195 menu elements — driven by a bespoke global pass in Simulation.cpp
   over its own 9×9 rule table, with a partner (LOLZ) Pyre does not know;
   porting it would be porting a private physics, not a menu material.
+- The completeness sweep — the campaign's closing: every one of the 195
+  element names in the master tarball is now dispositioned. The 175
+  menu-visible ones are all ported into Pyre, covered by a documented
+  equivalent or mapping, or recorded as a design skip — and DMG is
+  verified among the covered: Pyre's demolition material carries its
+  radius-25 blast. The 20 hidden ones split the same way: BRAY, RFGL,
+  SHD2, SHD3, SHD4, VRSG, VRSS, EMBR, DYST and PSTS are covered by
+  equivalents (rayPoint, refrigLiquid, the shield tiers, the virus pair,
+  the spark, dead yeast, pressed paste); LOVE and LOLZ (the hidden
+  easter-egg pair), BIZG and BIZS (deco variants), SPWN and SPWN2 (the
+  stickmen spawners), EQVE — "a failed shared velocity test", master's
+  own test debris — MORT (the steam train) and FRZW (the freeze-water
+  hybrid, Pyre's freeze powder having its own melt) are recorded skips;
+  and LIFE is deferred with its machinery named: a dedicated engine pass
+  at Simulation.cpp 3445 and the builtinGol framework — N built-in
+  rulesets, multi-state cells, custom rules encoded in paint values —
+  while Pyre's WWLD already covers the automaton-on-cells niche with its
+  single rule. What remains open in this audit is therefore decisions,
+  not work: the documented skips, INVS's traced exclusion, VENT's
+  renaming, and the solver ornaments each measured and settled.
 - The fan wall: Pyre's own wall type is in — TPT has no fans, and this was
   the last paused item on the wall side. A solid wall segment mirroring the
   chamber wall — density 100, conduct 0, fireproof, acid-proof, sealing air
