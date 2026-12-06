@@ -1,6 +1,6 @@
 import { computeTacticalSteering, evaluateFactionTactic, selectTacticalObjective } from './aiTactics.ts';
 import { BASE_CLASS_SWAP_COST, BASE_DOCK_RADIUS_TILES, BASE_INSTANT_REPAIR_COST, BASE_RETROFIT_COST, canEvolveTo, computeFactionSpawnIntervalSec, computePlayerRespawnSec, EVOLUTION_SPECS } from './evolution.ts';
-import { buildArena, buildDistrict, DISTRICTS, tileCenter, tileIndex } from './maps.ts';
+import { buildArena, buildDistrict, DISTRICTS, tileCenter } from './maps.ts';
 import type { ParsedDistrict } from './maps.ts';
 import { AI_TACTIC_LIST, AI_TACTIC_META, ALL_FACTIONS, DEFAULT_CUSTOMIZATION, ENEMY_FACTIONS, FACTION_META, FogState, GRID_COLS, GRID_ROWS, TANK_CLASSES, TILE_SIZE, TileType, UPGRADE_COSTS, UPGRADE_MAX_LEVEL, VIEW_HEIGHT, VIEW_WIDTH } from './types.ts';
 import type { AiTactic, BaseHudState, BaseTurret, Decal, Difficulty, EnemyArchetype, EvolutionId, ExplosiveBarrel, Faction, FactionBase, FloatingText, GameAudioEvent, GamePhase, HudSnapshot, InputState, MortarStrike, Particle, PlayerTank, PoiOwner, PoiPoint, PowerUpPickup, PowerUpType, Projectile, RadarPing, RunSnapshot, SonarWave, TankClassId, TankCustomization, TileCell, UnitTank, UpgradeKey, UpgradeLevels, VfxEvent, WeatherType, HumanInput, MatchMode } from './types.ts';
@@ -204,6 +204,15 @@ export class GameEngine {
 
     this.player = this.createPlayerForClass(this.selectedClass, (this.gridCols * TILE_SIZE) / 2, (this.gridRows * TILE_SIZE) / 2);
     this.loadSector(0, false);
+  }
+
+  /** The rng cursor, exposed for match snapshots and resync. */
+  public rngCursor(): number {
+    return this.rngState;
+  }
+
+  public restoreRng(state: number): void {
+    this.rngState = state >>> 0;
   }
 
   private rand(): number {
@@ -845,17 +854,17 @@ export class GameEngine {
 
   public getTile(col: number, row: number): TileCell | null {
     if (col < 0 || col >= this.gridCols || row < 0 || row >= this.gridRows) return null;
-    return this.tiles[tileIndex(col, row)];
+    return this.tiles[(row) * this.gridCols + (col)];
   }
 
   public getFog(col: number, row: number): FogState {
     if (col < 0 || col >= this.gridCols || row < 0 || row >= this.gridRows) return FogState.Unexplored;
-    return this.fogGrid[tileIndex(col, row)] as FogState;
+    return this.fogGrid[(row) * this.gridCols + (col)] as FogState;
   }
 
   public getFogOpacity(col: number, row: number): number {
     if (col < 0 || col >= this.gridCols || row < 0 || row >= this.gridRows) return 0.94;
-    return this.fogOpacity[tileIndex(col, row)];
+    return this.fogOpacity[(row) * this.gridCols + (col)];
   }
 
   public isPointVisible(x: number, y: number): boolean {
@@ -1186,7 +1195,7 @@ export class GameEngine {
 
   private markTileVisible(col: number, row: number): void {
     if (col < 0 || col >= this.gridCols || row < 0 || row >= this.gridRows) return;
-    const idx = tileIndex(col, row);
+    const idx = (row) * this.gridCols + (col);
     if (this.fogGrid[idx] === FogState.Unexplored) {
       this.exploredTilesCount++;
     }
@@ -1201,7 +1210,7 @@ export class GameEngine {
       for (let c = cx - rCeil; c <= cx + rCeil; c++) {
         if (c < 0 || c >= this.gridCols || r < 0 || r >= this.gridRows) continue;
         if (Math.hypot(c - cx, r - cy) <= radiusTiles) {
-          const idx = tileIndex(c, r);
+          const idx = (r) * this.gridCols + (c);
           if (this.fogGrid[idx] === FogState.Unexplored) {
             this.fogGrid[idx] = FogState.Explored;
             this.exploredTilesCount++;

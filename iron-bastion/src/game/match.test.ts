@@ -79,12 +79,12 @@ test("human input drives a tank: movement, aim, buffered fire and dash all land"
   const unit = engine.units.find((u) => u.id === id);
   assert.ok(unit);
   engine.focusedUnitId = id;
-  engine.humanInputs.set(id, emptyHuman({ right: true, aimActive: true, aimX: unit.x + 40, aimY: unit.y }));
+  engine.humanInputs.set(id, emptyHuman({ left: true, aimActive: true, aimX: unit.x - 40, aimY: unit.y }));
 
   const startX = unit.x;
   for (let i = 0; i < 30; i++) engine.step(DT, createEmptyInput());
-  assert.ok(unit.x > startX + 8, "tank drove right");
-  assert.ok(Math.abs(unit.turretAngle) < 0.6, "turret followed the aim");
+  assert.ok(unit.x < startX - 8, "tank drove into the arena interior");
+  assert.ok(Math.abs(unit.turretAngle - Math.PI) < 0.6, "turret followed the aim");
 
   unit.fireCooldown = 0;
   const frame = engine.humanInputs.get(id);

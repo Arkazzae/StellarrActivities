@@ -589,11 +589,14 @@ export function buildArena(): ParsedDistrict {
   setRect(39, 23, 3, 3, TileType.Forest);
 
   const baseAt = (faction: Faction, col: number, row: number): ParsedBase => {
+    // The bunker footprint stays solid; turrets ring it on the diagonals so
+    // the spawn pocket between them stays clear for a rolling start.
+    setRect(col, row, 2, 2, TileType.Base);
     const spots = [
-      [col - 2, row - 2],
-      [col + 2, row - 2],
-      [col - 2, row + 2],
-      [col + 2, row + 2],
+      [col - 3, row - 3],
+      [col + 3, row - 3],
+      [col - 3, row + 2],
+      [col + 3, row + 2],
     ].map(([sc, sr]) => ({
       col: sc,
       row: sr,
@@ -604,10 +607,12 @@ export function buildArena(): ParsedDistrict {
       faction,
       col,
       row,
-      x: (col + 0.5) * TILE_SIZE,
-      y: (row + 0.5) * TILE_SIZE,
-      spawnX: (col + 1.6) * TILE_SIZE,
-      spawnY: (row - 1.4) * TILE_SIZE,
+      x: (col + 1) * TILE_SIZE,
+      y: (row + 1) * TILE_SIZE,
+      // The spawn pocket faces the arena interior: east for the left-side
+      // HQs, west for the right-side ones.
+      spawnX: (faction === 'red' || faction === 'violet' ? col - 1.5 : col + 2.5) * TILE_SIZE,
+      spawnY: (row + 0.5) * TILE_SIZE,
       turretSpots: spots,
     };
   };
@@ -616,7 +621,7 @@ export function buildArena(): ParsedDistrict {
     cols,
     rows,
     tiles,
-    playerSpawn: { x: (4 + 1.6) * TILE_SIZE, y: (27 - 1.4) * TILE_SIZE },
+    playerSpawn: { x: (4 + 2.5) * TILE_SIZE, y: (27 + 0.5) * TILE_SIZE },
     bases: {
       blue: baseAt('blue', 4, 27),
       green: baseAt('green', 4, 4),
