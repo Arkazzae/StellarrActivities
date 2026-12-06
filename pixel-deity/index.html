@@ -1,15 +1,24 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Pixel Deity</title>
-    <link rel="icon" type="image/png" href="./icon.png" />
-    <meta name="description" content="A pixel-art god sandbox: shape islands and biomes, grow civilizations and call down elements and cataclysms. / Pikselowa piaskownica boga: kształtuj wyspy i biomy, rozwijaj cywilizacje oraz wywołuj żywioły i kataklizmy." />
-    <meta name="theme-color" content="#163a70" />
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="./src/main.tsx"></script>
-  </body>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Pixel Deity</title>
+  <link rel="icon" type="image/png" href="./icon.png">
+  <link rel="stylesheet" href="./style.css">
+  <meta name="description" content="A pixel-art god sandbox: shape islands and biomes, grow civilizations and call down elements and cataclysms. / Pikselowa piaskownica boga: kształtuj wyspy i biomy, rozwijaj cywilizacje oraz wywołuj żywioły i kataklizmy.">
+  <meta name="theme-color" content="#163a70">
+  <script type="importmap">
+    {
+      "imports": {
+        "zorzajs": "./vendor/zorzajs/src/index.js",
+        "zorzajs/2d": "./vendor/zorzajs/src/2d/index.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module" src="./src/main.js"></script>
+</body>
 </html>

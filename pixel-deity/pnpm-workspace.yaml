@@ -1,5 +1,0 @@
-packages: []
-onlyBuiltDependencies:
-  - esbuild
-minimumReleaseAgeExclude:
-  - tinyrainbow@3.2.1
