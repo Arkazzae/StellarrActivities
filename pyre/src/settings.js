@@ -26,11 +26,25 @@ import { MAX_TEMPERATURE, MIN_TEMPERATURE } from './temperature.js';
                           
      
                                   
+     
+                                                                          
+                                                                         
+                                                                           
+                                                                        
+                                                                         
+                                                                          
+                                                                       
+                                                                       
+                                                                         
+                                                                            
+     
+                            
  
 
 export const DEFAULT_SETTINGS                        = Object.freeze({
   gravity: 'down', edges: 'wall', air: 'on', ambient: 20, tempo: 1,
   customGravity: [0, 1]                    ,
+  newtonianGravity: true,
 });
 
 // Radial and custom gravity are in: their "down" is a direction — towards
@@ -68,12 +82,14 @@ export function normalizeSettings(next                                          
       : current.ambient,
     tempo: pick(tempo, TEMPOS, current.tempo),
     customGravity,
+    newtonianGravity: typeof next.newtonianGravity === 'boolean' ? next.newtonianGravity : current.newtonianGravity,
   };
 }
 
 export const sameSettings = (a             , b             ) =>
   a.gravity === b.gravity && a.edges === b.edges && a.air === b.air && a.ambient === b.ambient && a.tempo === b.tempo &&
-  a.customGravity[0] === b.customGravity[0] && a.customGravity[1] === b.customGravity[1];
+  a.customGravity[0] === b.customGravity[0] && a.customGravity[1] === b.customGravity[1] &&
+  a.newtonianGravity === b.newtonianGravity;
 
 /** One step faster (dir 1) or slower (dir −1) through TEMPOS, held at both ends. */
 export function shiftTempo(tempo        , dir        ) {

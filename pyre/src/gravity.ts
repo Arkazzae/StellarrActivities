@@ -56,6 +56,11 @@ export class Gravity {
   // True while pumps drive the solver: solve() starts from the previous
   // potential, so snapshots carry both to resume the field exactly.
   solving = false;
+  // TPT's EnableNewtonianGravity creates and destroys the solver itself, so
+  // "off" is not a mode but the absence of the machinery: no sweep, no
+  // field, and the cage mask — which lives in the air system — keeps
+  // sealing. World.configure carries the setting here.
+  enabled = true;
   private readonly width: number;
   private readonly height: number;
 
@@ -104,6 +109,18 @@ export class Gravity {
   }
 
   /**
+   * TPT's EnableNewtonianGravity: off destroys the solver and rests the
+   * field at zero at once (its gravOut = {}); on lets the next step() pick
+   * the pumps back up. The cage mask is untouched — TPT's gravWall
+   * shielding lives in the air system, not behind this switch.
+   */
+  setEnabled(on: boolean) {
+    if (this.enabled === on) return;
+    this.enabled = on;
+    if (!on) this.quench();
+  }
+
+  /**
    * Bring the cage mask (zeroG, shielded) up to date with the grid. World
    * calls it before the air step, which reads the mask, so a world resumed
    * from a snapshot sees the same mask as one that never stopped.
@@ -120,6 +137,13 @@ export class Gravity {
 
   step(kind: Uint8Array, content: Uint8Array, temp: Float64Array) {
     this.refreshShield(kind);
+    if (!this.enabled) {
+      // The solver is gone: the field rests at zero and the cage keeps
+      // sealing whatever it sealed. setEnabled() already quenched on the
+      // flip; this guard covers a flag written by hand.
+      if (this.solving) this.quench();
+      return;
+    }
     if (this.wallCount === 0 && this.pumpCount === 0) {
       // Fast path: not one shield cell, not one running pump.
       if (this.solving) this.quench();

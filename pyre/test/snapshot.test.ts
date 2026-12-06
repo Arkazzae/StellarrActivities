@@ -79,10 +79,10 @@ test('every scene resumes from a snapshot byte for byte, light and gravity field
 test('non-default settings travel in the snapshot and resume identically', () => {
   const straight = new World(120, 80);
   loadScene(straight, 'cycle');
-  straight.configure({ gravity: 'off', edges: 'void', air: 'no-velocity', ambient: 60, tempo: 2, customGravity: [1, -1] });
+  straight.configure({ gravity: 'off', edges: 'void', air: 'no-velocity', ambient: 60, tempo: 2, customGravity: [1, -1], newtonianGravity: false });
   advance(straight, 40);
   const resumed = unpackWorld(packWorld(straight));
-  assert.deepEqual(resumed.settings, { gravity: 'off', edges: 'void', air: 'no-velocity', ambient: 60, tempo: 2, customGravity: [1, -1] });
+  assert.deepEqual(resumed.settings, { gravity: 'off', edges: 'void', air: 'no-velocity', ambient: 60, tempo: 2, customGravity: [1, -1], newtonianGravity: false });
   advance(straight, 80);
   advance(resumed, 80);
   assert.deepEqual(packWorld(resumed), packWorld(straight));
@@ -184,6 +184,8 @@ test('settings drive the engine: weightless sand, open edges, still air, warm am
   warm.configure({ gravity: 'nonsense' as never, customGravity: [9, 'x'] as never });
   assert.equal(warm.settings.gravity, 'custom', 'an unknown mode keeps the current value');
   assert.deepEqual(warm.settings.customGravity, [1, -1], 'a malformed vector keeps the current one');
+  warm.configure({ newtonianGravity: 'yes' as never });
+  assert.equal(warm.settings.newtonianGravity, true, 'a malformed enable keeps the current value');
   loadScene(warm, 'empty');
   assert.deepEqual(warm.settings, DEFAULT_SETTINGS);
   assert.ok(materials.length > 0);

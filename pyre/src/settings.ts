@@ -26,11 +26,25 @@ export interface SimSettings {
    * it a dial of its own.
    */
   customGravity: [number, number];
+  /**
+   * TPT's Newtonian gravity, as its own enable and not a mode: when it is
+   * on, the mass sources feed the gravity solver and the field pulls the
+   * loose particles — with the antipowder answering it backwards, as TPT's
+   * ANAR NewtonianGravity −1 says. TPT's sources are the gravitons, the
+   * black and white holes, the gravity bomb and the gravity pump; Pyre's
+   * are its gravPump and gravityBomb. Off, the solver rests and the field
+   * pushes on nothing — TPT's EnableNewtonianGravity(false), where the
+   * solver is destroyed and gravOut rests at zero. Pyre keeps it on by
+   * default, unlike TPT's off-by-default prefs: Pyre's pumps are palette
+   * citizens, not niche elements, and a loaded chamber must keep its field.
+   */
+  newtonianGravity: boolean;
 }
 
 export const DEFAULT_SETTINGS: Readonly<SimSettings> = Object.freeze({
   gravity: 'down', edges: 'wall', air: 'on', ambient: 20, tempo: 1,
   customGravity: [0, 1] as [number, number],
+  newtonianGravity: true,
 });
 
 // Radial and custom gravity are in: their "down" is a direction — towards
@@ -68,12 +82,14 @@ export function normalizeSettings(next: Partial<SimSettings> | Record<string, un
       : current.ambient,
     tempo: pick(tempo, TEMPOS, current.tempo),
     customGravity,
+    newtonianGravity: typeof next.newtonianGravity === 'boolean' ? next.newtonianGravity : current.newtonianGravity,
   };
 }
 
 export const sameSettings = (a: SimSettings, b: SimSettings) =>
   a.gravity === b.gravity && a.edges === b.edges && a.air === b.air && a.ambient === b.ambient && a.tempo === b.tempo &&
-  a.customGravity[0] === b.customGravity[0] && a.customGravity[1] === b.customGravity[1];
+  a.customGravity[0] === b.customGravity[0] && a.customGravity[1] === b.customGravity[1] &&
+  a.newtonianGravity === b.newtonianGravity;
 
 /** One step faster (dir 1) or slower (dir −1) through TEMPOS, held at both ends. */
 export function shiftTempo(tempo: number, dir: 1 | -1) {
