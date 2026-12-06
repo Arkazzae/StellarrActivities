@@ -1,6 +1,6 @@
 import { MIN_TEMPERATURE, celsius, clampTemperature } from './temperature.ts';
 import { M, materials, type Material } from './materials.ts';
-import { BRINE_FREEZING, FIRE_IONIZATION, FLAME, FLAMMABLE, KINDLE_DEFLAGRATE, KINDLE_DUST_FLASH, KINDLE_HYDROGEN, LAVA_LIGHTS, LATENT_CHARGING, LATENT_IDLE, heatInert, waterLike, WATER_BOIL, WATER_MELT, WATER_SUBLIME, ACID_TRIGGER, acidVuln, capacity, conducts, meltingPoint, poreLimit, porous } from './properties.ts';
+import { BRINE_FREEZING, EXPLOSIVE, FIRE_IONIZATION, FLAME, FLAMMABLE, KINDLE_DEFLAGRATE, KINDLE_DUST_FLASH, KINDLE_HYDROGEN, LAVA_LIGHTS, LATENT_CHARGING, LATENT_IDLE, heatInert, waterLike, WATER_BOIL, WATER_MELT, WATER_SUBLIME, ACID_TRIGGER, acidVuln, capacity, conducts, meltingPoint, poreLimit, porous } from './properties.ts';
 import type { World } from './world.ts';
 
 // Additional substances use the same particle storage, heat, air and clock as
@@ -2571,6 +2571,135 @@ rules[M.tron] = (w, i) => {
   w.content[i] = 0;
   w.latent[i] = tailLen;
   w.life[i] = tailLen;
+};
+
+// TPT's proton: the lightest charge, TYPE_ENERGY in the source and the
+// lightest gas here — Weight −1 against everything, so it rises like the
+// lightest thing Pyre knows. A step at a time it pulls its block by 0.003
+// of pressure, heats every neighbour a quarter of the way to its own
+// temperature (the source's cell-mate pull, read across the grid's rim),
+// quenches the sparks that touch it, destroys the solidified resist by
+// mutual ruin, flashes a charged crystal — life over five — into a plasma
+// at one step in ten, and lights the hot explosives it touches as fire,
+// the source's Flammable-times-five boost and its pressure kick included.
+// The TNT family is left to its own rules: the proton's heat walks them
+// past their own detonation temperatures, and Pyre's TNT detonates where
+// the source's deflagrates — better, and Pyre's own TNT. Deuterium beside
+// it collapses on the source's roll — the pressure and the stored
+// concentration over two hundred — into the neutron storm Pyre's
+// deuterium already knows. And two protons meeting head-on with more than
+// ten of combined speed share the collision: the one struck absorbs the
+// energy into latent and the striker dies, and the absorber climbs the
+// source's accelerator ladder on its next turn — CO2 past fifty, oxygen
+// past a hundred, plasma past two hundred and fifty, polonium past three
+// hundred and ten, uranium past four hundred and twenty, plutonium past
+// seven hundred, and past half a million the singularity itself, or
+// anti-matter when tungsten stands beside it. Freshly created protons
+// carry the create's two units of speed, which is below the ladder's
+// threshold — like the source, the accelerator wants real work: ACEL's
+// multiplied momentum is the honest way to feed it. Alone in the void the
+// fuel of 680 burns down and the proton dies; beside matter, it lives.
+// The source's EXOT marking, the seed gene-swapping and the spark-cycle
+// life guard have no Pyre readings and stay behind.
+rules[M.prot] = (w, i, t) => {
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  w.air.push(w.air.map[i], -.003);
+  let alone = true;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      const k = w.kind[j];
+      if (!k) continue;
+      // The chamber's own walls are structure, not matter: a proton
+      // leaning on the ceiling is alone in the void, as the source's
+      // "not inside an element" means.
+      if (k === M.wall || k === M.gravWall) continue;
+      alone = false;
+      if (k === M.spark) { w.set(j, M.empty); continue; } // the quench
+      if (k === M.deuterium) {
+        const pv = w.air.pressure[w.air.map[j]];
+        if (w.random() < Math.max(0, (-(pv - 4) + w.life[j] / 100)) / 200) {
+          deutExplosion(w, j);
+          return;
+        }
+        continue;
+      }
+      if (k === M.lcrv && w.life[j] > 5 && w.random() < 1 / 10) {
+        w.changeType(i, M.plasma, t); // the charged crystal's flash
+        return;
+      }
+      if (k === M.wifi) {
+        const shift = t < -100 ? -1000 : t < 0 ? -100 : t > 200 ? 1000 : t > 100 ? 100 : 0;
+        if (shift) w.temp[j] = clampTemperature(w.temp[j] + shift);
+        continue;
+      }
+      if (k === M.rsss) { w.set(j, M.empty); w.set(i, M.empty); return; } // the mutual ruin
+      if (k === M.prot) {
+        // The head-on collision: both moving towards each other, together
+        // over the source's ten.
+        const toward = w.drift[i] * dx + w.fall[i] * dy;
+        const back = w.drift[j] * dx + w.fall[j] * dy;
+        if (toward > 0 && back < 0) {
+          const v = w.drift[i] ** 2 + w.fall[i] ** 2 + w.drift[j] ** 2 + w.fall[j] ** 2;
+          if (v > 10) {
+            w.latent[j] += v; // the absorber keeps the energy
+            w.set(i, M.empty); // the striker dies
+            return;
+          }
+        }
+      }
+      // The heat: a quarter of the gap, every step, as the source pulls.
+      w.temp[j] = clampTemperature(w.temp[j] + (t - w.temp[j]) / 4);
+      // The hot proton lights the flammables around it.
+      if (t > 500 && (FLAMMABLE[k] > 0 || EXPLOSIVE[k])) {
+        w.changeType(j, M.fire, w.temp[j] + FLAMMABLE[k] * 5);
+        w.air.push(w.air.map[j], .5);
+      }
+    }
+  }
+  // The accelerator ladder comes first: absorbed energy climbs into
+  // heavier matter, and the striker's death leaves the absorber alone —
+  // the countdown must not swallow the transmutation.
+  const energy = w.latent[i];
+  if (energy > 0) {
+    let element: Material;
+    if (energy > 500000) {
+      element = M.sing;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx, ny = y + dy;
+          if (nx >= 0 && ny >= 0 && nx < W && ny < H && w.kind[ny * W + nx] === M.tungsten) element = M.antiMatter;
+        }
+      }
+    } else if (energy > 700) element = M.plutonium;
+    else if (energy > 420) element = M.uranium;
+    else if (energy > 310) element = M.polo;
+    else if (energy > 250) element = M.plasma;
+    else if (energy > 100) element = M.oxygen;
+    else if (energy > 50) element = M.co2;
+    else element = M.nobleGas;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const j = ny * W + nx;
+        if (w.kind[j]) continue;
+        w.set(j, element, clampTemperature(100 * energy));
+        w.set(i, M.empty);
+        return;
+      }
+    }
+    w.set(i, M.empty); // nowhere to land: the proton dies as the source's does
+    return;
+  }
+  // Alone in the void, the fuel burns down.
+  if (alone) {
+    w.life[i] -= 1;
+    if (w.life[i] <= 0) { w.set(i, M.empty); }
+  }
 };
 
 // TPT's mercury: the liquid metal whose volume changes with temperature.

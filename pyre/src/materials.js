@@ -43,7 +43,7 @@ export const M = {
   rpel: 161, rsss: 162, rsst: 163,
   wwld: 164, etrd: 165, virs: 166, vrss: 167, vrsg: 168,
   prti: 169, prto: 170, wifi: 171,
-  emp: 172, tron: 173,
+  emp: 172, tron: 173, prot: 174,
 }         ;
                                                 
                                                                     
@@ -69,7 +69,7 @@ export const paletteGroups                                           = [
   ['Komponenty i pola', [M.gravWall, M.gravPump, M.pump, M.forceEmitter, M.tempSensor, M.pressureSensor, M.vsns, M.lsns, M.dtec, M.ldtc, M.cloner, M.bcln, M.drain, M.piston, M.frame, M.pipe, M.acel, M.dcel, M.conv, M.stor, M.pvod, M.rpel, M.prti, M.prto, M.tron]],
   ['Wybuchy', [M.tnt, M.bomb, M.gravityBomb, M.demolish, M.nitro, M.c4, M.c5, M.calmFlame, M.thdr]],
   ['Promienie', [M.rayEmitter, M.rayPoint, M.particleRay, M.dupRay]],
-  ['Jądro', [M.neutron, M.deuterium, M.antiMatter, M.isotopeZ, M.iszs, M.plutonium, M.vibr, M.sing, M.warp, M.polo]],
+  ['Jądro', [M.neutron, M.deuterium, M.antiMatter, M.isotopeZ, M.iszs, M.plutonium, M.vibr, M.sing, M.warp, M.polo, M.prot]],
 ];
 
                       
@@ -411,6 +411,8 @@ export const materials               = [
     colors: ['#33557f', '#4a7fbf', '#66aaff', '#9ac6ff'], info: 'Solid, który zabija żywą elektronikę: iskra obok go uzbraja (odliczanie 220 kroków — ozdobne), a uzbrojony EMP posyła wstrząs przez całą mapę — każda komórka trzymająca impuls, każdy aktywny przełącznik i każda iskra dostaje skok temperatury ±3000° i obwody topią się albo mrozą na miejscu. Źródło dodatkowo kruszy metal w łamiącą się rodzinę (BMTL/BRMT/BREC) — Pyre takiej rodziny nie ma, więc wstrząs jest cała prawdą EMP. TPT EMP.' },
   { name: 'TRON', phase: 'solid', density: 12, conduct: .1, temperature: 0,
     colors: ['#547f00', '#75b300', '#a9ff00', '#c7ff5c'], info: 'Cząstka, która zna drogę: namalowana jako głowica z losowym kierunkiem; co krok patrzy przed siebie długości swego ogona, skraca się jeśli zablokowana (prosto > skos > tył), rodzi przed sobą nową głowicę i staje się ogonem, który umiera po własnym odliczeniu. Licznik głowicy rośnie o 2 co krok, a przy setce ogon długości — wąż rośnie z czasem. Wtargnięcie w ścianę to śmierć. TPT TRON.' },
+  { name: 'Proton', phase: 'gas', density: .05, conduct: .15, temperature: 20,
+    colors: ['#4d0000', '#6b0000', '#990000', '#cc2a2a'], info: 'Najlżejszy ładunek: unosi się jak najlżejszy gaz, ciągnie swoją komorę o 0,003 ciśnienia na krok i podgrzewa każdego sąsiada o ćwierć różnicy. Gasi iskry, wzajemnie niszczy stężony opór, błyska naładowany kryształ w plazmę i zapala gorące wybuchy. Deuter ob niego zapada się w burzę neutronów; dwa protony lecące prosto na siebie absorbują energię zderzenia, a ta, która ją wchłonie, zbiega drabiną akceleratora: CO₂, tlen, plazma, polon, uran, pluton, a przy pół miliona — osobliwość sama. Samotny spala swoje 680 kroków paliwa i umiera. TPT PROT.' },
 ];
 
 // Bilingual surface: the Polish literals above become live getters that answer

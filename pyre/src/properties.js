@@ -220,6 +220,7 @@ const acidVulnIds           = [
   M.wwld, M.etrd, M.virs, M.vrss, M.vrsg,
   M.prti, M.prto, M.wifi,
   M.emp, M.tron,
+  M.prot,
 ];
 const acidVulnValues = [
   1, 1, 1, 20, 5, 2, 1, 16, 20, 4,
@@ -247,6 +248,7 @@ const acidVulnValues = [
   0, 1, 20, 1, 0,
   0, 0, 2,
   3, 0,
+  0,
 ];
 export const acidVuln = Uint16Array.from(materials, (_, k) => {
   const at = acidVulnIds.indexOf(k);

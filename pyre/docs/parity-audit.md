@@ -204,6 +204,36 @@ scale with proportionally mapped thresholds.
   the 195 menu elements — driven by a bespoke global pass in Simulation.cpp
   over its own 9×9 rule table, with a partner (LOLZ) Pyre does not know;
   porting it would be porting a private physics, not a menu material.
+- The proton cluster: PROT is in, the last of the deferred energy work.
+  TYPE_ENERGY and Weight −1 in the source — the lightest charge against
+  everything — becomes Pyre's lightest gas: it rises, pulls its block by
+  the source's 0.003 of pressure a step, and heats every neighbour a
+  quarter of the way to its own temperature. It quenches the sparks that
+  touch it, destroys the solidified resist by mutual ruin, flashes a
+  charged crystal — life over five — into plasma at one step in ten, and
+  lights the hot flammables around it as fire with the source's
+  Flammable-times-five boost; the TNT family is left to its own rules,
+  because the proton's heat walks them past their own detonation
+  temperatures and Pyre's TNT detonates where the source's deflagrates.
+  Deuterium beside it collapses on the source's roll — the pressure and
+  the stored concentration over two hundred — into the neutron storm
+  Pyre's deuterium already knows. The accelerator ladder is ported whole:
+  two protons meeting head-on with more than ten of combined speed share
+  the collision, the absorber keeps the energy in latent and the striker
+  dies, and the absorber climbs — CO2 past fifty, oxygen past a hundred,
+  plasma past two hundred and fifty, polonium past three hundred and ten,
+  uranium past four hundred and twenty, plutonium past seven hundred, and
+  past half a million the singularity itself, or anti-matter when tungsten
+  stands beside it. Freshly created protons carry the create's two units
+  of speed, below the threshold exactly as in the source: the accelerator
+  wants real work, and ACEL's multiplied momentum is the honest way to
+  feed it. Alone in the void — walls are structure, not matter — the fuel
+  of 680 burns down and the proton dies; beside it lives. The source's
+  EXOT marking, the seed gene-swapping and the spark-cycle life guard have
+  no Pyre readings. Nine tests: the fuel and the death, the survival
+  beside matter, the quench, the heat and the fire, the TNT walk, the
+  mutual ruin, the crystal's flash, the deuterium collapse and the ladder
+  climbed by two head-on protons.
 - The last two portable gaps: EMP and TRON are in. EMP turned out to be
   alive after all — the audit had called its destruction machinery dead,
   but the master's Element_EMP_Trigger is a real global pass fired from
@@ -721,11 +751,10 @@ lands, so it stays open there.
    but passing means particle and wall sharing one cell, TPT's grid
    allows that overlap and Pyre's does not; displacement would migrate
    the wall instead of opening it, and a flash without the passage would
-   be a lie. PROT is
-   deferred with the energy cluster: its update reaches into sparks,
-   deuterium implosions, powered crystals and exotic matter, and wants a
-   stage of its own. BASE waits for its own stage too, tangled in the BOYL
-   and breakable-metal ecosystem; VENT is the renamed white hole and joins
+    be a lie. PROT is in with the proton cluster — the ladder, the
+    collapse and the heat all ported; the EXOT and seed quirks left
+    behind. BASE waits for its own stage too, tangled in the BOYL
+    and breakable-metal ecosystem; VENT is the renamed white hole and joins
    the gravity trio's skip. Covered by equivalents and mappings:
    BCOL by crushedCoal, PSCN/NSCN by krzem P/N, NTCT/PTCT by the
    thermistors, BGLA by shards, VOID by the drain, NICE by solid
