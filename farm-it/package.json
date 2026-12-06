@@ -1,0 +1,27 @@
+{
+  "name": "farm-it",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "test": "node --test src/game/*.test.ts src/geometry/*.test.ts src/content/*.test.ts src/stellarr/*.test.ts",
+    "check": "pnpm test && pnpm build && pnpm sdk:validate",
+    "sdk:validate": "node ../scripts/stellarr.mjs validate --dir dist",
+    "sdk:dev": "node ../scripts/stellarr.mjs dev --dir dist",
+    "sdk:pack": "node ../scripts/stellarr.mjs pack --dir dist --out .stellarr-release"
+  },
+  "dependencies": {
+    "zorzajs": "0.4.0"
+  },
+  "devDependencies": {
+    "@stellarr/sdk": "0.4.0",
+    "@types/node": "26.6.11",
+    "typescript": "7.0.2",
+    "vite": "8.4.0"
+  }
+}

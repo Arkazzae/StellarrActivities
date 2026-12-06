@@ -164,5 +164,8 @@
   },
   "pixel-deity": {
     "build": "dist"
+  },
+  "farm-it": {
+    "build": "dist"
   }
 }

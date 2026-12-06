@@ -1,0 +1,7 @@
+packages:
+  - arcade-chess
+  - doodle-drift
+  - gif-me-a-break
+  - farm-it
+minimumReleaseAgeExclude:
+  - '@stellarr/sdk@0.4.0'
