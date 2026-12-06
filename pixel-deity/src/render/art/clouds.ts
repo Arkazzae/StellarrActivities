@@ -1,7 +1,7 @@
 /**
  * Cloud sprite art in clear, rain, snow and acid palettes.
  */
-import { defineSprite, type Palette, type SpriteDef } from "../atlas";
+import { defineSprite, type Palette, type SpriteDef } from "../atlas.ts";
 export function cloudSprite(kind: 'normal' | 'rain' | 'snow' | 'acid', variant = 0): SpriteDef {
   const palettes: Record<string, Palette> = {
     normal: { W: '#ffffff', L: '#edf6ff', M: '#d7e8fa', S: '#b4cee8' },

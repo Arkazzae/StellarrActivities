@@ -2,7 +2,7 @@
  * Building sprite art for the four races across four epochs, with banner
  * colors baked per kingdom palette and flame/banner animation frames.
  */
-import { defineSprite, type SpriteDef } from "../atlas";
+import { defineSprite, type SpriteDef } from "../atlas.ts";
 export function buildingSprite(
   kind: string,
   race: string,

@@ -2,7 +2,7 @@
  * Boat sprite art: fishing boats, trade cogs and war transports with
  * kingdom banners and passenger decks.
  */
-import { defineSprite, type SpriteDef } from "../atlas";
+import { defineSprite, type SpriteDef } from "../atlas.ts";
 export function boatSprite(
   bannerColor: string,
   frame = 0,

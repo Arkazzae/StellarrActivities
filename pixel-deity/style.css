@@ -167,7 +167,7 @@ body,
   background: radial-gradient(
     ellipse at center,
     rgba(0, 0, 0, 0) 42%,
-    rgba(8, 20, 46, 0.28) 75%
+    rgba(8, 20, 46, 0.38) 75%
   );
 }
 
@@ -257,6 +257,18 @@ body,
 }
 
 /* -------------------------------------------- wooden pixel UI kit ----- */
+
+.pd-error {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Pixelify Sans", monospace;
+  font-size: 18px;
+  color: #f8ecd4;
+  background: #163a70;
+}
 
 .pd-wood-panel {
   background-color: #3a2417;

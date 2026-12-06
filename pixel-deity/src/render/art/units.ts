@@ -3,8 +3,8 @@
  * demons, and the four sentient races with per-unit skin, hair, tunic
  * colors, headgear variants and a three-pose walk cycle.
  */
-import { defineSprite, flippedSprite, type Palette, type SpriteDef } from "../atlas";
-import { shadeHex } from "../colors";
+import { defineSprite, flippedSprite, type Palette, type SpriteDef } from "../atlas.ts";
+import { shadeHex } from "../colors.ts";
 export function unitSprite(
   kind: string,
   role: string,

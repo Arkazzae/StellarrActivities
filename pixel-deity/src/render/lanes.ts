@@ -16,8 +16,8 @@
  */
 
 import type { Region2D, Scene2D, Texture2D } from "zorzajs/2d";
-import type { AtlasRegion } from "./atlas";
-import type { LinearRgba } from "./colors";
+import type { AtlasRegion } from "./atlas.ts";
+import type { LinearRgba } from "./colors.ts";
 
 /**
  * Fixed painter bands. Ground overlays live at the bottom, the Y-sorted

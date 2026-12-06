@@ -9,9 +9,9 @@
  * underline are thin divs, matching the old canvas plaques.
  */
 
-import { EPOCHS } from "../game/tech";
-import type { WorldState } from "../game/types";
-import type { LodTier } from "./lod";
+import { EPOCHS } from "../game/tech.ts";
+import type { WorldState } from "../game/types.ts";
+import type { LodTier } from "./lod.ts";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
