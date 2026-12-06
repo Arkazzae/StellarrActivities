@@ -225,13 +225,14 @@ test('all 6 permanent Scrap upgrades work including rechargeable Shield Generato
   assert.equal(proj.piercing, true);
   assert.ok(proj.explosiveRadius >= 18);
 
-  // Shield generator auto-recharges shield after staying out of combat
+  // Shield generator grants its shield on purchase; it never regens on a timer.
+  assert.equal(engine.player.shieldHp, 1, 'Shield Generator grants its shield on purchase');
   engine.player.shieldHp = 0;
   engine.player.lastDamageAge = 5;
   for (let i = 0; i < 60 * 13; i++) {
     engine.step(1 / 60, createEmptyInput());
   }
-  assert.equal(engine.player.shieldHp, 1, 'Shield Generator should regenerate 1 shield out of combat');
+  assert.equal(engine.player.shieldHp, 0, 'shield never regens on a timer');
   assert.ok(UPGRADE_COSTS.shieldGen[0] > 0 && UPGRADE_COSTS.ammo[0] > 0);
 });
 
@@ -786,4 +787,41 @@ test('locked weather stays fixed across the run', () => {
   assert.equal(engine.weather.current, 'storm');
   for (let i = 0; i < 1500; i++) engine.step(1 / 30, createEmptyInput());
   assert.equal(engine.weather.current, 'storm');
+});
+
+test('the player starts and takes damage like every other tank', () => {
+  const engine = new GameEngine({ seed: 4 });
+  engine.startNewGame('standard', 0, 'assault');
+  const p = engine.player;
+  assert.equal(p.shieldHp, 0, "no starting shield");
+  assert.equal(p.invulnTimer, 0, "no starting invulnerability");
+
+  // Parked at the friendly HQ dock: nothing heals the hull over time.
+  const safeX = p.x;
+  const safeY = p.y;
+  p.hp = 1;
+  for (let i = 0; i < 300; i++) {
+    p.x = safeX;
+    p.y = safeY;
+    engine.step(1 / 30, createEmptyInput());
+  }
+  assert.equal(p.hp, 1, "no aura or regen healing");
+
+  // A rebuilt hull has no invulnerability window.
+  p.hp = 0;
+  p.respawnTimer = 0.6;
+  for (let i = 0; i < 40; i++) engine.step(1 / 30, createEmptyInput());
+  assert.equal(p.hp, p.maxHp, "respawned whole");
+  assert.equal(p.invulnTimer, 0, "respawn grants no invulnerability");
+  engine.damagePlayer(1);
+  assert.equal(p.hp, p.maxHp - 1, "damage lands immediately");
+
+  // Dashing grants no invulnerability either.
+  p.hp = p.maxHp;
+  engine.step(1 / 30, createEmptyInput()); // let the hitstop from the hit settle
+  const input = createEmptyInput();
+  input.dashJustPressed = true;
+  engine.step(1 / 30, input);
+  assert.ok(p.dashTimer > 0, "dash engaged");
+  assert.equal(p.invulnTimer, 0, "dash grants no invulnerability");
 });

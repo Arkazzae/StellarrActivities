@@ -284,7 +284,7 @@ export class GameEngine {
       dashDirY: -0.707,
       sonarCooldown: 0,
       sonarMaxCooldown: spec.sonarCooldown * Math.pow(0.85, this.upgrades.radar),
-      invulnTimer: 1.5,
+      invulnTimer: 0,
       hitFlashTimer: 0,
       treadDist: 0,
       lastTreadMarkDist: 0,
@@ -1438,8 +1438,6 @@ export class GameEngine {
         p.x = blueHq.x + TILE_SIZE * 2.8;
         p.y = blueHq.y - TILE_SIZE * 2.4;
         p.hp = p.maxHp;
-        p.shieldHp = Math.max(p.shieldHp, p.maxAutoShield);
-        p.invulnTimer = 2.4;
         p.hullAngle = -Math.PI / 4;
         p.turretAngle = -Math.PI / 4;
         p.inBaseZone = true;
@@ -1455,36 +1453,7 @@ export class GameEngine {
       return;
     }
 
-    // Rechargeable Energy Shield Generator upgrade [5] + Evolution shields
-    if (p.maxAutoShield > 0 && p.shieldHp < p.maxAutoShield && p.lastDamageAge >= 4.0) {
-      const regenPeriod = Math.max(5.0, 14.5 - p.maxAutoShield * 2.6);
-      p.shieldRegenTimer += dt;
-      if (p.shieldRegenTimer >= regenPeriod) {
-        p.shieldRegenTimer = 0;
-        p.shieldHp = Math.min(p.maxAutoShield, p.shieldHp + 1);
-        this.spawnRing(p.x, p.y, '#2dd4bf', 16, 0.25);
-        this.spawnFloatingText(p.x, p.y - 9, this.texts.shieldPlus, '#2dd4bf');
-        this.emitAudio({ type: 'pickup' });
-      }
-    } else {
-      p.shieldRegenTimer = 0;
-    }
-
-    // Blue HQ Evolution Dock & Repair Bay aura
-    const blueHq = this.bases.blue;
     p.inBaseZone = this.isPlayerInBaseZone();
-    if (!blueHq.destroyed && p.inBaseZone && p.hp < p.maxHp) {
-      p.baseHealTimer += dt;
-      if (p.baseHealTimer >= 2.2) {
-        p.baseHealTimer = 0;
-        p.hp = Math.min(p.maxHp, p.hp + 1);
-        this.spawnRing(p.x, p.y, '#34d399', 15, 0.25);
-        this.spawnFloatingText(p.x, p.y - 8, this.texts.hqRepairTick, '#34d399');
-        this.emitAudio({ type: 'pickup' });
-      }
-    } else {
-      p.baseHealTimer = 0;
-    }
 
     if (input.fireJustPressed) p.fireBuffer = 0.12;
     else p.fireBuffer = Math.max(0, p.fireBuffer - dt);
@@ -1512,7 +1481,6 @@ export class GameEngine {
       p.dashBuffer = 0;
       p.dashCooldown = p.turboTimer > 0 ? p.dashMaxCooldown * 0.65 : p.dashMaxCooldown;
       p.dashTimer = 0.17;
-      p.invulnTimer = Math.max(p.invulnTimer, 0.26);
       if (moveLen > 0) {
         p.dashDirX = moveX;
         p.dashDirY = moveY;
@@ -2284,7 +2252,6 @@ export class GameEngine {
       u.dashBuffer = 0;
       u.dashCooldown = u.dashMaxCooldown;
       u.dashTimer = 0.17;
-      u.invulnTimer = Math.max(u.invulnTimer, 0.26);
       if (moveLen > 0) {
         u.dashDirX = moveX;
         u.dashDirY = moveY;
@@ -3144,13 +3111,12 @@ export class GameEngine {
 
   public damagePlayer(amount: number, hitNormal = -Math.PI / 2): void {
     const p = this.player;
-    if (p.invulnTimer > 0 || this.pendingOutcome !== null) return;
+    if (this.pendingOutcome !== null) return;
     p.lastDamageAge = 0;
     p.shieldRegenTimer = 0;
 
     if (p.shieldHp > 0) {
       p.shieldHp = Math.max(0, p.shieldHp - amount);
-      p.invulnTimer = 0.85;
       p.hitFlashTimer = 0.09;
       this.cameraTrauma = Math.min(1, this.cameraTrauma + 0.14);
       this.emitVfx({
@@ -3174,7 +3140,6 @@ export class GameEngine {
     }
 
     p.hp = Math.max(0, p.hp - amount);
-    p.invulnTimer = 1.1;
     p.hitFlashTimer = 0.1;
     this.combo = 0;
     this.comboTimer = 0;
