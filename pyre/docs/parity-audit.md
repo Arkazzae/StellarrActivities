@@ -204,6 +204,18 @@ scale with proportionally mapped thresholds.
   the 195 menu elements — driven by a bespoke global pass in Simulation.cpp
   over its own 9×9 rule table, with a partner (LOLZ) Pyre does not know;
   porting it would be porting a private physics, not a menu material.
+- The boyle gas: BOYL is in ahead of its mother liquor — the base's
+  boiling runs into it, so it lands first. The gas of Boyle's law: its
+  temperature is its pressure budget, the limit the temperature over a
+  hundred, and every block it touches — its own and the eight around —
+  is pushed up towards that limit at a thousandth of the gap a step,
+  never pulled down: the gas grows as it warms and lets the room rise
+  with it. Water beside it dissolves into fog on one step in thirty;
+  oxygen joins on one in nine — the oxygen spent, the boyle turned to
+  water and its block kicked up by two, the source's four on its wider
+  scale. It arrives with the diffusion 0.18 of its own and the born
+  temperature of 22 °C. Three tests: the oxygen's water with its kick,
+  the water's fog, and the hot gas raising a sealed room's pressure.
 - The proton cluster: PROT is in, the last of the deferred energy work.
   TYPE_ENERGY and Weight −1 in the source — the lightest charge against
   everything — becomes Pyre's lightest gas: it rises, pulls its block by
