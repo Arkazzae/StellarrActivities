@@ -1,0 +1,517 @@
+/**
+ * Iron Bastion entry point: boot the session, build the interface, start the
+ * Zorza renderer and drive the engine frame by frame.
+ *
+ * The loop keeps the original's rhythm — simulation step, one renderer
+ * frame, meter writes every tick, HUD chrome only when a snapshot signature
+ * moves — and wraps it in the Stellarr session: locale picks the language,
+ * `progress` carries the district checkpoint between visits.
+ */
+
+import { BATTLE_TEXTS } from "./game/battleText.ts";
+import { SoundEngine } from "./game/audio.ts";
+import { GameEngine } from "./game/engine.ts";
+import { DISTRICTS } from "./game/maps.ts";
+import {
+  DEFAULT_CUSTOMIZATION,
+  TANK_BARREL_SPECS,
+  TANK_CHASSIS_SPECS,
+  TANK_CLASSES,
+  TANK_EMBLEM_SPECS,
+  TANK_PAINT_SPECS,
+  type Difficulty,
+  type EvolutionId,
+  type GamePhase,
+  type TankClassId,
+  type TankCustomization,
+  type UpgradeKey,
+  VIEW_HEIGHT,
+  VIEW_WIDTH,
+} from "./game/types.ts";
+import { ArenaRenderer } from "./render/renderer.ts";
+import { connectSession, loadProgress, saveProgress } from "./stellarr/session.ts";
+import {
+  applyCheckpoint,
+  parseCheckpoint,
+  serializeCheckpoint,
+  type Checkpoint,
+} from "./stellarr/save.ts";
+import type { AiTactic } from "./game/types.ts";
+import { Hud } from "./ui/hud.ts";
+import { HangarModal } from "./ui/hangar.ts";
+import { InputController } from "./ui/input.ts";
+import { StatusModal } from "./ui/status.ts";
+import { TitleScreen } from "./ui/title.ts";
+import { el } from "./ui/dom.ts";
+import { getLang, setLang, localeFromBrowser, T, type Lang } from "./ui/i18n.ts";
+
+const BEST_SCORE_KEY = "iron_bastion_best_score_v3";
+const CUSTOM_KEY = "iron_bastion_custom_v1";
+
+function readStoredCustomization(): TankCustomization {
+  try {
+    const raw = window.localStorage.getItem(CUSTOM_KEY);
+    if (!raw) return { ...DEFAULT_CUSTOMIZATION };
+    const parsed = JSON.parse(raw) as Partial<TankCustomization>;
+    return {
+      paint: parsed.paint && parsed.paint in TANK_PAINT_SPECS ? parsed.paint : DEFAULT_CUSTOMIZATION.paint,
+      chassis:
+        parsed.chassis && parsed.chassis in TANK_CHASSIS_SPECS
+          ? parsed.chassis
+          : DEFAULT_CUSTOMIZATION.chassis,
+      barrel:
+        parsed.barrel && parsed.barrel in TANK_BARREL_SPECS ? parsed.barrel : DEFAULT_CUSTOMIZATION.barrel,
+      emblem:
+        parsed.emblem && parsed.emblem in TANK_EMBLEM_SPECS ? parsed.emblem : DEFAULT_CUSTOMIZATION.emblem,
+    };
+  } catch {
+    return { ...DEFAULT_CUSTOMIZATION };
+  }
+}
+
+function writeStoredCustomization(cust: TankCustomization): void {
+  try {
+    window.localStorage.setItem(CUSTOM_KEY, JSON.stringify(cust));
+  } catch {
+    // Storage can be unavailable; the run simply forgets the paint job.
+  }
+}
+
+function readStoredBestScore(): number {
+  try {
+    const raw = window.localStorage.getItem(BEST_SCORE_KEY);
+    const parsed = raw ? Number(raw) : 0;
+    return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeStoredBestScore(score: number): void {
+  try {
+    window.localStorage.setItem(BEST_SCORE_KEY, String(Math.round(score)));
+  } catch {
+    // Same grace as above.
+  }
+}
+
+function phaseToBodyState(phase: GamePhase): string {
+  if (phase === "sector_clear" || phase === "victory") return "gameover";
+  return phase;
+}
+
+export class Game {
+  private engine!: GameEngine;
+  private renderer!: ArenaRenderer;
+  private hud!: Hud;
+  private title!: TitleScreen;
+  private hangar!: HangarModal;
+  private status!: StatusModal;
+  private input!: InputController;
+  private readonly sound = new SoundEngine();
+
+  private muted = false;
+  private hangarOpen = false;
+  private difficulty: Difficulty = "standard";
+  private tankClass: TankClassId = "assault";
+  private customization: TankCustomization = readStoredCustomization();
+  private checkpoint: Checkpoint | null = null;
+  private lastPhase: GamePhase | null = null;
+
+  private app!: HTMLElement;
+  private titleRoot!: HTMLElement;
+  private hangarRoot!: HTMLElement;
+  private statusRoot!: HTMLElement;
+  private canvasWrap!: HTMLElement;
+  private worldCanvas!: HTMLCanvasElement;
+
+  async boot(root: HTMLElement): Promise<void> {
+    const session = await connectSession();
+    const applyLocale = (locale: string): void => {
+      const lang: Lang = locale.toLowerCase().startsWith("pl") ? "pl" : "en";
+      setLang(lang);
+      if (this.engine) this.engine.texts = BATTLE_TEXTS[lang];
+      this.title?.refreshLang();
+      this.hangar?.refreshLang();
+      this.status?.refreshLang();
+      this.hud?.invalidate();
+      this.worldCanvas?.setAttribute("aria-label", T().title.canvasLabel);
+    };
+    applyLocale(session?.context.locale ?? localeFromBrowser());
+    // Dev/test hook: ?lang=en|pl overrides the handshake locale.
+    const langParam = new URLSearchParams(window.location.search).get("lang");
+    if (langParam === "en" || langParam === "pl") setLang(langParam);
+    session?.locale.subscribe(applyLocale);
+
+    this.checkpoint = parseCheckpoint(await loadProgress());
+    const bestScore = Math.max(readStoredBestScore(), this.checkpoint?.bestScore ?? 0);
+
+    this.buildDom(root);
+    this.renderer = await ArenaRenderer.create({
+      world: this.worldCanvas,
+      overlay: this.overlayCanvas,
+    });
+
+    this.engine = new GameEngine({
+      bestScore,
+      locale: getLang(),
+      callbacks: { onAudio: (ev) => this.sound.play(ev) },
+    });
+    const paramClass = new URLSearchParams(window.location.search).get("class") as TankClassId | null;
+    if (paramClass && paramClass in TANK_CLASSES) {
+      this.tankClass = paramClass;
+    }
+
+    this.hud = new Hud(this.hudRoot, {
+      onBuyUpgrade: (key) => this.handleBuyUpgrade(key),
+      onToggleHangar: () => this.handleToggleHangar(),
+      onCycleAllyTactic: () => this.handleCycleAllyTactic(),
+      onToggleMute: () => this.handleToggleMute(),
+      onTogglePause: () => this.handleTogglePause(),
+      onRestart: () => this.handleRestart(),
+    });
+    this.hangar = new HangarModal(this.hangarRoot, {
+      onClose: () => this.handleCloseHangar(),
+      onEvolve: (id) => this.handleEvolveInBase(id),
+      onModifyTank: (next) => this.handleModifyInBase(next),
+      onSwapClass: (next) => this.handleSwapClassInBase(next),
+      onInstantRepair: () => this.handleInstantRepair(),
+      onSetAllyTactic: (tactic) => this.handleSetAllyTactic(tactic),
+    });
+    this.status = new StatusModal(this.statusRoot, {
+      onResume: () => this.handleResume(),
+      onNextSector: () => this.handleNextSector(),
+      onRestart: () => this.handleRestart(),
+      onReturnTitle: () => this.handleReturnTitle(),
+    });
+    this.title = new TitleScreen(this.titleRoot, this.titleOptions());
+    this.input = new InputController({
+      getEngine: () => this.engine,
+      isHangarOpen: () => this.hangarOpen,
+      canvasRect: () => this.worldCanvas.getBoundingClientRect(),
+      onStart: () => this.handleStartGame(),
+      onToggleMute: () => this.handleToggleMute(),
+      onTogglePause: () => this.handleTogglePause(),
+      onToggleHangar: () => this.handleToggleHangar(),
+      onCloseHangar: () => this.handleCloseHangar(),
+      onCycleAllyTactic: () => this.handleCycleAllyTactic(),
+      onRestart: () => this.handleRestart(),
+      onNextSector: () => this.handleNextSector(),
+      onBuyUpgrade: (key) => this.handleBuyUpgrade(key),
+    });
+    this.input.attach();
+
+    const resize = () => {
+      const stage = this.stageEl;
+      const availW = stage.clientWidth - 16;
+      const availH = stage.clientHeight - 48;
+      const scale = Math.max(0.1, Math.min(availW / VIEW_WIDTH, availH / VIEW_HEIGHT));
+      const cssW = VIEW_WIDTH * scale;
+      const cssH = VIEW_HEIGHT * scale;
+      this.canvasWrap.style.width = `${cssW}px`;
+      this.canvasWrap.style.height = `${cssH}px`;
+      this.renderer.resize(cssW, cssH, Math.min(2, window.devicePixelRatio || 1));
+    };
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(this.stageEl);
+    window.addEventListener("resize", resize);
+
+    document.body.dataset.state = "title";
+    this.startLoop();
+  }
+
+  private overlayCanvas!: HTMLCanvasElement;
+  private hudRoot!: HTMLElement;
+  private stageEl!: HTMLElement;
+
+  private titleOptions() {
+    return {
+      difficulty: this.difficulty,
+      bestScore: Math.max(readStoredBestScore(), this.checkpoint?.bestScore ?? 0),
+      continueSector: this.checkpoint ? this.checkpoint.sector : null,
+      onSelectDifficulty: (d: Difficulty) => {
+        this.difficulty = d;
+        this.title.setOptions(this.titleOptions());
+      },
+      onStart: () => this.handleStartGame(),
+      onContinue: () => this.handleContinue(),
+    };
+  }
+
+  private buildDom(root: HTMLElement): void {
+    this.app = el("div", { class: "ib-app" });
+    this.hudRoot = el("div", { class: "ib-hud-root" });
+    this.stageEl = el("div", { class: "ib-stage" });
+    this.canvasWrap = el("div", { class: "ib-canvas-wrap" });
+    this.worldCanvas = el("canvas", {
+      class: "ib-world",
+      width: VIEW_WIDTH,
+      height: VIEW_HEIGHT,
+      tabindex: 0,
+      dataset: { testid: "game-canvas" },
+      "aria-label": T().title.canvasLabel,
+    });
+    this.overlayCanvas = el("canvas", { class: "ib-overlay", "aria-hidden": "true" });
+    this.canvasWrap.append(this.worldCanvas, this.overlayCanvas);
+    this.stageEl.append(this.canvasWrap);
+    this.titleRoot = el("div", { class: "ib-title-root" });
+    this.hangarRoot = el("div", { class: "ib-hangar-root" });
+    this.statusRoot = el("div", { class: "ib-status-root" });
+    this.app.append(this.hudRoot, this.stageEl, this.titleRoot, this.hangarRoot, this.statusRoot);
+    root.append(this.app);
+  }
+
+  private startLoop(): void {
+    let lastTime = performance.now();
+    let hudAccum = 0;
+    let lastSignature = "";
+
+    const frame = (now: number) => {
+      const rawDt = (now - lastTime) / 1000;
+      lastTime = now;
+
+      if (!this.hangarOpen) {
+        this.engine.step(rawDt, this.input.state);
+      }
+      this.input.state.fireJustPressed = false;
+      this.input.state.dashJustPressed = false;
+      this.input.state.sonarJustPressed = false;
+
+      this.renderer.render(this.engine, this.input.state, {
+        dockLabel: T().dock.here,
+        dockAwayLabel: T().dock.away,
+      });
+      this.hud.tickBars(this.engine.player);
+
+      const phase = this.engine.phase;
+      if (phase !== this.lastPhase) {
+        this.lastPhase = phase;
+        document.body.dataset.state = phaseToBodyState(phase);
+        this.titleRoot.classList.toggle("ib-hidden", phase !== "title");
+        this.hudRoot.classList.toggle("ib-hidden-hud", phase === "title");
+        if (phase === "title") {
+          this.hangar.hide();
+          this.hangarOpen = false;
+          this.status.hide();
+        } else if (phase === "playing") {
+          this.status.hide();
+        } else {
+          this.syncStatus();
+        }
+        if (phase === "sector_clear" || phase === "victory" || phase === "gameover") {
+          void this.saveCheckpoint(phase);
+        }
+        this.hud.invalidate();
+      }
+
+      if (phase === "playing" || phase === "paused") {
+        hudAccum += Math.min(rawDt, 0.05);
+        const snap = this.engine.getHudSnapshot();
+        if (snap.bestScore > readStoredBestScore()) {
+          writeStoredBestScore(snap.bestScore);
+        }
+        const signature = `${snap.phase}|${snap.score}|${snap.scrap}|${snap.hp}|${snap.shieldHp}|${snap.bannerText ?? ""}|${Math.ceil(snap.playerRespawnTimer * 5)}|${getLang()}|${this.muted ? 1 : 0}|${this.hangarOpen ? 1 : 0}`;
+        if (signature !== lastSignature && hudAccum >= 0.08) {
+          lastSignature = signature;
+          hudAccum = 0;
+          this.hud.sync(snap, this.muted, this.hangarOpen);
+        }
+      }
+
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
+
+  private syncStatus(): void {
+    const snap = this.engine.getHudSnapshot();
+    const sectorName = T().districts[this.engine.sectorIndex] ?? snap.sectorName;
+    this.status.show(this.engine.phase, this.engine.lastRunSnapshot, snap.score, sectorName);
+  }
+
+  private async saveCheckpoint(phase: GamePhase): Promise<void> {
+    if (!this.engine) return;
+    const data = serializeCheckpoint(this.engine);
+    if (phase === "sector_clear" || phase === "victory") {
+      data.sector = (this.engine.sectorIndex + 1) % DISTRICTS.length;
+    }
+    this.checkpoint = parseCheckpoint(data);
+    await saveProgress(data);
+    this.title.setOptions(this.titleOptions());
+  }
+
+  private clearAllInputs(): void {
+    this.input.clearAllInputs();
+  }
+
+  private handleStartGame(): void {
+    this.clearAllInputs();
+    this.setHangarOpen(false);
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    this.engine.startNewGame(this.difficulty, 0, this.tankClass, this.customization);
+    document.body.dataset.state = "playing";
+    this.focusCanvas();
+  }
+
+  private handleContinue(): void {
+    const cp = this.checkpoint;
+    if (!cp) return;
+    this.clearAllInputs();
+    this.setHangarOpen(false);
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    this.engine.startNewGame(cp.difficulty, cp.sector, cp.tankClass, cp.customization);
+    applyCheckpoint(this.engine, cp);
+    this.engine.bannerText = this.engine.texts.startBanner(this.engine.sectorIndex, this.engine.selectedClass);
+    this.engine.bannerTimer = 2.6;
+    document.body.dataset.state = "playing";
+    this.focusCanvas();
+  }
+
+  private handleResume(): void {
+    this.clearAllInputs();
+    this.setHangarOpen(false);
+    this.engine.setPhase("playing");
+    document.body.dataset.state = "playing";
+    this.focusCanvas();
+  }
+
+  private handleNextSector(): void {
+    this.clearAllInputs();
+    this.setHangarOpen(false);
+    this.engine.advanceNextSector();
+    document.body.dataset.state = "playing";
+    this.focusCanvas();
+  }
+
+  private handleRestart(): void {
+    this.clearAllInputs();
+    this.setHangarOpen(false);
+    this.engine.startNewGame(
+      this.engine.difficulty,
+      0,
+      this.engine.selectedClass,
+      this.engine.customization,
+    );
+    document.body.dataset.state = "playing";
+    this.focusCanvas();
+  }
+
+  private handleReturnTitle(): void {
+    this.clearAllInputs();
+    this.setHangarOpen(false);
+    this.engine.loadSector(0, false);
+    this.engine.setPhase("title");
+    document.body.dataset.state = "title";
+    this.titleRoot.classList.remove("ib-hidden");
+    this.hudRoot.classList.add("ib-hidden-hud");
+    this.status.hide();
+    this.title.setOptions(this.titleOptions());
+  }
+
+  private handleTogglePause(): void {
+    if (this.hangarOpen) {
+      this.setHangarOpen(false);
+      this.focusCanvas();
+      return;
+    }
+    if (this.engine.phase === "playing" || this.engine.phase === "paused") {
+      this.clearAllInputs();
+      this.engine.togglePause();
+      document.body.dataset.state = phaseToBodyState(this.engine.phase);
+    }
+  }
+
+  private handleToggleMute(): void {
+    this.muted = this.sound.toggleMute();
+  }
+
+  private handleBuyUpgrade(key: UpgradeKey): void {
+    if (this.engine.buyUpgrade(key)) this.hud.invalidate();
+    this.focusCanvas();
+  }
+
+  private handleToggleHangar(): void {
+    if (this.engine.phase !== "playing") return;
+    if (this.hangarOpen) {
+      this.setHangarOpen(false);
+      this.clearAllInputs();
+      this.focusCanvas();
+      return;
+    }
+    if (!this.engine.isPlayerInBaseZone() || this.engine.player.respawnTimer > 0) {
+      this.engine.bannerText = T().hud.returnToBase;
+      this.engine.bannerTimer = 1.8;
+      return;
+    }
+    this.clearAllInputs();
+    this.setHangarOpen(true);
+  }
+
+  private handleCloseHangar(): void {
+    this.setHangarOpen(false);
+    this.clearAllInputs();
+    this.focusCanvas();
+  }
+
+  private setHangarOpen(open: boolean): void {
+    this.hangarOpen = open;
+    if (open) {
+      this.hangar.show(this.engine.getHudSnapshot());
+    } else {
+      this.hangar.hide();
+    }
+    this.hud.invalidate();
+  }
+
+  private handleEvolveInBase(targetId: EvolutionId): void {
+    if (this.engine.evolvePlayer(targetId)) {
+      this.hangar.show(this.engine.getHudSnapshot());
+      this.hud.invalidate();
+    }
+  }
+
+  private handleModifyInBase(next: TankCustomization): void {
+    if (this.engine.modifyTankInBase(next)) {
+      this.customization = next;
+      writeStoredCustomization(next);
+      this.hangar.show(this.engine.getHudSnapshot());
+      this.hud.invalidate();
+    }
+  }
+
+  private handleSwapClassInBase(nextClass: TankClassId): void {
+    if (this.engine.swapTankClassInBase(nextClass)) {
+      this.tankClass = nextClass;
+      this.hangar.show(this.engine.getHudSnapshot());
+      this.hud.invalidate();
+    }
+  }
+
+  private handleInstantRepair(): void {
+    if (this.engine.instantBaseRepair()) {
+      this.hangar.show(this.engine.getHudSnapshot());
+      this.hud.invalidate();
+    }
+  }
+
+  private handleSetAllyTactic(tactic: AiTactic | null): void {
+    this.engine.setAllyTactic(tactic);
+    this.hangar.show(this.engine.getHudSnapshot());
+    this.hud.invalidate();
+  }
+
+  private handleCycleAllyTactic(): void {
+    if (this.engine.phase !== "playing") return;
+    this.engine.cycleAllyTactic();
+    this.hud.invalidate();
+    this.focusCanvas();
+  }
+
+  private focusCanvas(): void {
+    this.worldCanvas.focus();
+  }
+}
+
+const root = document.getElementById("root");
+if (root) void new Game().boot(root);
