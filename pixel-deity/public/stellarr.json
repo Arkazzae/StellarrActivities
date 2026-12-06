@@ -1,0 +1,12 @@
+{
+  "protocol": 1,
+  "id": "pixel-deity",
+  "name": "Pixel Deity",
+  "description": "Pikselowa piaskownica boga: kształtuj wyspy i biomy, rozwijaj cywilizacje ludzi, elfów, krasnoludów i orków oraz wywołuj żywioły i kataklizmy. / A pixel-art god sandbox: shape islands and biomes, grow civilizations of humans, elves, dwarves and orcs, and call down elements and cataclysms.",
+  "version": "0.1.0",
+  "icon": "icon.png",
+  "devices": ["desktop", "tablet"],
+  "launchModes": ["personal"],
+  "authority": "host",
+  "categories": ["games"]
+}
