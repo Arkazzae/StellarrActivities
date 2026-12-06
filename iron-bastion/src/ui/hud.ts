@@ -240,6 +240,14 @@ export class Hud {
           ? t.hud.destroyed
           : `${b.hp}/${b.maxHp} HP · ${b.shielded ? t.hud.shieldActive : t.hud.baseOpen} · ${t.hud.poi} ${b.homePoisHeld}/${b.homePoisTotal} · ${t.hud.tactic}: ${tacMeta.name} · ${t.hud.turrets} ${b.turretsAlive}/4 · ${t.hud.tanksAlive} ${b.unitsAlive} · ${t.hud.respawn}: ${b.respawnDelaySec.toFixed(1)}s (${t.hud.losses}: ${b.totalLosses})`
       }`;
+      const scoreChip =
+        snapshot.mode !== "solo"
+          ? el(
+              "span",
+              { class: "ib-card-score", style: { color: meta.color } },
+              `S${snapshot.factionScores[f]}`,
+            )
+          : null;
       const poiChips = factionPois.map((poi) => {
         const ownerCol =
           poi.owner === "neutral" ? "#64748b" : factionColor(poi.owner);
@@ -286,7 +294,7 @@ export class Hud {
           el(
             "div",
             { class: "ib-card-row" },
-            el("div", { class: "ib-poi-row" }, ...poiChips),
+            el("div", { class: "ib-poi-row" }, ...poiChips, scoreChip),
             el(
               "span",
               {

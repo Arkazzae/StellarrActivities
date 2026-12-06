@@ -72,6 +72,10 @@ export class MatchNet {
     return this.isHost;
   }
 
+  get selfId(): string {
+    return this.transport?.peerId ?? "local";
+  }
+
   get roster(): LobbyPlayer[] {
     return [...this.players.values()];
   }

@@ -10,9 +10,10 @@
 
 import { BATTLE_TEXTS } from "./game/battleText.ts";
 import { SoundEngine } from "./game/audio.ts";
-import { GameEngine } from "./game/engine.ts";
+import { createEmptyInput, GameEngine } from "./game/engine.ts";
 import { DISTRICTS } from "./game/maps.ts";
 import {
+  ALL_FACTIONS,
   DEFAULT_CUSTOMIZATION,
   TANK_BARREL_SPECS,
   TANK_CHASSIS_SPECS,
@@ -21,7 +22,12 @@ import {
   TANK_PAINT_SPECS,
   type Difficulty,
   type EvolutionId,
+  type Faction,
   type GamePhase,
+  type HudSnapshot,
+  type HumanInput,
+  type MatchMode,
+  type RunSnapshot,
   type TankClassId,
   type TankCustomization,
   type UpgradeKey,
@@ -29,6 +35,11 @@ import {
   VIEW_WIDTH,
 } from "./game/types.ts";
 import { ArenaRenderer } from "./render/renderer.ts";
+import { FRAME_DT, MatchNet } from "./net/match.ts";
+import { sessionTransport, type LobbyPlayer, type LockstepFrame, type MatchStart, type Transport } from "./net/transport.ts";
+import { packSnapshot, unpackSnapshot } from "./net/snapshot.ts";
+import type { ActivityState } from "@stellarr/sdk";
+import { LobbyPanel, type LobbyView } from "./ui/lobby.ts";
 import { connectSession, loadProgress, saveProgress } from "./stellarr/session.ts";
 import {
   applyCheckpoint,
@@ -116,6 +127,16 @@ export class Game {
   private tankClass: TankClassId = "assault";
   private customization: TankCustomization = readStoredCustomization();
   private checkpoint: Checkpoint | null = null;
+  private transport: Transport | null = null;
+  private matchNet: MatchNet | null = null;
+  private lobbyPanel: LobbyPanel | null = null;
+  private netMode: MatchMode = "solo";
+  private ownUnitId: number | null = null;
+  private ownFaction: Faction | null = null;
+  private tickAccum = 0;
+  private matchBuilt = false;
+  private defeatShown = false;
+  private lobbyRoster: LobbyPlayer[] = [];
   private lastPhase: GamePhase | null = null;
 
   private app!: HTMLElement;
@@ -147,6 +168,32 @@ export class Game {
     const bestScore = Math.max(readStoredBestScore(), this.checkpoint?.bestScore ?? 0);
 
     this.buildDom(root);
+
+    this.transport = session ? sessionTransport(session) : null;
+    if (this.transport) {
+      this.matchNet = new MatchNet(this.transport, {
+        ownFrame: () => this.ownFrame(),
+        onLobby: (players) => {
+          this.lobbyRoster = players;
+          this.lobbyPanel?.render();
+        },
+        onStart: (start) => this.beginMatch(start),
+        onFrame: (frame) => this.applyFrame(frame),
+        onSnapshot: (blob) => void this.applySnapshotBlob(blob),
+        hostSnapshot: () => this.buildSnapshotBlob(),
+      });
+      this.lobbyPanel = new LobbyPanel(
+        this.app,
+        {
+          selectMode: (mode) => this.handleSelectMode(mode),
+          setFaction: (faction) => this.handleSetLobbyFaction(faction),
+          toggleReady: () => this.handleToggleLobbyReady(),
+          start: () => this.handleHostStart(),
+        },
+        () => this.lobbyView(),
+      );
+      this.matchNet.join(this.netMode, this.lobbyPrefs());
+    }
     this.renderer = await ArenaRenderer.create({
       world: this.worldCanvas,
       overlay: this.overlayCanvas,
@@ -271,7 +318,17 @@ export class Game {
       const rawDt = (now - lastTime) / 1000;
       lastTime = now;
 
-      if (!this.hangarOpen) {
+      if (this.matchNet && this.matchNet.started) {
+        if (!this.hangarOpen) {
+          this.tickAccum += Math.min(rawDt, 0.1);
+          while (this.tickAccum >= FRAME_DT) {
+            this.tickAccum -= FRAME_DT;
+            this.feedOwnInput();
+            this.matchNet.pump(FRAME_DT);
+            this.engine.step(FRAME_DT, createEmptyInput());
+          }
+        }
+      } else if (!this.hangarOpen) {
         this.engine.step(rawDt, this.input.state);
       }
       this.input.state.fireJustPressed = false;
@@ -290,6 +347,11 @@ export class Game {
         document.body.dataset.state = phaseToBodyState(phase);
         this.titleRoot.classList.toggle("ib-hidden", phase !== "title");
         this.hudRoot.classList.toggle("ib-hidden-hud", phase === "title");
+        if (this.transport && phase === "title" && this.netMode !== "solo") {
+          this.lobbyPanel?.show();
+        } else if (phase !== "title") {
+          this.lobbyPanel?.hide();
+        }
         if (phase === "title") {
           this.hangar.hide();
           this.hangarOpen = false;
@@ -305,6 +367,22 @@ export class Game {
         this.hud.invalidate();
       }
 
+      if (
+        this.netMode === "ffa" &&
+        this.ownFaction &&
+        this.engine.bases[this.ownFaction].destroyed &&
+        this.engine.phase === "playing" &&
+        !this.defeatShown
+      ) {
+        this.defeatShown = true;
+        this.status.show(
+          "gameover",
+          { reason: "ally_hq" } as RunSnapshot,
+          this.engine.factionScores[this.ownFaction],
+          "",
+        );
+      }
+
       if (phase === "playing" || phase === "paused") {
         hudAccum += Math.min(rawDt, 0.05);
         const snap = this.engine.getHudSnapshot();
@@ -315,6 +393,7 @@ export class Game {
         if (signature !== lastSignature && hudAccum >= 0.08) {
           lastSignature = signature;
           hudAccum = 0;
+          this.mergeOwnSnapshot(snap);
           this.hud.sync(snap, this.muted, this.hangarOpen);
         }
       }
@@ -506,6 +585,169 @@ export class Game {
     this.engine.cycleAllyTactic();
     this.hud.invalidate();
     this.focusCanvas();
+  }
+
+  private lobbyPrefs(): { faction: Faction | null; paint: TankCustomization["paint"]; tankClass: TankClassId } {
+    return { faction: this.ownFaction, paint: this.customization.paint, tankClass: this.tankClass };
+  }
+
+  private lobbyView(): LobbyView {
+    const self = this.lobbyRoster.find((p) => p.peerId === this.matchNet?.selfId);
+    return {
+      mode: this.netMode,
+      roster: this.lobbyRoster,
+      selfId: this.matchNet?.selfId ?? "local",
+      isHost: this.matchNet?.host ?? true,
+      canStart: this.lobbyRoster.length >= 2 && this.lobbyRoster.every((p) => p.ready),
+      ready: self?.ready ?? false,
+      faction: this.ownFaction,
+    };
+  }
+
+  private handleSelectMode(mode: MatchMode): void {
+    this.netMode = mode;
+    this.matchNet?.join(mode, this.lobbyPrefs());
+    if (mode === "solo") this.lobbyPanel?.hide();
+    else this.lobbyPanel?.show();
+    this.lobbyPanel?.render();
+  }
+
+  private handleSetLobbyFaction(faction: Faction | null): void {
+    this.ownFaction = faction;
+    this.matchNet?.setPrefs(this.lobbyPrefs());
+    this.lobbyPanel?.render();
+  }
+
+  private handleToggleLobbyReady(): void {
+    const ready = !(this.lobbyRoster.find((p) => p.peerId === this.matchNet?.selfId)?.ready ?? false);
+    this.matchNet?.setReady(ready);
+    this.lobbyPanel?.render();
+  }
+
+  private handleHostStart(): void {
+    if (!this.matchNet?.host) return;
+    this.hostBeginMatch();
+  }
+
+  /** The host builds the shared world, assigns units and broadcasts start. */
+  private hostBeginMatch(): void {
+    const net = this.matchNet;
+    if (!net) return;
+    const roster = [...net.roster].sort((a, b) => (a.peerId < b.peerId ? -1 : 1));
+    const taken: Faction[] = [];
+    const players = roster.map((p) => {
+      const faction: Faction = this.netMode === "ffa" ? (p.faction ?? this.freeFaction(taken)) : "blue";
+      if (!taken.includes(faction)) taken.push(faction);
+      return { peerId: p.peerId, faction, unitId: 0, paint: p.paint, tankClass: p.tankClass };
+    });
+    this.matchBuilt = true;
+    if (this.netMode === "ffa") this.engine.loadArena();
+    else this.engine.startNewGame(this.difficulty, 0, this.tankClass, this.customization);
+    this.engine.player.hp = 0;
+    this.engine.player.respawnTimer = 0;
+    for (const player of players) {
+      const unitId = this.engine.addCoopTank(player.faction);
+      player.unitId = unitId;
+      const u = this.engine.units.find((x) => x.id === unitId);
+      if (u) u.paint = player.paint;
+    }
+    net.hostStart({ mode: this.netMode, seed: 0x51a7f3, players });
+  }
+
+  private freeFaction(taken: Faction[]): Faction {
+    for (const f of ALL_FACTIONS) {
+      if (!taken.includes(f)) return f;
+    }
+    return "blue";
+  }
+
+  /** Every peer rebuilds the same world from the start assignments. */
+  private beginMatch(start: MatchStart): void {
+    if (!this.matchBuilt) {
+      if (start.mode === "ffa") this.engine.loadArena();
+      else this.engine.startNewGame(this.difficulty, 0, this.tankClass, this.customization);
+      this.engine.player.hp = 0;
+      this.engine.player.respawnTimer = 0;
+    }
+    this.matchBuilt = true;
+    this.netMode = start.mode;
+    for (const player of start.players) {
+      const u = this.engine.units.find((x) => x.id === player.unitId);
+      if (u) u.paint = player.paint;
+    }
+    const mine = start.players.find((p) => p.peerId === this.matchNet?.selfId);
+    this.ownUnitId = mine?.unitId ?? null;
+    this.ownFaction = mine?.faction ?? null;
+    this.engine.focusedUnitId = this.ownUnitId;
+    this.defeatShown = false;
+    document.body.dataset.state = "playing";
+    this.titleRoot.classList.add("ib-hidden");
+    this.hudRoot.classList.remove("ib-hidden-hud");
+    this.lobbyPanel?.hide();
+    this.status.hide();
+    this.focusCanvas();
+  }
+
+  /** Own control frame: view-space aim anchored on the own tank, not the camera. */
+  private buildOwnInput(): HumanInput {
+    const u =
+      this.ownUnitId !== null
+        ? this.engine.units.find((x) => x.id === this.ownUnitId)
+        : undefined;
+    const basisX = u?.x ?? this.engine.player.x;
+    const basisY = u?.y ?? this.engine.player.y;
+    const inp = this.input.state;
+    return {
+      up: inp.up,
+      down: inp.down,
+      left: inp.left,
+      right: inp.right,
+      fireHeld: inp.fireHeld,
+      fireJustPressed: inp.fireJustPressed,
+      dashJustPressed: inp.dashJustPressed,
+      sonarJustPressed: inp.sonarJustPressed,
+      aimActive: inp.mouseActive,
+      aimX: basisX + (inp.mouseViewX - VIEW_WIDTH / 2),
+      aimY: basisY + (inp.mouseViewY - VIEW_HEIGHT / 2),
+    };
+  }
+
+  private ownFrame() {
+    if (!this.matchNet?.started || this.ownUnitId === null) return null;
+    return { unitId: this.ownUnitId, input: this.buildOwnInput() };
+  }
+
+  private feedOwnInput(): void {
+    if (this.ownUnitId === null) return;
+    this.engine.humanInputs.set(this.ownUnitId, this.buildOwnInput());
+  }
+
+  private applyFrame(frame: LockstepFrame): void {
+    for (const item of frame.inputs) {
+      if (item.unitId === this.ownUnitId) continue;
+      this.engine.humanInputs.set(item.unitId, item.input);
+    }
+    this.engine.step(frame.dt, createEmptyInput());
+  }
+
+  private async buildSnapshotBlob(): Promise<string> {
+    const packed = await packSnapshot(this.engine);
+    return String(packed.blob ?? "");
+  }
+
+  private async applySnapshotBlob(blob: string): Promise<void> {
+    await unpackSnapshot(this.engine, { blob } as ActivityState);
+  }
+
+  /** In multiplayer the HUD reads this client's own tank, not the idle player. */
+  private mergeOwnSnapshot(snap: HudSnapshot): void {
+    if (this.ownUnitId === null) return;
+    const u = this.engine.units.find((x) => x.id === this.ownUnitId);
+    if (!u) return;
+    snap.hp = u.hp;
+    snap.maxHp = u.maxHp;
+    snap.shieldHp = 0;
+    snap.playerRespawnTimer = u.aiState === "ko" ? 0.2 : 0;
   }
 
   private focusCanvas(): void {

@@ -1713,3 +1713,173 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ------------------------------------------------------------ lobby --- */
+
+.ib-card-score {
+  font-family: var(--ib-mono);
+  font-size: 9px;
+  font-weight: 800;
+  margin-left: 4px;
+}
+.ib-lobby {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 25;
+  width: 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  background: rgba(13, 17, 24, 0.94);
+  border: 1px solid #334155;
+  border-radius: 3px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.8);
+}
+.ib-lobby-title {
+  margin: 0;
+  font-family: var(--ib-display);
+  font-size: 20px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #f1f5f9;
+  line-height: 1;
+}
+.ib-lobby-hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--ib-muted);
+}
+.ib-lobby-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--ib-muted);
+}
+.ib-lobby-modes {
+  display: flex;
+  gap: 6px;
+}
+.ib-lobby-mode,
+.ib-lobby-ready {
+  padding: 6px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #cbd5e1;
+  background: #141923;
+  border: 1px solid #334155;
+  border-radius: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ib-lobby-mode:hover,
+.ib-lobby-ready:hover {
+  background: #1c2332;
+}
+.ib-lobby-mode-on {
+  background: var(--ib-amber);
+  border-color: var(--ib-amber-soft);
+  color: #020617;
+}
+.ib-lobby-ready-on {
+  background: #122620;
+  border-color: var(--ib-emerald);
+  color: #a7f3d0;
+}
+.ib-lobby-factions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ib-lobby-faction {
+  padding: 4px 8px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #cbd5e1;
+  background: #131823;
+  border: 1px solid;
+  border-radius: 2px;
+  cursor: pointer;
+}
+.ib-lobby-faction-on {
+  background: #1a2232;
+  color: #f1f5f9;
+}
+.ib-lobby-roster {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ib-lobby-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  background: #101622;
+  border: 1px solid #252e3e;
+  border-radius: 2px;
+  font-size: 11px;
+}
+.ib-lobby-name {
+  font-family: var(--ib-mono);
+  color: #e2e8f0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ib-lobby-you {
+  font-style: normal;
+  color: var(--ib-amber-soft);
+}
+.ib-lobby-faction-tag {
+  font-weight: 700;
+  text-transform: uppercase;
+  font-size: 10px;
+}
+.ib-lobby-state-on {
+  color: #6ee7b7;
+  font-weight: 700;
+}
+.ib-lobby-state-off {
+  color: var(--ib-muted);
+}
+.ib-lobby-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.ib-lobby-start {
+  flex: 1;
+  padding: 8px 12px;
+  font-family: var(--ib-display);
+  font-size: 16px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  background: var(--ib-emerald);
+  color: #052e16;
+  border: 2px solid #064e3b;
+  border-radius: 2px;
+  box-shadow: 0 3px 0 #065f46;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ib-lobby-start:hover {
+  background: #34d399;
+}
+.ib-lobby-start:disabled {
+  background: #141923;
+  color: var(--ib-muted);
+  border-color: #334155;
+  box-shadow: none;
+  cursor: not-allowed;
+}

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- Multiplayer over the Stellarr session: lockstep 30 Hz frames with resend
+  ring and gzipped snapshot resync, lobby with Solo / Co-op / PvP FFA modes,
+  human-driven tanks (unit input override), faction scores, and the symmetric
+  48×32 FFA arena map.
+
 ## 0.1.0
 
 - Port of Iron Bastion onto Zorza WebGPU 2D + the Stellarr SDK: world

@@ -711,6 +711,8 @@ export interface RunSnapshot {
 
 export interface HudSnapshot {
   phase: GamePhase;
+  /** Match shape; the HUD shows faction scores in multiplayer modes. */
+  mode: MatchMode;
   tankClass: TankClassId;
   customization: TankCustomization;
   evolutionId: EvolutionId;
@@ -748,6 +750,8 @@ export interface HudSnapshot {
   empTimer: number;
   weather: WeatherHudState;
   bannerText: string | null;
+  /** Per-faction kill scores (multiplayer modes). */
+  factionScores: Record<Faction, number>;
 }
 
 export interface GameAudioEvent {

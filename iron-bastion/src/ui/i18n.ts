@@ -184,6 +184,21 @@ export interface UiStrings {
     dialogLabel: string;
   };
   dock: { here: string; away: string };
+  lobby: {
+    regionLabel: string;
+    title: string;
+    modeSolo: string;
+    modeCoop: string;
+    modeFfa: string;
+    hint: string;
+    roster: string;
+    you: string;
+    ready: string;
+    notReady: string;
+    start: string;
+    startDisabled: string;
+    factionPick: string;
+  };
   difficultyNames: Record<Difficulty, string>;
 }
 
@@ -422,6 +437,21 @@ const PL: UiStrings = {
     dialogLabel: "Status rozgrywki",
   },
   dock: { here: "BAZA [B]", away: "DOK HQ" },
+  lobby: {
+    regionLabel: "Lobby multiplayerowe Iron Bastion",
+    title: "MULTIPLAYER",
+    modeSolo: "Solo",
+    modeCoop: "Co-op",
+    modeFfa: "PvP FFA",
+    hint: "Co-op: ludzie contra frakcje AI na dzielnicy. PvP: free-for-all czterech frakcji na arenie.",
+    roster: "Gracze",
+    you: "ty",
+    ready: "Gotowy",
+    notReady: "Nie gotowy",
+    start: "Rozpocznij match",
+    startDisabled: "Czekaj na gotowych graczy (min. 2)",
+    factionPick: "Frakcja",
+  },
   difficultyNames: { standard: "Standard", veteran: "Weteran" },
 };
 
@@ -659,6 +689,21 @@ const EN: UiStrings = {
     dialogLabel: "Run status",
   },
   dock: { here: "BASE [B]", away: "HQ DOCK" },
+  lobby: {
+    regionLabel: "Iron Bastion multiplayer lobby",
+    title: "MULTIPLAYER",
+    modeSolo: "Solo",
+    modeCoop: "Co-op",
+    modeFfa: "PvP FFA",
+    hint: "Co-op: humans against AI factions on a district. PvP: free-for-all of four factions on the arena.",
+    roster: "Players",
+    you: "you",
+    ready: "Ready",
+    notReady: "Not ready",
+    start: "Start match",
+    startDisabled: "Wait for ready players (min. 2)",
+    factionPick: "Faction",
+  },
   difficultyNames: { standard: "Standard", veteran: "Veteran" },
 };
 

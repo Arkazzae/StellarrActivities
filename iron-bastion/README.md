@@ -21,6 +21,25 @@ interface, bundled fonts and bilingual EN/PL text.
   vision and radar range mid-fight; the mist banks, rain and lightning are
   drawn over the world at screen scale.
 
+## Multiplayer
+
+Inside a Stellarr chamber the title screen carries a lobby: **Solo** plays the
+original run alone, **Co-op** puts two to four humans in alliance tanks against
+the AI factions of a district, and **PvP FFA** drops up to four humans into the
+symmetric 48×32 arena — one faction each, no garrison, last HQ standing wins.
+
+- **Lockstep.** The host orders numbered 30 Hz input frames; every peer applies
+  the same frames to the same seed, so the four worlds stay identical. A peer
+  that sees a gap asks for the missing frame; when the host's two-second ring
+  runs dry or a player joins late, it ships a gzipped snapshot (run-encoded
+  tiles and fog, JSON actors) and the peer rebuilds from it.
+- **Human tanks.** `engine.humanInputs` overrides AI steering per unit: buffered
+  fire and dash, world-space aim, archetype ballistics and a local sonar pulse.
+  Scores travel per faction in the HUD; the camera and HUD focus follow your
+  own tank.
+- **Standalone.** Without a host there is no transport at all and the lobby
+  stays hidden — the solo path is byte-for-byte the original game.
+
 ## Controls
 
 | Input | Action |

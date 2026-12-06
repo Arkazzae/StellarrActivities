@@ -1007,6 +1007,8 @@ export class GameEngine {
       empTimer: this.empTimer,
       weather: buildWeatherHudState(this.weather, this.upgrades.radar),
       bannerText: this.bannerTimer > 0 ? this.bannerText : null,
+      mode: this.mode,
+      factionScores: { ...this.factionScores },
     };
   }
 

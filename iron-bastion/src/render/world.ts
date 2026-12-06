@@ -573,9 +573,11 @@ export class ZorzaWorld {
     hullVariant: HullVariant;
     turretVariant: TurretVariant;
   } {
-    const palette = FACTION_UNIT_PALETTES[u.faction][u.archetype];
+    const palette = u.paint
+      ? PLAYER_PAINT_PALETTES[u.paint]
+      : FACTION_UNIT_PALETTES[u.faction][u.archetype];
     return {
-      paletteKey: factionPaletteId(u.faction, u.archetype),
+      paletteKey: u.paint ? paletteId(u.paint) : factionPaletteId(u.faction, u.archetype),
       palette,
       hullVariant: u.archetype === "bruiser" ? "reactive" : "std",
       turretVariant:
