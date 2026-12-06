@@ -13,12 +13,12 @@
  * lies on the ground beneath every standing object.
  */
 
-import { getFloraSortY } from "../game/depthSort";
-import { ROAD_COBBLE, getRoadNeighborMask, getTileRoadLevel } from "../game/roads";
-import type { BiomeType, FloraType, TileData, TileType, WorldState } from "../game/types";
-import { isWaterTile } from "../game/worldGen";
-import { hexRgb, type Rgb } from "./colors";
-import { floraSprite } from "./art/flora";
+import { getFloraSortY } from "../game/depthSort.ts";
+import { ROAD_COBBLE, getRoadNeighborMask, getTileRoadLevel } from "../game/roads.ts";
+import type { BiomeType, FloraType, TileData, TileType, WorldState } from "../game/types.ts";
+import { isWaterTile } from "../game/worldGen.ts";
+import { hexRgb, type Rgb } from "./colors.ts";
+import { floraSprite } from "./art/flora.ts";
 
 export const TERRAIN_PX = 8; // high-detail pixel art per tile
 export const BORDER_PX = 4; // territory overlay resolution per tile

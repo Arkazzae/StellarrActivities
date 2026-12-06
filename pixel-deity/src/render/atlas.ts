@@ -12,7 +12,7 @@
  */
 
 import type { Engine2D, Region2D, Texture2D } from "zorzajs/2d";
-import { hexRgb, type Rgb } from "./colors";
+import { hexRgb, type Rgb } from "./colors.ts";
 
 /** One solid rectangle of a procedural sprite recipe, painted in order. */
 export interface RectSpec {
@@ -211,6 +211,12 @@ function findSpot(sheet: AtlasSheet, w: number, h: number, size: number): { x: n
   const spot = { x: 0, y: shelf.y };
   shelf.x += w;
   return spot;
+}
+
+/** Pixel dimensions of a definition without rasterizing it. */
+export function defSize(def: SpriteDef): { width: number; height: number } {
+  if (def.rows) return { width: def.rows[0]?.length ?? 0, height: def.rows.length };
+  return { width: def.width ?? 0, height: def.height ?? 0 };
 }
 
 function spriteSize(def: SpriteDef): { width: number; height: number } | null {

@@ -8,11 +8,12 @@
  */
 
 import type { Texture2D } from "zorzajs/2d";
-import type { WorldState } from "../game/types";
-import type { AtlasBank } from "./atlas";
-import type { LinearRgba } from "./colors";
-import type { LineLane, SpriteLane } from "./lanes";
-import type { LodTier } from "./lod";
+import type { WorldState } from "../game/types.ts";
+import type { AtlasBank } from "./atlas.ts";
+import type { LinearRgba } from "./colors.ts";
+import type { LineLane, SpriteLane } from "./lanes.ts";
+import type { LodTier } from "./lod.ts";
+import type { TerrainLayer } from "./terrain.ts";
 
 /** Camera in the old renderer's terms: world-tile center and pixels per tile. */
 export interface CameraState {
@@ -54,6 +55,9 @@ export interface ViewInfo {
   viewTop: number;
   viewRight: number;
   viewBottom: number;
+  /** Viewport size in CSS pixels, for screen-space weather math. */
+  viewportW: number;
+  viewportH: number;
 }
 
 /**
@@ -79,6 +83,8 @@ export interface PassHost {
   readonly options: RenderOptions;
   readonly view: ViewInfo;
   readonly lanes: Lanes;
+  /** The terrain layer: animated water points, foam, lava and flora entries. */
+  readonly terrain: TerrainLayer;
   /** Cached linear tint for `#hex` or `rgba()` colors at the given alpha. */
   tint(color: string, alpha?: number): LinearRgba;
   /** The 1×1 white texture every flat quad tints from. */

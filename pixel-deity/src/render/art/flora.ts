@@ -2,7 +2,7 @@
  * Flora sprite art: saplings, trees, bushes, ores, TNT and the volcano,
  * ported one-for-one from the hand-authored pixel-row matrices.
  */
-import { defineSprite, type SpriteDef } from "../atlas";
+import { defineSprite, type SpriteDef } from "../atlas.ts";
 export function floraSprite(kind: string, variant = 0): SpriteDef | null {
   switch (kind) {
     case 'sapling': {

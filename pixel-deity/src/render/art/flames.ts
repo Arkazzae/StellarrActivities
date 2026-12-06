@@ -1,7 +1,7 @@
 /**
  * Tile flame sprite art, three animation frames.
  */
-import { defineSprite, type SpriteDef } from "../atlas";
+import { defineSprite, type SpriteDef } from "../atlas.ts";
 export function flameSprite(frame = 0): SpriteDef {
   const f = frame % 3;
   const rows =

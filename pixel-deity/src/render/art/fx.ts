@@ -10,7 +10,7 @@
  * per frame, so it needs no baked art here.
  */
 
-import { defineRectSprite, defineSprite, type RectSpec, type SpriteDef } from "../atlas";
+import { defineRectSprite, defineSprite, type RectSpec, type SpriteDef } from "../atlas.ts";
 
 /** 13×10 grid, origin (-6,-10) in caravan pixels (cp); bounce and flag excluded. */
 export function caravanBodySprite(): SpriteDef {

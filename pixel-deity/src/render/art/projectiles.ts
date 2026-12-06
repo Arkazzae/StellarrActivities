@@ -1,7 +1,7 @@
 /**
  * Projectile sprite art: meteors, fireballs, grenades and the big bombs.
  */
-import { defineSprite, type SpriteDef } from "../atlas";
+import { defineSprite, type SpriteDef } from "../atlas.ts";
 export function projectileSprite(
   kind: 'meteor' | 'fireball' | 'grenade' | 'nuke_bomb' | 'tsar_bomb',
   frame = 0
