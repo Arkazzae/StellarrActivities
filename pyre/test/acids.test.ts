@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../src/world.ts';
-import { M, materials } from '../src/materials.ts';
+import { M, materials, type Material } from '../src/materials.ts';
 import { acidVuln } from '../src/properties.ts';
 
 const count = (w: World, k: number) => {
@@ -38,14 +38,14 @@ test('the hardness table carries the source’s numbers', () => {
 
 // A small walled chamber so the eater stays in contact with its meal: acid
 // poured into the open simply runs to the floor and leaves the menu behind.
-const chamber = (fill: number, W = 12, H = 12) => {
+const chamber = (fill: Material, W = 12, H = 12) => {
   const w = new World(W, H);
   for (let x = 0; x < W; x++) { w.set(x, M.wall); w.set((H - 1) * W + x, M.wall); }
   for (let y = 0; y < H; y++) { w.set(y * W, M.wall); w.set(y * W + W - 1, M.wall); }
   for (let y = H - 4; y < H - 1; y++) for (let x = 1; x < W - 1; x++) w.set(y * W + x, fill);
   return w;
 };
-const pour = (w: World, k: number, rows: number) => {
+const pour = (w: World, k: Material, rows: number) => {
   const H = w.height;
   for (let y = H - 4 - rows; y < H - 4; y++) for (let x = 1; x < w.width - 1; x++) w.set(y * w.width + x, k);
 };
