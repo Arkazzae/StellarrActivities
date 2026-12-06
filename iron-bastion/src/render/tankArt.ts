@@ -5,7 +5,7 @@
  * fresh paint job costs one tiny bake the first time it rolls into view.
  */
 
-import type { TankPalette } from "./palettes.ts";
+import type { TankPalette } from "../game/textures.ts";
 
 export type HullVariant = "std" | "reactive" | "lightweight";
 export type TurretVariant = "std" | "twin" | "rail" | "howitzer" | "mortar";

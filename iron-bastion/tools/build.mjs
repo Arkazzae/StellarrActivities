@@ -42,6 +42,13 @@ try {
   // No fonts directory yet.
 }
 
+// The baked 16px texture atlas (JPGs) ships with the activity too.
+try {
+  await cp(new URL("assets/", root), new URL("assets/", output), { recursive: true });
+} catch {
+  // No assets directory yet.
+}
+
 // Vendor the compiled Zorza engine (ES modules + WGSL shader packs + notices).
 const zorza = new URL("node_modules/zorzajs/", root);
 await cp(new URL("dist/src", zorza), new URL("vendor/zorzajs/src", output), { recursive: true });

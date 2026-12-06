@@ -19,7 +19,7 @@ import {
   type TurretEmblem,
   type TurretVariant,
 } from "./tankArt.ts";
-import type { TankPalette } from "./palettes.ts";
+import type { TankPalette } from "../game/textures.ts";
 
 export interface StaticTexture {
   texture: Texture2D;
@@ -65,11 +65,10 @@ class SpritePacker {
     rowHeight: number;
   }> = [];
   private readonly pageSize: number;
+  private readonly engine: Engine2D;
 
-  constructor(
-    private readonly engine: Engine2D,
-    pageSize = 512,
-  ) {
+  constructor(engine: Engine2D, pageSize = 512) {
+    this.engine = engine;
     this.pageSize = pageSize;
   }
 

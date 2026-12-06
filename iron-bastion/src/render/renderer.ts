@@ -11,7 +11,7 @@
 import { createEngine2D } from "zorzajs/2d";
 import type { Engine2D } from "zorzajs/2d";
 
-import { createProceduralArt } from "./art.ts";
+import { loadArenaArt } from "./extras.ts";
 import type { GameEngine } from "../game/engine.ts";
 import { ALL_FACTIONS, VIEW_HEIGHT, VIEW_WIDTH } from "../game/types.ts";
 import type { InputState } from "../game/types.ts";
@@ -59,7 +59,7 @@ export class ArenaRenderer {
     const engine2d = await createEngine2D(canvases.world);
     const overlayCtx = canvases.overlay.getContext("2d");
     if (!overlayCtx) throw new Error("overlay 2d context unavailable");
-    const art = createProceduralArt();
+    const art = await loadArenaArt();
     const world = new ZorzaWorld(engine2d, art);
     return new ArenaRenderer(engine2d, world, new OverlayRenderer(overlayCtx), overlayCtx, canvases.overlay);
   }

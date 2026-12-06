@@ -22,17 +22,14 @@ import {
   VIEW_HEIGHT,
   VIEW_WIDTH,
 } from "../game/types.ts";
-import type { Faction, UnitTank } from "../game/types.ts";
+import type { EnemyArchetype, Faction, TankPaintId, UnitTank } from "../game/types.ts";
 import { linearRgb, WHITE, type LinearRgba } from "./colors.ts";
-import type { ProceduralArt } from "./art.ts";
+import type { ArenaArt, UnitFaction } from "./extras.ts";
 import {
   FACTION_UNIT_PALETTES,
   PLAYER_PAINT_PALETTES,
-  factionPaletteId,
-  paletteId,
   type TankPalette,
-  type UnitFaction,
-} from "./palettes.ts";
+} from "../game/textures.ts";
 import {
   createWhiteTexture,
   tintOf,
@@ -41,6 +38,15 @@ import {
   TankSpriteCache,
 } from "./sprites.ts";
 import type { BarrelGlow, HullVariant, TurretEmblem, TurretVariant } from "./tankArt.ts";
+
+/** Stable sprite-cache ids for every palette in the game. */
+function paletteId(paint: TankPaintId): string {
+  return `p:${paint}`;
+}
+
+function factionPaletteId(faction: UnitFaction, archetype: EnemyArchetype): string {
+  return `f:${faction}:${archetype}`;
+}
 
 /** Draw order: higher layers land on top, insertion order breaks ties. */
 export const LAYER = {
@@ -75,7 +81,7 @@ export class ZorzaWorld {
   private readonly tankCache: TankSpriteCache;
   private readonly handles: number[] = [];
 
-  constructor(engine: Engine2D, art: ProceduralArt) {
+  constructor(engine: Engine2D, art: ArenaArt) {
     this.camera = engine.createCamera({ pixelSnap: true });
     this.scene = engine.createScene({
       spriteCapacity: 8192,
