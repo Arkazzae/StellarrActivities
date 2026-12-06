@@ -15,7 +15,6 @@ import {
   TIER3_EVOLUTIONS,
 } from "../game/evolution.ts";
 import {
-  AI_TACTIC_LIST,
   UPGRADE_COSTS,
   type UpgradeKey,
   TANK_BARREL_LIST,
@@ -23,7 +22,6 @@ import {
   TANK_CLASS_LIST,
   TANK_EMBLEM_LIST,
   TANK_PAINT_LIST,
-  type AiTactic,
   type EvolutionId,
   type HudSnapshot,
   type TankClassId,
@@ -39,7 +37,6 @@ export interface HangarCallbacks {
   onModifyTank: (next: TankCustomization) => void;
   onSwapClass: (nextClass: TankClassId) => void;
   onInstantRepair: () => void;
-  onSetAllyTactic: (tactic: AiTactic | null) => void;
   onBuyComponent: (key: UpgradeKey) => void;
 }
 
@@ -80,7 +77,6 @@ export class HangarModal {
     this.root.replaceChildren();
 
     const evoSpec = EVOLUTION_SPECS[hud.evolutionId];
-    const activeAllyTactic = hud.bases.blue.tactic;
 
     const header = el(
       "div",
@@ -366,49 +362,12 @@ export class HangarModal {
       onPick: () => this.callbacks.onModifyTank({ ...hud.customization, emblem: embId }),
     }));
 
-    const tacticCards = AI_TACTIC_LIST.map((tac) => {
-      const meta = t.tactics[tac];
-      const active = activeAllyTactic === tac;
-      return el(
-        "button",
-        {
-          type: "button",
-          class: `ib-tactic-card${active ? " ib-tactic-active" : ""}`,
-          dataset: { testid: `hangar-tactic-${tac}` },
-          onclick: () => this.callbacks.onSetAllyTactic(tac),
-        },
-        el(
-          "div",
-          { class: "ib-tactic-card-head" },
-          el("span", { class: "ib-tactic-name" }, meta.name),
-          el("span", { class: "ib-tactic-short", style: { color: tacticColor(tac) } }, meta.short),
-        ),
-        el("p", { class: "ib-tactic-desc" }, meta.description),
-      );
-    });
-
     const camoColumn = el(
       "div",
       { class: "ib-hangar-col" },
       el("h3", { class: "ib-section-title ib-section-slate" }, t.hangar.camoHeading),
       el("div", { class: "ib-option-grid ib-option-grid-3" }, ...paintItems.map((item) => paintButton(item))),
       el("div", { class: "ib-option-grid ib-option-grid-4" }, ...emblemItems.map((item) => emblemButton(item))),
-      el("div", { class: "ib-hangar-sep" }),
-      el(
-        "div",
-        { class: "ib-section-head" },
-        el("h3", { class: "ib-section-title ib-section-emerald" }, t.hangar.tacticHeading),
-        el(
-          "button",
-          {
-            type: "button",
-            class: `ib-auto-btn${hud.allyTacticOverride === null ? " ib-auto-active" : ""}`,
-            onclick: () => this.callbacks.onSetAllyTactic(null),
-          },
-          t.hangar.autoAi,
-        ),
-      ),
-      el("div", { class: "ib-tactic-grid" }, ...tacticCards),
     );
 
     const body = el(
@@ -455,18 +414,6 @@ function paintSwatch(paint: string): string {
   }
 }
 
-function tacticColor(tactic: string): string {
-  switch (tactic) {
-    case "blitz":
-      return "#f59e0b";
-    case "flank":
-      return "#38bdf8";
-    case "fortify":
-      return "#34d399";
-    default:
-      return "#f87171";
-  }
-}
 
 type PaintItem = {
   id: string;

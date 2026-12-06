@@ -48,7 +48,6 @@ import {
   serializeCheckpoint,
   type Checkpoint,
 } from "./stellarr/save.ts";
-import type { AiTactic } from "./game/types.ts";
 import { Hud } from "./ui/hud.ts";
 import { HangarModal } from "./ui/hangar.ts";
 import { InputController } from "./ui/input.ts";
@@ -247,7 +246,6 @@ export class Game {
       onModifyTank: (next) => this.handleModifyInBase(next),
       onSwapClass: (next) => this.handleSwapClassInBase(next),
       onInstantRepair: () => this.handleInstantRepair(),
-      onSetAllyTactic: (tactic) => this.handleSetAllyTactic(tactic),
       onBuyComponent: (key) => this.handleBuyUpgrade(key),
     });
     this.status = new StatusModal(this.statusRoot, {
@@ -584,12 +582,6 @@ export class Game {
       this.hangar.show(this.engine.getHudSnapshot());
       this.hud.invalidate();
     }
-  }
-
-  private handleSetAllyTactic(tactic: AiTactic | null): void {
-    this.engine.setAllyTactic(tactic);
-    this.hangar.show(this.engine.getHudSnapshot());
-    this.hud.invalidate();
   }
 
   private handleCycleAllyTactic(): void {
