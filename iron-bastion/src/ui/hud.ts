@@ -12,12 +12,8 @@
 import {
   ALL_FACTIONS,
   TANK_CLASSES,
-  UPGRADE_COSTS,
-  UPGRADE_KEYS,
-  UPGRADE_MAX_LEVEL,
   type HudSnapshot,
   type PowerUpType,
-  type UpgradeKey,
 } from "../game/types.ts";
 import { EVOLUTION_SPECS } from "../game/evolution.ts";
 import { el, formatNumber, svg } from "./dom.ts";
@@ -32,7 +28,6 @@ import {
 import { fmt, getLang, T } from "./i18n.ts";
 
 export interface HudCallbacks {
-  onBuyUpgrade: (key: UpgradeKey) => void;
   onToggleHangar: () => void;
   onCycleAllyTactic: () => void;
   onToggleMute: () => void;
@@ -115,7 +110,6 @@ export class Hud {
       const b = snapshot.bases[f];
       return `${b.hp}:${b.destroyed ? 1 : 0}:${b.shielded ? 1 : 0}:${b.turretsAlive}:${b.tactic}:${b.homePoisHeld}`;
     }).join(",");
-    const upgSig = UPGRADE_KEYS.map((key) => snapshot.upgrades[key]).join("");
     const signature = [
       snapshot.phase,
       snapshot.tankClass,
@@ -125,7 +119,6 @@ export class Hud {
       snapshot.allyTacticOverride ?? "auto",
       snapshot.score,
       snapshot.scrap,
-      upgSig,
       snapshot.combo,
       snapshot.hp,
       snapshot.maxHp,
@@ -473,54 +466,6 @@ export class Hud {
       ),
     );
 
-    // Center: six permanent upgrades.
-    const upgradeButtons: Node[] = UPGRADE_KEYS.map((key) => {
-      const lvl = snapshot.upgrades[key];
-      const isMax = lvl >= UPGRADE_MAX_LEVEL;
-      const cost = isMax ? 0 : UPGRADE_COSTS[key][lvl];
-      const canBuy = !isMax && snapshot.scrap >= cost && snapshot.phase === "playing";
-      const meta = t.upgrades[key];
-      const title = fmt(
-        t.hud.upgradeTitle,
-        meta.name,
-        keyHint(key),
-        meta.short,
-        isMax ? t.hud.max : fmt(t.hud.costScrap, cost),
-      );
-      const pips: Node[] = [];
-      for (let i = 0; i < UPGRADE_MAX_LEVEL; i++) {
-        pips.push(el("span", { class: `ib-upg-pip${i < lvl ? " ib-upg-pip-on" : ""}` }));
-      }
-      return el(
-        "button",
-        {
-          type: "button",
-          tabindex: -1,
-          disabled: canBuy ? null : true,
-          class: `ib-upgrade-btn${isMax ? " ib-upgrade-max" : canBuy ? " ib-upgrade-buy" : ""}`,
-          dataset: { testid: `upgrade-btn-${key}` },
-          title,
-          onclick: (event: Event) => {
-            (event.currentTarget as HTMLElement).blur();
-            this.callbacks.onBuyUpgrade(key);
-          },
-        },
-        el("span", { class: "ib-keycap" }, keyHint(key)),
-        el("span", { class: "ib-upgrade-name" }, meta.name),
-        el("span", { class: "ib-upgrade-pips", "aria-hidden": "true" }, ...pips),
-        el(
-          "span",
-          { class: `ib-upgrade-cost${isMax ? " ib-cost-max" : canBuy ? " ib-cost-buy" : ""}` },
-          isMax ? "MAX" : String(cost),
-        ),
-      );
-    });
-    const upgradesBar = el(
-      "div",
-      { class: "ib-upgrades", dataset: { testid: "hud-upgrades-bar" } },
-      ...upgradeButtons,
-    );
-
     // Right: active power-ups or the force count.
     const activePowerUps: ActivePowerUp[] = [];
     const push = (key: PowerUpType, time: number, colorClass: string) => {
@@ -588,7 +533,7 @@ export class Hud {
         this.sonarLabel,
       ),
     );
-    this.bottomBar.append(meters, left, upgradesBar, right);
+    this.bottomBar.append(meters, left, right);
   }
 }
 
@@ -626,19 +571,3 @@ function tacticColor(tactic: string): string {
   }
 }
 
-function keyHint(key: UpgradeKey): string {
-  switch (key) {
-    case "cannon":
-      return "1";
-    case "armor":
-      return "2";
-    case "engine":
-      return "3";
-    case "radar":
-      return "4";
-    case "shieldGen":
-      return "5";
-    case "ammo":
-      return "6";
-  }
-}

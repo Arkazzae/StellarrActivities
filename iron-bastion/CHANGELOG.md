@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- Component pivot: dash/armor/shield/etc. are HQ-installable component grades
+  (three-node tree with links), purchased with scrap inside the dock; the
+  mid-game upgrade strip and 1-6 hotkeys removed; new boost component in the
+  engine stat chain.
+
 ## 0.3.0
 
 - Menu redesigned from zero: mode cards, difficulty, launch button and a

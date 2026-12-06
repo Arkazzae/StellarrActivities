@@ -119,6 +119,8 @@ const pl: BattleTexts = {
         return `RADAR LV${level}`;
       case 'shieldGen':
         return `TARCZA LV${level} (+1)`;
+      case 'dash':
+        return `DOPALACZ LV${level}`;
       case 'ammo':
         if (level >= 3) return 'AMUNICJA LV3 (PRZEBICIE STALI)';
         if (level === 2) return 'AMUNICJA LV2 (ODŁAMKI HE)';
@@ -206,6 +208,8 @@ const en: BattleTexts = {
         return `RADAR LV${level}`;
       case 'shieldGen':
         return `SHIELD LV${level} (+1)`;
+      case 'dash':
+        return `BOOST LV${level}`;
       case 'ammo':
         if (level >= 3) return 'AMMO LV3 (STEEL PENETRATOR)';
         if (level === 2) return 'AMMO LV2 (HE FRAGMENTS)';

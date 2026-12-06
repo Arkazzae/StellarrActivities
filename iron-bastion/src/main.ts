@@ -235,7 +235,6 @@ export class Game {
     }
 
     this.hud = new Hud(this.hudRoot, {
-      onBuyUpgrade: (key) => this.handleBuyUpgrade(key),
       onToggleHangar: () => this.handleToggleHangar(),
       onCycleAllyTactic: () => this.handleCycleAllyTactic(),
       onToggleMute: () => this.handleToggleMute(),
@@ -249,6 +248,7 @@ export class Game {
       onSwapClass: (next) => this.handleSwapClassInBase(next),
       onInstantRepair: () => this.handleInstantRepair(),
       onSetAllyTactic: (tactic) => this.handleSetAllyTactic(tactic),
+      onBuyComponent: (key) => this.handleBuyUpgrade(key),
     });
     this.status = new StatusModal(this.statusRoot, {
       onResume: () => this.handleResume(),
@@ -268,7 +268,6 @@ export class Game {
       onCycleAllyTactic: () => this.handleCycleAllyTactic(),
       onRestart: () => this.handleRestart(),
       onNextSector: () => this.handleNextSector(),
-      onBuyUpgrade: (key) => this.handleBuyUpgrade(key),
     });
     this.input.attach();
 

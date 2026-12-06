@@ -64,6 +64,7 @@ export class GameEngine {
     engine: 0,
     radar: 0,
     shieldGen: 0,
+    dash: 0,
     ammo: 0,
   };
 
@@ -317,6 +318,7 @@ export class GameEngine {
       engine: 0,
       radar: 0,
       shieldGen: 0,
+      dash: 0,
       ammo: 0,
     };
     this.allyTacticOverride = null;
@@ -655,6 +657,10 @@ export class GameEngine {
       p.shieldRegenTimer = 0;
       this.spawnFloatingText(p.x, p.y - 10, this.texts.upgradeText('shieldGen', nextLvl), '#2dd4bf');
       this.spawnRing(p.x, p.y, '#2dd4bf', 20, 0.3);
+    } else if (key === 'dash') {
+      this.recomputePlayerDerivedStats();
+      this.spawnFloatingText(p.x, p.y - 10, this.texts.upgradeText('dash', nextLvl), '#f97316');
+      this.spawnRing(p.x, p.y, '#f97316', 18, 0.28);
     } else if (key === 'ammo') {
       this.spawnFloatingText(p.x, p.y - 10, this.texts.upgradeText('ammo', nextLvl), '#fb923c');
       this.spawnRing(p.x, p.y, '#fb923c', 18, 0.28);
@@ -683,7 +689,8 @@ export class GameEngine {
       cls.dashCooldown *
       chassisDashMult *
       evo.dashCooldownMult *
-      Math.pow(0.86, this.upgrades.engine);
+      Math.pow(0.86, this.upgrades.engine) *
+      Math.pow(0.84, this.upgrades.dash);
     p.sonarMaxCooldown = cls.sonarCooldown * Math.pow(0.85, this.upgrades.radar);
     p.maxAutoShield = this.upgrades.shieldGen + evo.bonusAutoShield;
     p.radius = p.tankClass === 'heavy' ? 6.5 : p.tankClass === 'recon' ? 5.6 : PLAYER_RADIUS;

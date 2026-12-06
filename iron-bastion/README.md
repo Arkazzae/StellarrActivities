@@ -31,6 +31,16 @@ chamber, a live match card with the roster, faction pick, ready states and
 the host's start. Settings persist in `localStorage` and win over the
 handshake locale on boot; the menu re-renders the moment anything moves.
 
+## HQ components, not virtual levels
+
+Stats are bought as hardware at the dock, not as invisible levels: the HQ
+modal carries a **component tree** — cannon, armor plates, engine, radar,
+shield generator, boost (dash) and ammo, each a three-grade chain of nodes
+linked like a tree. Scrap points install the next grade; installed nodes turn
+green and the link fills, so the hull visibly grows part by part. The old
+mid-game upgrade strip and its 1-6 hotkeys are gone: everything permanent
+happens inside the HQ, and the evolution tree above it keeps the hull tiers.
+
 ## Multiplayer
 
 Inside a Stellarr chamber the title screen carries a lobby: **Solo** plays the

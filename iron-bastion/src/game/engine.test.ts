@@ -192,7 +192,7 @@ test('tank customization kits apply real stats (Reactive +1 shield/+1 HP, Lightw
   assert.ok(lightHowitzer.projectiles[0].explosiveRadius >= 14, 'Howitzer barrel should add HE splash');
 });
 
-test('all 6 permanent Scrap upgrades work including rechargeable Shield Generator and Ammo Lv1-Lv3', () => {
+test('all 7 HQ components work including Shield Generator, Boost and Ammo Lv1-Lv3', () => {
   const engine = new GameEngine({ seed: 19 });
   engine.startNewGame('standard', 0, 'assault');
 
@@ -213,6 +213,8 @@ test('all 6 permanent Scrap upgrades work including rechargeable Shield Generato
   assert.equal(engine.player.maxHp, startMaxHp + 2);
   assert.ok(engine.player.dashMaxCooldown < startDashCd);
   assert.ok(engine.player.sonarMaxCooldown < startSonarCd);
+  assert.equal(engine.buyUpgrade('dash'), true);
+  assert.ok(engine.player.dashMaxCooldown < startDashCd * 0.9, 'boost component tightens the dash');
   assert.equal(engine.player.maxAutoShield, 1);
   assert.equal(engine.player.shieldHp, 1);
   assert.equal(engine.upgrades.ammo, 3);

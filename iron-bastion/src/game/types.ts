@@ -11,7 +11,7 @@ export type Difficulty = 'standard' | 'veteran';
 export type Faction = 'blue' | 'red' | 'green' | 'violet';
 export type PoiOwner = 'neutral' | Faction;
 export type TankClassId = 'recon' | 'assault' | 'heavy' | 'engineer';
-export type UpgradeKey = 'cannon' | 'armor' | 'engine' | 'radar' | 'shieldGen' | 'ammo';
+export type UpgradeKey = 'cannon' | 'armor' | 'engine' | 'radar' | 'shieldGen' | 'dash' | 'ammo';
 export type WeatherType = 'clear' | 'light_rain' | 'dense_fog' | 'storm';
 export type AiTactic = 'blitz' | 'flank' | 'fortify' | 'siege';
 export type EvolutionTier = 1 | 2 | 3;
@@ -306,6 +306,7 @@ export interface UpgradeLevels {
   engine: number; // 0..3
   radar: number; // 0..3
   shieldGen: number; // 0..3
+  dash: number; // 0..3
   ammo: number; // 0..3
 }
 
@@ -315,6 +316,7 @@ export const UPGRADE_KEYS: UpgradeKey[] = [
   'engine',
   'radar',
   'shieldGen',
+  'dash',
   'ammo',
 ];
 
@@ -325,6 +327,7 @@ export const UPGRADE_COSTS: Record<UpgradeKey, [number, number, number]> = {
   engine: [100, 200, 320],
   radar: [100, 200, 320],
   shieldGen: [130, 250, 390],
+  dash: [90, 180, 300],
   ammo: [140, 270, 420],
 };
 
@@ -334,7 +337,8 @@ export const UPGRADE_LABELS: Record<UpgradeKey, { name: string; keyHint: string;
   engine: { name: 'Silnik', keyHint: '3', short: '+Prędkość i szybszy Dash' },
   radar: { name: 'Radar', keyHint: '4', short: '+Wzrok / Szybki skan / Przejmowanie POI' },
   shieldGen: { name: 'Tarcza', keyHint: '5', short: 'Regenerująca się tarcza energetyczna' },
-  ammo: { name: 'Amunicja', keyHint: '6', short: 'Lv1 Cegła · Lv2 Odłamki HE · Lv3 Przebicie Stali' },
+  dash: { name: 'Dopalacz', keyHint: '6', short: 'Szybszy Dopalacz, krótszy cooldown' },
+  ammo: { name: 'Amunicja', keyHint: '7', short: 'Lv1 Cegła · Lv2 Odłamki HE · Lv3 Przebicie Stali' },
 };
 
 export type EnemyArchetype = 'scout' | 'bruiser' | 'mortar' | 'vanguard';

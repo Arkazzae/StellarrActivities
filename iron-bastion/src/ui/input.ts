@@ -6,7 +6,7 @@
  */
 
 import { createEmptyInput, type GameEngine } from "../game/engine.ts";
-import type { InputState, UpgradeKey } from "../game/types.ts";
+import type { InputState } from "../game/types.ts";
 
 export interface InputCallbacks {
   getEngine: () => GameEngine;
@@ -20,7 +20,6 @@ export interface InputCallbacks {
   onCycleAllyTactic: () => void;
   onRestart: () => void;
   onNextSector: () => void;
-  onBuyUpgrade: (key: UpgradeKey) => void;
 }
 
 export class InputController {
@@ -161,14 +160,7 @@ export class InputController {
     if (code === "KeyE" || code === "KeyF") {
       if (!wasHeld) this.state.sonarJustPressed = true;
     }
-    if (!wasHeld) {
-      if (code === "Digit1") this.callbacks.onBuyUpgrade("cannon");
-      else if (code === "Digit2") this.callbacks.onBuyUpgrade("armor");
-      else if (code === "Digit3") this.callbacks.onBuyUpgrade("engine");
-      else if (code === "Digit4") this.callbacks.onBuyUpgrade("radar");
-      else if (code === "Digit5") this.callbacks.onBuyUpgrade("shieldGen");
-      else if (code === "Digit6") this.callbacks.onBuyUpgrade("ammo");
-    }
+
   };
 
   private onKeyUp = (e: KeyboardEvent): void => {

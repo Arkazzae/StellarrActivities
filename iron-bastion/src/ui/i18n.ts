@@ -139,6 +139,12 @@ export interface UiStrings {
     retrofitCost: string;
     repairFull: string;
     armorFull: string;
+    components: {
+      title: string;
+      install: string;
+      installed: string;
+      grade: string;
+    };
     camoHeading: string;
     tacticHeading: string;
     autoAi: string;
@@ -326,6 +332,7 @@ const PL: UiStrings = {
     engine: { name: "Silnik", short: "+Prędkość i szybszy Dash" },
     radar: { name: "Radar", short: "+Wzrok / Szybki skan / Przejmowanie POI" },
     shieldGen: { name: "Tarcza", short: "Regenerująca się tarcza energetyczna" },
+    dash: { name: "Dopalacz", short: "Szybszy Dopalacz, krótszy cooldown" },
     ammo: { name: "Amunicja", short: "Lv1 Cegła · Lv2 Odłamki HE · Lv3 Przebicie Stali" },
   },
   factions: { blue: "Sojusz", red: "Szkarłatni", green: "Syndykat", violet: "Widmo" },
@@ -453,6 +460,12 @@ const PL: UiStrings = {
     retrofitCost: "{0}",
     repairFull: "Pełna Naprawa ({0}/{1}) · {2}",
     armorFull: "Pancerz Pełny ({0}/{1})",
+    components: {
+      title: "Drzewo komponentów",
+      install: "Montuj LV{0}",
+      installed: "ZAMONTOWANE",
+      grade: "LV{0}",
+    },
     camoHeading: "Kamuflaż i Emblemat (Darmowe w bazie)",
     tacticHeading: "3. Taktyka Sojuszu AI [T]",
     autoAi: "Auto AI",
@@ -601,6 +614,7 @@ const EN: UiStrings = {
     engine: { name: "Engine", short: "+Speed and faster dash" },
     radar: { name: "Radar", short: "+Vision / Fast scan / POI capture" },
     shieldGen: { name: "Shield", short: "Regenerating energy shield" },
+    dash: { name: "Boost", short: "Faster dash, shorter cooldown" },
     ammo: { name: "Ammo", short: "Lv1 Brick · Lv2 HE Frag · Lv3 Steel Pen" },
   },
   factions: { blue: "Alliance", red: "Scarlet", green: "Syndicate", violet: "Wraith" },
@@ -728,6 +742,12 @@ const EN: UiStrings = {
     retrofitCost: "{0}",
     repairFull: "Full Repair ({0}/{1}) · {2}",
     armorFull: "Armor Full ({0}/{1})",
+    components: {
+      title: "Component tree",
+      install: "Install LV{0}",
+      installed: "INSTALLED",
+      grade: "LV{0}",
+    },
     camoHeading: "Camo and Emblem (Free at base)",
     tacticHeading: "3. Allied AI Tactic [T]",
     autoAi: "Auto AI",
