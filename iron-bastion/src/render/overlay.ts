@@ -39,8 +39,11 @@ export interface OverlayFrameOptions {
 
 export class OverlayRenderer {
   private mistVignette: HTMLCanvasElement | null = null;
+  private readonly ctx: CanvasRenderingContext2D;
 
-  constructor(private readonly ctx: CanvasRenderingContext2D) {}
+  constructor(ctx: CanvasRenderingContext2D) {
+    this.ctx = ctx;
+  }
 
   frame(engine: GameEngine, opts: OverlayFrameOptions): void {
     const ctx = this.ctx;

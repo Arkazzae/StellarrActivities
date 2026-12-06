@@ -8,15 +8,7 @@
 
 import { EVOLUTION_SPECS } from './evolution.ts';
 import { WEATHER_SPECS } from './weather.ts';
-import {
-  FACTION_META,
-  TANK_CLASSES,
-  type EvolutionId,
-  type Faction,
-  type TankClassId,
-  type UpgradeKey,
-  type WeatherType,
-} from './types.ts';
+import { FACTION_META, TANK_CLASSES, type EvolutionId, type Faction, type TankClassId, type UpgradeKey, type WeatherType } from './types.ts';
 
 export type BattleLocale = 'pl' | 'en';
 
