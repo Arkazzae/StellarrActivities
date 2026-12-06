@@ -35,8 +35,9 @@ export interface SimSettings {
    * are its gravPump and gravityBomb. Off, the solver rests and the field
    * pushes on nothing — TPT's EnableNewtonianGravity(false), where the
    * solver is destroyed and gravOut rests at zero. Pyre keeps it on by
-   * default, unlike TPT's off-by-default prefs: Pyre's pumps are palette
-   * citizens, not niche elements, and a loaded chamber must keep its field.
+   * default, unlike TPT's off-by-default prefs: Pyre's stabiliser and bomb
+   * are palette citizens, not niche elements, and a loaded chamber must
+   * keep its field.
    */
   newtonianGravity: boolean;
 }

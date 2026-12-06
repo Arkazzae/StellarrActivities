@@ -124,7 +124,7 @@ export const en          = {
     gravityDirHint: 'Where the whole chamber falls. The centre is weightlessness — the air still blows.',
     newtonian: 'Newtonian gravity',
     newtonianOn: 'On', newtonianOff: 'Off',
-    newtonianHint: 'The gravity solver: hot pumps pull loose particles, cold ones push them away, and antipowder answers backwards. Off, the solver rests and its field pushes on nothing.',
+    newtonianHint: 'The gravity solver: its hot sources pull loose particles, cold ones push them away, and antipowder answers backwards. Off, the solver rests and its field pushes on nothing.',
     vacuum: 'Vacuum', vacuumHint: 'A particle leaving the chamber disappears, and the edges bleed off pressure and heat.',
     wall: 'Wall', wallHint: 'Particles stop at the chamber edge.',
     loop: 'Loop', loopHint: 'Not available yet: it would carry particles to the opposite edge.',

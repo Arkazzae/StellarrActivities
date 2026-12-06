@@ -42,8 +42,9 @@ const AIR = (): Option<SimSettings['air']>[] => [
 ];
 // TPT's Newtonian gravity is an enable, not a mode: its options menu
 // creates and destroys the solver itself. Pyre keeps it on by default —
-// its pumps are palette citizens, not niche elements — but the switch is
-// there for parity, and it travels with the chamber like every setting.
+// its stabiliser and bomb are palette citizens, not niche elements — but
+// the switch is there for parity, and it travels with the chamber like
+// every setting.
 const NEWTONIAN = (): Option<boolean>[] => [
   [true, s.settings.newtonianOn, s.settings.newtonianHint],
   [false, s.settings.newtonianOff, s.settings.newtonianHint],
