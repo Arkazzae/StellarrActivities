@@ -38,8 +38,6 @@ the left branches, the class swap on the right, and the instant repair hangs
 under the hull branch beside the tank — active hardware green, affordable
 next option amber, everything bought with scrap inside the same workshop.
 
-## The dock is a workshop around your tank
-
 The HQ modal no longer lists trees as cards: the tank turntable sits in the
 centre and everything grows out of it. Component rows radiate left and right
 (cannon, armor, engine · radar, shield, boost, ammo) with connector lines into
