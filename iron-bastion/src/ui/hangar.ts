@@ -80,8 +80,6 @@ export class HangarModal {
     this.root.replaceChildren();
 
     const evoSpec = EVOLUTION_SPECS[hud.evolutionId];
-    const needsRepair = hud.hp < hud.maxHp;
-    const canRepair = needsRepair && hud.scrap >= BASE_INSTANT_REPAIR_COST && hud.inBaseZone;
     const activeAllyTactic = hud.bases.blue.tactic;
 
     const header = el(
@@ -177,12 +175,80 @@ export class HangarModal {
       );
     };
 
+    // Hardware options grow as node rows too: active green, next amber.
+    const optRow = (
+      label: string,
+      options: Array<{ id: string; name: string; active: boolean; canBuy: boolean; onPick: () => void }>,
+    ): Node =>
+      el(
+        "div",
+        { class: "ib-comp-row" },
+        el("span", { class: "ib-comp-name" }, label),
+        el("span", { class: "ib-comp-short" }, ""),
+        el(
+          "div",
+          { class: "ib-comp-track" },
+          ...options.map((opt) =>
+            el(
+              "button",
+              {
+                type: "button",
+                disabled: opt.active || opt.canBuy ? null : true,
+                class: `ib-comp-node${opt.active ? " ib-comp-node-on" : opt.canBuy ? " ib-comp-node-next" : ""}`,
+                onclick: () => opt.onPick(),
+              },
+              opt.name,
+            ),
+          ),
+        ),
+      );
+
+    const chassisRow = optRow(
+      t.hangar.rows.chassis,
+      TANK_CHASSIS_LIST.map((ch) => ({
+        id: ch,
+        name: t.chassis[ch].name,
+        active: hud.customization.chassis === ch,
+        canBuy:
+          hud.customization.chassis !== ch &&
+          hud.inBaseZone &&
+          hud.scrap >= BASE_RETROFIT_COST,
+        onPick: () => this.callbacks.onModifyTank({ ...hud.customization, chassis: ch }),
+      })),
+    );
+    const barrelRow = optRow(
+      t.hangar.rows.barrel,
+      TANK_BARREL_LIST.map((br) => ({
+        id: br,
+        name: t.barrels[br].name,
+        active: hud.customization.barrel === br,
+        canBuy:
+          hud.customization.barrel !== br &&
+          hud.inBaseZone &&
+          hud.scrap >= BASE_RETROFIT_COST,
+        onPick: () => this.callbacks.onModifyTank({ ...hud.customization, barrel: br }),
+      })),
+    );
+    const classRow = optRow(
+      t.hangar.rows.class,
+      TANK_CLASS_LIST.map((clsId) => ({
+        id: clsId,
+        name: t.classes[clsId].name,
+        active: hud.tankClass === clsId,
+        canBuy:
+          hud.tankClass !== clsId && hud.inBaseZone && hud.scrap >= BASE_CLASS_SWAP_COST,
+        onPick: () => this.callbacks.onSwapClass(clsId),
+      })),
+    );
+
     const leftCol = el(
       "div",
       { class: "ib-dock-col ib-dock-left" },
       compRow("cannon"),
       compRow("armor"),
       compRow("engine"),
+      chassisRow,
+      barrelRow,
     );
     const rightCol = el(
       "div",
@@ -191,6 +257,7 @@ export class HangarModal {
       compRow("shieldGen"),
       compRow("dash"),
       compRow("ammo"),
+      classRow,
     );
 
     // --- Hull branch: evolution grows as a node under the tank ---
@@ -244,12 +311,34 @@ export class HangarModal {
     );
 
     const previewHost = el("div", { class: "ib-preview-host ib-dock-preview" });
+    const needsRepair = hud.hp < hud.maxHp;
+    const canRepair = needsRepair && hud.scrap >= BASE_INSTANT_REPAIR_COST && hud.inBaseZone;
+    const repairRow = el(
+      "div",
+      { class: "ib-dock-repair" },
+      el("span", { class: "ib-comp-name" }, t.hangar.rows.repair),
+      el(
+        "button",
+        {
+          type: "button",
+          disabled: canRepair ? null : true,
+          class: `ib-repair-btn${canRepair ? " ib-repair-go" : ""}`,
+          dataset: { testid: "hangar-repair-btn" },
+          onclick: () => this.callbacks.onInstantRepair(),
+        },
+        needsRepair
+          ? fmt(t.hangar.repairFull, hud.hp, hud.maxHp, BASE_INSTANT_REPAIR_COST)
+          : fmt(t.hangar.armorFull, hud.hp, hud.maxHp),
+      ),
+    );
     const centerCol = el(
       "div",
       { class: "ib-dock-center" },
       previewHost,
       el("span", { class: "ib-dock-vline" }),
       hullRow,
+      el("span", { class: "ib-dock-vline" }),
+      repairRow,
     );
     const dockStage = el(
       "section",
@@ -257,90 +346,6 @@ export class HangarModal {
       leftCol,
       centerCol,
       rightCol,
-    );
-
-    // --- Retrofit column ---
-    const optionGroup = (
-      heading: string,
-      items: Array<{ id: string; name: string; bonus?: string; active: boolean; disabled: boolean; onPick: () => void; testid?: string; swatch?: string }>,
-    ): Node =>
-      el(
-        "div",
-        { class: "ib-option-group" },
-        el("span", { class: "ib-option-heading" }, heading),
-        el(
-          "div",
-          { class: `ib-option-grid ib-option-grid-${Math.min(4, items.length)}` },
-          ...items.map((item) =>
-            el(
-              "button",
-              {
-                type: "button",
-                disabled: item.disabled ? true : null,
-                class: `ib-option-btn${item.active ? " ib-option-active" : ""}${item.disabled ? " ib-option-disabled" : ""}`,
-                dataset: item.testid ? { testid: item.testid } : null,
-                onclick: () => item.onPick(),
-              },
-              item.swatch
-                ? el("span", { class: "ib-option-swatch", style: { backgroundColor: item.swatch } })
-                : null,
-              el("span", { class: "ib-option-name" }, item.name),
-              item.bonus ? el("span", { class: "ib-option-bonus" }, item.bonus) : null,
-            ),
-          ),
-        ),
-      );
-
-    const repairBtn = el(
-      "button",
-      {
-        type: "button",
-        disabled: canRepair ? null : true,
-        class: `ib-repair-btn${canRepair ? " ib-repair-go" : ""}`,
-        dataset: { testid: "hangar-repair-btn" },
-        onclick: () => this.callbacks.onInstantRepair(),
-      },
-      needsRepair
-        ? fmt(t.hangar.repairFull, hud.hp, hud.maxHp, BASE_INSTANT_REPAIR_COST)
-        : fmt(t.hangar.armorFull, hud.hp, hud.maxHp),
-    );
-
-    const chassisItems = TANK_CHASSIS_LIST.map((ch) => ({
-      id: ch,
-      name: t.chassis[ch].name,
-      bonus: t.chassis[ch].bonus,
-      active: hud.customization.chassis === ch,
-      disabled: hud.customization.chassis !== ch && hud.scrap < BASE_RETROFIT_COST,
-      onPick: () => this.callbacks.onModifyTank({ ...hud.customization, chassis: ch }),
-    }));
-    const barrelItems = TANK_BARREL_LIST.map((br) => ({
-      id: br,
-      name: t.barrels[br].name,
-      bonus: t.barrels[br].bonus,
-      active: hud.customization.barrel === br,
-      disabled: hud.customization.barrel !== br && hud.scrap < BASE_RETROFIT_COST,
-      onPick: () => this.callbacks.onModifyTank({ ...hud.customization, barrel: br }),
-    }));
-    const classItems = TANK_CLASS_LIST.map((clsId) => ({
-      id: clsId,
-      name: t.classes[clsId].name,
-      active: hud.tankClass === clsId,
-      disabled: hud.tankClass !== clsId && hud.scrap < BASE_CLASS_SWAP_COST,
-      onPick: () => this.callbacks.onSwapClass(clsId),
-    }));
-
-    const retrofitColumn = el(
-      "div",
-      { class: "ib-hangar-col" },
-      el(
-        "div",
-        { class: "ib-section-head" },
-        el("h3", { class: "ib-section-title ib-section-sky" }, t.hangar.retrofitHeading),
-        repairBtn,
-      ),
-      optionGroup(fmt(t.hangar.chassisHeading, BASE_RETROFIT_COST), chassisItems),
-      optionGroup(fmt(t.hangar.barrelHeading, BASE_RETROFIT_COST), barrelItems),
-      optionGroup(fmt(t.hangar.classHeading, BASE_CLASS_SWAP_COST), classItems),
     );
 
     // --- Camo & doctrine column ---
@@ -411,7 +416,7 @@ export class HangarModal {
       { class: "ib-hangar-body" },
       dockStage,
       el("div", { class: "ib-hangar-sep" }),
-      el("div", { class: "ib-hangar-columns" }, retrofitColumn, camoColumn),
+      camoColumn,
     );
 
     const panel = el(

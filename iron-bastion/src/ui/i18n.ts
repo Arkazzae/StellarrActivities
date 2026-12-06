@@ -143,6 +143,12 @@ export interface UiStrings {
       title: string;
       branch: string;
     };
+    rows: {
+      chassis: string;
+      barrel: string;
+      class: string;
+      repair: string;
+    };
     components: {
       title: string;
       install: string;
@@ -468,6 +474,12 @@ const PL: UiStrings = {
       title: "Kadłub",
       branch: "Następna gałąź",
     },
+    rows: {
+      chassis: "Podwozie",
+      barrel: "Lufa",
+      class: "Klasa",
+      repair: "Naprawa",
+    },
     components: {
       title: "Drzewo komponentów",
       install: "Montuj LV{0}",
@@ -753,6 +765,12 @@ const EN: UiStrings = {
     hull: {
       title: "Hull",
       branch: "Next branch",
+    },
+    rows: {
+      chassis: "Chassis",
+      barrel: "Barrel",
+      class: "Class",
+      repair: "Repair",
     },
     components: {
       title: "Component tree",

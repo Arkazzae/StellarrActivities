@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0
+
+- Field modifications merged into the workshop: chassis/barrel/class rows as
+  branches beside the tank and the instant repair under the hull branch.
+
 ## 0.5.0
 
 - HQ dock rebuilt around the tank: centre turntable, component rows radiating
