@@ -35,8 +35,9 @@ import { MAX_TEMPERATURE, MIN_TEMPERATURE } from './temperature.js';
                                                                           
                                                                        
                                                                        
-                                                                         
-                                                                            
+                                                                           
+                                                                        
+                    
      
                             
  

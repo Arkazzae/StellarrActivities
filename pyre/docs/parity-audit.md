@@ -91,15 +91,16 @@ scale with proportionally mapped thresholds.
   wakes it again, and the pump bookkeeping waits for the enable's return.
   The cage mask never waits for the switch — TPT's gravWall shielding
   lives in the air system, not behind this one. Pyre keeps the enable on
-  by default, unlike TPT's off-by-default prefs: Pyre's pumps are palette
-  citizens, not niche elements, and a loaded chamber must keep its field —
-  the golden hashes stayed identical through the stage. The settings panel
-  gained the section (On / Off, marked like every other setting and counted
-  in the changed total), both catalogs gained the four keys, and the
-  setting travels in snapshots and resumes identically. Two new tests: the
-  flip rests the field and the grains hang frozen where it left them until
-  the enable returns and hauls them in; antipowder answers the field
-  backwards.
+  by default, unlike TPT's off-by-default prefs: Pyre's stabiliser and
+  bomb are palette citizens, not niche elements, and a loaded chamber must
+  keep its field — the golden hashes stayed identical through the stage.
+  The settings panel gained the section (On / Off, marked like every other
+  setting and counted in the changed total), both catalogs gained the four
+  keys, and the setting travels in snapshots and resumes identically.
+  Three new tests: the flip rests the field and the grains hang frozen
+  where it left them until the enable returns and hauls them in; antipowder
+  answers the field backwards; and a snapshot resumed with the enable off
+  keeps the field asleep.
 - `d757ad6` — coal pressure suppression (pv > 4.3) and the sponge drink gate
   (|pv| ≤ 3), with parity tests.
 - `9f10ed8` — the ignition roll from a radius-2 flame family.

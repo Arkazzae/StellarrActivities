@@ -371,3 +371,23 @@ test('antipowder answers the Newtonian field backwards, the way TPT ANAR says', 
   assert.ok(gy < 8, `it is shoved away from the attractor, up to y=${gy} (the grains fall towards it)`);
   assert.ok(Math.abs(gx - 16) <= 2, `and it stays on the well's column (x=${gx})`);
 });
+
+test('a snapshot resumed with the enable off keeps the field asleep', () => {
+  const w = new World(33, 33);
+  cage(w, 2, 2, 30, 30);
+  place(w, M.gravPump, 16, 16, 240);
+  place(w, M.sand, 16, 8);
+  ignitePump(w, 16, 16);
+  advance(w, 10);
+  assert(fieldPeak(w) > 0.5, 'the field is live when the snapshot is taken');
+  w.configure({ newtonianGravity: false, air: 'no-velocity' });
+  advance(w, 60); // the grains' momentum dies out; they hang
+  const hung = where(w, M.sand)[0];
+  const restored = unpackWorld(packWorld(w), new World(33, 33));
+  assert.equal(restored.settings.newtonianGravity, false, 'the enable travels in the settings');
+  assert.equal(restored.gravity.enabled, false, 'and rides into the solver on resume');
+  assert.equal(restored.gravity.pumpCount, 1, 'the pump bookkeeping rebuilds from the grid');
+  advance(restored, 30);
+  assert.equal(fieldPeak(restored), 0, 'the resumed world never wakes the resting field');
+  assert.deepEqual(where(restored, M.sand)[0], hung, 'the grain resumes exactly where it hung');
+});
