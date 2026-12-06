@@ -120,5 +120,8 @@
   },
   "gif-me-a-break": {
     "build": "dist"
+  },
+  "iron-bastion": {
+    "build": "dist"
   }
 }

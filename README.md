@@ -128,10 +128,24 @@ A phosphor-green CRT typing game built with bitmap `IBM VGA` and `IBM BIOS` font
 
 ---
 
+## [Iron Bastion](iron-bastion/): Four-faction 16px tank war (in repository)
+
+[![Iron Bastion live battlefield](iron-bastion/cover.webp)](iron-bastion/)
+
+A tactics arcade war over a pixel city, rendered on [Zorza.js](https://github.com/Arkazzae/zorza.js) WebGPU: drive a customizable tank through fog of war and living weather, capture POI points to drop rival HQ shields and evolve your hull in the base dock between districts.
+
+- **Four factions, one city:** the Alliance plus three rival fortresses, each shielded until its three home POI points fall; AI factions rotate Blitz, Flank, Fortify and Siege doctrine against you.
+- **A tank with identity:** four classes, a seven-step evolution tree, field retrofits and six scrap upgrades — every choice visible on the 16px sprite.
+- **English and Polish:** interface and battle texts follow the locale, and a district checkpoint persists between visits through the Stellarr session.
+
+**[See the full Iron Bastion tour and screenshots →](iron-bastion/)**
+
+---
+
 ## Add an activity to Stellarr
 
 1. Open **Cockpit → Activities** on your Stellarr instance and paste `https://github.com/Arkazzae/StellarrActivities`.
-2. Pick one of the six published activities (`SyncTube`, `Whiteboard`, `Arcade Chess`, `Doodle Drift`, `Gif Me a Break` or `Pyre`), review its version, download size and permissions, and select **Install and enable**.
+2. Pick one of the seven published activities (`SyncTube`, `Whiteboard`, `Arcade Chess`, `Doodle Drift`, `Gif Me a Break`, `Pyre` or `Iron Bastion`), review its version, download size and permissions, and select **Install and enable**.
 3. Start a shared session from a voice channel. For solo play, open **Add a server and more → Solo activities** in the left rail for **Whiteboard**, **Arcade Chess**, **Doodle Drift** or **Pyre**.
 
 **Kings Reigns** (`kings-reigns/`) and **Terminal Breach** (`terminal-breach/activity/`) are currently available directly from this repository for local preview with `@stellarr/sdk`.
