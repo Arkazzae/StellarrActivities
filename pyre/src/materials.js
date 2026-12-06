@@ -44,7 +44,7 @@ export const M = {
   wwld: 164, etrd: 165, virs: 166, vrss: 167, vrsg: 168,
   prti: 169, prto: 170, wifi: 171,
   emp: 172, tron: 173, prot: 174,
-  boyl: 175,
+  base: 175, boyl: 176,
 }         ;
                                                 
                                                                     
@@ -57,7 +57,7 @@ export const M = {
 // once.
 export const paletteGroups                                           = [
   ['Sypkie', [M.sand, M.gravel, M.salt, M.dust, M.ash, M.antiPowder, M.stone, M.grav]],
-  ['Ciecze', [M.water, M.oil, M.soap, M.lava, M.mercury, M.acid, M.refrigLiquid, M.diesel, M.glow, M.rsst, M.virs]],
+  ['Ciecze', [M.water, M.oil, M.soap, M.lava, M.mercury, M.acid, M.refrigLiquid, M.diesel, M.glow, M.rsst, M.virs, M.base]],
   ['Stałe', [M.rock, M.wood, M.ice, M.glass, M.wall, M.grate, M.goo, M.rsss, M.vrss, M.shield1, M.shield2, M.shield3, M.shield4]],
   ['Gazy i ogień', [M.steam, M.smoke, M.fire, M.hydrogen, M.oilVapour, M.caustic, M.refrigGas, M.anar, M.gas, M.vrsg, M.boyl]],
   ['Elektryczność', [M.metal, M.battery, M.heater, M.insulator, M.switch, M.wire, M.tesc, M.lcrv, M.hswc, M.inst, M.dlay, M.wwld, M.etrd, M.wifi, M.emp]],
@@ -414,6 +414,8 @@ export const materials               = [
     colors: ['#547f00', '#75b300', '#a9ff00', '#c7ff5c'], info: 'Cząstka, która zna drogę: namalowana jako głowica z losowym kierunkiem; co krok patrzy przed siebie długości swego ogona, skraca się jeśli zablokowana (prosto > skos > tył), rodzi przed sobą nową głowicę i staje się ogonem, który umiera po własnym odliczeniu. Licznik głowicy rośnie o 2 co krok, a przy setce ogon długości — wąż rośnie z czasem. Wtargnięcie w ścianę to śmierć. TPT TRON.' },
   { name: 'Proton', phase: 'gas', density: .05, conduct: .15, temperature: 20,
     colors: ['#4d0000', '#6b0000', '#990000', '#cc2a2a'], info: 'Najlżejszy ładunek: unosi się jak najlżejszy gaz, ciągnie swoją komorę o 0,003 ciśnienia na krok i podgrzewa każdego sąsiada o ćwierć różnicy. Gasi iskry, wzajemnie niszczy stężony opór, błyska naładowany kryształ w plazmę i zapala gorące wybuchy. Deuter ob niego zapada się w burzę neutronów; dwa protony lecące prosto na siebie absorbują energię zderzenia, a ta, która ją wchłonie, zbiega drabiną akceleratora: CO₂, tlen, plazma, polon, uran, pluton, a przy pół miliona — osobliwość sama. Samotny spala swoje 680 kroków paliwa i umiera. TPT PROT.' },
+  { name: 'Zasada', phase: 'liquid', density: .8, conduct: .08, temperature: 18,
+    colors: ['#486a7f', '#6499b8', '#90d5ff', '#c2e7ff'], info: 'Korozyjna woda zasadowa o stężeniu od 1 do 100 — rodzi się przy 76. Rozcieńcza ją woda: komórka wody staje się zasadą o połowie stężenia. Neutralizuje kwas i żrącość w solankę, przy 70 zamienia olej w mydło, przy 10 rdzewie przewodniki stałe (u źródła łamiący się metal — u nas rdza), a powoli rozpuszcza miękkie tworzywa. Gotuje się w boyel ponad 120 °C i zamarza poniżej minusa czwartej stężenia; stężenie dyfunduje między komórkami. TPT BASE.' },
   { name: 'Boyl', phase: 'gas', density: .05, conduct: .105, temperature: 22,
     colors: ['#051a00', '#072600', '#0a3200', '#145200'], info: 'Gaz praw Boyla: pcha ciśnienie swojej komory i sąsiedztwa w górę do granicy temperatury podzielonej przez 100 — rośnie, gdy jest ciepły. Woda obok zamienia się w mgłę raz na trzydziestu kroków; tlen łączy się z nim w wodę raz na dziewięć, z zastrzykiem ciśnienia. Powstaje z wywaru ponad 120 stopni. TPT BOYL.' },
 ];

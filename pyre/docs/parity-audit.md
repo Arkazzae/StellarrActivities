@@ -204,6 +204,28 @@ scale with proportionally mapped thresholds.
   the 195 menu elements — driven by a bespoke global pass in Simulation.cpp
   over its own 9×9 rule table, with a partner (LOLZ) Pyre does not know;
   porting it would be porting a private physics, not a menu material.
+- The base: BASE is in with the corrosive liquor's whole chemistry, and
+  the last of the deferred clusters. Its life is the concentration, one
+  to a hundred, born at the source's own seventy-six, and the age clock
+  stands down for it as for the acids. Water dilutes it on one step in
+  twenty — the water cell becomes base at half the concentration and
+  pays the enthalpy of mixing in degrees; the acid and the caustic both
+  trade their lives for brine, the acid at fifty, the caustic dying
+  outright; past seventy the concentrated base saponifies oil into soap;
+  past ten it rusts the solid conductors — the source's breakable metal
+  becoming Pyre's rust, the one honest translation of the breakage half —
+  and slowly dissolves whatever the acid table says is softer than fifty,
+  the roll running (50 − hardness) over a thousand. Molten rock under
+  five of pressure yields mercury on one step in a thousand. The boiling
+  runs above 120 degrees under five: the dilute end escapes as boyle on
+  one step in twenty times one in concentration-plus-one, and what stays
+  concentrates, paying the latent heat twenty over the new one. The
+  freezing point sinks with concentration — below minus a quarter it is
+  ice, and Pyre's ice thaws to water rather than back to base, the one
+  honest loss of the port. The concentration diffuses between neighbouring
+  base cells, two trades a step, half the gap or the whole of a single
+  part. Seven tests: the born concentration, the dilution, the brine, the
+  soap and the rust, the dissolve, the freeze and the diffusion.
 - The boyle gas: BOYL is in ahead of its mother liquor — the base's
   boiling runs into it, so it lands first. The gas of Boyle's law: its
   temperature is its pressure budget, the limit the temperature over a
@@ -765,8 +787,10 @@ lands, so it stays open there.
    the wall instead of opening it, and a flash without the passage would
     be a lie. PROT is in with the proton cluster — the ladder, the
     collapse and the heat all ported; the EXOT and seed quirks left
-    behind. BASE waits for its own stage too, tangled in the BOYL
-    and breakable-metal ecosystem; VENT is the renamed white hole and joins
+    behind. BASE and BOYL are in as the last cluster — the corrosion
+    half translated onto Pyre's rust, the breakable-metal half (BMTL,
+    BRMT) joining the design skips Pyre has no counterpart for; VENT is
+    the renamed white hole and joins
    the gravity trio's skip. Covered by equivalents and mappings:
    BCOL by crushedCoal, PSCN/NSCN by krzem P/N, NTCT/PTCT by the
    thermistors, BGLA by shards, VOID by the drain, NICE by solid

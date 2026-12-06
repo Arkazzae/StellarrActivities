@@ -438,6 +438,9 @@ export class World {
       this.drift[i] = 2 * Math.cos(a);
       this.fall[i] = 2 * Math.sin(a);
     }
+    // The base is born at the source's DefaultProperties.life: seventy-six
+    // parts in a hundred, and the concentration is the life.
+    if (type === M.base) this.life[i] = 76;
     this.previousPressure[i] = this.air.pressure[this.air.map[i]];
     this.updated[i] = this.tick;
     // Paint stays on a particle that changes state, but not on emptiness.
@@ -1980,6 +1983,9 @@ export class World {
     // The proton's fuel burns down by hand, only while it stands alone in
     // the void — the source's life counts inside matter, and dies outside.
     if (this.kind[i] === M.prot) return;
+    // The base's life is not a countdown but the concentration, one to a
+    // hundred, climbed and spent by the rule's own hand.
+    if (this.kind[i] === M.base) return;
     if (--this.life[i] !== 0) return;
     switch (this.kind[i]) {
       case M.calmFlame:
