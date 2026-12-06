@@ -9,8 +9,10 @@
 import {
   ALL_FACTIONS,
   FACTION_META,
+  TANK_CLASS_LIST,
   type Difficulty,
   type Faction,
+  type TankClassId,
   type WeatherType,
 } from "../game/types.ts";
 import type { MatchMode } from "../game/types.ts";
@@ -23,6 +25,7 @@ import { fmt, type Lang, T } from "./i18n.ts";
 export interface MenuState {
   difficulty: Difficulty;
   weather: WeatherType;
+  tankClass: TankClassId;
   bestScore: number;
   continueSector: number | null;
   muted: boolean;
@@ -41,6 +44,7 @@ export interface MenuCallbacks {
   onStart: () => void;
   onContinue: () => void;
   onSelectDifficulty: (difficulty: Difficulty) => void;
+  onSelectClass: (cls: TankClassId) => void;
   onSetWeather: (weather: WeatherType) => void;
   onSelectMode: (mode: MatchMode) => void;
   onSetLang: (lang: Lang) => void;
@@ -178,6 +182,25 @@ export class MenuScreen {
       ),
     );
 
+    const classRow = el(
+      "div",
+      { class: "ib-menu-classes", role: "group", "aria-label": t.menu.classLabel },
+      el("span", { class: "ib-menu-label" }, t.menu.classLabel),
+      ...TANK_CLASS_LIST.map((clsId) =>
+        el(
+          "button",
+          {
+            type: "button",
+            class: `ib-menu-class${s.tankClass === clsId ? " ib-menu-class-on" : ""}`,
+            "aria-pressed": s.tankClass === clsId,
+            onclick: () => this.callbacks.onSelectClass(clsId),
+          },
+          el("span", { class: "ib-menu-class-name" }, t.classes[clsId].name),
+          el("span", { class: "ib-menu-class-role" }, t.classes[clsId].role),
+        ),
+      ),
+    );
+
     const setup = el(
       "section",
       { class: "ib-menu-card ib-menu-setup" },
@@ -235,6 +258,7 @@ export class MenuScreen {
         lockup,
         el("p", { class: "ib-menu-tagline" }, t.menu.tagline),
         modeCards,
+        classRow,
         setup,
         el("div", { class: "ib-menu-actions" }, ...actions),
       ),

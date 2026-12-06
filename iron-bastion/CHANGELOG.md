@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0
+
+- Class chosen in the menu before the game (persisted); the dock's class-swap
+  row removed; the allied tactic section removed from the dock.
+
 ## 0.6.0
 
 - Field modifications merged into the workshop: chassis/barrel/class rows as

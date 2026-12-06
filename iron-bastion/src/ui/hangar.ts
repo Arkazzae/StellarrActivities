@@ -6,7 +6,6 @@
  */
 
 import {
-  BASE_CLASS_SWAP_COST,
   BASE_INSTANT_REPAIR_COST,
   BASE_RETROFIT_COST,
   canEvolveTo,
@@ -19,12 +18,10 @@ import {
   type UpgradeKey,
   TANK_BARREL_LIST,
   TANK_CHASSIS_LIST,
-  TANK_CLASS_LIST,
   TANK_EMBLEM_LIST,
   TANK_PAINT_LIST,
   type EvolutionId,
   type HudSnapshot,
-  type TankClassId,
   type TankCustomization,
 } from "../game/types.ts";
 import { el } from "./dom.ts";
@@ -35,7 +32,6 @@ export interface HangarCallbacks {
   onClose: () => void;
   onEvolve: (targetId: EvolutionId) => void;
   onModifyTank: (next: TankCustomization) => void;
-  onSwapClass: (nextClass: TankClassId) => void;
   onInstantRepair: () => void;
   onBuyComponent: (key: UpgradeKey) => void;
 }
@@ -225,18 +221,6 @@ export class HangarModal {
         onPick: () => this.callbacks.onModifyTank({ ...hud.customization, barrel: br }),
       })),
     );
-    const classRow = optRow(
-      t.hangar.rows.class,
-      TANK_CLASS_LIST.map((clsId) => ({
-        id: clsId,
-        name: t.classes[clsId].name,
-        active: hud.tankClass === clsId,
-        canBuy:
-          hud.tankClass !== clsId && hud.inBaseZone && hud.scrap >= BASE_CLASS_SWAP_COST,
-        onPick: () => this.callbacks.onSwapClass(clsId),
-      })),
-    );
-
     const leftCol = el(
       "div",
       { class: "ib-dock-col ib-dock-left" },
@@ -253,7 +237,6 @@ export class HangarModal {
       compRow("shieldGen"),
       compRow("dash"),
       compRow("ammo"),
-      classRow,
     );
 
     // --- Hull branch: evolution grows as a node under the tank ---

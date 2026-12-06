@@ -199,6 +199,7 @@ export interface UiStrings {
     controlsHint: string;
     enterHint: string;
     canvasLabel: string;
+    classLabel: string;
     modes: Record<"solo" | "coop" | "ffa", { name: string; desc: string }>;
     gameSetup: {
       title: string;
@@ -243,6 +244,7 @@ const PL: UiStrings = {
       "WASD Ruch · Mysz / Spacja Strzał · Shift Dopalacz · E Radar · B Baza / Ewolucja · T Taktyka AI",
     enterHint: "Enter lub Spacja aby zacząć",
     canvasLabel: "Pole bitwy Iron Bastion",
+    classLabel: "Klasa",
     modes: {
       solo: {
         name: "Solo",
@@ -536,6 +538,7 @@ const EN: UiStrings = {
       "WASD Move · Mouse / Space Fire · Shift Boost · E Radar · B Base / Evolution · T AI Tactic",
     enterHint: "Press Enter or Space to begin",
     canvasLabel: "Iron Bastion battlefield",
+    classLabel: "Class",
     modes: {
       solo: {
         name: "Solo",

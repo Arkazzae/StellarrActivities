@@ -174,6 +174,7 @@ export class Game {
       this.sound.setMuted(true);
     }
     if (settings.weather) this.weatherSetting = settings.weather;
+    if (settings.tankClass) this.tankClass = settings.tankClass;
 
     this.checkpoint = parseCheckpoint(await loadProgress());
     const bestScore = Math.max(readStoredBestScore(), this.checkpoint?.bestScore ?? 0);
@@ -202,6 +203,11 @@ export class Game {
         onContinue: () => this.handleContinue(),
         onSelectDifficulty: (difficulty) => {
           this.difficulty = difficulty;
+          this.menu?.refresh();
+        },
+        onSelectClass: (cls) => {
+          this.tankClass = cls;
+          this.writeSettings({ tankClass: cls });
           this.menu?.refresh();
         },
         onSetWeather: (weather) => {
@@ -244,7 +250,6 @@ export class Game {
       onClose: () => this.handleCloseHangar(),
       onEvolve: (id) => this.handleEvolveInBase(id),
       onModifyTank: (next) => this.handleModifyInBase(next),
-      onSwapClass: (next) => this.handleSwapClassInBase(next),
       onInstantRepair: () => this.handleInstantRepair(),
       onBuyComponent: (key) => this.handleBuyUpgrade(key),
     });
@@ -569,14 +574,6 @@ export class Game {
     }
   }
 
-  private handleSwapClassInBase(nextClass: TankClassId): void {
-    if (this.engine.swapTankClassInBase(nextClass)) {
-      this.tankClass = nextClass;
-      this.hangar.show(this.engine.getHudSnapshot());
-      this.hud.invalidate();
-    }
-  }
-
   private handleInstantRepair(): void {
     if (this.engine.instantBaseRepair()) {
       this.hangar.show(this.engine.getHudSnapshot());
@@ -600,6 +597,7 @@ export class Game {
     return {
       difficulty: this.difficulty,
       weather: this.weatherSetting,
+      tankClass: this.tankClass,
       bestScore: Math.max(readStoredBestScore(), this.checkpoint?.bestScore ?? 0),
       continueSector: this.checkpoint ? this.checkpoint.sector : null,
       muted: this.muted,
@@ -626,11 +624,16 @@ export class Game {
     this.worldCanvas?.setAttribute("aria-label", T().menu.canvasLabel);
   }
 
-  private readSettings(): { lang?: Lang; muted?: boolean; weather?: WeatherType } {
+  private readSettings(): { lang?: Lang; muted?: boolean; weather?: WeatherType; tankClass?: TankClassId } {
     try {
       const raw = window.localStorage.getItem(Game.SETTINGS_KEY);
       if (!raw) return {};
-      const parsed = JSON.parse(raw) as { lang?: Lang; muted?: boolean; weather?: WeatherType };
+      const parsed = JSON.parse(raw) as {
+        lang?: Lang;
+        muted?: boolean;
+        weather?: WeatherType;
+        tankClass?: TankClassId;
+      };
       return {
         lang: parsed.lang === "pl" || parsed.lang === "en" ? parsed.lang : undefined,
         muted: parsed.muted === true ? true : undefined,
@@ -641,13 +644,22 @@ export class Game {
           parsed.weather === "storm"
             ? parsed.weather
             : undefined,
+        tankClass:
+          parsed.tankClass && parsed.tankClass in TANK_CLASSES
+            ? (parsed.tankClass as TankClassId)
+            : undefined,
       };
     } catch {
       return {};
     }
   }
 
-  private writeSettings(patch: { lang?: Lang; muted?: boolean; weather?: WeatherType }): void {
+  private writeSettings(patch: {
+    lang?: Lang;
+    muted?: boolean;
+    weather?: WeatherType;
+    tankClass?: TankClassId;
+  }): void {
     try {
       const merged = { ...this.readSettings(), ...patch };
       window.localStorage.setItem(Game.SETTINGS_KEY, JSON.stringify(merged));

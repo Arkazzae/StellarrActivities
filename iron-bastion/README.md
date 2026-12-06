@@ -21,6 +21,13 @@ interface, bundled fonts and bilingual EN/PL text.
   vision and radar range mid-fight; the mist banks, rain and lightning are
   drawn over the world at screen scale.
 
+## The menu picks your tank before the war
+
+Mode cards, then the **class picker** — Recon, Assault, Heavy, Engineer with
+their roles — then game setup (difficulty, weather) and the settings rail.
+The class you choose persists in localStorage and rides into every match;
+the dock no longer swaps classes mid-run, it only grows the hull you picked.
+
 ## The menu
 
 The title experience is a bespoke menu, not a port: a left stage with the
