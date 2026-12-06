@@ -2482,6 +2482,97 @@ rules[M.wifi] = (w, i, t) => {
   }
 };
 
+// TPT's EMP: the solid that kills live electronics. A spark beside it arms
+// it — the source's life 220, engine-spent, decor for the frame — and the
+// armed EMP fires the master's global pass: every cell holding a pulse,
+// every active switch and every spark on the map takes the temperature
+// shock, the source's binomial spikes of up to three thousand degrees in
+// both directions, and the circuits melt or freeze on the spot. The
+// source's breakage half — metal into BMTL and BRMT, sparked semiconductors
+// into BREC or NTCT — has no Pyre counterparts and stays behind; the
+// spark's own life-3 freshness is not tracked either, Pyre's sparks being
+// its sparks at any age. The shock is the whole truth of EMP here.
+rules[M.emp] = (w, i) => {
+  if (w.life[i] > 0) return; // the armed countdown is decor until it runs out
+  const W = w.width, x = i % W, y = (i - x) / W;
+  let sparked = false;
+  for (let dy = -1; dy <= 1 && !sparked; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= w.height) continue;
+      if (w.kind[ny * W + nx] === M.spark) { sparked = true; break; }
+    }
+  }
+  if (!sparked) return;
+  w.life[i] = 220;
+  for (let j = 0; j < w.kind.length; j++) {
+    const k = w.kind[j];
+    if (!k) continue;
+    const live = w.chargeUntil[j] > w.tick || (k === M.switch && w.content[j] === 1) || k === M.spark;
+    if (!live) continue;
+    w.temp[j] = clampTemperature(w.temp[j] + (w.random() - .5) * 6000);
+  }
+};
+
+// TPT's TRON: the smart particle that travels in straight lines, avoids
+// obstacles and grows with time. Painted, it is a head — a random heading
+// in meltProduct, the source's tail length of four in latent, its birth
+// counter in life. A step at a time the head looks ahead as far as its
+// tail is long — empty cells and dying tails are open road, anything else
+// a wall — picks the best of straight, one random side and the back
+// (straight before side before back, strictly better, as the source
+// compares), and with a two-in-340 wander turns aside for no reason at
+// all. It births a new head one cell ahead carrying the heading, the tail
+// length and a counter two higher, marks itself spent so the sweep does
+// not walk it twice, and becomes the tail: its count is the tail length,
+// and the age clock spends it down to LIFE_KILL. The head's counter grows
+// two a step against the clock's one, and at one hundred the tail length
+// rises and the counter resets — the snake grows with time. Crashing into
+// an occupied cell or the edge of the map is death.
+const TRON_DX = [-1, 0, 1, 0];
+const TRON_DY = [0, -1, 0, 1];
+rules[M.tron] = (w, i) => {
+  if (!w.content[i]) return; // the tail lets the age clock spend it
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  let tailLen = w.latent[i];
+  let dir = w.meltProduct[i];
+  if (w.random() < 2 / 340) dir = (dir + (w.random() < .5 ? 1 : 3)) % 4; // the wander
+  const sight = (d        ) => {
+    let s = 0;
+    let nx = x + TRON_DX[d], ny = y + TRON_DY[d];
+    while (nx >= 0 && ny >= 0 && nx < W && ny < H && s < tailLen) {
+      const j = ny * W + nx;
+      const k = w.kind[j];
+      if (!k) { s++; nx += TRON_DX[d]; ny += TRON_DY[d]; continue; }
+      if (k === M.tron && !w.content[j] && w.life[j] < tailLen) { s++; nx += TRON_DX[d]; ny += TRON_DY[d]; continue; }
+      break;
+    }
+    return s;
+  };
+  const first = sight(dir);
+  const side = (dir + (w.random() < .5 ? 1 : 3)) % 4;
+  const back = (side + 2) % 4;
+  const second = sight(side);
+  const last = sight(back);
+  let chosen = dir;
+  if (second > first) chosen = side;
+  if (last > second && last > first) chosen = back;
+  const nx = x + TRON_DX[chosen], ny = y + TRON_DY[chosen];
+  if (nx < 0 || ny < 0 || nx >= W || ny >= H || w.kind[ny * W + nx]) { w.set(i, M.empty); return; } // the crash
+  let life = w.life[i];
+  if (life >= 100) { tailLen++; life = 5; } // the growth
+  const j = ny * W + nx;
+  w.set(j, M.tron);
+  w.meltProduct[j] = chosen;
+  w.latent[j] = tailLen;
+  w.life[j] = life + 2;
+  w.updated[j] = w.tick; // the new head waits its frame, as the source's WAIT does
+  w.content[i] = 0;
+  w.latent[i] = tailLen;
+  w.life[i] = tailLen;
+};
+
 // TPT's mercury: the liquid metal whose volume changes with temperature.
 // Every drop carries a condensed-volume count; cold mercury holds more of it
 // (the source's maxtmp = 10000/(T+1) − 1 over kelvin) and soaks its

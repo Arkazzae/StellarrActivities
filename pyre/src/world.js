@@ -421,6 +421,15 @@ export class World {
     // A filter latches the band of the temperature it was made at.
     if (type === M.filter) this.content[i] = filterBands(this.temp[i]);
     this.latent[i] = 0;
+    // The TRON is painted as a head: a random heading in meltProduct, the
+    // source's tail length of four in latent, and its five-step birth
+    // counter — the create's own numbers.
+    if (type === M.tron) {
+      this.content[i] = 1;
+      this.meltProduct[i] = Math.floor(this.random() * 4);
+      this.latent[i] = 4;
+      this.life[i] = 5;
+    }
     this.previousPressure[i] = this.air.pressure[this.air.map[i]];
     this.updated[i] = this.tick;
     // Paint stays on a particle that changes state, but not on emptiness.
@@ -2025,6 +2034,7 @@ export class World {
       case M.smoke: this.set(i, M.empty); break;
       case M.rayPoint: this.set(i, M.empty); break;
       case M.neutron: this.set(i, M.empty); break;
+      case M.tron: this.set(i, M.empty); break; // the tail's count ran out: LIFE_KILL
       case M.coal:
       case M.crushedCoal: this.ignite(i); break;
       // Fog's timer only controls deposition. The gas itself persists.
