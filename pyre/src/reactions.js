@@ -2702,6 +2702,109 @@ rules[M.prot] = (w, i, t) => {
   }
 };
 
+// TPT's base: the corrosive alkaline liquor, its life the concentration —
+// one to a hundred, born at the source's own seventy-six, and the age
+// clock stands down for it as for the acids. Water dilutes it on one step
+// in twenty — the water cell becomes base at half the concentration and
+// pays the enthalpy of mixing in degrees — and the acid and the caustic
+// both trade their lives for brine, the acid at fifty, the caustic dying
+// outright. Past seventy the concentrated base saponifies oil into soap;
+// past ten it rusts the solid conductors, the source's breakable metal
+// becoming Pyre's rust, and slowly dissolves whatever the acid table says
+// is softer than fifty, the roll running (50 − hardness) over a thousand.
+// Molten rock under five of pressure yields mercury on one step in a
+// thousand. The boiling runs above 120 degrees under five: the dilute end
+// escapes as boyl on one step in twenty times one in concentration-plus-
+// one, and what stays concentrates, paying the latent heat twenty over
+// the new concentration. The freezing point sinks with concentration —
+// below minus a quarter it is ice, and Pyre's ice thaws to water rather
+// than back to base, the one honest loss of the port. The concentration
+// diffuses between neighbouring base cells, two trades a step, half the
+// gap or the whole of a single part.
+rules[M.base] = (w, i, t) => {
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  let conc = w.life[i];
+  if (conc < 1) conc = 1;
+  if (conc > 100) conc = 100;
+  w.life[i] = conc;
+  const pv0 = w.air.pressure[w.air.map[i]];
+  if (conc < 100 && pv0 < 5 && t > 120 && w.random() < 1 / 20) {
+    if (w.random() < 1 / (conc + 1)) { w.changeType(i, M.boyl, t); return; }
+    conc = Math.min(100, conc + 1);
+    w.life[i] = conc;
+    w.temp[i] = clampTemperature(w.temp[i] - 20 / conc);
+  }
+  if (t < -conc / 4) { w.changeType(i, M.ice, t); return; }
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      const k = w.kind[j];
+      if (!k || k === M.base || k === M.salt || k === M.brine || k === M.boyl ||
+          k === M.mercury || k === M.soap || k === M.cloner) continue;
+      if (conc > 1 && (k === M.water || k === M.distilled || k === M.soda)) {
+        if (w.random() < 1 / 20) {
+          const saturh = Math.floor(conc / 2);
+          w.changeType(j, M.base, w.temp[j] + saturh / 10);
+          w.life[j] = saturh;
+          conc -= saturh;
+          w.life[i] = conc;
+        }
+        continue;
+      }
+      if (k === M.acid) {
+        if (w.life[j] > 50 && conc > 0) { w.life[j]--; conc--; w.life[i] = conc; }
+        if (w.life[j] <= 50) w.changeType(j, M.brine, w.temp[j]);
+        if (conc <= 0) { w.changeType(i, M.brine, t); return; }
+        continue;
+      }
+      if (k === M.caustic) {
+        if (w.life[j] > 50 && conc > 0) { w.life[j]--; conc--; w.life[i] = conc; }
+        if (w.life[j] <= 50) w.set(j, M.empty);
+        if (conc <= 0) { w.changeType(i, M.brine, t); return; }
+        continue;
+      }
+      if (conc >= 70 && k === M.oil) { w.changeType(i, M.soap, t); w.set(j, M.empty); return; }
+      if (conc > 1 && k === M.goo) { w.changeType(j, M.gel, w.temp[j]); conc--; w.life[i] = conc; continue; }
+      if (conc > 1 && k === M.crushedCoal) { w.changeType(j, M.gunpowder, w.temp[j]); conc--; w.life[i] = conc; continue; }
+      if (k === M.lava && w.meltProduct[j] === M.rock && w.air.pressure[w.air.map[j]] >= 5 &&
+          w.random() < 1 / 1000) {
+        w.changeType(i, M.mercury, t); w.set(j, M.empty); return;
+      }
+      if (conc >= 10 && phase[k] === 'solid' && conducts(k, w.temp[j]) && w.random() < 1 / 10) {
+        w.changeType(j, M.rust, w.temp[j]);
+        conc--; w.life[i] = conc;
+        continue;
+      }
+      const hard = acidVuln[k];
+      if (hard > 0 && hard < 50 && conc >= 2 * hard && w.random() < (50 - hard) / 1000) {
+        w.set(j, M.empty);
+        conc = Math.max(1, conc - 2);
+        w.life[i] = conc;
+      }
+    }
+  }
+  // The diffusion: two trades a step, half the gap or the whole of one part.
+  for (let trade = 0; trade < 2; trade++) {
+    const dx = Math.floor(w.random() * 3) - 1, dy = Math.floor(w.random() * 3) - 1;
+    if (!dx && !dy) continue;
+    const nx = x + dx, ny = y + dy;
+    if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+    const j = ny * W + nx;
+    if (w.kind[j] !== M.base) continue;
+    const other = w.life[j];
+    if (conc > other && conc > 1) {
+      const gap = conc - other;
+      const move = gap === 1 ? 1 : Math.floor(gap / 2);
+      w.life[j] = other + move;
+      w.life[i] = conc - move;
+      conc -= move;
+    }
+  }
+};
+
 // TPT's boyle: the gas of Boyle's law. Its temperature is its pressure
 // budget — the limit is the temperature over a hundred in kelvin — and
 // every block it touches, its own and the eight around, is pushed up
