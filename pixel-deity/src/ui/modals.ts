@@ -6,7 +6,7 @@
  */
 
 import { createHudSnapshot } from "../game/simulation.ts";
-import { declareWar, formOrJoinAlliance, leaveAlliance, makePeaceBetween } from "../game/diplomacy.ts";
+import { declareWar, formOrJoinAlliance, leaveAlliance, makePeaceBetween, triggerCityRebellion } from "../game/diplomacy.ts";
 import { TECH_TREE } from "../game/tech.ts";
 import type { Building, Kingdom, Unit, WorldPreset, WorldState } from "../game/types.ts";
 import { createRng } from "../game/worldGen.ts";
@@ -84,11 +84,11 @@ export class WorldGenModal {
   private preset: WorldPreset = "random";
   private readonly seedInput: HTMLInputElement;
   private readonly presetButtons: HTMLElement[] = [];
-
-  private readonly onGenerate: (preset: WorldPreset, seed: number) => void;
+  private readonly onGenerate: (preset: WorldPreset, seed: number, populate: boolean) => void;
+  private populateInput: HTMLInputElement;
 
   constructor(
-    onGenerate: (preset: WorldPreset, seed: number) => void,
+    onGenerate: (preset: WorldPreset, seed: number, populate: boolean) => void,
     onCancel: () => void,
     initialPreset: WorldPreset = "random",
     initialSeed = Math.floor(Math.random() * 899999) + 100000,
@@ -97,18 +97,23 @@ export class WorldGenModal {
     this.preset = initialPreset;
     this.shell = new Shell("worldgen.title", onCancel);
     const body = this.shell.bodyNode;
-    const presetRow = el("div", { class: "pd-modal-presets", role: "group" });
+    const presetRow = el("div", { class: "pd-modal-presets pd-worldgen-presets", role: "group" });
     for (const preset of PRESETS) {
-      const button = el("button", {
-        type: "button",
-        class: "pd-wood-btn pd-preset-button",
-        dataset: { active: String(preset === this.preset) },
-        "aria-pressed": String(preset === this.preset),
-        onclick: () => {
-          this.preset = preset;
-          this.renderPresets();
+      const button = el(
+        "button",
+        {
+          type: "button",
+          class: "pd-wood-btn pd-preset-button pd-worldgen-preset",
+          dataset: { active: String(preset === this.preset) },
+          "aria-pressed": String(preset === this.preset),
+          onclick: () => {
+            this.preset = preset;
+            this.renderPresets();
+          },
         },
-      });
+        el("span", { class: "pd-worldgen-preset-label" }, t(`preset.${preset}`)),
+        el("span", { class: "pd-worldgen-preset-desc" }, t(`preset.${preset}.desc`)),
+      );
       this.presetButtons.push(button);
       presetRow.append(button);
     }
@@ -118,24 +123,37 @@ export class WorldGenModal {
       min: 1,
       value: String(initialSeed),
     }) as HTMLInputElement;
+    this.populateInput = el("input", { type: "checkbox", checked: true }) as HTMLInputElement;
+    const populateLabel = el("span", { class: "pd-populate-label" }, t("worldgen.populate"));
+    const generateButton = el(
+      "button",
+      {
+        type: "button",
+        class: "pd-cta-gold",
+        onclick: () => {
+          const seed = Math.floor(Number(this.seedInput.value)) || 1;
+          this.onGenerate(this.preset, seed, this.populateInput.checked);
+          this.shell.hide();
+        },
+      },
+      t("worldgen.generate"),
+    );
+    const cancelButton = el(
+      "button",
+      { type: "button", class: "pd-wood-btn", onclick: () => this.shell.hide() },
+      t("worldgen.cancel"),
+    );
     body.append(
-      el("span", { class: "pd-modal-section-label" }, t("app.presetLabel")),
+      el("span", { class: "pd-modal-section-label pd-worldgen-label" }, t("app.presetLabel")),
       presetRow,
       row(t("worldgen.seed"), this.seedInput),
       el(
-        "div",
-        { class: "pd-modal-actions" },
-        el("button", {
-          type: "button",
-          class: "pd-cta-gold",
-          onclick: () => {
-            const seed = Math.floor(Number(this.seedInput.value)) || 1;
-            this.onGenerate(this.preset, seed);
-            this.shell.hide();
-          },
-        }, t("worldgen.generate")),
-        el("button", { type: "button", class: "pd-wood-btn", onclick: () => this.shell.hide() }, t("worldgen.cancel")),
+        "label",
+        { class: "pd-populate-row" },
+        this.populateInput,
+        populateLabel,
       ),
+      el("div", { class: "pd-modal-actions" }, generateButton, cancelButton),
     );
     this.root = this.shell.root;
     this.renderPresets();
@@ -147,15 +165,20 @@ export class WorldGenModal {
       const button = this.presetButtons[i];
       button.dataset.active = String(preset === this.preset);
       button.setAttribute("aria-pressed", String(preset === this.preset));
-      button.textContent = t(`preset.${preset}`);
+      const label = button.querySelector(".pd-worldgen-preset-label");
+      const desc = button.querySelector(".pd-worldgen-preset-desc");
+      if (label) label.textContent = t(`preset.${preset}`);
+      if (desc) desc.textContent = t(`preset.${preset}.desc`);
     });
   }
 
   private relabel(body: HTMLElement): void {
-    const labels = body.querySelectorAll(".pd-modal-section-label");
+    const labels = body.querySelectorAll(".pd-worldgen-label");
     if (labels[0]) labels[0].textContent = t("app.presetLabel");
     const rowLabel = body.querySelector(".pd-modal-row .pd-modal-row-label");
     if (rowLabel) rowLabel.textContent = t("worldgen.seed");
+    const populate = body.querySelector(".pd-populate-label");
+    if (populate) populate.textContent = t("worldgen.populate");
     const buttons = body.querySelectorAll(".pd-modal-actions button");
     if (buttons[0]) buttons[0].textContent = t("worldgen.generate");
     if (buttons[1]) buttons[1].textContent = t("worldgen.cancel");
@@ -242,13 +265,20 @@ export type InspectTarget =
   | { kind: "building"; building: Building }
   | { kind: "kingdom"; kingdom: Kingdom };
 
+export interface InspectorFollow {
+  isFollowing(): boolean;
+  onToggle(): void;
+}
+
 export class InspectorModal {
   readonly root: HTMLElement;
   private readonly shell: Shell;
+  private readonly follow: InspectorFollow | undefined;
   private world: WorldState | null = null;
   private target: InspectTarget | null = null;
 
-  constructor(onClose: () => void) {
+  constructor(onClose: () => void, follow?: InspectorFollow) {
+    this.follow = follow;
     this.shell = new Shell("inspector.title", onClose);
     this.root = this.shell.root;
     onLangChange(() => this.render());
@@ -298,6 +328,45 @@ export class InspectorModal {
           row(
             t("inspector.traits"),
             el("span", { class: "pd-chips" }, ...u.traits.map((trait) => chip(t(`creature.${trait}`)))),
+          ),
+        );
+      }
+      const stats: Array<[string, number, string]> = [
+        [t("inspector.satiety"), u.satiety ?? 100, "#4ade80"],
+        [t("inspector.energy"), u.energy ?? 100, "#38bdf8"],
+        [t("inspector.mood"), u.mood ?? 100, "#fde047"],
+        [t("inspector.social"), u.social ?? 100, "#f472b6"],
+      ];
+      for (const [label, value, color] of stats) {
+        rows.push(
+          row(
+            label,
+            el(
+              "span",
+              { class: "pd-hp-bar" },
+              el("span", { class: "pd-hp-fill", style: `width: ${Math.round(value)}%; background: ${color}` }),
+            ),
+          ),
+        );
+      }
+      rows.push(row(t("inspector.kills"), String(u.kills)));
+      if (u.carryType && (u.carryAmount ?? 0) > 0) {
+        rows.push(row(t("inspector.carry"), `${t(`res.${u.carryType}`)} +${u.carryAmount}`));
+      }
+      if (this.follow) {
+        rows.push(
+          el(
+            "div",
+            { class: "pd-modal-actions" },
+            el(
+              "button",
+              {
+                type: "button",
+                class: "pd-wood-btn",
+                onclick: () => this.follow?.onToggle(),
+              },
+              t(this.follow.isFollowing() ? "inspector.unfollow" : "inspector.follow"),
+            ),
           ),
         );
       }
@@ -430,12 +499,26 @@ export class TechModal {
         const done = researched.includes(tech.id);
         const isActive = kingdom.activeTech === tech.id;
         const open = !done && (kingdom.era ?? 1) >= tech.era && tech.prereqs.every((pr) => researched.includes(pr));
+        const missing = tech.prereqs.filter((pr) => !researched.includes(pr));
+        const notes: string[] = [
+          `${techString(tech.id).name} — ${techString(tech.id).description}`,
+          `${t("tech.cost")}: ${tech.cost}`,
+        ];
+        if (missing.length > 0) {
+          notes.push(`${t("tech.requires")}: ${missing.map((pr) => techString(pr).name).join(", ")}`);
+        }
+        const resources = tech.requiredResources;
+        if (resources) {
+          for (const res of ["wood", "stone", "food", "gold"] as const) {
+            if (resources[res]) notes.push(`${resources[res]} ${t(`res.${res}`)}`);
+          }
+        }
         rowBox.append(
           el(
             "span",
             {
               class: `pd-chip pd-tech-chip${done ? " pd-chip-done" : isActive ? " pd-chip-active" : open ? "" : " pd-chip-locked"}`,
-              title: `${techString(tech.id).name} — ${techString(tech.id).description} · ${t("tech.cost")}: ${tech.cost}`,
+              title: notes.join(" · "),
             },
             techString(tech.id).name,
           ),
@@ -548,6 +631,32 @@ export class DiplomacyModal {
       }
       if (wars.length === 0 && alliances.length === 0) {
         summary.append(el("div", { class: "pd-diplo-line" }, t("misc.none")));
+      }
+      const subject = this.kingdomOf(this.selectA);
+      const cities = (world.cities ?? []).filter((c) => subject && c.kingdomId === subject.id);
+      if (cities.length > 0) {
+        summary.append(el("span", { class: "pd-modal-section-label pd-diplo-cities-label" }, t("diplo.cities")));
+        for (const city of cities) {
+          summary.append(
+            el(
+              "div",
+              { class: "pd-diplo-city-row" },
+              el("span", { class: "pd-diplo-city-name" }, `${city.name} (${city.population})`),
+              el(
+                "button",
+                {
+                  type: "button",
+                  class: "pd-wood-btn pd-diplo-rebel",
+                  onclick: () => {
+                    triggerCityRebellion(world, city, createRng((Date.now() % 2147483647) >>> 0));
+                    this.render();
+                  },
+                },
+                t("diplo.rebel"),
+              ),
+            ),
+          );
+        }
       }
     }
   }

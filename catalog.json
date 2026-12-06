@@ -123,5 +123,8 @@
   },
   "iron-bastion": {
     "build": "dist"
+  },
+  "pixel-deity": {
+    "build": "dist"
   }
 }

@@ -5,6 +5,7 @@
  * between the title screen, play and the modal dialogs.
  */
 
+import type { ActivityState } from "@stellarr/sdk";
 import { soundEngine } from "../game/audio.ts";
 import { applyPower, createHudSnapshot, findUnitAt, seedStarterCivilizations, stepWorld } from "../game/simulation.ts";
 import { cycleGlobalWeather } from "../game/weather.ts";
@@ -13,6 +14,9 @@ import type { BrushSize, PowerId, TabId, WorldPreset, WorldState } from "../game
 import { WORLD_HEIGHT, WORLD_WIDTH } from "../game/types.ts";
 import { createRng, generateWorld } from "../game/worldGen.ts";
 import { WorldRenderer, type CameraState } from "../render/renderer.ts";
+import { applyWorldSave, freshWorld, packSave, serializeWorld, unpackSave } from "../stellarr/save.ts";
+import { connectSession, inStellarr, loadProgress, saveProgress } from "../stellarr/session.ts";
+import { setLang } from "./i18n.ts";
 import { CanvasInput, type InputMode, type TilePoint } from "./input.ts";
 import { el } from "./dom.ts";
 import { TopHud } from "./hud.ts";
@@ -49,8 +53,10 @@ export class Game {
   private inspectedId: number | null = null;
   private hoverTile: TilePoint | null = null;
   private painting = false;
+  private following = false;
   private keys = new Set<string>();
   private hudAccum = 0;
+  private saveAccum = 0;
 
   private ui!: HTMLElement;
   private hud!: TopHud;
@@ -63,10 +69,30 @@ export class Game {
   private diplomacy!: DiplomacyModal;
 
   async boot(host: HTMLElement): Promise<void> {
-    const seed = Math.floor(Math.random() * 899999) + 100000;
-    this.world = generateWorld("random", seed, WORLD_WIDTH, WORLD_HEIGHT);
-    seedStarterCivilizations(this.world);
-    this.rng = createRng(seed ^ 0x2026);
+    const session = await connectSession();
+    const applyLocale = (locale: string): void => {
+      setLang(locale.toLowerCase().startsWith("pl") ? "pl" : "en");
+    };
+    applyLocale(session?.context.locale ?? navigator.language);
+    session?.locale.subscribe(applyLocale);
+
+    const saved = await loadProgress();
+    const stored = await unpackSave(saved);
+    if (stored && stored.v === 1) {
+      const seed = stored.seed as number;
+      this.world = freshWorld(stored.preset as WorldPreset, seed);
+      applyWorldSave(this.world, stored);
+      this.rng = createRng(seed ^ 0x2026);
+    } else {
+      const seedParam = Number(new URLSearchParams(window.location.search).get("seed"));
+      const seed =
+        Number.isFinite(seedParam) && seedParam > 0
+          ? Math.floor(seedParam)
+          : Math.floor(Math.random() * 899999) + 100000;
+      this.world = freshWorld("random", seed);
+      seedStarterCivilizations(this.world);
+      this.rng = createRng(seed ^ 0x2026);
+    }
 
     try {
       this.renderer = await WorldRenderer.create(host, WORLD_WIDTH, WORLD_HEIGHT);
@@ -79,10 +105,23 @@ export class Game {
 
     this.buildInterface(host);
     this.resize(host);
+    if (new URLSearchParams(window.location.search).has("debug")) {
+      const self = this;
+      (window as unknown as Record<string, unknown>).__pixelDeity = {
+        renderer: this.renderer,
+        get camera(): CameraState {
+          return self.camera;
+        },
+        get world(): WorldState {
+          return self.world;
+        },
+      };
+    }
     new ResizeObserver(() => this.resize(host)).observe(host);
     window.addEventListener("keydown", (event) => this.keyDown(event));
     window.addEventListener("keyup", (event) => this.keys.delete(event.code));
     window.addEventListener("blur", () => this.keys.clear());
+    window.addEventListener("pagehide", () => void this.saveWorld());
     onLangChange(() => this.refreshHud());
 
     this.refreshHud();
@@ -98,9 +137,21 @@ export class Game {
         this.hudAccum = 0;
         this.refreshHud();
       }
+      this.saveAccum += dt;
+      if (this.saveAccum >= 45) {
+        this.saveAccum = 0;
+        void this.saveWorld();
+      }
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
+  }
+
+  /** Store the world through the host session; standalone play keeps none. */
+  private async saveWorld(): Promise<void> {
+    if (!inStellarr()) return;
+    const packed = await packSave(serializeWorld(this.world));
+    await saveProgress(packed as unknown as ActivityState);
   }
 
   // ---------------------------------------------------------- interface ---
@@ -170,13 +221,13 @@ export class Game {
         this.title.root.hidden = true;
         this.hud.root.hidden = false;
         this.toolbar.root.hidden = false;
-        this.startWorld(this.worldPreset, Math.floor(Math.random() * 899999) + 100000);
+        this.startWorld(this.worldPreset, Math.floor(Math.random() * 899999) + 100000, true);
       },
     );
 
     this.worldGen = new WorldGenModal(
-      (preset, seed) => this.startWorld(preset, seed),
-      () => this.worldGen.root.hidden = true,
+      (preset, seed, populate) => this.startWorld(preset, seed, populate),
+      () => void (this.worldGen.root.hidden = true),
     );
     this.pause = new PauseModal(
       () => {
@@ -187,10 +238,20 @@ export class Game {
         this.openWorldGen();
       },
     );
-    this.inspector = new InspectorModal(() => {
-      this.inspectedId = null;
-      this.inspector.root.hidden = true;
-    });
+    this.inspector = new InspectorModal(
+      () => {
+        this.inspectedId = null;
+        this.following = false;
+        this.inspector.root.hidden = true;
+      },
+      {
+        isFollowing: () => this.following,
+        onToggle: () => {
+          this.following = !this.following;
+          this.inspector.update(this.world, this.inspectTarget());
+        },
+      },
+    );
     this.tech = new TechModal(() => {
       this.tech.root.hidden = true;
     });
@@ -231,6 +292,7 @@ export class Game {
         if (this.painting && tile) this.applyAt(tile);
       },
       onPanDelta: (dx, dy) => {
+        this.following = false;
         this.camera.x -= dx / this.camera.zoom;
         this.camera.y -= dy / this.camera.zoom;
         this.clampCamera();
@@ -256,14 +318,17 @@ export class Game {
     this.worldGen.open();
   }
 
-  private startWorld(preset: WorldPreset, seed: number): void {
+  private startWorld(preset: WorldPreset, seed: number, populate = true): void {
     this.world = generateWorld(preset, seed, WORLD_WIDTH, WORLD_HEIGHT);
-    seedStarterCivilizations(this.world);
+    if (populate) seedStarterCivilizations(this.world);
     this.rng = createRng(seed ^ 0x2026);
     this.camera = { x: WORLD_WIDTH * 0.5, y: WORLD_HEIGHT * 0.5, zoom: 6 };
     this.inspectedId = null;
+    this.following = false;
     this.playing = true;
     this.title.root.hidden = true;
+    this.hud.root.hidden = false;
+    this.toolbar.root.hidden = false;
     this.refreshHud();
   }
 
@@ -343,6 +408,11 @@ export class Game {
       this.syncHud();
       return;
     }
+    if (event.code === "KeyG") {
+      cycleGlobalWeather(this.world);
+      this.syncHud();
+      return;
+    }
     const digit = Number(event.key);
     if (digit >= 1 && digit <= TABS.length) {
       this.activeTab = TABS[digit - 1].id;
@@ -351,6 +421,19 @@ export class Game {
   }
 
   private stepCamera(dt: number): void {
+    const panning =
+      this.keys.has("KeyW") || this.keys.has("KeyA") || this.keys.has("KeyS") || this.keys.has("KeyD") ||
+      this.keys.has("ArrowUp") || this.keys.has("ArrowDown") || this.keys.has("ArrowLeft") || this.keys.has("ArrowRight");
+    if (panning) this.following = false;
+    if (this.following && this.inspectedId !== null) {
+      const unit = this.world.units.find((u) => u.id === this.inspectedId && u.koTimer <= 0);
+      if (unit) {
+        this.camera.x = unit.x;
+        this.camera.y = unit.y;
+      } else {
+        this.following = false;
+      }
+    }
     const panSpeed = (380 / this.camera.zoom) * dt;
     if (this.keys.has("KeyW") || this.keys.has("ArrowUp")) this.camera.y -= panSpeed;
     if (this.keys.has("KeyS") || this.keys.has("ArrowDown")) this.camera.y += panSpeed;

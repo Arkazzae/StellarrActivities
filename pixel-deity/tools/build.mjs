@@ -59,7 +59,7 @@ const strip = async (dir) => {
       await strip(`${dir}${entry.name}/`);
       continue;
     }
-    if (!entry.name.endsWith(".ts")) continue;
+    if (!entry.name.endsWith(".ts") || entry.name.endsWith(".test.ts")) continue;
     const source = await readFile(new URL(`src/${dir}${entry.name}`, root), "utf8");
     const js = stripTypeScriptTypes(source).replace(/(from ['"]\.\.?\/[^'"]+)\.ts(['"])/g, "$1.js$2");
     const target = new URL(`src/${dir}${entry.name.replace(/\.ts$/, ".js")}`, output);
