@@ -5,6 +5,7 @@ import { AI_TACTIC_LIST, AI_TACTIC_META, ALL_FACTIONS, DEFAULT_CUSTOMIZATION, EN
 import type { AiTactic, BaseHudState, BaseTurret, Decal, Difficulty, EnemyArchetype, EvolutionId, ExplosiveBarrel, Faction, FactionBase, FloatingText, GameAudioEvent, GamePhase, HudSnapshot, InputState, MortarStrike, Particle, PlayerTank, PoiOwner, PoiPoint, PowerUpPickup, PowerUpType, Projectile, RadarPing, RunSnapshot, SonarWave, TankClassId, TankCustomization, TileCell, UnitTank, UpgradeKey, UpgradeLevels, VfxEvent, WeatherType } from './types.ts';
 import { buildWeatherHudState, computeEffectiveWeatherModifiers, createWeatherState, setWeatherImmediate, stepWeatherState, transitionWeatherTo, WEATHER_SPECS } from './weather.ts';
 import type { EffectiveWeatherModifiers, WeatherState } from './weather.ts';
+import { BATTLE_TEXTS, type BattleLocale, type BattleTexts } from './battleText.ts';
 
 const PARTICLE_POOL_SIZE = 260;
 const DECAL_POOL_SIZE = 240;
@@ -125,12 +126,20 @@ export class GameEngine {
   } | null = null;
   private rngState: number;
   private callbacks: EngineCallbacks;
+  /** Localised battle strings (floating texts, banners); never feeds the sim. */
+  public texts: BattleTexts;
   public simTime = 0;
 
-  constructor(options?: { seed?: number; bestScore?: number; callbacks?: EngineCallbacks }) {
+  constructor(options?: {
+    seed?: number;
+    bestScore?: number;
+    callbacks?: EngineCallbacks;
+    locale?: BattleLocale;
+  }) {
     this.rngState = (options?.seed ?? 0x51a7f3) >>> 0;
     this.bestScore = options?.bestScore ?? 0;
     this.callbacks = options?.callbacks ?? {};
+    this.texts = BATTLE_TEXTS[options?.locale ?? 'pl'];
 
     for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
       this.particles.push({
@@ -467,8 +476,7 @@ export class GameEngine {
       (this.sectorIndex === 0 ? 'clear' : this.sectorIndex === 1 ? 'light_rain' : 'dense_fog');
     setWeatherImmediate(this.weather, defaultWeather, () => this.rand());
 
-    const clsName = TANK_CLASSES[this.selectedClass].name.toUpperCase();
-    this.bannerText = `${spec.name.toUpperCase()} · 4 FRAKCJE · ${clsName}`;
+    this.bannerText = this.texts.startBanner(this.sectorIndex, this.selectedClass);
     this.bannerTimer = 2.6;
 
     this.snapCameraToPlayer();
@@ -570,33 +578,27 @@ export class GameEngine {
       p.maxHp += 2;
       p.hp = Math.min(p.maxHp, p.hp + 2);
       if (nextLvl >= 3) p.shieldHp = Math.min(5, p.shieldHp + 1);
-      this.spawnFloatingText(p.x, p.y - 10, `PANCERZ LV${nextLvl} (+2 HP)`, '#34d399');
+      this.spawnFloatingText(p.x, p.y - 10, this.texts.upgradeText('armor', nextLvl), '#34d399');
       this.spawnRing(p.x, p.y, '#34d399', 18, 0.28);
     } else if (key === 'cannon') {
-      this.spawnFloatingText(p.x, p.y - 10, `DZIAŁO LV${nextLvl}`, '#fbbf24');
+      this.spawnFloatingText(p.x, p.y - 10, this.texts.upgradeText('cannon', nextLvl), '#fbbf24');
       this.spawnRing(p.x, p.y, '#fbbf24', 18, 0.28);
     } else if (key === 'engine') {
       this.recomputePlayerDerivedStats();
-      this.spawnFloatingText(p.x, p.y - 10, `SILNIK LV${nextLvl}`, '#f97316');
+      this.spawnFloatingText(p.x, p.y - 10, this.texts.upgradeText('engine', nextLvl), '#f97316');
       this.spawnRing(p.x, p.y, '#f97316', 18, 0.28);
     } else if (key === 'radar') {
       this.recomputePlayerDerivedStats();
-      this.spawnFloatingText(p.x, p.y - 10, `RADAR LV${nextLvl}`, '#38bdf8');
+      this.spawnFloatingText(p.x, p.y - 10, this.texts.upgradeText('radar', nextLvl), '#38bdf8');
       this.spawnRing(p.x, p.y, '#38bdf8', 18, 0.28);
     } else if (key === 'shieldGen') {
       this.recomputePlayerDerivedStats();
       p.shieldHp = Math.min(5, p.shieldHp + 1);
       p.shieldRegenTimer = 0;
-      this.spawnFloatingText(p.x, p.y - 10, `TARCZA LV${nextLvl} (+1)`, '#2dd4bf');
+      this.spawnFloatingText(p.x, p.y - 10, this.texts.upgradeText('shieldGen', nextLvl), '#2dd4bf');
       this.spawnRing(p.x, p.y, '#2dd4bf', 20, 0.3);
     } else if (key === 'ammo') {
-      const tag =
-        nextLvl === 1
-          ? 'AMUNICJA LV1 (CEGŁA)'
-          : nextLvl === 2
-            ? 'AMUNICJA LV2 (ODŁAMKI HE)'
-            : 'AMUNICJA LV3 (PRZEBICIE STALI)';
-      this.spawnFloatingText(p.x, p.y - 10, tag, '#fb923c');
+      this.spawnFloatingText(p.x, p.y - 10, this.texts.upgradeText('ammo', nextLvl), '#fb923c');
       this.spawnRing(p.x, p.y, '#fb923c', 18, 0.28);
     }
 
@@ -664,8 +666,8 @@ export class GameEngine {
 
     this.spawnRing(this.player.x, this.player.y, spec.accentHex, 28, 0.42);
     this.spawnBurst(this.player.x, this.player.y, 16, spec.accentHex, 20, 72, 0.35, 2.2);
-    this.spawnFloatingText(this.player.x, this.player.y - 12, `EWOLUCJA: ${spec.codename}!`, spec.accentHex);
-    this.bannerText = `EWOLUCJA CZOŁGU · ${spec.name.toUpperCase()}`;
+    this.spawnFloatingText(this.player.x, this.player.y - 12, this.texts.evolutionText(spec.codename), spec.accentHex);
+    this.bannerText = this.texts.evolveBanner(targetId);
     this.bannerTimer = 2.6;
     this.emitAudio({ type: 'sector_clear' });
     return true;
@@ -733,7 +735,7 @@ export class GameEngine {
     this.spawnFloatingText(
       this.player.x,
       this.player.y - 11,
-      `KLASA: ${TANK_CLASSES[nextClass].name.toUpperCase()}`,
+      this.texts.classSwapText(nextClass),
       TANK_CLASSES[nextClass].accentHex,
     );
     this.emitAudio({ type: 'pickup' });
@@ -755,7 +757,7 @@ export class GameEngine {
     this.scrap -= BASE_INSTANT_REPAIR_COST;
     this.player.hp = this.player.maxHp;
     this.spawnRing(this.player.x, this.player.y, '#34d399', 20, 0.3);
-    this.spawnFloatingText(this.player.x, this.player.y - 10, 'PEŁNA NAPRAWA HQ', '#34d399');
+    this.spawnFloatingText(this.player.x, this.player.y - 10, this.texts.hqRepaired, '#34d399');
     this.emitAudio({ type: 'pickup' });
     return true;
   }
@@ -1228,7 +1230,7 @@ export class GameEngine {
         '#34d399',
       );
     } else {
-      this.spawnFloatingText(p.x, p.y - 10, 'SKAN RADAROWY', '#34d399');
+      this.spawnFloatingText(p.x, p.y - 10, this.texts.radarScan, '#34d399');
     }
     return true;
   }
@@ -1283,12 +1285,12 @@ export class GameEngine {
     const weatherEv = stepWeatherState(this.weather, dt, () => this.rand());
     if (weatherEv.changedTo) {
       const wSpec = WEATHER_SPECS[weatherEv.changedTo];
-      this.bannerText = wSpec.bannerText;
+      this.bannerText = this.texts.weatherBanner(weatherEv.changedTo);
       this.bannerTimer = 2.6;
       this.spawnFloatingText(
         this.player.x,
         this.player.y - 14,
-        `POGODA: ${wSpec.name.toUpperCase()}`,
+        this.texts.weatherText(weatherEv.changedTo),
         wSpec.accentColor,
       );
     }
@@ -1374,7 +1376,7 @@ export class GameEngine {
         p.turretAngle = -Math.PI / 4;
         p.inBaseZone = true;
         this.spawnRing(p.x, p.y, '#38bdf8', 24, 0.35);
-        this.spawnFloatingText(p.x, p.y - 12, 'CZOŁG ODBUDOWANY!', '#38bdf8');
+        this.spawnFloatingText(p.x, p.y - 12, this.texts.tankRebuilt, '#38bdf8');
         this.emitAudio({ type: 'pickup' });
       }
       return;
@@ -1393,7 +1395,7 @@ export class GameEngine {
         p.shieldRegenTimer = 0;
         p.shieldHp = Math.min(p.maxAutoShield, p.shieldHp + 1);
         this.spawnRing(p.x, p.y, '#2dd4bf', 16, 0.25);
-        this.spawnFloatingText(p.x, p.y - 9, 'TARCZA +1', '#2dd4bf');
+        this.spawnFloatingText(p.x, p.y - 9, this.texts.shieldPlus, '#2dd4bf');
         this.emitAudio({ type: 'pickup' });
       }
     } else {
@@ -1409,7 +1411,7 @@ export class GameEngine {
         p.baseHealTimer = 0;
         p.hp = Math.min(p.maxHp, p.hp + 1);
         this.spawnRing(p.x, p.y, '#34d399', 15, 0.25);
-        this.spawnFloatingText(p.x, p.y - 8, 'NAPRAWA HQ +1', '#34d399');
+        this.spawnFloatingText(p.x, p.y - 8, this.texts.hqRepairTick, '#34d399');
         this.emitAudio({ type: 'pickup' });
       }
     } else {
@@ -1713,14 +1715,14 @@ export class GameEngine {
           this.scrap += 75;
           if (this.score > this.bestScore) this.bestScore = this.score;
           this.spawnRing(poi.x, poi.y, '#38bdf8', poi.radius, 0.35);
-          this.spawnFloatingText(poi.x, poi.y - 10, `POI ${poi.label} PRZEJĘTY +75 ZŁOMU`, '#38bdf8');
+          this.spawnFloatingText(poi.x, poi.y - 10, this.texts.poiCaptured(poi.label), '#38bdf8');
           this.emitAudio({ type: 'pickup' });
           if (this.pickups.length < 10) {
             this.spawnRandomPowerUp(poi.x, poi.y);
           }
         } else if (prevOwner === 'blue') {
           this.spawnRing(poi.x, poi.y, '#f87171', poi.radius, 0.35);
-          this.spawnFloatingText(poi.x, poi.y - 10, `UTRACONO POI ${poi.label}!`, '#f87171');
+          this.spawnFloatingText(poi.x, poi.y - 10, this.texts.poiLost(poi.label), '#f87171');
           this.emitAudio({ type: 'mortar_warn' });
         }
       }
@@ -1742,22 +1744,17 @@ export class GameEngine {
 
       const wasShielded = this.prevBaseShieldState[f];
       if (wasShielded && !base.shielded) {
-        const meta = FACTION_META[f];
-        this.bannerText =
-          f === 'blue'
-            ? 'ALARM! TARCZA BAZY SOJUSZU OPADŁA!'
-            : `TARCZA ${meta.name.toUpperCase()} OPADŁA · BAZA ODSŁONIĘTA!`;
+        this.bannerText = this.texts.shieldDownBanner(f);
         this.bannerTimer = 3.2;
         this.emitAudio({ type: f === 'blue' ? 'mortar_warn' : 'sector_clear' });
         this.spawnFloatingText(
           base.x,
           base.y - 14,
-          f === 'blue' ? 'TARCZA HQ ZNISZCZONA!' : 'BAZA ODSŁONIĘTA!',
+          f === 'blue' ? this.texts.hqShieldDown : this.texts.baseExposed,
           f === 'blue' ? '#ef4444' : '#fde047',
         );
       } else if (!wasShielded && base.shielded) {
-        const meta = FACTION_META[f];
-        this.bannerText = `TARCZA ${meta.name.toUpperCase()} ODNOWIONA`;
+        this.bannerText = this.texts.shieldRestoredBanner(f);
         this.bannerTimer = 2.2;
       }
       this.prevBaseShieldState[f] = base.shielded;
@@ -2597,7 +2594,7 @@ export class GameEngine {
           this.scrap += 60;
           if (this.score > this.bestScore) this.bestScore = this.score;
           this.cameraTrauma = Math.min(1, this.cameraTrauma + 0.16);
-          this.spawnFloatingText(t.x, t.y - 8, 'DZIAŁKO ZNISZCZONE +60', '#fde047');
+          this.spawnFloatingText(t.x, t.y - 8, this.texts.turretDestroyed, '#fde047');
         }
         if (this.rand() < 0.45) {
           this.spawnRandomPowerUp(t.x, t.y);
@@ -2633,7 +2630,7 @@ export class GameEngine {
         this.emitAudio({ type: 'steel_ping' });
         if (this.shieldNoticeCooldown <= 0) {
           this.shieldNoticeCooldown = 1.6;
-          this.spawnFloatingText(base.x, base.y - 16, 'TARCZA · ODBIJ 3 POI TEJ BAZY!', '#38bdf8');
+          this.spawnFloatingText(base.x, base.y - 16, this.texts.shieldHint, '#38bdf8');
         }
       }
       return;
@@ -2681,10 +2678,10 @@ export class GameEngine {
         if (this.score > this.bestScore) this.bestScore = this.score;
         this.bannerText = `BAZA ${FACTION_META[base.faction].name.toUpperCase()} ZNISZCZONA!`;
         this.bannerTimer = 2.6;
-        this.spawnFloatingText(base.x, base.y - 14, 'HQ ZNISZCZONE +150 ZŁOMU', '#fde047');
+        this.spawnFloatingText(base.x, base.y - 14, this.texts.hqDestroyed, '#fde047');
         this.spawnRandomPowerUp(base.x, base.y);
       } else {
-        this.spawnFloatingText(base.x, base.y - 14, 'BAZA SOJUSZNICZA ZNISZCZONA!', '#ef4444');
+        this.spawnFloatingText(base.x, base.y - 14, this.texts.allyBaseDestroyed, '#ef4444');
       }
 
       this.hitstopTimer = Math.max(this.hitstopTimer, 0.045);
@@ -3002,7 +2999,7 @@ export class GameEngine {
         p.inBaseZone = false;
         this.bannerText = `CZOŁG ZNISZCZONY · RESPAWN W HQ: ${respawnSec.toFixed(1)}s`;
         this.bannerTimer = 2.8;
-        this.spawnFloatingText(p.x, p.y - 10, `RESPAWN ${respawnSec.toFixed(1)}s`, '#f87171');
+        this.spawnFloatingText(p.x, p.y - 10, this.texts.respawnText(respawnSec), '#f87171');
         this.emitAudio({ type: 'explosion', weight: 1 });
       } else {
         this.pendingOutcome = { outcome: 'gameover', reason: 'player_destroyed' };
@@ -3070,12 +3067,12 @@ export class GameEngine {
     switch (type) {
       case 'overdrive':
         this.player.overdriveTimer = 12;
-        this.spawnFloatingText(x, y - 6, 'PODWÓJNE DZIAŁO', '#fde047');
+        this.spawnFloatingText(x, y - 6, this.texts.pickupOverdrive, '#fde047');
         this.spawnRing(x, y, '#fde047', 18, 0.25);
         break;
       case 'piercer':
         this.player.piercerTimer = 12;
-        this.spawnFloatingText(x, y - 6, 'POCISKI P-PANC', '#38bdf8');
+        this.spawnFloatingText(x, y - 6, this.texts.pickupPiercer, '#38bdf8');
         this.spawnRing(x, y, '#38bdf8', 18, 0.25);
         break;
       case 'repair':
@@ -3084,39 +3081,39 @@ export class GameEngine {
         } else {
           this.player.shieldHp = Math.min(5, this.player.shieldHp + 1);
         }
-        this.spawnFloatingText(x, y - 6, 'NAPRAWA +2 HP', '#34d399');
+        this.spawnFloatingText(x, y - 6, this.texts.pickupRepair, '#34d399');
         this.spawnRing(x, y, '#34d399', 20, 0.28);
         break;
       case 'shield':
         this.player.shieldHp = Math.min(5, this.player.shieldHp + 2);
-        this.spawnFloatingText(x, y - 6, 'POLE SIŁOWE +2', '#2dd4bf');
+        this.spawnFloatingText(x, y - 6, this.texts.pickupShield, '#2dd4bf');
         this.spawnRing(x, y, '#2dd4bf', 22, 0.3);
         break;
       case 'artillery':
         this.player.artilleryTimer = 10;
-        this.spawnFloatingText(x, y - 6, 'SALWA BURZĄCA', '#fb923c');
+        this.spawnFloatingText(x, y - 6, this.texts.pickupArtillery, '#fb923c');
         this.spawnRing(x, y, '#fb923c', 22, 0.3);
         break;
       case 'turbo':
         this.player.turboTimer = 12;
-        this.spawnFloatingText(x, y - 6, 'TURBO SILNIK', '#facc15');
+        this.spawnFloatingText(x, y - 6, this.texts.pickupTurbo, '#facc15');
         this.spawnRing(x, y, '#facc15', 20, 0.28);
         break;
       case 'emp':
         this.empTimer = 7.0;
         this.screenFlashAlpha = 0.14;
         this.screenFlashColor = '#38bdf8';
-        this.spawnFloatingText(x, y - 6, 'IMPULS EMP', '#a78bfa');
+        this.spawnFloatingText(x, y - 6, this.texts.pickupEmp, '#a78bfa');
         this.spawnRing(x, y, '#a78bfa', 65, 0.35);
         break;
       case 'aim_optics':
         this.player.aimOpticsTimer = 18;
-        this.spawnFloatingText(x, y - 6, 'LINIE STRZAŁU WROGA (18s)', '#fb7185');
+        this.spawnFloatingText(x, y - 6, this.texts.pickupAimOptics, '#fb7185');
         this.spawnRing(x, y, '#fb7185', 24, 0.32);
         break;
       case 'enemy_tracker':
         this.player.enemyTrackerTimer = 20;
-        this.spawnFloatingText(x, y - 6, 'STRZAŁKI TAKTYCZNE (20s)', '#34d399');
+        this.spawnFloatingText(x, y - 6, this.texts.pickupEnemyTracker, '#34d399');
         this.spawnRing(x, y, '#34d399', 24, 0.32);
         break;
     }
