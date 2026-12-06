@@ -204,6 +204,32 @@ scale with proportionally mapped thresholds.
   the 195 menu elements — driven by a bespoke global pass in Simulation.cpp
   over its own 9×9 rule table, with a partner (LOLZ) Pyre does not know;
   porting it would be porting a private physics, not a menu material.
+- The last two portable gaps: EMP and TRON are in. EMP turned out to be
+  alive after all — the audit had called its destruction machinery dead,
+  but the master's Element_EMP_Trigger is a real global pass fired from
+  Simulation.cpp whenever sparked electronics bump it: a spark arms the
+  EMP (the source's life 220, engine-spent, decor), and the armed EMP
+  shocks every cell holding a pulse, every active switch and every spark
+  on the map with the source's ±3000-degree temperature spikes, and the
+  circuits melt or freeze on the spot. The breakage half — metal into
+  BMTL/BRMT, sparked semiconductors into BREC/NTCT — has no Pyre
+  counterparts and stays behind, so the shock is the whole truth of EMP
+  here. TRON is the smart particle, ported whole: painted it is a head
+  with a random heading, the source's tail length of four and its birth
+  counter; a step at a time it looks ahead as far as its tail is long —
+  empty cells and dying tails are open road — picks straight before a
+  random side before the back, with the source's two-in-340 wander, and
+  births a new head one cell ahead carrying heading, tail length and a
+  counter two higher, marks it spent so the sweep does not walk it twice,
+  and becomes the tail, which dies of its own count through LIFE_KILL.
+  The head's counter grows two a step against the clock's one, and at one
+  hundred the tail length rises — the snake grows with time, exactly as
+  the description promises. INVS stays out, with the trace finished and
+  the reason written: its can_move entry is a clean 3 — particles pass
+  when |pv| beats the resistance, default 4 — but passing means particle
+  and wall sharing one cell, and TPT's grid allows that overlap while
+  Pyre's does not; displacement semantics would migrate the wall instead
+  of opening it, and a flash without the passage would be a lie.
 - The portal-and-wireless trio: PRTI, PRTO and WIFI are in, on the
   source's temperature channels — a 100-degree band counted from the
   cell's own temperature, (temp−73.15)/100+1 over kelvin written in the
@@ -689,12 +715,13 @@ lands, so it stays open there.
    Newtonian-gravity trio (BHOL, GRVT, WHOL — they want a gravity mode
    Pyre does not have, like the fan walls) and the stickmen NPCs (STKM,
    STK2, FIGH — "don't kill him" easter eggs outside the sandbox). The
-   portable remainder: EMP, TRON and INVS. EMP's activation exists in the
-   spark code but its DeltaTempGenerator destruction has no update running
-   it in master, dead machinery like WARP's overload branch; TRON is a
-   bitmask smart-particle automaton with growth; INVS's permeability lives
-   in TPT's can_move table plus its pressure flash, and the exact pressure
-   coupling wants a deeper trace than this batch allowed. PROT is
+   portable gap list is now empty: EMP and TRON are in, the portal trio is
+   in, and INVS stays out with its trace finished — its can_move entry is
+   a clean 3 (particles pass when |pv| beats the resistance, default 4),
+   but passing means particle and wall sharing one cell, TPT's grid
+   allows that overlap and Pyre's does not; displacement would migrate
+   the wall instead of opening it, and a flash without the passage would
+   be a lie. PROT is
    deferred with the energy cluster: its update reaches into sparks,
    deuterium implosions, powered crystals and exotic matter, and wants a
    stage of its own. BASE waits for its own stage too, tangled in the BOYL
