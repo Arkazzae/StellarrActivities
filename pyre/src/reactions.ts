@@ -2702,6 +2702,48 @@ rules[M.prot] = (w, i, t) => {
   }
 };
 
+// TPT's boyle: the gas of Boyle's law. Its temperature is its pressure
+// budget — the limit is the temperature over a hundred in kelvin — and
+// every block it touches, its own and the eight around, is pushed up
+// towards that limit at a thousandth of the gap a step, never pulled down:
+// the gas grows as it warms and lets the room rise with it. Water beside
+// it dissolves into fog on one step in thirty; oxygen joins on one in
+// nine — the oxygen spent, the boyle turned to water and its block kicked
+// up by two, the source's four on its wider scale.
+rules[M.boyl] = (w, i, t) => {
+  const W = w.width, H = w.height, x = i % W, y = (i - x) / W;
+  const limit = (t + 273.15) / 100;
+  const seen = new Set<number>();
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const a = w.air.map[ny * W + nx];
+      if (seen.has(a)) continue;
+      seen.add(a);
+      if (w.air.pressure[a] < limit) w.air.relax(a, limit, .001);
+    }
+  }
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      const k = w.kind[j];
+      if (!k) continue;
+      if (k === M.water) {
+        if (w.random() < 1 / 30) w.changeType(j, M.fog, w.temp[j]);
+      } else if (k === M.oxygen && w.random() < 1 / 9) {
+        w.set(j, M.empty);
+        w.changeType(i, M.water, t);
+        w.air.push(w.air.map[i], 2);
+        return;
+      }
+    }
+  }
+};
+
 // TPT's mercury: the liquid metal whose volume changes with temperature.
 // Every drop carries a condensed-volume count; cold mercury holds more of it
 // (the source's maxtmp = 10000/(T+1) − 1 over kelvin) and soaks its
