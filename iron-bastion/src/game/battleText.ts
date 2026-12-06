@@ -40,6 +40,7 @@ export interface BattleTexts {
   poiLost(label: string): string;
   respawnText(seconds: number): string;
 
+  ffaBanner: string;
   hqRepaired: string;
   radarScan: string;
   tankRebuilt: string;
@@ -140,6 +141,7 @@ const pl: BattleTexts = {
     return `RESPAWN ${seconds.toFixed(1)}s`;
   },
 
+  ffaBanner: 'ARENA PORTOWA · FFA · 4 FRAKCJE',
   hqRepaired: 'PEŁNA NAPRAWA HQ',
   radarScan: 'SKAN RADAROWY',
   tankRebuilt: 'CZOŁG ODBUDOWANY!',
@@ -226,6 +228,7 @@ const en: BattleTexts = {
     return `RESPAWN ${seconds.toFixed(1)}s`;
   },
 
+  ffaBanner: 'PORT ARENA · FFA · 4 FACTIONS',
   hqRepaired: 'HQ FULLY REPAIRED',
   radarScan: 'RADAR SCAN',
   tankRebuilt: 'TANK REBUILT!',

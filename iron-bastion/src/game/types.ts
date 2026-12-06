@@ -433,6 +433,36 @@ export interface UnitTank {
   sonarRevealTimer: number;
   flankSide: -1 | 1;
   retreating: boolean;
+  /** Human-driven extras: dash/sonar buffers, cooldowns and invulnerability. */
+  dashCooldown: number;
+  dashMaxCooldown: number;
+  sonarCooldown: number;
+  sonarMaxCooldown: number;
+  fireBuffer: number;
+  dashBuffer: number;
+  dashTimer: number;
+  dashDirX: number;
+  dashDirY: number;
+  invulnTimer: number;
+  /** Player camo override for a human-driven tank. */
+  paint?: TankPaintId;
+}
+
+export type MatchMode = 'solo' | 'coop' | 'ffa';
+
+/** One human's control frame for a tick; aim arrives in world space. */
+export interface HumanInput {
+  up: boolean;
+  down: boolean;
+  left: boolean;
+  right: boolean;
+  fireHeld: boolean;
+  fireJustPressed: boolean;
+  dashJustPressed: boolean;
+  sonarJustPressed: boolean;
+  aimActive: boolean;
+  aimX: number;
+  aimY: number;
 }
 
 export interface BaseTurret {

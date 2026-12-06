@@ -15,8 +15,6 @@ import type { RenderParticleSystem } from "../game/vfx.ts";
 import {
   ALL_FACTIONS,
   FACTION_META,
-  GRID_COLS,
-  GRID_ROWS,
   TILE_SIZE,
   TileType,
   VIEW_HEIGHT,
@@ -205,9 +203,9 @@ export class ZorzaWorld {
 
   frame(engine: GameEngine, vfx: RenderParticleSystem, camX: number, camY: number): void {
     const minCol = Math.max(0, Math.floor(camX / TILE_SIZE) - 1);
-    const maxCol = Math.min(GRID_COLS - 1, Math.ceil((camX + VIEW_WIDTH) / TILE_SIZE) + 1);
+    const maxCol = Math.min(engine.gridCols - 1, Math.ceil((camX + VIEW_WIDTH) / TILE_SIZE) + 1);
     const minRow = Math.max(0, Math.floor(camY / TILE_SIZE) - 1);
-    const maxRow = Math.min(GRID_ROWS - 1, Math.ceil((camY + VIEW_HEIGHT) / TILE_SIZE) + 1);
+    const maxRow = Math.min(engine.gridRows - 1, Math.ceil((camY + VIEW_HEIGHT) / TILE_SIZE) + 1);
 
     this.drawFloorAndWater(engine, minCol, maxCol, minRow, maxRow);
     this.drawPois(engine);

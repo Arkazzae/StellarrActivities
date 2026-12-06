@@ -47,6 +47,16 @@ function makeMockUnit(overrides: Partial<UnitTank>): UnitTank {
     sonarRevealTimer: 0,
     flankSide: 1,
     retreating: false,
+    dashCooldown: 0,
+    dashMaxCooldown: 2.2,
+    sonarCooldown: 0,
+    sonarMaxCooldown: 6,
+    fireBuffer: 0,
+    dashBuffer: 0,
+    dashTimer: 0,
+    dashDirX: 0,
+    dashDirY: 0,
+    invulnTimer: 0,
     ...overrides,
   };
 }

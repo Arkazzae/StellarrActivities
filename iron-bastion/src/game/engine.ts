@@ -1,8 +1,9 @@
 import { computeTacticalSteering, evaluateFactionTactic, selectTacticalObjective } from './aiTactics.ts';
 import { BASE_CLASS_SWAP_COST, BASE_DOCK_RADIUS_TILES, BASE_INSTANT_REPAIR_COST, BASE_RETROFIT_COST, canEvolveTo, computeFactionSpawnIntervalSec, computePlayerRespawnSec, EVOLUTION_SPECS } from './evolution.ts';
-import { buildDistrict, DISTRICTS, tileCenter, tileIndex } from './maps.ts';
-import { AI_TACTIC_LIST, AI_TACTIC_META, ALL_FACTIONS, DEFAULT_CUSTOMIZATION, ENEMY_FACTIONS, FACTION_META, FogState, GRID_COLS, GRID_ROWS, TANK_CLASSES, TILE_SIZE, TileType, UPGRADE_COSTS, UPGRADE_MAX_LEVEL, VIEW_HEIGHT, VIEW_WIDTH, WORLD_HEIGHT, WORLD_WIDTH } from './types.ts';
-import type { AiTactic, BaseHudState, BaseTurret, Decal, Difficulty, EnemyArchetype, EvolutionId, ExplosiveBarrel, Faction, FactionBase, FloatingText, GameAudioEvent, GamePhase, HudSnapshot, InputState, MortarStrike, Particle, PlayerTank, PoiOwner, PoiPoint, PowerUpPickup, PowerUpType, Projectile, RadarPing, RunSnapshot, SonarWave, TankClassId, TankCustomization, TileCell, UnitTank, UpgradeKey, UpgradeLevels, VfxEvent, WeatherType } from './types.ts';
+import { buildArena, buildDistrict, DISTRICTS, tileCenter, tileIndex } from './maps.ts';
+import type { ParsedDistrict } from './maps.ts';
+import { AI_TACTIC_LIST, AI_TACTIC_META, ALL_FACTIONS, DEFAULT_CUSTOMIZATION, ENEMY_FACTIONS, FACTION_META, FogState, GRID_COLS, GRID_ROWS, TANK_CLASSES, TILE_SIZE, TileType, UPGRADE_COSTS, UPGRADE_MAX_LEVEL, VIEW_HEIGHT, VIEW_WIDTH } from './types.ts';
+import type { AiTactic, BaseHudState, BaseTurret, Decal, Difficulty, EnemyArchetype, EvolutionId, ExplosiveBarrel, Faction, FactionBase, FloatingText, GameAudioEvent, GamePhase, HudSnapshot, InputState, MortarStrike, Particle, PlayerTank, PoiOwner, PoiPoint, PowerUpPickup, PowerUpType, Projectile, RadarPing, RunSnapshot, SonarWave, TankClassId, TankCustomization, TileCell, UnitTank, UpgradeKey, UpgradeLevels, VfxEvent, WeatherType, HumanInput, MatchMode } from './types.ts';
 import { buildWeatherHudState, computeEffectiveWeatherModifiers, createWeatherState, setWeatherImmediate, stepWeatherState, transitionWeatherTo, WEATHER_SPECS } from './weather.ts';
 import type { EffectiveWeatherModifiers, WeatherState } from './weather.ts';
 import { BATTLE_TEXTS, type BattleLocale, type BattleTexts } from './battleText.ts';
@@ -23,6 +24,17 @@ export interface EngineCallbacks {
 
 export class GameEngine {
   public phase: GamePhase = 'title';
+  /** Match shape: solo run, cooperative alliance or free-for-all arena. */
+  public mode: MatchMode = 'solo';
+  /** Live grid extents of the loaded district or arena. */
+  public gridCols = GRID_COLS;
+  public gridRows = GRID_ROWS;
+  /** Per-faction kill scores for the multiplayer modes. */
+  public factionScores: Record<Faction, number> = { blue: 0, red: 0, green: 0, violet: 0 };
+  /** Human-driven input frames keyed by unit id, fed before every step. */
+  public humanInputs: Map<number, HumanInput> = new Map();
+  /** The unit id this client steers, for HUD and camera focus. */
+  public focusedUnitId: number | null = null;
   public difficulty: Difficulty = 'standard';
   public selectedClass: TankClassId = 'assault';
   public customization: TankCustomization = { ...DEFAULT_CUSTOMIZATION };
@@ -30,9 +42,9 @@ export class GameEngine {
 
   public tiles: TileCell[] = [];
   /** 0 = Unexplored, 1 = Explored memory, 2 = Actively Visible */
-  public fogGrid: Uint8Array = new Uint8Array(GRID_COLS * GRID_ROWS);
+  public fogGrid: Uint8Array = new Uint8Array(this.gridCols * this.gridRows);
   /** Smoothly interpolated per-tile shroud opacity (0..0.94) to eliminate any flicker */
-  public fogOpacity: Float32Array = new Float32Array(GRID_COLS * GRID_ROWS);
+  public fogOpacity: Float32Array = new Float32Array(this.gridCols * this.gridRows);
   public exploredTilesCount = 0;
 
   public player: PlayerTank;
@@ -190,7 +202,7 @@ export class GameEngine {
       });
     }
 
-    this.player = this.createPlayerForClass(this.selectedClass, WORLD_WIDTH / 2, WORLD_HEIGHT / 2);
+    this.player = this.createPlayerForClass(this.selectedClass, (this.gridCols * TILE_SIZE) / 2, (this.gridRows * TILE_SIZE) / 2);
     this.loadSector(0, false);
   }
 
@@ -317,12 +329,31 @@ export class GameEngine {
   ): void {
     const clampedIdx = Math.max(0, Math.min(DISTRICTS.length - 1, index));
     this.sectorIndex = clampedIdx;
-    const spec = DISTRICTS[clampedIdx];
-    const parsed = buildDistrict(spec);
+    this.applyParsedDistrict(buildDistrict(DISTRICTS[clampedIdx]), enterPlaying, keepEvolution);
+  }
 
+  /**
+   * The FFA arena: symmetric 48×32 duel field, four HQs, no POI and no AI
+   * garrison — every faction slot is a human tank or stays empty.
+   */
+  public loadArena(): void {
+    this.mode = 'ffa';
+    this.applyParsedDistrict(buildArena(), true, 'mk1_base');
+    for (const f of ALL_FACTIONS) this.bases[f].shielded = false;
+    this.player.hp = 0;
+    this.player.respawnTimer = 0;
+  }
+
+  private applyParsedDistrict(
+    parsed: ParsedDistrict,
+    enterPlaying: boolean,
+    keepEvolution: EvolutionId,
+  ): void {
+    this.gridCols = parsed.cols ?? GRID_COLS;
+    this.gridRows = parsed.rows ?? GRID_ROWS;
     this.tiles = parsed.tiles;
-    this.fogGrid = new Uint8Array(GRID_COLS * GRID_ROWS);
-    this.fogOpacity = new Float32Array(GRID_COLS * GRID_ROWS);
+    this.fogGrid = new Uint8Array(this.gridCols * this.gridRows);
+    this.fogOpacity = new Float32Array(this.gridCols * this.gridRows);
     this.fogOpacity.fill(0.94);
     this.exploredTilesCount = 0;
     this.fogRecomputeTimer = 0;
@@ -337,8 +368,8 @@ export class GameEngine {
       0,
     );
 
-    this.factionMix = spec.factionMix;
-    this.maxUnitsPerFaction = spec.maxUnitsPerFaction + (this.difficulty === 'veteran' ? 1 : 0);
+    this.factionMix = parsed.factionMix;
+    this.maxUnitsPerFaction = parsed.maxUnitsPerFaction + (this.difficulty === 'veteran' ? 1 : 0);
 
     const baseHp = this.difficulty === 'veteran' ? 60 : 48;
     const turretHp = this.difficulty === 'veteran' ? 12 : 10;
@@ -382,7 +413,7 @@ export class GameEngine {
       this.prevBaseShieldState[faction] = true;
 
       for (const spot of pb.turretSpots) {
-        const initAngle = Math.atan2(WORLD_HEIGHT / 2 - spot.y, WORLD_WIDTH / 2 - spot.x);
+        const initAngle = Math.atan2((this.gridRows * TILE_SIZE) / 2 - spot.y, (this.gridCols * TILE_SIZE) / 2 - spot.x);
         this.turrets.push({
           id: this.nextEntityId++,
           faction,
@@ -398,8 +429,8 @@ export class GameEngine {
           fireCooldown: 0.9 + this.rand() * 0.7,
           telegraphTimer: 0,
           telegraphMax: 0.42,
-          targetX: WORLD_WIDTH / 2,
-          targetY: WORLD_HEIGHT / 2,
+          targetX: (this.gridCols * TILE_SIZE) / 2,
+          targetY: (this.gridRows * TILE_SIZE) / 2,
           recoil: 0,
           hitFlashTimer: 0,
         });
@@ -458,6 +489,9 @@ export class GameEngine {
     for (const rp of this.radarPings) rp.active = false;
     this.vfxEvents = [];
 
+    for (const f of ALL_FACTIONS) this.factionScores[f] = 0;
+    this.humanInputs.clear();
+    this.focusedUnitId = null;
     this.shieldNoticeCooldown = 0;
     this.killsInSector = 0;
     this.turretsDestroyedInSector = 0;
@@ -476,7 +510,10 @@ export class GameEngine {
       (this.sectorIndex === 0 ? 'clear' : this.sectorIndex === 1 ? 'light_rain' : 'dense_fog');
     setWeatherImmediate(this.weather, defaultWeather, () => this.rand());
 
-    this.bannerText = this.texts.startBanner(this.sectorIndex, this.selectedClass);
+    this.bannerText =
+      this.mode === 'ffa'
+        ? this.texts.ffaBanner
+        : this.texts.startBanner(this.sectorIndex, this.selectedClass);
     this.bannerTimer = 2.6;
 
     this.snapCameraToPlayer();
@@ -522,7 +559,7 @@ export class GameEngine {
         break;
     }
 
-    const startAngle = Math.atan2(WORLD_HEIGHT / 2 - y, WORLD_WIDTH / 2 - x);
+    const startAngle = Math.atan2((this.gridRows * TILE_SIZE) / 2 - y, (this.gridCols * TILE_SIZE) / 2 - x);
     return {
       id: this.nextEntityId++,
       faction,
@@ -558,6 +595,16 @@ export class GameEngine {
       assignedPoiId: null,
       sonarRevealTimer: 0,
       flankSide: this.rand() < 0.5 ? -1 : 1,
+      dashCooldown: 0,
+      dashMaxCooldown: 2.2,
+      sonarCooldown: 0,
+      sonarMaxCooldown: 6.0,
+      fireBuffer: 0,
+      dashBuffer: 0,
+      dashTimer: 0,
+      dashDirX: 0,
+      dashDirY: 0,
+      invulnTimer: 0,
       retreating: false,
     };
   }
@@ -797,17 +844,17 @@ export class GameEngine {
   }
 
   public getTile(col: number, row: number): TileCell | null {
-    if (col < 0 || col >= GRID_COLS || row < 0 || row >= GRID_ROWS) return null;
+    if (col < 0 || col >= this.gridCols || row < 0 || row >= this.gridRows) return null;
     return this.tiles[tileIndex(col, row)];
   }
 
   public getFog(col: number, row: number): FogState {
-    if (col < 0 || col >= GRID_COLS || row < 0 || row >= GRID_ROWS) return FogState.Unexplored;
+    if (col < 0 || col >= this.gridCols || row < 0 || row >= this.gridRows) return FogState.Unexplored;
     return this.fogGrid[tileIndex(col, row)] as FogState;
   }
 
   public getFogOpacity(col: number, row: number): number {
-    if (col < 0 || col >= GRID_COLS || row < 0 || row >= GRID_ROWS) return 0.94;
+    if (col < 0 || col >= this.gridCols || row < 0 || row >= this.gridRows) return 0.94;
     return this.fogOpacity[tileIndex(col, row)];
   }
 
@@ -823,7 +870,7 @@ export class GameEngine {
   }
 
   public getExploredPct(): number {
-    return Math.min(100, Math.round((this.exploredTilesCount / (GRID_COLS * GRID_ROWS)) * 100));
+    return Math.min(100, Math.round((this.exploredTilesCount / (this.gridCols * this.gridRows)) * 100));
   }
 
   public getPoisHeldCount(owner: PoiOwner): number {
@@ -1015,8 +1062,8 @@ export class GameEngine {
       const c = Math.floor(ox + stepX * s);
       const r = Math.floor(oy + stepY * s);
       if (c === tc && r === tr) return true;
-      if (c < 0 || c >= GRID_COLS || r < 0 || r >= GRID_ROWS) return false;
-      const t = tiles[r * GRID_COLS + c].type;
+      if (c < 0 || c >= this.gridCols || r < 0 || r >= this.gridRows) return false;
+      const t = tiles[r * this.gridCols + c].type;
       if (t === TileType.Brick || t === TileType.Steel) {
         return false;
       }
@@ -1038,15 +1085,15 @@ export class GameEngine {
     const r360Sq = radius360 * radius360;
     const hasCone = coneRange > radius360;
     const minC = Math.max(0, Math.floor(ox - maxR));
-    const maxC = Math.min(GRID_COLS - 1, Math.ceil(ox + maxR));
+    const maxC = Math.min(this.gridCols - 1, Math.ceil(ox + maxR));
     const minR = Math.max(0, Math.floor(oy - maxR));
-    const maxRRow = Math.min(GRID_ROWS - 1, Math.ceil(oy + maxR));
+    const maxRRow = Math.min(this.gridRows - 1, Math.ceil(oy + maxR));
     const fg = this.fogGrid;
 
     for (let r = minR; r <= maxRRow; r++) {
       const dy = r + 0.5 - oy;
       const dySq = dy * dy;
-      const rowOff = r * GRID_COLS;
+      const rowOff = r * this.gridCols;
       for (let c = minC; c <= maxC; c++) {
         if (fg[rowOff + c] === FogState.Visible) continue;
         const dx = c + 0.5 - ox;
@@ -1138,7 +1185,7 @@ export class GameEngine {
   }
 
   private markTileVisible(col: number, row: number): void {
-    if (col < 0 || col >= GRID_COLS || row < 0 || row >= GRID_ROWS) return;
+    if (col < 0 || col >= this.gridCols || row < 0 || row >= this.gridRows) return;
     const idx = tileIndex(col, row);
     if (this.fogGrid[idx] === FogState.Unexplored) {
       this.exploredTilesCount++;
@@ -1152,7 +1199,7 @@ export class GameEngine {
     const rCeil = Math.ceil(radiusTiles);
     for (let r = cy - rCeil; r <= cy + rCeil; r++) {
       for (let c = cx - rCeil; c <= cx + rCeil; c++) {
-        if (c < 0 || c >= GRID_COLS || r < 0 || r >= GRID_ROWS) continue;
+        if (c < 0 || c >= this.gridCols || r < 0 || r >= this.gridRows) continue;
         if (Math.hypot(c - cx, r - cy) <= radiusTiles) {
           const idx = tileIndex(c, r);
           if (this.fogGrid[idx] === FogState.Unexplored) {
@@ -1165,25 +1212,31 @@ export class GameEngine {
   }
 
   private snapCameraToPlayer(): void {
-    this.camX = Math.max(0, Math.min(WORLD_WIDTH - VIEW_WIDTH, this.player.x - VIEW_WIDTH / 2));
-    this.camY = Math.max(0, Math.min(WORLD_HEIGHT - VIEW_HEIGHT, this.player.y - VIEW_HEIGHT / 2));
+    this.camX = Math.max(0, Math.min((this.gridCols * TILE_SIZE) - VIEW_WIDTH, this.player.x - VIEW_WIDTH / 2));
+    this.camY = Math.max(0, Math.min((this.gridRows * TILE_SIZE) - VIEW_HEIGHT, this.player.y - VIEW_HEIGHT / 2));
   }
 
   private updateCamera(dt: number): void {
-    const focusX =
-      this.player.respawnTimer > 0 && !this.bases.blue.destroyed
+    const focused =
+      this.focusedUnitId !== null
+        ? this.units.find((u) => u.id === this.focusedUnitId)
+        : undefined;
+    const focusX = focused
+      ? focused.x + Math.cos(focused.turretAngle) * 16
+      : this.player.respawnTimer > 0 && !this.bases.blue.destroyed
         ? this.bases.blue.x
         : this.player.x + Math.cos(this.player.turretAngle) * 16;
-    const focusY =
-      this.player.respawnTimer > 0 && !this.bases.blue.destroyed
+    const focusY = focused
+      ? focused.y + Math.sin(focused.turretAngle) * 16
+      : this.player.respawnTimer > 0 && !this.bases.blue.destroyed
         ? this.bases.blue.y
         : this.player.y + Math.sin(this.player.turretAngle) * 16;
 
     const targetX = focusX - VIEW_WIDTH / 2;
     const targetY = focusY - VIEW_HEIGHT / 2;
 
-    const clampedX = Math.max(0, Math.min(WORLD_WIDTH - VIEW_WIDTH, targetX));
-    const clampedY = Math.max(0, Math.min(WORLD_HEIGHT - VIEW_HEIGHT, targetY));
+    const clampedX = Math.max(0, Math.min((this.gridCols * TILE_SIZE) - VIEW_WIDTH, targetX));
+    const clampedY = Math.max(0, Math.min((this.gridRows * TILE_SIZE) - VIEW_HEIGHT, targetY));
 
     const smooth = Math.min(1, dt * 6.5);
     this.camX += (clampedX - this.camX) * smooth;
@@ -1314,7 +1367,7 @@ export class GameEngine {
     // Check Siege Victory / Defeat
     if (this.pendingOutcome === null) {
       if (this.getEnemyBasesDestroyedCount() === ENEMY_FACTIONS.length) {
-        const isFinal = this.sectorIndex >= DISTRICTS.length - 1;
+        const isFinal = this.mode === 'ffa' || this.sectorIndex >= DISTRICTS.length - 1;
         this.pendingOutcome = {
           outcome: isFinal ? 'victory' : 'sector_clear',
           reason: 'all_bases_destroyed',
@@ -1955,8 +2008,8 @@ export class GameEngine {
       tactic,
       this.bases,
       this.pois,
-      WORLD_WIDTH,
-      WORLD_HEIGHT,
+      (this.gridCols * TILE_SIZE),
+      (this.gridRows * TILE_SIZE),
     );
     u.assignedPoiId = res.poiId;
     u.retreating = res.retreating;
@@ -2063,6 +2116,12 @@ export class GameEngine {
       u.fireCooldown = Math.max(0, u.fireCooldown - dt);
       u.repathTimer -= dt;
 
+      const human = this.humanInputs.get(u.id);
+      if (human) {
+        this.updateHumanUnit(u, dt, human);
+        continue;
+      }
+
       const hostile = this.findNearestHostileForUnit(u);
       const objective = this.pickStrategicObjectiveForUnit(u);
       const combatTargetX = hostile ? hostile.x : objective.x;
@@ -2166,6 +2225,130 @@ export class GameEngine {
     }
   }
 
+  /**
+   * A human-driven tank: the player movement craft applied to a unit —
+   * buffered fire and dash, world-space aim, archetype ballistics and a
+   * local sonar pulse. AI steering never runs for this unit.
+   */
+  private updateHumanUnit(u: UnitTank, dt: number, hi: HumanInput): void {
+    u.dashCooldown = Math.max(0, u.dashCooldown - dt);
+    u.dashTimer = Math.max(0, u.dashTimer - dt);
+    u.sonarCooldown = Math.max(0, u.sonarCooldown - dt);
+    u.invulnTimer = Math.max(0, u.invulnTimer - dt);
+
+    if (hi.fireJustPressed) u.fireBuffer = 0.12;
+    else u.fireBuffer = Math.max(0, u.fireBuffer - dt);
+    if (hi.dashJustPressed) u.dashBuffer = 0.14;
+    else u.dashBuffer = Math.max(0, u.dashBuffer - dt);
+
+    if (hi.sonarJustPressed && u.sonarCooldown <= 0) {
+      u.sonarCooldown = u.sonarMaxCooldown;
+      this.spawnRing(u.x, u.y, '#34d399', 20, 0.3);
+      for (const other of this.units) {
+        if (other.faction === u.faction || other.aiState === 'ko') continue;
+        if (Math.hypot(other.x - u.x, other.y - u.y) <= TILE_SIZE * 10) {
+          other.sonarRevealTimer = Math.max(other.sonarRevealTimer, 2.5);
+        }
+      }
+    }
+
+    let moveX = (hi.right ? 1 : 0) - (hi.left ? 1 : 0);
+    let moveY = (hi.down ? 1 : 0) - (hi.up ? 1 : 0);
+    const moveLen = Math.hypot(moveX, moveY);
+    if (moveLen > 0) {
+      moveX /= moveLen;
+      moveY /= moveLen;
+    }
+
+    if (u.dashBuffer > 0 && u.dashCooldown <= 0 && u.dashTimer <= 0) {
+      u.dashBuffer = 0;
+      u.dashCooldown = u.dashMaxCooldown;
+      u.dashTimer = 0.17;
+      u.invulnTimer = Math.max(u.invulnTimer, 0.26);
+      if (moveLen > 0) {
+        u.dashDirX = moveX;
+        u.dashDirY = moveY;
+      } else {
+        u.dashDirX = Math.cos(u.hullAngle);
+        u.dashDirY = Math.sin(u.hullAngle);
+      }
+      this.emitAudio({ type: 'dash' });
+    }
+
+    if (u.dashTimer > 0) {
+      u.vx = u.dashDirX * u.speed * 2.4;
+      u.vy = u.dashDirY * u.speed * 2.4;
+    } else {
+      const accel = 13;
+      u.vx += (moveX * u.speed - u.vx) * Math.min(1, accel * dt);
+      u.vy += (moveY * u.speed - u.vy) * Math.min(1, accel * dt);
+      if (moveLen === 0 && Math.hypot(u.vx, u.vy) < 1.5) {
+        u.vx = 0;
+        u.vy = 0;
+      }
+    }
+
+    const prevX = u.x;
+    const prevY = u.y;
+    this.moveCircleWithSlide(u, u.vx * dt, u.vy * dt, 'unit');
+    u.treadDist += Math.hypot(u.x - prevX, u.y - prevY);
+    if (u.treadDist - u.lastTreadMarkDist >= 9) {
+      u.lastTreadMarkDist = u.treadDist;
+      this.spawnDecal(u.x, u.y, u.hullAngle, 'tread', 0.2, 9);
+    }
+
+    if (moveLen > 0) {
+      u.hullAngle = lerpAngle(u.hullAngle, Math.atan2(moveY, moveX), Math.min(1, dt * 11));
+    }
+    if (hi.aimActive) {
+      u.turretAngle = lerpAngle(
+        u.turretAngle,
+        Math.atan2(hi.aimY - u.y, hi.aimX - u.x),
+        Math.min(1, dt * 18),
+      );
+    } else if (moveLen > 0) {
+      u.turretAngle = lerpAngle(u.turretAngle, Math.atan2(moveY, moveX), Math.min(1, dt * 14));
+    }
+
+    if ((u.fireBuffer > 0 || hi.fireHeld) && u.fireCooldown <= 0) {
+      u.fireBuffer = 0;
+      const color = FACTION_META[u.faction].color;
+      if (u.archetype === 'mortar') {
+        this.mortars.push({
+          id: this.nextEntityId++,
+          faction: u.faction,
+          x: hi.aimActive ? hi.aimX : u.x + Math.cos(u.turretAngle) * TILE_SIZE * 6,
+          y: hi.aimActive ? hi.aimY : u.y + Math.sin(u.turretAngle) * TILE_SIZE * 6,
+          radius: 18,
+          timer: 0.92,
+          maxTimer: 0.92,
+        });
+        u.fireCooldown = 3.8;
+      } else if (u.archetype === 'bruiser') {
+        this.fireUnitProjectile(u, 104, 1, color);
+        u.fireCooldown = 1.6;
+      } else if (u.archetype === 'vanguard') {
+        this.fireUnitProjectile(u, 120, 1, color);
+        u.fireCooldown = 1.15;
+      } else {
+        this.fireUnitProjectile(u, 112, 1, color);
+        u.fireCooldown = 0.95;
+      }
+    }
+  }
+
+  /** Spawn an extra alliance tank for a cooperative human; returns its id. */
+  public addCoopTank(faction: Faction = 'blue'): number {
+    const base = this.bases[faction];
+    const u = this.createUnit(faction, base.spawnX, base.spawnY, 'vanguard', false);
+    u.hp = 5;
+    u.maxHp = 5;
+    u.speed = 30;
+    u.radius = 6.2;
+    this.units.push(u);
+    return u.id;
+  }
+
   private chooseUnitDirection(
     u: UnitTank,
     objX: number,
@@ -2245,11 +2428,11 @@ export class GameEngine {
       const spread = 12;
       const tx = Math.max(
         TILE_SIZE,
-        Math.min(WORLD_WIDTH - TILE_SIZE, u.telegraphTargetX + (this.rand() - 0.5) * spread),
+        Math.min((this.gridCols * TILE_SIZE) - TILE_SIZE, u.telegraphTargetX + (this.rand() - 0.5) * spread),
       );
       const ty = Math.max(
         TILE_SIZE,
-        Math.min(WORLD_HEIGHT - TILE_SIZE, u.telegraphTargetY + (this.rand() - 0.5) * spread),
+        Math.min((this.gridRows * TILE_SIZE) - TILE_SIZE, u.telegraphTargetY + (this.rand() - 0.5) * spread),
       );
       this.mortars.push({
         id: this.nextEntityId++,
@@ -2337,9 +2520,9 @@ export class GameEngine {
       if (
         proj.life <= 0 ||
         proj.x < 0 ||
-        proj.x > WORLD_WIDTH ||
+        proj.x > (this.gridCols * TILE_SIZE) ||
         proj.y < 0 ||
-        proj.y > WORLD_HEIGHT
+        proj.y > (this.gridRows * TILE_SIZE)
       ) {
         this.projectiles.splice(i, 1);
         continue;
@@ -2427,7 +2610,7 @@ export class GameEngine {
           }
         } else if (cell.type === TileType.Steel) {
           const isOuterBorder =
-            col === 0 || col === GRID_COLS - 1 || row === 0 || row === GRID_ROWS - 1;
+            col === 0 || col === this.gridCols - 1 || row === 0 || row === this.gridRows - 1;
           this.emitVfx({
             kind: 'armor_sparks',
             x: proj.x,
@@ -2500,7 +2683,7 @@ export class GameEngine {
       for (const u of this.units) {
         if (u.aiState === 'ko' || u.faction === proj.faction) continue;
         if (Math.hypot(proj.x - u.x, proj.y - u.y) <= u.radius + proj.radius) {
-          this.damageUnit(u, proj.damage, proj.vx, proj.vy, proj.fromPlayer);
+          this.damageUnit(u, proj.damage, proj.vx, proj.vy, proj.fromPlayer, proj.faction);
           if (proj.explosiveRadius > 0) {
             this.detonateAreaBlast(
               proj.x,
@@ -2773,9 +2956,9 @@ export class GameEngine {
     }
 
     const minCol = Math.max(1, Math.floor((x - radius) / TILE_SIZE));
-    const maxCol = Math.min(GRID_COLS - 2, Math.floor((x + radius) / TILE_SIZE));
+    const maxCol = Math.min(this.gridCols - 2, Math.floor((x + radius) / TILE_SIZE));
     const minRow = Math.max(1, Math.floor((y - radius) / TILE_SIZE));
-    const maxRow = Math.min(GRID_ROWS - 2, Math.floor((y + radius) / TILE_SIZE));
+    const maxRow = Math.min(this.gridRows - 2, Math.floor((y + radius) / TILE_SIZE));
 
     for (let r = minRow; r <= maxRow; r++) {
       for (let c = minCol; c <= maxCol; c++) {
@@ -2811,7 +2994,7 @@ export class GameEngine {
       if (dist <= radius + u.radius) {
         const nx = (u.x - x) / (dist || 1);
         const ny = (u.y - y) / (dist || 1);
-        this.damageUnit(u, damage, nx * 82, ny * 82, creditPlayer);
+        this.damageUnit(u, damage, nx * 82, ny * 82, creditPlayer, attackerFaction);
       }
     }
 
@@ -2829,6 +3012,7 @@ export class GameEngine {
     impulseVx: number,
     impulseVy: number,
     creditPlayer: boolean,
+    creditFaction?: Faction,
   ): void {
     if (u.aiState === 'ko') return;
     u.hp -= amount;
@@ -2860,6 +3044,16 @@ export class GameEngine {
       u.vx = knX;
       u.vy = knY;
       this.bases[u.faction].totalLosses += 1;
+      if (creditFaction) {
+        this.factionScores[creditFaction] +=
+          u.archetype === 'vanguard'
+            ? 320
+            : u.archetype === 'bruiser'
+              ? 240
+              : u.archetype === 'mortar'
+                ? 200
+                : 120;
+      }
 
       const isLargeUnit =
         u.archetype === 'bruiser' || u.archetype === 'vanguard' || u.archetype === 'mortar';
@@ -3026,8 +3220,8 @@ export class GameEngine {
   }
 
   public spawnPowerUp(type: PowerUpType, x: number, y: number): void {
-    const cx = Math.max(TILE_SIZE * 1.5, Math.min(WORLD_WIDTH - TILE_SIZE * 1.5, x));
-    const cy = Math.max(TILE_SIZE * 1.5, Math.min(WORLD_HEIGHT - TILE_SIZE * 1.5, y));
+    const cx = Math.max(TILE_SIZE * 1.5, Math.min((this.gridCols * TILE_SIZE) - TILE_SIZE * 1.5, x));
+    const cy = Math.max(TILE_SIZE * 1.5, Math.min((this.gridRows * TILE_SIZE) - TILE_SIZE * 1.5, y));
     this.pickups.push({
       id: this.nextEntityId++,
       type,
@@ -3181,8 +3375,8 @@ export class GameEngine {
     }
 
     const pad = TILE_SIZE + entity.radius;
-    entity.x = Math.max(pad, Math.min(WORLD_WIDTH - pad, entity.x));
-    entity.y = Math.max(pad, Math.min(WORLD_HEIGHT - pad, entity.y));
+    entity.x = Math.max(pad, Math.min((this.gridCols * TILE_SIZE) - pad, entity.x));
+    entity.y = Math.max(pad, Math.min((this.gridRows * TILE_SIZE) - pad, entity.y));
 
     return Math.hypot(entity.x - startX, entity.y - startY);
   }

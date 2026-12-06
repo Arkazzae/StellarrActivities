@@ -154,6 +154,10 @@ export interface ParsedDistrict {
     archetype: EnemyArchetype;
     dropper: boolean;
   }>;
+  cols?: number;
+  rows?: number;
+  factionMix: Record<Faction, EnemyArchetype[]>;
+  maxUnitsPerFaction: number;
 }
 
 export function tileIndex(col: number, row: number): number {
@@ -533,5 +537,101 @@ export function buildDistrict(spec: CityDistrictSpec): ParsedDistrict {
     pois,
     barrels,
     initialUnits,
+    factionMix: spec.factionMix,
+    maxUnitsPerFaction: spec.maxUnitsPerFaction,
+  };
+}
+
+/**
+ * The FFA arena: a symmetric 48×32 duel field. Four corner HQs, one road
+ * cross, mirrored obstacle clusters and barrels near the middle — no POI,
+ * no AI garrison; every faction slot belongs to a human or stays empty.
+ */
+export function buildArena(): ParsedDistrict {
+  const cols = 48;
+  const rows = 32;
+  const tiles: TileCell[] = Array.from({ length: cols * rows }, () => ({
+    type: TileType.Empty,
+    hp: 0,
+    maxHp: 0,
+  }));
+
+  const setRect = (col: number, row: number, w: number, h: number, type: TileType) => {
+    for (let r = row; r < row + h; r++) {
+      for (let c = col; c < col + w; c++) {
+        if (r < 0 || r >= rows || c < 0 || c >= cols) continue;
+        const cell = tiles[r * cols + c];
+        cell.type = type;
+        cell.hp = type === TileType.Brick || type === TileType.Steel ? 3 : 0;
+        cell.maxHp = cell.hp;
+      }
+    }
+  };
+
+  // Road cross through the middle.
+  setRect(0, 15, cols, 1, TileType.Road);
+  setRect(23, 0, 1, rows, TileType.Road);
+
+  // Mirrored obstacle clusters (180° rotation about the centre).
+  setRect(14, 6, 6, 2, TileType.Brick);
+  setRect(28, 24, 6, 2, TileType.Brick);
+  setRect(8, 20, 4, 3, TileType.Brick);
+  setRect(36, 9, 4, 3, TileType.Brick);
+  setRect(20, 10, 3, 3, TileType.Brick);
+  setRect(25, 19, 3, 3, TileType.Brick);
+  setRect(23, 4, 2, 2, TileType.Steel);
+  setRect(23, 26, 2, 2, TileType.Steel);
+  setRect(4, 10, 2, 2, TileType.Steel);
+  setRect(42, 20, 2, 2, TileType.Steel);
+  setRect(18, 26, 4, 3, TileType.Forest);
+  setRect(26, 3, 4, 3, TileType.Forest);
+  setRect(6, 6, 3, 3, TileType.Forest);
+  setRect(39, 23, 3, 3, TileType.Forest);
+
+  const baseAt = (faction: Faction, col: number, row: number): ParsedBase => {
+    const spots = [
+      [col - 2, row - 2],
+      [col + 2, row - 2],
+      [col - 2, row + 2],
+      [col + 2, row + 2],
+    ].map(([sc, sr]) => ({
+      col: sc,
+      row: sr,
+      x: (sc + 0.5) * TILE_SIZE,
+      y: (sr + 0.5) * TILE_SIZE,
+    }));
+    return {
+      faction,
+      col,
+      row,
+      x: (col + 0.5) * TILE_SIZE,
+      y: (row + 0.5) * TILE_SIZE,
+      spawnX: (col + 1.6) * TILE_SIZE,
+      spawnY: (row - 1.4) * TILE_SIZE,
+      turretSpots: spots,
+    };
+  };
+
+  return {
+    cols,
+    rows,
+    tiles,
+    playerSpawn: { x: (4 + 1.6) * TILE_SIZE, y: (27 - 1.4) * TILE_SIZE },
+    bases: {
+      blue: baseAt('blue', 4, 27),
+      green: baseAt('green', 4, 4),
+      red: baseAt('red', 43, 4),
+      violet: baseAt('violet', 43, 27),
+    },
+    pois: [],
+    barrels: [
+      { col: 22, row: 14, x: (22 + 0.5) * TILE_SIZE, y: (14 + 0.5) * TILE_SIZE },
+      { col: 25, row: 17, x: (25 + 0.5) * TILE_SIZE, y: (17 + 0.5) * TILE_SIZE },
+      { col: 22, row: 17, x: (22 + 0.5) * TILE_SIZE, y: (17 + 0.5) * TILE_SIZE },
+      { col: 25, row: 14, x: (25 + 0.5) * TILE_SIZE, y: (17 - 0.5) * TILE_SIZE + TILE_SIZE },
+    ],
+    initialUnits: [],
+    factionMix: { blue: [], red: [], green: [], violet: [] },
+    maxUnitsPerFaction: 0,
   };
 }

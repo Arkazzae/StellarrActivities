@@ -14,8 +14,6 @@ import {
   ENEMY_FACTIONS,
   FACTION_META,
   FogState,
-  GRID_COLS,
-  GRID_ROWS,
   TILE_SIZE,
   TileType,
   VIEW_HEIGHT,
@@ -748,8 +746,8 @@ export class OverlayRenderer {
   private drawTacticalMinimap(engine: GameEngine): void {
     const ctx = this.ctx;
     const scale = 1.25;
-    const mapW = Math.round(GRID_COLS * scale);
-    const mapH = Math.round(GRID_ROWS * scale);
+    const mapW = Math.round(engine.gridCols * scale);
+    const mapH = Math.round(engine.gridRows * scale);
     const ox = VIEW_WIDTH - mapW - 5;
     const oy = VIEW_HEIGHT - mapH - 5;
 
@@ -760,8 +758,8 @@ export class OverlayRenderer {
     ctx.lineWidth = 1;
     ctx.strokeRect(ox - 1.5, oy - 1.5, mapW + 3, mapH + 3);
 
-    for (let r = 0; r < GRID_ROWS; r++) {
-      for (let c = 0; c < GRID_COLS; c++) {
+    for (let r = 0; r < engine.gridRows; r++) {
+      for (let c = 0; c < engine.gridCols; c++) {
         const fog = engine.getFog(c, r);
         if (fog === FogState.Unexplored) continue;
         const cell = engine.getTile(c, r);
