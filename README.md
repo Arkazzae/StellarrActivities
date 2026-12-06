@@ -128,10 +128,24 @@ A phosphor-green CRT typing game built with bitmap `IBM VGA` and `IBM BIOS` font
 
 ---
 
+## [Pixel Deity](pixel-deity/): Pixel-art god sandbox on WebGPU
+
+[![Pixel Deity live world from strategic zoom](pixel-deity/cover.webp)](pixel-deity/)
+
+A pixel-art god sandbox rendered on [Zorza.js](https://github.com/Arkazzae/zorza.js) WebGPU: shape islands and biomes, seed civilizations of humans, elves, dwarves and orcs, and call down storms, volcanoes and cataclysms while the world grows on its own.
+
+- **A living world:** eleven terrain types across six biomes, four civilizations that found cities, research thirteen technologies across four epochs, trade, ally and wage wars.
+- **Fifty-plus powers:** paint terrain, plant forests and ore, spawn creatures from sheep to demons, bless or madden units, summon rain, lightning, tornadoes, meteors and nuclear blasts.
+- **English and Polish:** the interface, powers, technologies and creature names follow the locale, and the world persists between visits through the Stellarr session.
+
+**[See the full Pixel Deity tour and screenshots →](pixel-deity/)**
+
+---
+
 ## Add an activity to Stellarr
 
 1. Open **Cockpit → Activities** on your Stellarr instance and paste `https://github.com/Arkazzae/StellarrActivities`.
-2. Pick one of the six published activities (`SyncTube`, `Whiteboard`, `Arcade Chess`, `Doodle Drift`, `Gif Me a Break` or `Pyre`), review its version, download size and permissions, and select **Install and enable**.
+2. Pick one of the seven published activities (`SyncTube`, `Whiteboard`, `Arcade Chess`, `Doodle Drift`, `Gif Me a Break`, `Pyre` or `Pixel Deity`), review its version, download size and permissions, and select **Install and enable**.
 3. Start a shared session from a voice channel. For solo play, open **Add a server and more → Solo activities** in the left rail for **Whiteboard**, **Arcade Chess**, **Doodle Drift** or **Pyre**.
 
 **Kings Reigns** (`kings-reigns/`) and **Terminal Breach** (`terminal-breach/activity/`) are currently available directly from this repository for local preview with `@stellarr/sdk`.

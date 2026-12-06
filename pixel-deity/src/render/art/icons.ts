@@ -1170,4 +1170,19 @@ export const ICONS: Readonly<Record<string, IconDef>> = {
     ],
     palette: { o: "#e7d0ad", w: "#fde047" },
   },
+  "ui_sun": {
+    rows: [
+      "....Y.....",
+      "Y...Y...Y.",
+      ".Y..YYY..Y",
+      "..YOOOOY..",
+      ".YOOOOOOY.",
+      ".YOOOOOOY.",
+      "..YOOOOY..",
+      ".Y..YYY..Y",
+      "Y...Y...Y.",
+      "....Y.....",
+    ],
+    palette: { Y: "#fde047", O: "#f59e0b" },
+  },
 };

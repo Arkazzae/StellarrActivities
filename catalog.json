@@ -120,5 +120,8 @@
   },
   "gif-me-a-break": {
     "build": "dist"
+  },
+  "pixel-deity": {
+    "build": "dist"
   }
 }

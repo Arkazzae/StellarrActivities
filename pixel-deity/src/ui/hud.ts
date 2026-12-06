@@ -5,7 +5,7 @@
  */
 
 import type { HudSnapshot } from "../game/types.ts";
-import { el, iconNode } from "./dom.ts";
+import { el, iconNode, iconSvg } from "./dom.ts";
 import { onLangChange, t } from "./i18n.ts";
 
 export interface HudState {
@@ -50,8 +50,13 @@ export class TopHud {
   private labelNodes: Array<{ node: HTMLElement; key: string }> = [];
   private speedButtons: HTMLElement[] = [];
   private toggleButtons: Record<string, HTMLElement> = {};
+  private weatherIcon: HTMLElement;
   private weatherLabel: HTMLElement;
+  private weatherSub: HTMLElement;
   private weatherButton: HTMLElement;
+  private eventRow: HTMLElement;
+  private eventYear: HTMLElement;
+  private eventText: HTMLElement;
 
   private readonly handlers: HudHandlers;
 
@@ -95,7 +100,17 @@ export class TopHud {
       speedBox.append(button);
     }
 
-    const left = el("div", { class: "pd-hud-left" }, plaque, speedBox);
+    this.eventRow = el("div", { class: "pd-hud-event", hidden: true });
+    this.eventYear = el("span", { class: "pd-hud-event-year" });
+    this.eventText = el("span", { class: "pd-hud-event-text" });
+    this.eventRow.append(this.eventYear, this.eventText);
+
+    const left = el(
+      "div",
+      { class: "pd-hud-left" },
+      el("div", { class: "pd-hud-row" }, plaque, speedBox),
+      this.eventRow,
+    );
 
     this.weatherButton = el("button", {
       type: "button",
@@ -103,8 +118,12 @@ export class TopHud {
       title: t("hud.weather"),
       onclick: () => this.handlers.onCycleWeather(),
     });
-    this.weatherLabel = el("span", {}, t("weather.clear"));
-    this.weatherButton.append(iconNode("rain_cloud", 16), this.weatherLabel);
+    this.weatherIcon = el("span", { class: "pd-icon" });
+    const weatherText = el("span", { class: "pd-weather-text" });
+    this.weatherLabel = el("span", { class: "pd-weather-label" }, t("weather.clear"));
+    this.weatherSub = el("span", { class: "pd-weather-sub" });
+    weatherText.append(this.weatherLabel, this.weatherSub);
+    this.weatherButton.append(this.weatherIcon, weatherText);
 
     const toggle = (key: string, icon: string, handler: () => void): HTMLElement => {
       const button = el("button", {
@@ -197,7 +216,15 @@ export class TopHud {
       if (stat.value.textContent !== text) stat.value.textContent = text;
     }
     this.weatherLabel.textContent = t(`weather.${hud.weather.state}`);
-    this.weatherButton.title = `${t("hud.weather")}: ${t(`weather.${hud.weather.state}.desc`)}`;
+    this.weatherIcon.innerHTML = iconSvg(weatherIconFor(hud.weather.state), 18);
+    this.weatherSub.textContent = `${t("weather.crop")} ${hud.weather.cropGrowthPct}% · ${t("weather.sea")} ${hud.weather.seaTravelPct}%`;
+    this.weatherButton.title = `${t(`weather.${hud.weather.state}.desc`)} [G]`;
+    const event = hud.latestEvent;
+    this.eventRow.hidden = !event;
+    if (event) {
+      this.eventYear.textContent = `${t("hud.eventYear")} ${event.year}`;
+      this.eventText.textContent = event.text;
+    }
   }
 
   private applyState(): void {
@@ -222,4 +249,7 @@ export class TopHud {
       mute.setAttribute("aria-label", label);
     }
   }
+}
+function weatherIconFor(state: string): string {
+  return state === "rainy" ? "rain_cloud" : state === "stormy" ? "lightning" : "ui_sun";
 }

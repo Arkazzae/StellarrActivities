@@ -1021,3 +1021,130 @@ body,
   flex-wrap: wrap;
   gap: 4px;
 }
+
+.pd-hud-left {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.pd-hud-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pd-weather-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.1;
+}
+
+.pd-weather-label {
+  font-family: "Pixelify Sans", monospace;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff7d6;
+  white-space: nowrap;
+}
+
+.pd-weather-sub {
+  font-size: 10px;
+  font-weight: 700;
+  color: #d9b88c;
+  white-space: nowrap;
+}
+
+.pd-hud-event {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 340px;
+  padding: 3px 10px;
+  background: rgba(42, 24, 13, 0.88);
+  border: 2px solid #1b0f08;
+  box-shadow: 0 2px 6px rgba(10, 6, 3, 0.5);
+  font-size: 11px;
+  font-weight: 700;
+  color: #e7d0ad;
+}
+
+.pd-hud-event-year {
+  font-family: "Pixelify Sans", monospace;
+  color: #f7c948;
+  white-space: nowrap;
+}
+
+.pd-hud-event-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pd-weather-chip .pd-icon {
+  margin-right: 2px;
+}
+
+.pd-worldgen-presets {
+  flex-direction: column;
+}
+
+.pd-worldgen-preset {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+  padding: 8px 12px;
+}
+
+.pd-worldgen-preset-label {
+  font-family: "Pixelify Sans", monospace;
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffe47a;
+}
+
+.pd-worldgen-preset-desc {
+  font-size: 11px;
+  font-weight: 600;
+  color: #e7d0ad;
+}
+
+.pd-populate-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: #29180f;
+  border: 2px solid #160c06;
+  cursor: pointer;
+}
+
+.pd-populate-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #f8ecd4;
+}
+
+.pd-diplo-cities-label {
+  margin-top: 6px;
+}
+
+.pd-diplo-city-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pd-diplo-city-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: #e7d0ad;
+}
+
+.pd-diplo-rebel {
+  padding: 2px 8px;
+  font-size: 11px;
+}
