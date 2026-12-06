@@ -17,7 +17,6 @@ import {
 import {
   AI_TACTIC_LIST,
   UPGRADE_COSTS,
-  UPGRADE_KEYS,
   type UpgradeKey,
   TANK_BARREL_LIST,
   TANK_CHASSIS_LIST,
@@ -80,7 +79,6 @@ export class HangarModal {
     const t = T();
     this.root.replaceChildren();
 
-    const currentEvo = t.evolutions[hud.evolutionId];
     const evoSpec = EVOLUTION_SPECS[hud.evolutionId];
     const needsRepair = hud.hp < hud.maxHp;
     const canRepair = needsRepair && hud.scrap >= BASE_INSTANT_REPAIR_COST && hud.inBaseZone;
@@ -135,89 +133,130 @@ export class HangarModal {
       ),
     );
 
-    // --- Evolution tree ---
-    const evoCards: Node[] = [];
-    const renderEvoCard = (id: EvolutionId): Node => {
-      const spec = EVOLUTION_SPECS[id];
-      const local = t.evolutions[id];
-      const isActive = hud.evolutionId === id;
-      const isUnlocked = canEvolveTo(hud.evolutionId, id);
-      const canAfford = hud.scrap >= spec.cost;
-      const clickable = isUnlocked && canAfford && hud.inBaseZone;
-      const isPastTier = hud.evolutionTier >= spec.tier && !isActive;
-      return el(
-        "div",
-        {
-          class: `ib-evo-card${isActive ? " ib-evo-active" : isUnlocked ? " ib-evo-unlocked" : " ib-evo-locked"}`,
-          dataset: { testid: `evo-card-${id}` },
-        },
-        el(
-          "div",
-          { class: "ib-evo-card-top" },
-          el(
-            "div",
-            { class: "ib-evo-name-row" },
-            el("span", { class: "ib-evo-dot", style: { backgroundColor: spec.accentHex } }),
-            el("span", { class: "ib-evo-name" }, local.name),
-          ),
-          el("span", { class: "ib-evo-tier" }, fmt(t.hangar.tier, spec.tier)),
-          el("p", { class: "ib-evo-summary" }, local.summary),
-          spec.tier === 3
-            ? el(
-                "span",
-                { class: "ib-evo-requires" },
-                `${t.hangar.requires} `,
-                el(
-                  "span",
-                  { class: "ib-evo-requires-names" },
-                  spec.parentIds.map((pid) => EVOLUTION_SPECS[pid].codename).join(" / "),
-                ),
-              )
-            : null,
-        ),
-        el(
-          "div",
-          { class: "ib-evo-card-bottom" },
-          el(
-            "span",
-            { class: "ib-evo-cost" },
-            isActive
-              ? t.hangar.active
-              : isPastTier
-                ? t.hangar.passed
-                : fmt(t.hangar.costScrap, spec.cost),
-          ),
+    // --- Component rows radiating from the tank ---
+    const compRow = (key: UpgradeKey): Node => {
+      const installed = hud.upgrades[key];
+      const nodes: Node[] = [];
+      for (let grade = 1; grade <= 3; grade++) {
+        if (grade > 1) {
+          nodes.push(
+            el("span", {
+              class: `ib-comp-link${installed >= grade - 1 ? " ib-comp-link-on" : ""}`,
+            }),
+          );
+        }
+        const on = installed >= grade;
+        const isNext = installed === grade - 1;
+        const cost = UPGRADE_COSTS[key][grade - 1];
+        const canBuy = isNext && hud.inBaseZone && hud.scrap >= cost;
+        nodes.push(
           el(
             "button",
             {
               type: "button",
-              disabled: clickable ? null : true,
-              class: `ib-evo-btn${isActive ? " ib-evo-btn-active" : clickable ? " ib-evo-btn-go" : ""}`,
-              dataset: { testid: `evo-btn-${id}` },
-              onclick: () => this.callbacks.onEvolve(id),
+              disabled: canBuy ? null : true,
+              class: `ib-comp-node${on ? " ib-comp-node-on" : canBuy ? " ib-comp-node-next" : ""}`,
+              dataset: { testid: `comp-node-${key}-${grade}` },
+              title: on
+                ? t.hangar.components.installed
+                : canBuy
+                  ? fmt(t.hangar.components.install, grade)
+                  : `${fmt(t.hangar.components.grade, grade)} · ${fmt(t.hangar.costScrap, cost)}`,
+              onclick: () => this.callbacks.onBuyComponent(key),
             },
-            isActive ? t.hangar.selected : isUnlocked ? t.hangar.evolve : t.hangar.locked,
+            on ? "✓" : fmt(t.hangar.components.grade, grade),
           ),
-        ),
+        );
+      }
+      return el(
+        "div",
+        { class: "ib-comp-row" },
+        el("span", { class: "ib-comp-name" }, t.upgrades[key].name),
+        el("span", { class: "ib-comp-short" }, t.upgrades[key].short),
+        el("div", { class: "ib-comp-track" }, ...nodes),
       );
     };
-    for (const id of TIER2_EVOLUTIONS) evoCards.push(renderEvoCard(id));
-    const tier2Row = el("div", { class: "ib-evo-row" }, ...evoCards);
-    evoCards.length = 0;
-    for (const id of TIER3_EVOLUTIONS) evoCards.push(renderEvoCard(id));
-    const tier3Row = el("div", { class: "ib-evo-row" }, ...evoCards);
 
-    const evoSection = el(
-      "section",
-      { class: "ib-hangar-section" },
+    const leftCol = el(
+      "div",
+      { class: "ib-dock-col ib-dock-left" },
+      compRow("cannon"),
+      compRow("armor"),
+      compRow("engine"),
+    );
+    const rightCol = el(
+      "div",
+      { class: "ib-dock-col ib-dock-right" },
+      compRow("radar"),
+      compRow("shieldGen"),
+      compRow("dash"),
+      compRow("ammo"),
+    );
+
+    // --- Hull branch: evolution grows as a node under the tank ---
+    const curEvo = EVOLUTION_SPECS[hud.evolutionId];
+    const nextOptions =
+      hud.evolutionTier === 1
+        ? TIER2_EVOLUTIONS
+        : hud.evolutionTier === 2
+          ? TIER3_EVOLUTIONS
+          : [];
+    const hullNodes: Node[] = [
       el(
-        "div",
-        { class: "ib-section-head" },
-        el("h3", { class: "ib-section-title ib-section-amber" }, t.hangar.evoHeading),
-        el("span", { class: "ib-section-current" }, fmt(t.hangar.evoCurrent, currentEvo.name)),
+        "span",
+        { class: "ib-comp-node ib-comp-node-on ib-dock-hull-node" },
+        curEvo.codename,
       ),
-      tier2Row,
-      tier3Row,
+    ];
+    for (const id of nextOptions) {
+      const spec = EVOLUTION_SPECS[id];
+      const unlocked = canEvolveTo(hud.evolutionId, id);
+      const canBuy = unlocked && hud.inBaseZone && hud.scrap >= spec.cost;
+      hullNodes.push(
+        el("span", { class: "ib-comp-link" }),
+        el(
+          "button",
+          {
+            type: "button",
+            disabled: canBuy ? null : true,
+            class: `ib-comp-node${canBuy ? " ib-comp-node-next" : ""}`,
+            dataset: { testid: `evo-node-${id}` },
+            title: unlocked
+              ? `${fmt(t.hangar.costScrap, spec.cost)} · ${t.evolutions[id].name}`
+              : `${t.hangar.requires} ${spec.parentIds.map((pid) => EVOLUTION_SPECS[pid].codename).join(" / ")}`,
+            onclick: () => this.callbacks.onEvolve(id),
+          },
+          spec.codename,
+        ),
+      );
+    }
+    const hullRow = el(
+      "div",
+      { class: "ib-dock-hull" },
+      el("span", { class: "ib-comp-name" }, t.hangar.hull.title),
+      el("span", { class: "ib-comp-short" }, t.evolutions[hud.evolutionId].name),
+      el("div", { class: "ib-comp-track" }, ...hullNodes),
+      el(
+        "span",
+        { class: "ib-dock-hull-label" },
+        nextOptions.length > 0 ? t.hangar.hull.branch : fmt(t.hangar.tier, hud.evolutionTier),
+      ),
+    );
+
+    const previewHost = el("div", { class: "ib-preview-host ib-dock-preview" });
+    const centerCol = el(
+      "div",
+      { class: "ib-dock-center" },
+      previewHost,
+      el("span", { class: "ib-dock-vline" }),
+      hullRow,
+    );
+    const dockStage = el(
+      "section",
+      { class: "ib-hangar-section ib-dock-stage" },
+      leftCol,
+      centerCol,
+      rightCol,
     );
 
     // --- Retrofit column ---
@@ -305,7 +344,6 @@ export class HangarModal {
     );
 
     // --- Camo & doctrine column ---
-    const previewHost = el("div", { class: "ib-preview-host" });
     const paintItems = TANK_PAINT_LIST.map((paintId) => ({
       id: paintId,
       name: t.paints[paintId],
@@ -347,7 +385,6 @@ export class HangarModal {
     const camoColumn = el(
       "div",
       { class: "ib-hangar-col" },
-      previewHost,
       el("h3", { class: "ib-section-title ib-section-slate" }, t.hangar.camoHeading),
       el("div", { class: "ib-option-grid ib-option-grid-3" }, ...paintItems.map((item) => paintButton(item))),
       el("div", { class: "ib-option-grid ib-option-grid-4" }, ...emblemItems.map((item) => emblemButton(item))),
@@ -369,65 +406,10 @@ export class HangarModal {
       el("div", { class: "ib-tactic-grid" }, ...tacticCards),
     );
 
-    const compRows: Node[] = UPGRADE_KEYS.map((key) => {
-      const installed = hud.upgrades[key];
-      const nodes: Node[] = [];
-      for (let grade = 1; grade <= 3; grade++) {
-        if (grade > 1) {
-          nodes.push(
-            el("span", {
-              class: `ib-comp-link${installed >= grade - 1 ? " ib-comp-link-on" : ""}`,
-            }),
-          );
-        }
-        const on = installed >= grade;
-        const isNext = installed === grade - 1;
-        const cost = UPGRADE_COSTS[key][grade - 1];
-        const canBuy = isNext && hud.inBaseZone && hud.scrap >= cost;
-        nodes.push(
-          el(
-            "button",
-            {
-              type: "button",
-              disabled: canBuy ? null : true,
-              class: `ib-comp-node${on ? " ib-comp-node-on" : canBuy ? " ib-comp-node-next" : ""}`,
-              dataset: { testid: `comp-node-${key}-${grade}` },
-              title: on
-                ? t.hangar.components.installed
-                : canBuy
-                  ? fmt(t.hangar.components.install, grade)
-                  : `${fmt(t.hangar.components.grade, grade)} · ${fmt(t.hangar.costScrap, cost)}`,
-              onclick: () => this.callbacks.onBuyComponent(key),
-            },
-            on ? "✓" : fmt(t.hangar.components.grade, grade),
-          ),
-        );
-      }
-      return el(
-        "div",
-        { class: "ib-comp-row" },
-        el("span", { class: "ib-comp-name" }, t.upgrades[key].name),
-        el("span", { class: "ib-comp-short" }, t.upgrades[key].short),
-        el("div", { class: "ib-comp-track" }, ...nodes),
-      );
-    });
-    const compSection = el(
-      "section",
-      { class: "ib-hangar-section" },
-      el(
-        "div",
-        { class: "ib-section-head" },
-        el("h3", { class: "ib-section-title ib-section-amber" }, t.hangar.components.title),
-        el("span", { class: "ib-section-current" }, t.hangar.scrap + ": " + hud.scrap),
-      ),
-      el("div", { class: "ib-comp-grid" }, ...compRows),
-    );
-
     const body = el(
       "div",
       { class: "ib-hangar-body" },
-      evoSection,
-      compSection,
+      dockStage,
       el("div", { class: "ib-hangar-sep" }),
       el("div", { class: "ib-hangar-columns" }, retrofitColumn, camoColumn),
     );

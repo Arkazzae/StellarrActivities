@@ -31,6 +31,16 @@ chamber, a live match card with the roster, faction pick, ready states and
 the host's start. Settings persist in `localStorage` and win over the
 handshake locale on boot; the menu re-renders the moment anything moves.
 
+## The dock is a workshop around your tank
+
+The HQ modal no longer lists trees as cards: the tank turntable sits in the
+centre and everything grows out of it. Component rows radiate left and right
+(cannon, armor, engine · radar, shield, boost, ammo) with connector lines into
+the chassis, and the hull evolves as a branch directly under it — MK-I links
+out to the tier-2 options (STRYKER / SIEGE / AEGIS), which in turn link to
+their tier-3 successors, gated by parentage. Browse, install, evolve: all of
+it with scrap points, all of it visible on the tank you are looking at.
+
 ## HQ components, not virtual levels
 
 Stats are bought as hardware at the dock, not as invisible levels: the HQ

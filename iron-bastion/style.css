@@ -1917,3 +1917,94 @@ body {
 .ib-comp-link-on {
   background: rgba(5, 150, 105, 0.7);
 }
+
+/* ------------------------------------------------------- dock stage --- */
+
+.ib-dock-stage {
+  display: grid;
+  grid-template-columns: 1fr minmax(280px, 340px) 1fr;
+  gap: 28px;
+  align-items: center;
+}
+.ib-dock-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ib-dock-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.ib-dock-preview {
+  width: 100%;
+}
+.ib-dock-preview .ib-preview-canvas {
+  height: 168px;
+}
+.ib-dock-vline {
+  width: 2px;
+  height: 16px;
+  background: rgba(5, 150, 105, 0.55);
+}
+.ib-dock-hull {
+  display: grid;
+  grid-template-columns: 64px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 8px;
+  background: #101622;
+  border: 1px solid rgba(5, 150, 105, 0.5);
+  border-radius: 2px;
+}
+.ib-dock-hull-node {
+  min-width: 64px;
+}
+.ib-dock-hull-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #6ee7b7;
+  white-space: nowrap;
+}
+.ib-dock-left .ib-comp-row {
+  position: relative;
+}
+.ib-dock-left .ib-comp-row::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: -28px;
+  width: 28px;
+  height: 2px;
+  background: rgba(51, 65, 85, 0.9);
+}
+.ib-dock-right .ib-comp-row {
+  position: relative;
+}
+.ib-dock-right .ib-comp-row::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: -28px;
+  width: 28px;
+  height: 2px;
+  background: rgba(51, 65, 85, 0.9);
+}
+
+@media (max-width: 900px) {
+  .ib-dock-stage {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .ib-dock-left .ib-comp-row::after,
+  .ib-dock-right .ib-comp-row::before {
+    display: none;
+  }
+  .ib-dock-center {
+    order: -1;
+  }
+}

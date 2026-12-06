@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+- HQ dock rebuilt around the tank: centre turntable, component rows radiating
+  with connector lines, hull evolution as a branching node chain under the
+  tank; the card-style evolution tree removed.
+
 ## 0.4.0
 
 - Component pivot: dash/armor/shield/etc. are HQ-installable component grades

@@ -139,6 +139,10 @@ export interface UiStrings {
     retrofitCost: string;
     repairFull: string;
     armorFull: string;
+    hull: {
+      title: string;
+      branch: string;
+    };
     components: {
       title: string;
       install: string;
@@ -460,6 +464,10 @@ const PL: UiStrings = {
     retrofitCost: "{0}",
     repairFull: "Pełna Naprawa ({0}/{1}) · {2}",
     armorFull: "Pancerz Pełny ({0}/{1})",
+    hull: {
+      title: "Kadłub",
+      branch: "Następna gałąź",
+    },
     components: {
       title: "Drzewo komponentów",
       install: "Montuj LV{0}",
@@ -742,6 +750,10 @@ const EN: UiStrings = {
     retrofitCost: "{0}",
     repairFull: "Full Repair ({0}/{1}) · {2}",
     armorFull: "Armor Full ({0}/{1})",
+    hull: {
+      title: "Hull",
+      branch: "Next branch",
+    },
     components: {
       title: "Component tree",
       install: "Install LV{0}",
