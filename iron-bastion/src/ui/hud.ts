@@ -52,8 +52,6 @@ export class Hud {
   private readonly callbacks: HudCallbacks;
   private readonly topBar: HTMLElement;
   private readonly bottomBar: HTMLElement;
-  private readonly bannerSlot: HTMLElement;
-  private readonly bannerText: HTMLElement;
   private readonly respawnBanner: HTMLElement;
   private readonly respawnHeading: HTMLElement;
   private readonly respawnMeta: HTMLElement;
@@ -64,15 +62,11 @@ export class Hud {
   private lastSignature = "";
   private lastMuted = false;
   private lastHangarOpen = false;
-  private bannerVisible = false;
 
   constructor(root: HTMLElement, callbacks: HudCallbacks) {
     this.callbacks = callbacks;
     this.root = root;
     this.topBar = el("div", { class: "ib-topbar" });
-    this.bannerSlot = el("div", { class: "ib-banner-slot hidden" });
-    this.bannerText = el("span", { class: "ib-banner-text" });
-    this.bannerSlot.append(this.bannerText);
     this.respawnBanner = el("div", {
       class: "ib-respawn hidden",
       dataset: { testid: "hud-respawn-banner" },
@@ -87,7 +81,7 @@ export class Hud {
     this.sonarLabel = el("span", { class: "ib-meter-label ib-sonar-label" });
 
     this.bottomBar = el("div", { class: "ib-bottombar" });
-    this.root.append(this.topBar, this.bannerSlot, this.respawnBanner, this.bottomBar);
+    this.root.append(this.topBar, this.respawnBanner, this.bottomBar);
   }
 
   /** Force the next sync() to rebuild even if nothing else moved. */
@@ -155,17 +149,6 @@ export class Hud {
       this.lastHangarOpen = hangarOpen;
       this.renderTop(snapshot, muted);
       this.renderBottom(snapshot, hangarOpen);
-    }
-
-    // Banners.
-    const tactical = snapshot.bannerText && snapshot.playerRespawnTimer <= 0 ? snapshot.bannerText : null;
-    if (tactical) {
-      this.bannerText.textContent = tactical;
-      this.bannerSlot.classList.remove("hidden");
-      this.bannerVisible = true;
-    } else if (this.bannerVisible) {
-      this.bannerSlot.classList.add("hidden");
-      this.bannerVisible = false;
     }
 
     const respawning = snapshot.playerRespawnTimer > 0 && snapshot.phase === "playing";

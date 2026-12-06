@@ -173,7 +173,8 @@ body {
 }
 
 .ib-hidden,
-.ib-hidden-hud {
+.ib-hidden-hud,
+.hidden {
   display: none !important;
 }
 
@@ -470,35 +471,6 @@ body {
 }
 
 /* ------------------------------------------------------------- banners --- */
-
-.ib-banner-slot {
-  position: fixed;
-  top: 64px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 10;
-  pointer-events: none;
-  padding: 6px 20px;
-  background: rgba(14, 17, 22, 0.92);
-  border-top: 2px solid rgba(245, 158, 11, 0.8);
-  border-bottom: 2px solid rgba(245, 158, 11, 0.8);
-}
-.ib-banner-text {
-  font-family: var(--ib-display);
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--ib-amber-soft);
-  white-space: nowrap;
-  max-width: calc(100vw - 48px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: block;
-  text-align: center;
-  text-shadow:
-    0 2px 0 rgba(10, 12, 16, 0.92),
-    0 0 8px rgba(10, 12, 16, 0.7);
-}
 
 .ib-respawn {
   position: fixed;
