@@ -120,5 +120,8 @@
   },
   "gif-me-a-break": {
     "build": "dist"
+  },
+  "farm-it": {
+    "build": "dist"
   }
 }

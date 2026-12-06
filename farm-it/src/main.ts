@@ -1,0 +1,159 @@
+// Boot: connect the session, follow the instance's theme and audio, check WebGPU, build the
+// textures, the island models, the renderer, the scene and the panels, wire the controller, and
+// start the farm. Everything lives inside index.html's #workspace.
+
+import './ui/styles.css';
+import { checkSupport } from 'zorzajs';
+import { farmAudio } from './game/sound.ts';
+import { createCampaignFarmState } from './game/farmEngine.ts';
+import { CAMPAIGN_STARTER } from './game/presets.ts';
+import { GameController, type Views } from './app.ts';
+import { createProceduralTextures } from './render/textures.ts';
+import { FarmRenderer } from './render/renderer.ts';
+import { FarmScene } from './render/farmScene.ts';
+import { SpaceIslandAssets } from './render/assets.ts';
+import { connectSession, inStellarr, type RoomState } from './stellarr/sdk.ts';
+import { SharedFarm } from './stellarr/room.ts';
+import { DEFAULT_SETTINGS, Saves } from './stellarr/saves.ts';
+import { createTitleOverlay } from './ui/title.ts';
+import { createGameHud } from './ui/hud.ts';
+import { createCodeEditorPanel } from './ui/editor.ts';
+import { createTechTreePanel } from './ui/techtree.ts';
+import { createPausePanel } from './ui/pause.ts';
+import { createDebugPanel } from './ui/debug.ts';
+import type { EditorInsets, FarmActions, TrialInputs } from './ui/types.ts';
+
+const INITIAL_STATE: RoomState = {
+  phase: 'lobby',
+  worldSize: 3,
+  scripts: {},
+  snapshot: null,
+  purchased: [],
+  droneOwners: {},
+  elapsedSeconds: 0,
+};
+
+function shouldAutostart(): boolean {
+  return new URLSearchParams(window.location.search).get('autostart') === '1';
+}
+
+/** A clear notice replaces the workspace when the game cannot run here. */
+function showNotice(message: string): void {
+  const workspace = document.getElementById('workspace');
+  if (!workspace) return;
+  workspace.replaceChildren();
+  const notice = document.createElement('div');
+  notice.className = 'farm-notice';
+  notice.setAttribute('role', 'alert');
+  notice.textContent = message;
+  workspace.appendChild(notice);
+}
+
+async function boot(): Promise<void> {
+  const workspace = document.getElementById('workspace') as HTMLElement | null;
+  const mount = document.getElementById('farm-canvas') as HTMLElement | null;
+  if (!workspace || !mount) throw new Error('The workspace markup is missing.');
+
+  // 1. The session: a real room inside Stellarr, a solo stand-in anywhere else.
+  const sess = await connectSession(INITIAL_STATE);
+  const voice = sess.context.launchMode === 'voice';
+
+  // 2. Theme, device and game audio follow the instance.
+  sess.theme.subscribe(({ mode, colors }) => {
+    const root = document.documentElement;
+    root.dataset.theme = mode;
+    for (const [key, hex] of Object.entries(colors)) {
+      root.style.setProperty(`--stellarr-${key}`, hex);
+    }
+  });
+  sess.device.subscribe(device => {
+    document.documentElement.dataset.device = device;
+  });
+  sess.media.volume.subscribe(volume => farmAudio.setVolume(volume));
+
+  // 3. WebGPU or a clear notice.
+  const support = await checkSupport({ powerPreference: 'high-performance' });
+  if (!support.supported) {
+    showNotice(support.message ? `Farm it! needs WebGPU. ${support.message}` : 'Farm it! needs WebGPU, which this browser does not offer.');
+    return;
+  }
+
+  // 4. Textures, island models and the renderer.
+  const textures = createProceduralTextures();
+  await textures.ready;
+  const canvas = document.createElement('canvas');
+  mount.appendChild(canvas);
+  const assets = new SpaceIslandAssets();
+  const renderer = await FarmRenderer.create(canvas, 3, textures.canvases, assets, error => {
+    console.error('Farm It could not run the Zorza renderer.', error);
+    showNotice('Farm it! could not start its WebGPU renderer.');
+  });
+
+  // 5. Panels, wired through an actions bridge the controller fills in a moment later.
+  const box: { controller: GameController | null } = { controller: null };
+  // The editor reports its geometry the moment it is created, before the controller exists.
+  const pendingInsets: EditorInsets[] = [];
+  const fallbackFarm = createCampaignFarmState();
+  const trialInputs = (): TrialInputs => box.controller?.trialInputs() ?? {
+    farm: fallbackFarm,
+    playerCode: CAMPAIGN_STARTER.code,
+    unlockedEntities: fallbackFarm.unlockedEntities,
+  };
+  const actions = new Proxy({} as FarmActions, {
+    get(_target, prop) {
+      const controller = box.controller;
+      if (!controller) throw new Error('The controller is not ready yet.');
+      const value = Reflect.get(controller, prop);
+      return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(controller) : value;
+    },
+  });
+  const views: Views = {
+    title: createTitleOverlay(workspace, actions),
+    hud: createGameHud(workspace, actions),
+    editor: createCodeEditorPanel(workspace, actions, {
+      getTrialInputs: trialInputs,
+      insetsChanged: insets => {
+        if (box.controller) box.controller.handleEditorInsets(insets);
+        else pendingInsets.push(insets);
+      },
+    }),
+    techTree: createTechTreePanel(workspace, actions),
+    pause: createPausePanel(workspace, actions),
+    debug: createDebugPanel(workspace, actions),
+  };
+
+  // 6. Controller, shared room and scene.
+  const saves = new Saves(inStellarr() ? sess : null);
+  const controller = new GameController({
+    workspace,
+    views,
+    saves,
+    voice,
+    settings: DEFAULT_SETTINGS,
+    autostart: shouldAutostart(),
+  });
+  box.controller = controller;
+  if (voice) {
+    controller.attachRoom(new SharedFarm(sess, {
+      phase: (phase, worldSize) => controller.onRoomPhase(phase, worldSize),
+    }));
+  }
+  const scene = new FarmScene(mount, renderer, controller.currentFarm(), dt => controller.tick(dt));
+  controller.bindScene(scene);
+  for (const insets of pendingInsets) controller.handleEditorInsets(insets);
+  controller.applySave(await saves.load());
+
+  // 7. The browser waits for a gesture before audio may start.
+  const unlock = (): void => {
+    farmAudio.unlock();
+    window.removeEventListener('pointerdown', unlock);
+    window.removeEventListener('keydown', unlock);
+  };
+  window.addEventListener('pointerdown', unlock);
+  window.addEventListener('keydown', unlock);
+}
+
+boot().catch((error: unknown) => {
+  console.error('Farm It could not start.', error);
+  showNotice('Farm it! could not start.');
+});

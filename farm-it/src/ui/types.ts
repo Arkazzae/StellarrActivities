@@ -1,0 +1,234 @@
+import type {
+  Direction,
+  EntityType,
+  FarmMode,
+  FarmState,
+  GameScreenState,
+  HatType,
+  Inventory,
+  ItemType,
+  UpgradeId,
+} from '../game/types.ts';
+import type { WateringBlock } from '../game/farmEngine.ts';
+
+/**
+ * Kontrakt warstwy UI (vanilla TS DOM). Panel sam nasłuchuje zdarzeń DOM i woła actions.
+ * Pola oznaczone "pomocnicze" to doprecyzowanie ustalonego kontraktu, bez którego port
+ * GameHud / TechTreeModal / DebugToolsPanel / PauseModal nie oddałby oryginału 1:1.
+ */
+export interface FarmActions {
+  startCampaign(): void;
+  startShowcase(): void;
+  resume(): void;
+  resetClassic3x3(): void;
+  runScript(): void; // uruchamia bieżący kod z edytora
+  stopScript(): void;
+  stepScript(): void;
+  setCode(code: string): void;
+  loadPreset(presetId: string): void; // controller: stop skryptu + ustaw kod szablonu
+  insertSnippet(text: string): void; // controller: dopisuje snippet z odstępami (jak oryginał)
+  purchaseUpgrade(id: UpgradeId): void;
+  unlockSandbox(): void;
+  setGridSize(size: number): void;
+  seedShowcase(): void;
+  setTimeScale(scale: number): void;
+  cycleTimeScale(): void;
+  setMaxDrones(n: number): void;
+  launchSwarm(): void; // controller: liczy limit sam (oryginał: max(maxDrones, 8))
+  changeHat(hat: HatType): void;
+  doFlip(): void;
+  manualMove(dir: Direction): void;
+  manualHarvest(): void;
+  manualTill(): void;
+  manualPlant(entity: EntityType): void;
+  manualWater(): void;
+  toggleTurbo(): void;
+  toggleFollowDrone(): void;
+  toggleMute(): void;
+  toggleTitleOrbit(): void;
+  setDebugOpen(open: boolean): void;
+  setTechTreeOpen(open: boolean): void;
+  setEditorOpen(open: boolean): void;
+  setManualPlantEntity(entity: EntityType | null): void;
+  toggleDock(): void;
+  // --- Pola pomocnicze (doprecyzowanie kontraktu dla portu 1:1) ---
+  pause(): void; // przycisk "Pauza (Esc)" w HUD
+  resetCamera(): void; // przycisk "Wyśrodkuj kamerę" w HUD
+  goToTitle(): void; // "Ekran Główny" w PauzaModal
+  growAll(): void; // debug: Wzrost 100%
+  waterAll(): void; // debug: Podlej 100%
+  tillAll(): void; // debug: Zaoraj pole
+  clearField(): void; // debug: Wyczyść
+  fillEntity(entity: EntityType): void; // debug: Wypełnij
+  grantResources(): void; // debug: +1000 zasobów
+}
+
+export interface HudSnapshot {
+  screenState: GameScreenState;
+  mode: 'campaign' | 'sandbox';
+  inventory: Inventory;
+  gained: Partial<Record<ItemType, number>>; // od ostatniej synchronizacji (pulse)
+  objective: { id: UpgradeId; name: string; affordable: boolean } | null; // następny cel kampanii
+  cropHint: string | null;
+  dronePos: { x: number; y: number };
+  water: { current: number; capacity: number };
+  power: number;
+  elapsedSeconds: number;
+  totalHarvested: number;
+  mergedPumpkinHarvests: number;
+  wiltedPumpkins: number;
+  renderStats: { fps: number; calls: number; triangles: number };
+  timeScale: number;
+  turboEnabled: boolean;
+  followDrone: boolean;
+  muted: boolean;
+  drones: number;
+  maxDrones: number;
+  // --- Pola pomocnicze (controller uzupełnia) ---
+  unlockedEntities: Record<EntityType, boolean>; // ukrywanie zasobów + bramki Orki/Turbo/Sadź
+  affordableUpgrades: number; // licznik przy badge "Ulepszenia" (canAffordUpgrade per UPGRADES)
+  manualPlantEntity: EntityType; // wybrana uprawa w CropPicker
+  dockCollapsed: boolean;
+  editorOpen: boolean;
+  debugOpen: boolean;
+  tileMoisture: number; // 0..1 wilgotność pola pod dronem (title zasobu Woda / Podlej)
+  waterRegenAccum: number; // akumulacja regeneracji wody (text "następna porcja za N s")
+  waterRegenRate: number; // porcje na sekundę
+  // --- Rozszerzenia integracyjne (controller uzupełnia; hud.ts używa) ---
+  fieldTask: string | null; // zadanie polowe następnego celu (getUpgradeFieldTask, np. bramka expand_10)
+  wateringBlock: WateringBlock | null; // blokada "Podlej" (locked/empty/wet/null) + waterTitle
+  voice: boolean; // tryb kanału głosowego: debug/turbo/sandbox schowane, akcje przez komendy
+}
+
+export interface EditorSnapshot {
+  code: string;
+  isRunning: boolean;
+  activeLine: number | null;
+  errorText: string | null;
+  logs: string[]; // ostatnie 15
+  status: 'ready' | 'running' | 'error';
+}
+
+export interface TechTreeSnapshot {
+  purchased: Record<string, boolean>;
+  inventory: Inventory;
+  unlockedEntities: Record<EntityType, boolean>;
+  campaignNext: UpgradeId | null;
+  mode: 'campaign' | 'sandbox';
+  worldSize: number;
+  // --- Pola pomocnicze (controller uzupełnia) ---
+  mergedPumpkinHarvests: number; // bramka zadania polowego dla expand_10 (getUpgradeFieldTask)
+  waterCapacity: number; // pasek zasobów: Woda x/y vs "Zablokowana"
+}
+
+export interface DebugSnapshot {
+  worldSize: number;
+  speedLevel: number;
+  turboEnabled: boolean;
+  turboActions: number;
+  maxDrones: number;
+  drones: number;
+  timeScale: number;
+  waterCapacity: number;
+  waterRegenRate: number;
+  inventory: Inventory;
+  // --- Pola pomocnicze (controller uzupełnia) ---
+  renderStats: { fps: number; calls: number; triangles: number }; // telemetria FPS/calls/trójkąty
+  activeLine: number | null; // telemetria "Linia"
+  droneHat: HatType; // podświetlenie aktywnego kapelusza
+}
+
+export interface TitleSnapshot {
+  session: { mode: FarmMode; worldSize: number } | null; // bieżąca rozgrywka w tej karcie
+  muted: boolean;
+  titleOrbit: boolean;
+}
+
+export interface PauseSnapshot {
+  totalHarvested: number;
+  worldSize: number;
+  elapsedSeconds: number;
+  mode: FarmMode; // "Nowa Farma" restartuje w trybie bieżącej sesji
+}
+
+export interface TrialInputs {
+  farm: FarmState; // structuredClone od controllera
+  playerCode: string;
+  unlockedEntities: Record<EntityType, boolean>;
+}
+
+export interface EditorInsets {
+  right: number;
+  bottom: number;
+  maximized: boolean;
+}
+
+export interface EditorPanelOptions {
+  getTrialInputs(): TrialInputs; // świeży structuredClone farmy dla zakładki "Próba"
+  insetsChanged(insets: EditorInsets): void; // controller: --editor-right/--editor-bottom + dataset.editorMaximized
+}
+
+export interface ScriptTrialPanelOptions {
+  getTrialInputs(): TrialInputs;
+}
+
+export interface CropPickerState {
+  selected: EntityType;
+  unlocked: Record<EntityType, boolean>;
+  inventory: Inventory;
+}
+
+// --- Widoki paneli: fabryka createX(root, actions, ...) -> render(snapshot) + dispose() ---
+// Każdy view eksponuje też swój root (controller przełącza widoczność per screen state).
+
+export interface TitleView {
+  readonly root: HTMLElement;
+  render(snapshot: TitleSnapshot): void;
+  dispose(): void;
+}
+
+export interface GameHudView {
+  readonly root: HTMLElement;
+  render(snapshot: HudSnapshot): void;
+  dispose(): void;
+  /** Warstwa na animowane pickups — controller dokleja własne <img> (oryginał: motion.div). */
+  readonly pickupLayer: HTMLElement;
+}
+
+export interface EditorView {
+  readonly root: HTMLElement;
+  render(snapshot: EditorSnapshot): void;
+  dispose(): void;
+}
+
+export interface TechTreeView {
+  readonly root: HTMLElement;
+  render(snapshot: TechTreeSnapshot): void;
+  dispose(): void;
+}
+
+export interface ScriptTrialView {
+  readonly root: HTMLElement;
+  render(): void; // odczytuje świeże TrialInputs (kod, odblokowania) i odświeża panel
+  dispose(): void;
+}
+
+export interface PauseView {
+  readonly root: HTMLElement;
+  render(snapshot: PauseSnapshot): void;
+  dispose(): void;
+}
+
+export interface DebugView {
+  readonly root: HTMLElement;
+  render(snapshot: DebugSnapshot): void;
+  dispose(): void;
+}
+
+export interface CropPickerView {
+  readonly root: HTMLElement;
+  render(): void; // odświeża etykietę/koszty bieżącej uprawy
+  dispose(): void;
+  /** Element kontrolki .farm-hud__plant (wstawiony do docka przez HUD). */
+  readonly element: HTMLElement;
+}

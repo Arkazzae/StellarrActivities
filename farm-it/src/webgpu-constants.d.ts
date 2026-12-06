@@ -1,0 +1,7 @@
+// lib.dom types the WebGPU interfaces but not their constant namespaces; Zorza's sources use them as globals.
+// Same declarations as zorza.js tools/typecheck.ts. Ambient: applies to every file under src/.
+declare var GPUBufferUsage: { readonly MAP_READ: number; readonly MAP_WRITE: number; readonly COPY_SRC: number; readonly COPY_DST: number; readonly INDEX: number; readonly VERTEX: number; readonly UNIFORM: number; readonly STORAGE: number; readonly INDIRECT: number; readonly QUERY_RESOLVE: number };
+declare var GPUTextureUsage: { readonly COPY_SRC: number; readonly COPY_DST: number; readonly TEXTURE_BINDING: number; readonly STORAGE_BINDING: number; readonly RENDER_ATTACHMENT: number; readonly TRANSIENT_ATTACHMENT: number };
+declare var GPUShaderStage: { readonly VERTEX: number; readonly FRAGMENT: number; readonly COMPUTE: number };
+declare var GPUMapMode: { readonly READ: number; readonly WRITE: number };
+declare var GPUColorWrite: { readonly RED: number; readonly GREEN: number; readonly BLUE: number; readonly ALPHA: number; readonly ALL: number };

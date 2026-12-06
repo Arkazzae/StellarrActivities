@@ -1,0 +1,47 @@
+# Farm it!
+
+3D gra programistyczna o automatyzacji farmy. Drony sterujesz skryptami w stylu Pythona: zbierają siano z trawy, drewno z krzewów, marchew, dynie (połączone grządki zbierają się razem i więdnią w suszy), słoneczniki dają Moc, kaktusy rosną miarą. Za zasoby odblokowujesz technologie — tempo drona, nowe uprawy, orkę, kondensator wody, czapki i turbo — a pole rośnie od 3×3 aż do 30×30 na pływającej wyspie, której model zmienia się z rozmiarem farmy.
+
+Scena renderuje wyłącznie przez [Zorza.js](https://github.com/Arkazzae/zorza.js) na WebGPU: proceduralne uprawy, chmury i mgła z tych samych proceduralnych gęstości, gwiazdy ze geometrii, drony z animacjami obrotu, przechyłu i akrobacji. Interfejs jest w czystym JavaScript, a gra łączy się ze Stellarr SDK.
+
+## Tryby
+
+| Tryb | Reguły |
+| --- | --- |
+| Kampania (solo) | Start na 3×3 z pustym ekwipunkiem i jednym dronem. Podświetlony cel pokazuje następne odblokowanie i jego koszty; `expand_10` czeka na pierwszą połączoną dynię. Postęp zapisuje się na twoim koncie (Stellarr) albo w przeglądarce. |
+| Showcase (solo) | Stok 10×10 z wszystkimi gatunkami i narzędziami debugowania: rozmiary pola, limit dronów, roje, wzrost 100%, podlewanie, orka, wypełnianie, +1000 zasobów. |
+| Kanał głosowy | Wspólna farma na kanale: host prowadzi symulację, każdy gracz ma krzesło, swojego drona i swój skrypt (cztery krzesła; nadlicybowi gracze oglądają farmę). Ekwipunek i drzewo technologii są wspólne, akcje (ruch, zbiór, orka, siew, podlewanie) idą jako komendy zweryfikowane przez hosta. Snapshoty farmy lecą strumieniem ~10 Hz; zmiana hosta wznawia farmę z lustra w stanie pokoju. |
+| Próba | Zakładka edytora porównuje twój skrypt ze wzorcem na kopiach bieżącej farmy przez 60 sekund gry: netto zasobów, zużyta woda, zwiędłe rośliny, połączone zbiory. Wzorce dobierają się do odblokowań (marchew, dynia). |
+
+## Sterowanie i efekty
+
+- Przeciąganie obraca kamerę, kółko przybliża; przyciski HUD przełączają śledzenie drona, wyśrodkowanie, prędkość symulacji (1×/2×/4×), dźwięk i pauzę.
+- Skróty: `Esc` pauza (albo zamknięcie drzewa technologii), `P` pauza, `M` dźwięk, `E` edytor, `D` narzędzia debug (tylko sandbox), `U` ulepszenia, `H` dok. W edytorze `Ctrl/Cmd+Enter` uruchamia skrypt, `Tab`/`Shift+Tab` wcięcia z auto-indentem po `:`.
+- Zbiory wysyłają ikonę zasobu od uprawy do licznika w HUD; zbieranie, sadzenie, orka, podlewanie, turbo, flip i ulepszenia mają proceduralne dźwięki Web Audio (zero plików sample), a głośność steruje suwak **Game audio** w Stellarrze.
+- Przy `prefers-reduced-motion` animacje pickupów i auto-orbit tytułu wygaszają.
+
+## Uruchomienie
+
+Z katalogu głównego repozytorium uruchom symulator Stellarra (Node.js 24+):
+
+```sh
+pnpm --dir farm-it build
+node scripts/stellarr.mjs dev --dir farm-it/dist --mode personal
+node scripts/stellarr.mjs dev --dir farm-it/dist --mode voice
+```
+
+Do gry bez Stellarra wystarczy serwer statyczny na `farm-it/dist`. `?autostart=1` otwiera showcase 10×10 od startu.
+
+Walidacja i testy:
+
+```sh
+pnpm --dir farm-it check   # testy + build + stellarr validate
+node --test farm-it/src/game/*.test.ts farm-it/src/stellarr/*.test.ts
+```
+
+## Renderer, czcionki i licencje
+
+- Renderer: Zorza.js 0.4.0 (WebGPU, zero zależności). Bez WebGPU gra pokazuje czytelny komunikat zamiast sceny.
+- Geometria proceduralna (uprawy, wyspa, płot) buduje na własnym porcie podzbioru three.js r187 — bit-identycznym z oryginałem, strzeżonym testami regresyjnymi bez importu three. [Licencja portu geometrii](src/geometry/LICENSE-three.txt) (three.js MIT) · [earcut](src/geometry/earcut.ts) (mapbox/earcut v3.0.2 ISC).
+- Modele wysp i gruzu: 12 plików GLB, dekodowanych własnym minireaderem GLB (zero zależności).
+- Czcionki: Bricolage Grotesque, JetBrains Mono, Plus Jakarta Sans (variable, latin). [OFL Bricolage](src/assets/fonts/OFL-bricolagegrotesque.txt) · [OFL JetBrains Mono](src/assets/fonts/OFL-jetbrainsmono.txt) · [OFL Plus Jakarta Sans](src/assets/fonts/OFL-plusjakartasans.txt).

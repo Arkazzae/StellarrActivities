@@ -128,6 +128,16 @@ A phosphor-green CRT typing game built with bitmap `IBM VGA` and `IBM BIOS` font
 
 ---
 
+## [Farm it!](farm-it/)
+
+A 3D programming game about automating a farm with code-driven drones. Write Python-style scripts that move, harvest, till, plant and water across a floating island that grows from 3×3 to 30×30, unlock technologies with your harvest, and compare your code against a reference script in a timed trial.
+
+- **The whole scene renders on Zorza.js over WebGPU:** procedural crops, clouds and mist, geometry-built stars and sky, drone tilt, flips and spinning rotors, and eight island models that change with the field size.
+- **Campaign and showcase solo:** one drone and a starter script on a 3×3 field, or a stocked 10×10 megafarm with debug tools; campaign progress saves to your Stellarr account.
+- **Shared farm in a voice channel:** every seat gets its own drone and script, the tech tree and inventory are shared, the host runs the simulation and streams compact snapshots at ~10 Hz, and a host change resumes the farm from the room state.
+
+---
+
 ## Add an activity to Stellarr
 
 1. Open **Cockpit → Activities** on your Stellarr instance and paste `https://github.com/Arkazzae/StellarrActivities`.
