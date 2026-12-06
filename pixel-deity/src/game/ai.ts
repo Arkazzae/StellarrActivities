@@ -1,5 +1,5 @@
-import { stepVillagerGathering } from './economy';
-import { stepUnitBoarding } from './maritime';
+import { stepVillagerGathering } from './economy.ts';
+import { stepUnitBoarding } from './maritime.ts';
 import {
   SpatialUnitGrid,
   areSameLandmass,
@@ -10,16 +10,16 @@ import {
   hasSolidBarrierBetween,
   pickSafeEscapeTarget,
   stepUnitLocomotion,
-} from './pathfinding';
+} from './pathfinding.ts';
 import {
   CHILD_ADULT_AGE,
   markUnitLineageDeath,
-} from './genetics';
+} from './genetics.ts';
 import {
   isLivestockKind,
   stepCitizenNeedsAndSocial,
   stepDomesticatedLivestock,
-} from './society';
+} from './society.ts';
 import type {
   Building,
   CreatureKind,
@@ -27,9 +27,9 @@ import type {
   RaceType,
   Unit,
   WorldState,
-} from './types';
-import type { SoundCue } from './simulation';
-import { isWalkableLand, isWaterTile, type Rng } from './worldGen';
+} from './types.ts';
+import type { SoundCue } from './simulation.ts';
+import { isWalkableLand, isWaterTile, type Rng } from './worldGen.ts';
 
 export interface AiHooks {
   damageUnit: (

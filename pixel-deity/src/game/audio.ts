@@ -1,4 +1,4 @@
-import type { SoundCue } from './simulation';
+import type { SoundCue } from './simulation.ts';
 
 class SoundEngine {
   private ctx: AudioContext | null = null;

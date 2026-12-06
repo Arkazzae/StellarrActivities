@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { test } from 'vitest';
-import { applyPower, createHudSnapshot, createKingdom, seedStarterCivilizations } from './simulation';
+import test from 'node:test';
+import { applyPower, createHudSnapshot, createKingdom, seedStarterCivilizations } from './simulation.ts';
 import {
   TECH_MAP,
   computeKingdomEra,
@@ -12,8 +12,8 @@ import {
   isBuildingUnlocked,
   setKingdomPriorityTech,
   stepKingdomResearch,
-} from './tech';
-import { createRng, generateWorld } from './worldGen';
+} from './tech.ts';
+import { createRng, generateWorld } from './worldGen.ts';
 
 test('fresh kingdom starts in Era I with strict building and gear tech gates', () => {
   const world = generateWorld('continent', 501, 64, 48);

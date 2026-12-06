@@ -1,9 +1,9 @@
-import { recordTradeDiplomacy } from './diplomacy';
-import { depositToKingdomPool } from './economy';
-import { areSameLandmass, findTilePath } from './pathfinding';
-import { ROAD_DIRT, setRoadTile } from './roads';
-import type { Caravan, City, Kingdom, ResourceType, WorldState } from './types';
-import { createRng, isWalkableLand, type Rng } from './worldGen';
+import { recordTradeDiplomacy } from './diplomacy.ts';
+import { depositToKingdomPool } from './economy.ts';
+import { areSameLandmass, findTilePath } from './pathfinding.ts';
+import { ROAD_DIRT, setRoadTile } from './roads.ts';
+import type { Caravan, City, Kingdom, ResourceType, WorldState } from './types.ts';
+import { createRng, isWalkableLand, type Rng } from './worldGen.ts';
 
 export interface TradeHooks {
   emitParticle?: (

@@ -1,5 +1,5 @@
-import type { City, Kingdom, WorldState } from './types';
-import { createRng, isWalkableLand, isWaterTile, type Rng } from './worldGen';
+import type { City, Kingdom, WorldState } from './types.ts';
+import { createRng, isWalkableLand, isWaterTile, type Rng } from './worldGen.ts';
 
 const borderAccumMap = new WeakMap<WorldState, number>();
 const borderRngMap = new WeakMap<WorldState, Rng>();

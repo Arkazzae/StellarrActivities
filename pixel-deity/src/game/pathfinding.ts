@@ -1,7 +1,7 @@
-import { getRoadSpeedMultiplier, getTileRoadLevel, recordFootTraffic } from './roads';
-import type { PathPoint, TileData, Unit, WorldState } from './types';
-import { getWeatherProfile } from './weather';
-import { isWalkableLand, isWaterTile, type Rng } from './worldGen';
+import { getRoadSpeedMultiplier, getTileRoadLevel, recordFootTraffic } from './roads.ts';
+import type { PathPoint, TileData, Unit, WorldState } from './types.ts';
+import { getWeatherProfile } from './weather.ts';
+import { isWalkableLand, isWaterTile, type Rng } from './worldGen.ts';
 
 export type NavDomain = 'land' | 'water' | 'amphibious';
 

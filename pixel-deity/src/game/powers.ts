@@ -1,4 +1,4 @@
-import type { BrushSize, PowerId, RaceType, TabId, TraitId } from './types';
+import type { BrushSize, PowerId, RaceType, TabId, TraitId } from './types.ts';
 
 export interface TabDefinition {
   id: TabId;

@@ -5,12 +5,12 @@ import type {
   Kingdom,
   Unit,
   WorldState,
-} from './types';
-import { depositToKingdomPool } from './economy';
-import { recordTradeDiplomacy } from './diplomacy';
-import { clearUnitPath, findTilePath, hasClearDirectLine } from './pathfinding';
-import { getWeatherProfile } from './weather';
-import { isWalkableLand, isWaterTile, type Rng } from './worldGen';
+} from './types.ts';
+import { depositToKingdomPool } from './economy.ts';
+import { recordTradeDiplomacy } from './diplomacy.ts';
+import { clearUnitPath, findTilePath, hasClearDirectLine } from './pathfinding.ts';
+import { getWeatherProfile } from './weather.ts';
+import { isWalkableLand, isWaterTile, type Rng } from './worldGen.ts';
 
 export const SHIP_COSTS: Record<BoatKind, { wood: number; stone: number; gold: number }> = {
   fishing: { wood: 14, stone: 0, gold: 4 },

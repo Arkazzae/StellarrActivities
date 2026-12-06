@@ -1,4 +1,4 @@
-import { test } from 'vitest';
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   compareDepthItems,
@@ -9,7 +9,7 @@ import {
   getFloraSortY,
   getUnitSortY,
   type DepthSortable,
-} from './depthSort';
+} from './depthSort.ts';
 
 interface NamedItem extends DepthSortable {
   name: string;

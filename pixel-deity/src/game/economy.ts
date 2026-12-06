@@ -6,13 +6,13 @@ import type {
   TileData,
   Unit,
   WorldState,
-} from './types';
-import { isTreeFlora } from './ecosystem';
-import { getWeatherProfile } from './weather';
-import { connectBuildingToRoadNetwork, connectKingdomRoadNetwork } from './roads';
-import { getMaxGearTier, hasTech, isBuildingUnlocked } from './tech';
-import { getLandmassId } from './pathfinding';
-import { isWalkableLand, isWaterTile, type Rng } from './worldGen';
+} from './types.ts';
+import { isTreeFlora } from './ecosystem.ts';
+import { getWeatherProfile } from './weather.ts';
+import { connectBuildingToRoadNetwork, connectKingdomRoadNetwork } from './roads.ts';
+import { getMaxGearTier, hasTech, isBuildingUnlocked } from './tech.ts';
+import { getLandmassId } from './pathfinding.ts';
+import { isWalkableLand, isWaterTile, type Rng } from './worldGen.ts';
 
 export interface ResourceCost {
   wood: number;

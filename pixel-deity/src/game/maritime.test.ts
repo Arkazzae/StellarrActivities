@@ -1,17 +1,17 @@
-import { test } from 'vitest';
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { Building } from './types';
-import { createRng, generateWorld } from './worldGen';
-import { createKingdom, damageUnit, spawnUnit, stepWorld } from './simulation';
+import type { Building } from './types.ts';
+import { createRng, generateWorld } from './worldGen.ts';
+import { createKingdom, damageUnit, spawnUnit, stepWorld } from './simulation.ts';
 import {
   FORGE_GEAR_COST,
   forgeEquipmentAtArmory,
   stepVillagerGathering,
-} from './economy';
+} from './economy.ts';
 import {
   spawnShipFromPort,
   stepMaritimeFleet,
-} from './maritime';
+} from './maritime.ts';
 
 function makeTwoIslandSeaWorld() {
   const world = generateWorld('archipelago', 505, 64, 40);

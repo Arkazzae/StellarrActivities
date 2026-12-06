@@ -1,4 +1,4 @@
-import { describe, it } from 'vitest';
+import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   SpatialUnitGrid,
@@ -6,10 +6,10 @@ import {
   hasClearDirectLine,
   hasSolidBarrierBetween,
   stepUnitLocomotion,
-} from './pathfinding';
-import { createKingdom, spawnUnit, stepWorld } from './simulation';
-import type { WorldState } from './types';
-import { createRng, generateWorld } from './worldGen';
+} from './pathfinding.ts';
+import { createKingdom, spawnUnit, stepWorld } from './simulation.ts';
+import type { WorldState } from './types.ts';
+import { createRng, generateWorld } from './worldGen.ts';
 
 function makeFlatGrassWorld(width = 64, height = 64, seed = 4242): WorldState {
   const world = generateWorld('archipelago', seed, width, height);

@@ -1,5 +1,5 @@
-import type { GlobalWeatherState, WeatherType, WorldState } from './types';
-import { createRng, isWaterTile, type Rng } from './worldGen';
+import type { GlobalWeatherState, WeatherType, WorldState } from './types.ts';
+import { createRng, isWaterTile, type Rng } from './worldGen.ts';
 
 export interface WeatherProfile {
   state: WeatherType;

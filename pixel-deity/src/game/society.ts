@@ -5,17 +5,17 @@ import type {
   Kingdom,
   Unit,
   WorldState,
-} from './types';
-import { depositToKingdomPool } from './economy';
+} from './types.ts';
+import { depositToKingdomPool } from './economy.ts';
 import {
   CHILD_ADULT_AGE,
   adjustRelationship,
   bondPartners,
   canUnitsBondAsPartners,
   computeGenomeModifiers,
-} from './genetics';
-import { getLandmassId, hasSolidBarrierBetween } from './pathfinding';
-import { isWalkableLand, type Rng } from './worldGen';
+} from './genetics.ts';
+import { getLandmassId, hasSolidBarrierBetween } from './pathfinding.ts';
+import { isWalkableLand, type Rng } from './worldGen.ts';
 
 export const MAX_ANIMALS_PER_PASTURE = 3;
 

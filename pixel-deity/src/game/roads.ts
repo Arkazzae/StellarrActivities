@@ -1,6 +1,6 @@
-import type { Building, Kingdom, TileData, WorldState } from './types';
-import { isTreeFlora } from './ecosystem';
-import { isWalkableLand } from './worldGen';
+import type { Building, Kingdom, TileData, WorldState } from './types.ts';
+import { isTreeFlora } from './ecosystem.ts';
+import { isWalkableLand } from './worldGen.ts';
 
 export const ROAD_DIRT = 1;
 export const ROAD_COBBLE = 2;

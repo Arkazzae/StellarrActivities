@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'vitest';
+import test from 'node:test';
 import {
   areKingdomsAllied,
   declareWar,
@@ -15,7 +15,7 @@ import {
   recordTradeDiplomacy,
   recordWarCasualty,
   triggerCityRebellion,
-} from './diplomacy';
+} from './diplomacy.ts';
 import {
   applyPower,
   claimTerritory,
@@ -23,8 +23,8 @@ import {
   createKingdom,
   pushWorldEvent,
   spawnUnit,
-} from './simulation';
-import { createRng, generateWorld } from './worldGen';
+} from './simulation.ts';
+import { createRng, generateWorld } from './worldGen.ts';
 
 function makeFlatGrassWorld(width = 72, height = 56, seed = 42) {
   const world = generateWorld('continent', seed, width, height);
