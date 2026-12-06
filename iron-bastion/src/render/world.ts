@@ -68,6 +68,8 @@ const FOG_COLOR = linearRgb("#070a11");
 const FOG_DOT = linearRgb("#1e293b", 0.3);
 const SHADOW = linearRgb("#000000");
 const BACKGROUND = linearRgb("#07090d");
+const WATER_EDGE = linearRgb("#040c14", 0.45);
+const BRICK_LIP = linearRgb("#ffe0c2", 0.14);
 
 function withAlpha(base: LinearRgba, alpha: number): LinearRgba {
   return { r: base.r, g: base.g, b: base.b, a: base.a * alpha };
@@ -242,6 +244,9 @@ export class ZorzaWorld {
         const y = r * TILE_SIZE + TILE_SIZE / 2;
         if (cell.type === TileType.Water) {
           this.sprite(waterFrame, LAYER.ground, x, y);
+          // Waterline shade along the top and left edges, as the old pass.
+          this.quad(LAYER.ground, WATER_EDGE, x, r * TILE_SIZE + 0.5, TILE_SIZE, 1);
+          this.quad(LAYER.ground, WATER_EDGE, c * TILE_SIZE + 0.5, y, 1, TILE_SIZE);
         } else if (cell.type === TileType.Road) {
           const isCenterRow = r === 5 || r === 13 || r === 21 || r === 28 || r === 36;
           const isCenterCol = c === 5 || c === 17 || c === 28 || c === 38 || c === 50;
@@ -273,6 +278,8 @@ export class ZorzaWorld {
         if (cell.type === TileType.Brick) {
           this.quad(LAYER.wall, withAlpha(SHADOW, 0.42), x + 9, y + 10, TILE_SIZE, TILE_SIZE);
           this.sprite(cell.hp < cell.maxHp ? "brickDamaged" : "brick", LAYER.wall, x + 8, y + 8);
+          // Sunlit lip along the top edge of every brick course.
+          this.quad(LAYER.wall, BRICK_LIP, x + 8, y + 0.5, TILE_SIZE, 1);
         } else if (cell.type === TileType.Steel) {
           this.quad(LAYER.wall, withAlpha(SHADOW, 0.48), x + 9, y + 10, TILE_SIZE, TILE_SIZE);
           this.sprite("steel", LAYER.wall, x + 8, y + 8);
