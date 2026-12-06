@@ -81,6 +81,28 @@ scale with proportionally mapped thresholds.
 
 ## Fixed during this pass
 
+- The Newtonian field crushes matter — TPT's gravtot path: the source checks,
+  per element with a HighPressureTransition, whether the field's magnitude
+  (gravtot = |forceX| + |forceY|) beats a quarter of the pressure threshold
+  and crushes the cell if it does — an alternative trigger to the pv path,
+  not a separate one. Pyre's stabiliser wells produce that field, and the
+  Compression section left this open "until radial gravity lands"; radial
+  gravity has landed and the field has been in since the enable stage, so
+  the path is now ported. Pyre's `fieldCrush` reads |gx| + |gy| at the cell's
+  block over the mapped pressure threshold divided by four, and brick, freeze
+  powder and oil vapour carry it alongside their pv trigger — TPT BRCK, FRZZ
+  and GAS all have the gravtot path. Brick is the clean reference
+  (ambient-stable, so only the field can turn it): three tests cover the
+  crush, the enable gate (off, the field rests and brick survives) and the
+  quarter-threshold (a weak field far from the well leaves brick alone).
+  Freeze powder and oil vapour carry the same formula but their ambient
+  warmth-depletion and condensation confound a clean isolation, so brick
+  verifies the mechanism. Rock's sustained crush, paste's hysteresis, diesel's
+  compound temperature trigger, the shields (structure, top tiers blast-proof)
+  and the charges (ignition) stay deferred — their crush semantics do not
+  translate to an instant field trigger without ad hoc invention. Golden
+  identical: no scenario carries a pump, so gravtot is zero and nothing
+  crushes by field alone.
 - The Newtonian gravity enable: TPT governs its whole gravity subsystem
   with one switch — EnableNewtonianGravity creates and destroys the solver
   itself, and its prefs default it off. Pyre now carries the same enable
@@ -760,8 +782,10 @@ play, not less. Two notes from the same reading: TPT's fire-melting roll
 (`Meltable·max(pv,1)/1000`) lives behind `legacy_enable` and is not default
 behaviour, so it is no gap; and TPT's strong gravity fields crush ice, paste
 and rock on their own (the `gravtot > HighPressure/4` path) — Pyre's
-stabiliser wells do not, and the mapping would be ad hoc until radial gravity
-lands, so it stays open there.
+`fieldCrush` now carries it for brick, freeze powder and oil vapour, the
+clean matter crushes, with radial gravity landed and the field in since the
+enable stage; rock's sustained form, paste's hysteresis and the structure
+tiers stay deferred as ad hoc.
 
 ## Gravity: what Pyre has, what it deferred
 

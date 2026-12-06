@@ -90,6 +90,17 @@ function vent(w       , i        , impulse        ) {
   w.air.push(a, impulse);
 }
 
+// TPT's second trigger for a high-pressure change: the Newtonian field's
+// magnitude at the cell's block — gravtot = |forceX| + |forceY| in the
+// source — over a quarter of the pressure threshold crushes the cell too.
+// A strong stabiliser well squeezes matter the way deep pressure does. It
+// reads the field only while the Newtonian enable rules; off, the field is
+// zero and nothing crushes by gravity alone.
+function fieldCrush(w       , i        , threshold        ) {
+  const a = w.air.map[i];
+  return Math.abs(w.gravity.gx[a]) + Math.abs(w.gravity.gy[a]) > threshold / 4;
+}
+
 const phase = materials.map(m => m.phase);
 /** Water's boiling point under the local pressure (air plus liquid head). */
 export const boilingAt = (pressure        ) => 100 + pressure * 1.5;
@@ -242,7 +253,9 @@ rules[M.oil] = (w, i, t, p) => {
 // pressed past 3 it condenses back into oil.
 rules[M.oilVapour] = (w, i, t, p) => {
   if (kindles(w, i, t, 300)) { w.kindle(i, KINDLE_DUST_FLASH); return; }
-  if (p > 3) { w.changeType(i, M.oil, t); return; }
+  // Pressed past 3, or squeezed past a quarter of it in a strong Newtonian
+  // field (TPT GAS → OIL, the gravtot path), it condenses back into oil.
+  if (p > 3 || fieldCrush(w, i, 3)) { w.changeType(i, M.oil, t); return; }
   phaseChange(w, i, M.oil, oilBoilsAt(p) - 5, 8, -1, -.4);
 };
 // TPT's diesel: the compression-ignition fuel. A flame barely touches it
@@ -467,7 +480,9 @@ const paste       = (w, i, t, p) => {
 };
 rules[M.paste] = rules[M.pressedPaste] = paste;
 rules[M.brick] = (w, i, t, p) => {
-  if (p > 4.5) change(w, i, M.gravel);
+  // TPT BRCK → STNE: crushed past 4.5 pressure, or past a quarter of it in a
+  // strong Newtonian field (the gravtot path).
+  if (p > 4.5 || fieldCrush(w, i, 4.5)) change(w, i, M.gravel);
 };
 rules[M.ceramic] = (w, i, t, p) => {
   if (p < -3.2) change(w, i, M.clay);
@@ -1149,7 +1164,9 @@ rules[M.yeast] = (w, i, t) => {
 // After TPT's FRZZ: warmed past 0 °C the powder loses its cold a cell's
 // worth a step, and pressed past 1.8 it crushes into snow.
 rules[M.freezePowder] = (w, i, t) => {
-  if (w.air.pressure[w.air.map[i]] > 1.8) { change(w, i, M.snow); return; }
+  // Pressed past 1.8, or squeezed past a quarter of it in a strong Newtonian
+  // field (TPT FRZZ → SNOW, the gravtot path), it crushes into snow.
+  if (w.air.pressure[w.air.map[i]] > 1.8 || fieldCrush(w, i, 1.8)) { change(w, i, M.snow); return; }
   if (t > 0) {
     if (--w.content[i] <= 0) change(w, i, M.snow);
     return;
