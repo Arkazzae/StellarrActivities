@@ -1,7 +1,0 @@
-packages:
-  - arcade-chess
-  - doodle-drift
-  - gif-me-a-break
-  - pyre
-minimumReleaseAgeExclude:
-  - '@stellarr/sdk@0.4.0'
