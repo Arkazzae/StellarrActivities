@@ -794,7 +794,7 @@ body {
   position: relative;
   border: 1px solid #222a38;
   box-shadow: 0 0 48px rgba(0, 0, 0, 0.9);
-  cursor: crosshair;
+  cursor: url("./assets/crosshair.png") 16 16, crosshair;
   background: #07090d;
 }
 .ib-world,
@@ -1631,7 +1631,7 @@ body {
   object-fit: contain;
   image-rendering: pixelated;
   display: block;
-  cursor: crosshair;
+  cursor: url("./assets/crosshair.png") 16 16, crosshair;
 }
 .ib-preview-caption {
   display: flex;

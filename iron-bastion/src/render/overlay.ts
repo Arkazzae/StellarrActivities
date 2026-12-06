@@ -72,14 +72,6 @@ export class OverlayRenderer {
     if (engine.phase === "playing" || engine.phase === "paused") {
       this.drawTacticalMinimap(engine);
     }
-    if (
-      engine.phase === "playing" &&
-      engine.player.respawnTimer <= 0 &&
-      engine.player.hp > 0 &&
-      opts.input.mouseActive
-    ) {
-      this.drawReticle(opts.input, engine);
-    }
     if (engine.screenFlashAlpha > 0.01) {
       ctx.save();
       ctx.globalAlpha = engine.screenFlashAlpha;
@@ -841,31 +833,4 @@ export class OverlayRenderer {
     ctx.restore();
   }
 
-  /** Aim reticle in screen space, tinted by whatever shell is in the chamber. */
-  private drawReticle(input: InputState, engine: GameEngine): void {
-    const ctx = this.ctx;
-    const evo = EVOLUTION_SPECS[engine.player.evolutionId];
-    const piercer =
-      engine.player.piercerTimer > 0 || engine.upgrades.ammo >= 3 || evo.piercing;
-    const artillery =
-      engine.player.artilleryTimer > 0 || engine.upgrades.ammo >= 2 || evo.explosiveRadius >= 15;
-    const rx = Math.round(input.mouseViewX);
-    const ry = Math.round(input.mouseViewY);
-    const color = artillery ? "#fb923c" : piercer ? "#38bdf8" : "#fbbf24";
-
-    ctx.save();
-    ctx.fillStyle = "#07090d";
-    ctx.fillRect(rx - 6, ry - 1, 4, 3);
-    ctx.fillRect(rx + 3, ry - 1, 4, 3);
-    ctx.fillRect(rx - 1, ry - 6, 3, 4);
-    ctx.fillRect(rx - 1, ry + 3, 3, 4);
-
-    ctx.fillStyle = color;
-    ctx.fillRect(rx - 5, ry, 3, 1);
-    ctx.fillRect(rx + 3, ry, 3, 1);
-    ctx.fillRect(rx, ry - 5, 1, 3);
-    ctx.fillRect(rx, ry + 3, 1, 3);
-    ctx.fillRect(rx, ry, 1, 1);
-    ctx.restore();
-  }
 }
