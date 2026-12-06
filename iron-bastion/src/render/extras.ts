@@ -2,7 +2,7 @@
  * Arena art assembly: the AI-baked 16px texture atlas (chroma-keyed JPGs via
  * the game's own loader) plus the small vector pieces the JPGs never
  * contained — faction turret heads, hit-flash squares, water animation
- * frames, road markings, supply-crate pips, the spotlight cone, the soft
+ * * frames, road markings, supply-crate pips, the soft
  * disc, exhaust flame and battle decals.
  */
 
@@ -35,8 +35,6 @@ export interface ArenaArt {
   decalScorch: HTMLCanvasElement;
   decalDebris: HTMLCanvasElement;
   dashFlame: HTMLCanvasElement;
-  /** Turret spotlight wedge: apex at the left edge, opening toward +x. */
-  cone: HTMLCanvasElement;
   /** Soft white radial disc, tinted per use. */
   softDisc: HTMLCanvasElement;
 }
@@ -207,26 +205,6 @@ function bakeDashFlame(): HTMLCanvasElement {
   return c;
 }
 
-function bakeCone(): HTMLCanvasElement {
-  const c = makeCanvas(72, 60);
-  const ctx = ctx2d(c);
-  // Apex at (4, 30), wedge half-angle 0.44 rad, radius 64.
-  const grad = ctx.createRadialGradient(4, 30, 2, 4, 30, 64);
-  grad.addColorStop(0, "rgba(254, 243, 199, 0.16)");
-  grad.addColorStop(0.6, "rgba(254, 243, 199, 0.06)");
-  grad.addColorStop(1, "rgba(254, 243, 199, 0)");
-  ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(4, 30);
-  ctx.arc(4, 30, 64, -0.44, 0.44);
-  ctx.closePath();
-  ctx.clip();
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 72, 60);
-  ctx.restore();
-  return c;
-}
-
 function bakeSoftDisc(): HTMLCanvasElement {
   const c = makeCanvas(64, 64);
   const ctx = ctx2d(c);
@@ -302,7 +280,6 @@ function bakeExtras(atlas: PixelTextureAtlas): ArenaArt {
     decalScorch: decals.scorch,
     decalDebris: decals.debris,
     dashFlame: bakeDashFlame(),
-    cone: bakeCone(),
     softDisc: bakeSoftDisc(),
   };
 }

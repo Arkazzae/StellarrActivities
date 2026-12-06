@@ -119,7 +119,6 @@ export class ZorzaWorld {
     put("decalScorch", art.decalScorch);
     put("decalDebris", art.decalDebris);
     put("dashFlame", art.dashFlame);
-    put("cone", art.cone);
     put("softDisc", art.softDisc);
 
     this.tankCache = new TankSpriteCache(engine);
@@ -667,29 +666,6 @@ export class ZorzaWorld {
     const blinkInvuln =
       p.invulnTimer > 0 && p.dashTimer <= 0 && Math.floor(engine.simTime * 16) % 2 === 0;
     const alpha = blinkInvuln ? 0.5 : 1;
-
-    // Forward turret spotlight cone (length scales with weather & evolution).
-    const weatherMods = engine.getWeatherModifiers();
-    const baseConeLen =
-      (p.tankClass === "recon" ? TILE_SIZE * 9.0 : TILE_SIZE * 7.2) +
-      engine.upgrades.radar * 12 +
-      evo.visionBonus * 9;
-    const coneLen = Math.max(TILE_SIZE * 3.4, baseConeLen * weatherMods.visionMult);
-    const coneScale = coneLen / 64;
-    const cone = this.tex.get("cone");
-    if (cone) {
-      this.spr({
-        texture: cone.texture,
-        x: p.x,
-        y: p.y,
-        width: cone.width * coneScale,
-        height: cone.height * coneScale,
-        angle: p.turretAngle,
-        pivotX: 4 / 72,
-        pivotY: 0.5,
-        layer: LAYER.tank,
-      });
-    }
 
     // Dash / turbo exhaust flame.
     if (p.dashTimer > 0 || p.turboTimer > 0) {
