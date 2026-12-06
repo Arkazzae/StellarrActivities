@@ -100,7 +100,11 @@ test('the storage catches one guest and lets it go at krzem P', () => {
   for (let n = 0; n < 10 && !freed; n++) {
     w.chargeUntil[8 * W + 6] = w.tick + 50;
     w.step();
-    freed = count(w, M.sand) > 0 && w.content[s] === 0;
+    // Read the cell fresh as a plain number: the strictEqual above narrowed
+    // the indexed access to the guest's literal id, and the release check
+    // wants the raw 0, not the narrowed type.
+    const held: number = w.content[s];
+    freed = count(w, M.sand) > 0 && held === 0;
   }
   assert.ok(freed, 'the krzem P opened the storage');
   // A solid guest is never caught.

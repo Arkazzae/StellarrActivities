@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../src/world.ts';
-import { M } from '../src/materials.ts';
+import { M, type Material } from '../src/materials.ts';
 import { diffusion, acidVuln } from '../src/properties.ts';
 
 const count = (w: World, k: number) => {
@@ -14,7 +14,7 @@ const count = (w: World, k: number) => {
   return n;
 };
 const advance = (w: World, steps: number) => { for (let n = 0; n < steps; n++) w.step(); };
-const chamber = (fill: number, W = 12, H = 12) => {
+const chamber = (fill: Material, W = 12, H = 12) => {
   const w = new World(W, H);
   for (let x = 0; x < W; x++) { w.set(x, M.wall); w.set((H - 1) * W + x, M.wall); }
   for (let y = 0; y < H; y++) { w.set(y * W, M.wall); w.set(y * W + W - 1, M.wall); }
