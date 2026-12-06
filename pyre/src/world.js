@@ -430,6 +430,14 @@ export class World {
       this.latent[i] = 4;
       this.life[i] = 5;
     }
+    // The proton is born with its fuel of 680 and the create's heading:
+    // two units of speed at a random angle, carried in drift and fall.
+    if (type === M.prot) {
+      this.life[i] = 680;
+      const a = this.random() * Math.PI * 2;
+      this.drift[i] = 2 * Math.cos(a);
+      this.fall[i] = 2 * Math.sin(a);
+    }
     this.previousPressure[i] = this.air.pressure[this.air.map[i]];
     this.updated[i] = this.tick;
     // Paint stays on a particle that changes state, but not on emptiness.
@@ -1969,6 +1977,9 @@ export class World {
     // The ignition cord's three are spent by its own rule, by hand, inside
     // the burning branch only — PROP_LIFE_KILL, never PROP_LIFE_DEC.
     if (this.kind[i] === M.ignt) return;
+    // The proton's fuel burns down by hand, only while it stands alone in
+    // the void — the source's life counts inside matter, and dies outside.
+    if (this.kind[i] === M.prot) return;
     if (--this.life[i] !== 0) return;
     switch (this.kind[i]) {
       case M.calmFlame:
