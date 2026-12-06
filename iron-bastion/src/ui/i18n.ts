@@ -57,19 +57,6 @@ export function fmt(template: string, ...args: Array<string | number>): string {
 }
 
 export interface UiStrings {
-  title: {
-    tagline: string;
-    start: string;
-    continueRun: string;
-    difficultyStandard: string;
-    difficultyVeteran: string;
-    difficultyGroup: string;
-    best: string;
-    controlsHint: string;
-    enterHint: string;
-    canvasLabel: string;
-    regionLabel: string;
-  };
   hud: {
     scrap: string;
     score: string;
@@ -184,39 +171,92 @@ export interface UiStrings {
     dialogLabel: string;
   };
   dock: { here: string; away: string };
-  lobby: {
+  menu: {
     regionLabel: string;
-    title: string;
-    modeSolo: string;
-    modeCoop: string;
-    modeFfa: string;
-    hint: string;
-    roster: string;
-    you: string;
-    ready: string;
-    notReady: string;
+    tagline: string;
     start: string;
-    startDisabled: string;
-    factionPick: string;
+    continueRun: string;
+    difficultyGroup: string;
+    difficultyStandard: string;
+    difficultyVeteran: string;
+    best: string;
+    controlsHint: string;
+    enterHint: string;
+    canvasLabel: string;
+    modes: Record<"solo" | "coop" | "ffa", { name: string; desc: string }>;
+    settings: {
+      title: string;
+      language: string;
+      langPl: string;
+      langEn: string;
+      sound: string;
+      soundOn: string;
+      soundOff: string;
+      controls: string;
+    };
+    match: {
+      title: string;
+      roster: string;
+      you: string;
+      ready: string;
+      notReady: string;
+      start: string;
+      startDisabled: string;
+      factionPick: string;
+    };
   };
   difficultyNames: Record<Difficulty, string>;
 }
 
 const PL: UiStrings = {
-  title: {
+  menu: {
+    regionLabel: "Menu Iron Bastion",
     tagline:
       "Wojna 4 frakcji o miasto 16px z mgłą wojny i dynamiczną pogodą. Ewoluuj czołg w bazie HQ i przejmuj punkty POI, aby odsłaniać wrogie twierdze.",
     start: "Rozpocznij grę",
     continueRun: "Kontynuuj · Dzielnica {0}",
+    difficultyGroup: "Poziom trudności",
     difficultyStandard: "Standard",
     difficultyVeteran: "Weteran",
-    difficultyGroup: "Poziom trudności",
     best: "Rekord",
     controlsHint:
       "WASD Ruch · Mysz / Spacja Strzał · Shift Dopalacz · E Radar · B Baza / Ewolucja · T Taktyka AI",
     enterHint: "Enter lub Spacja aby zacząć",
     canvasLabel: "Pole bitwy Iron Bastion",
-    regionLabel: "Ekran startowy Iron Bastion",
+    modes: {
+      solo: {
+        name: "Solo",
+        desc: "Oryginalny run: jedna dzielnica, cztery frakcje, Twój czołg z dokiem ewolucji.",
+      },
+      coop: {
+        name: "Co-op",
+        desc: "2–4 ludzi w czołgach sojuszu contra frakcje AI. Wymaga komnaty Stellarr.",
+      },
+      ffa: {
+        name: "PvP FFA",
+        desc: "Free-for-all do 4 frakcji na arenie 48×32. Wymaga komnaty Stellarr.",
+      },
+    },
+    settings: {
+      title: "Ustawienia",
+      language: "Język",
+      langPl: "Polski",
+      langEn: "English",
+      sound: "Dźwięk",
+      soundOn: "Włączony",
+      soundOff: "Wyciszony",
+      controls: "Sterowanie",
+    },
+    match: {
+      title: "Match",
+      roster: "Gracze",
+      you: "ty",
+      ready: "Gotowy",
+      notReady: "Nie gotowy",
+      start: "Rozpocznij match",
+      startDisabled: "Czekaj na gotowych graczy (min. 2)",
+      factionPick: "Frakcja",
+    },
   },
   hud: {
     scrap: "Złom",
@@ -437,39 +477,58 @@ const PL: UiStrings = {
     dialogLabel: "Status rozgrywki",
   },
   dock: { here: "BAZA [B]", away: "DOK HQ" },
-  lobby: {
-    regionLabel: "Lobby multiplayerowe Iron Bastion",
-    title: "MULTIPLAYER",
-    modeSolo: "Solo",
-    modeCoop: "Co-op",
-    modeFfa: "PvP FFA",
-    hint: "Co-op: ludzie contra frakcje AI na dzielnicy. PvP: free-for-all czterech frakcji na arenie.",
-    roster: "Gracze",
-    you: "ty",
-    ready: "Gotowy",
-    notReady: "Nie gotowy",
-    start: "Rozpocznij match",
-    startDisabled: "Czekaj na gotowych graczy (min. 2)",
-    factionPick: "Frakcja",
-  },
   difficultyNames: { standard: "Standard", veteran: "Weteran" },
 };
 
 const EN: UiStrings = {
-  title: {
+  menu: {
+    regionLabel: "Iron Bastion menu",
     tagline:
       "A four-faction war for a 16px city with fog of war and living weather. Evolve your tank at the HQ base and capture POI points to expose enemy fortresses.",
     start: "Start game",
     continueRun: "Continue · District {0}",
+    difficultyGroup: "Difficulty",
     difficultyStandard: "Standard",
     difficultyVeteran: "Veteran",
-    difficultyGroup: "Difficulty",
     best: "Best",
     controlsHint:
       "WASD Move · Mouse / Space Fire · Shift Boost · E Radar · B Base / Evolution · T AI Tactic",
     enterHint: "Press Enter or Space to begin",
     canvasLabel: "Iron Bastion battlefield",
-    regionLabel: "Iron Bastion title screen",
+    modes: {
+      solo: {
+        name: "Solo",
+        desc: "The original run: one district, four factions, your tank with the evolution dock.",
+      },
+      coop: {
+        name: "Co-op",
+        desc: "Two to four humans in alliance tanks against the AI factions. Needs a Stellarr chamber.",
+      },
+      ffa: {
+        name: "PvP FFA",
+        desc: "Free-for-all of up to four factions on the 48×32 arena. Needs a Stellarr chamber.",
+      },
+    },
+    settings: {
+      title: "Settings",
+      language: "Language",
+      langPl: "Polski",
+      langEn: "English",
+      sound: "Sound",
+      soundOn: "On",
+      soundOff: "Muted",
+      controls: "Controls",
+    },
+    match: {
+      title: "Match",
+      roster: "Players",
+      you: "you",
+      ready: "Ready",
+      notReady: "Not ready",
+      start: "Start match",
+      startDisabled: "Wait for ready players (min. 2)",
+      factionPick: "Faction",
+    },
   },
   hud: {
     scrap: "Scrap",
@@ -689,21 +748,6 @@ const EN: UiStrings = {
     dialogLabel: "Run status",
   },
   dock: { here: "BASE [B]", away: "HQ DOCK" },
-  lobby: {
-    regionLabel: "Iron Bastion multiplayer lobby",
-    title: "MULTIPLAYER",
-    modeSolo: "Solo",
-    modeCoop: "Co-op",
-    modeFfa: "PvP FFA",
-    hint: "Co-op: humans against AI factions on a district. PvP: free-for-all of four factions on the arena.",
-    roster: "Players",
-    you: "you",
-    ready: "Ready",
-    notReady: "Not ready",
-    start: "Start match",
-    startDisabled: "Wait for ready players (min. 2)",
-    factionPick: "Faction",
-  },
   difficultyNames: { standard: "Standard", veteran: "Veteran" },
 };
 

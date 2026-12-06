@@ -39,7 +39,7 @@ import { FRAME_DT, MatchNet } from "./net/match.ts";
 import { sessionTransport, type LobbyPlayer, type LockstepFrame, type MatchStart, type Transport } from "./net/transport.ts";
 import { packSnapshot, unpackSnapshot } from "./net/snapshot.ts";
 import type { ActivityState } from "@stellarr/sdk";
-import { LobbyPanel, type LobbyView } from "./ui/lobby.ts";
+
 import { connectSession, loadProgress, saveProgress } from "./stellarr/session.ts";
 import {
   applyCheckpoint,
@@ -52,7 +52,7 @@ import { Hud } from "./ui/hud.ts";
 import { HangarModal } from "./ui/hangar.ts";
 import { InputController } from "./ui/input.ts";
 import { StatusModal } from "./ui/status.ts";
-import { TitleScreen } from "./ui/title.ts";
+import { MenuScreen, type MenuState } from "./ui/menu.ts";
 import { el } from "./ui/dom.ts";
 import { getLang, setLang, localeFromBrowser, T, type Lang } from "./ui/i18n.ts";
 
@@ -112,10 +112,11 @@ function phaseToBodyState(phase: GamePhase): string {
 }
 
 export class Game {
+  static readonly SETTINGS_KEY = "iron_bastion_settings_v1";
   private engine!: GameEngine;
   private renderer!: ArenaRenderer;
   private hud!: Hud;
-  private title!: TitleScreen;
+  private menu!: MenuScreen;
   private hangar!: HangarModal;
   private status!: StatusModal;
   private input!: InputController;
@@ -129,7 +130,7 @@ export class Game {
   private checkpoint: Checkpoint | null = null;
   private transport: Transport | null = null;
   private matchNet: MatchNet | null = null;
-  private lobbyPanel: LobbyPanel | null = null;
+
   private netMode: MatchMode = "solo";
   private ownUnitId: number | null = null;
   private ownFaction: Faction | null = null;
@@ -140,7 +141,7 @@ export class Game {
   private lastPhase: GamePhase | null = null;
 
   private app!: HTMLElement;
-  private titleRoot!: HTMLElement;
+  private menuRoot!: HTMLElement;
   private hangarRoot!: HTMLElement;
   private statusRoot!: HTMLElement;
   private canvasWrap!: HTMLElement;
@@ -152,17 +153,25 @@ export class Game {
       const lang: Lang = locale.toLowerCase().startsWith("pl") ? "pl" : "en";
       setLang(lang);
       if (this.engine) this.engine.texts = BATTLE_TEXTS[lang];
-      this.title?.refreshLang();
+      this.menu?.refresh();
       this.hangar?.refreshLang();
       this.status?.refreshLang();
       this.hud?.invalidate();
-      this.worldCanvas?.setAttribute("aria-label", T().title.canvasLabel);
+      this.worldCanvas?.setAttribute("aria-label", T().menu.canvasLabel);
     };
     applyLocale(session?.context.locale ?? localeFromBrowser());
     // Dev/test hook: ?lang=en|pl overrides the handshake locale.
     const langParam = new URLSearchParams(window.location.search).get("lang");
     if (langParam === "en" || langParam === "pl") setLang(langParam);
     session?.locale.subscribe(applyLocale);
+
+    // Stored settings win over the handshake on boot: language and sound.
+    const settings = this.readSettings();
+    if (settings.lang) setLang(settings.lang);
+    if (settings.muted) {
+      this.muted = true;
+      this.sound.setMuted(true);
+    }
 
     this.checkpoint = parseCheckpoint(await loadProgress());
     const bestScore = Math.max(readStoredBestScore(), this.checkpoint?.bestScore ?? 0);
@@ -175,25 +184,33 @@ export class Game {
         ownFrame: () => this.ownFrame(),
         onLobby: (players) => {
           this.lobbyRoster = players;
-          this.lobbyPanel?.render();
+          this.menu?.refresh();
         },
         onStart: (start) => this.beginMatch(start),
         onFrame: (frame) => this.applyFrame(frame),
         onSnapshot: (blob) => void this.applySnapshotBlob(blob),
         hostSnapshot: () => this.buildSnapshotBlob(),
       });
-      this.lobbyPanel = new LobbyPanel(
-        this.app,
-        {
-          selectMode: (mode) => this.handleSelectMode(mode),
-          setFaction: (faction) => this.handleSetLobbyFaction(faction),
-          toggleReady: () => this.handleToggleLobbyReady(),
-          start: () => this.handleHostStart(),
-        },
-        () => this.lobbyView(),
-      );
       this.matchNet.join(this.netMode, this.lobbyPrefs());
     }
+    this.menu = new MenuScreen(
+      this.menuRoot,
+      {
+        onStart: () => this.handleStartGame(),
+        onContinue: () => this.handleContinue(),
+        onSelectDifficulty: (difficulty) => {
+          this.difficulty = difficulty;
+          this.menu?.refresh();
+        },
+        onSelectMode: (mode) => this.handleSelectMode(mode),
+        onSetLang: (lang) => this.applyLang(lang),
+        onToggleMute: () => this.handleToggleMute(),
+        onSetFaction: (faction) => this.handleSetLobbyFaction(faction),
+        onToggleReady: () => this.handleToggleLobbyReady(),
+        onHostStart: () => this.handleHostStart(),
+      },
+      () => this.menuState(),
+    );
     this.renderer = await ArenaRenderer.create({
       world: this.worldCanvas,
       overlay: this.overlayCanvas,
@@ -231,7 +248,6 @@ export class Game {
       onRestart: () => this.handleRestart(),
       onReturnTitle: () => this.handleReturnTitle(),
     });
-    this.title = new TitleScreen(this.titleRoot, this.titleOptions());
     this.input = new InputController({
       getEngine: () => this.engine,
       isHangarOpen: () => this.hangarOpen,
@@ -272,20 +288,6 @@ export class Game {
   private hudRoot!: HTMLElement;
   private stageEl!: HTMLElement;
 
-  private titleOptions() {
-    return {
-      difficulty: this.difficulty,
-      bestScore: Math.max(readStoredBestScore(), this.checkpoint?.bestScore ?? 0),
-      continueSector: this.checkpoint ? this.checkpoint.sector : null,
-      onSelectDifficulty: (d: Difficulty) => {
-        this.difficulty = d;
-        this.title.setOptions(this.titleOptions());
-      },
-      onStart: () => this.handleStartGame(),
-      onContinue: () => this.handleContinue(),
-    };
-  }
-
   private buildDom(root: HTMLElement): void {
     this.app = el("div", { class: "ib-app" });
     this.hudRoot = el("div", { class: "ib-hud-root" });
@@ -297,15 +299,15 @@ export class Game {
       height: VIEW_HEIGHT,
       tabindex: 0,
       dataset: { testid: "game-canvas" },
-      "aria-label": T().title.canvasLabel,
+      "aria-label": T().menu.canvasLabel,
     });
     this.overlayCanvas = el("canvas", { class: "ib-overlay", "aria-hidden": "true" });
     this.canvasWrap.append(this.worldCanvas, this.overlayCanvas);
     this.stageEl.append(this.canvasWrap);
-    this.titleRoot = el("div", { class: "ib-title-root" });
+    this.menuRoot = el("div", { class: "ib-menu-root" });
     this.hangarRoot = el("div", { class: "ib-hangar-root" });
     this.statusRoot = el("div", { class: "ib-status-root" });
-    this.app.append(this.hudRoot, this.stageEl, this.titleRoot, this.hangarRoot, this.statusRoot);
+    this.app.append(this.hudRoot, this.stageEl, this.menuRoot, this.hangarRoot, this.statusRoot);
     root.append(this.app);
   }
 
@@ -345,13 +347,8 @@ export class Game {
       if (phase !== this.lastPhase) {
         this.lastPhase = phase;
         document.body.dataset.state = phaseToBodyState(phase);
-        this.titleRoot.classList.toggle("ib-hidden", phase !== "title");
+        this.menuRoot.classList.toggle("ib-hidden", phase !== "title");
         this.hudRoot.classList.toggle("ib-hidden-hud", phase === "title");
-        if (this.transport && phase === "title" && this.netMode !== "solo") {
-          this.lobbyPanel?.show();
-        } else if (phase !== "title") {
-          this.lobbyPanel?.hide();
-        }
         if (phase === "title") {
           this.hangar.hide();
           this.hangarOpen = false;
@@ -417,7 +414,7 @@ export class Game {
     }
     this.checkpoint = parseCheckpoint(data);
     await saveProgress(data);
-    this.title.setOptions(this.titleOptions());
+    this.menu?.refresh();
   }
 
   private clearAllInputs(): void {
@@ -482,10 +479,10 @@ export class Game {
     this.engine.loadSector(0, false);
     this.engine.setPhase("title");
     document.body.dataset.state = "title";
-    this.titleRoot.classList.remove("ib-hidden");
+    this.menuRoot.classList.remove("ib-hidden");
     this.hudRoot.classList.add("ib-hidden-hud");
     this.status.hide();
-    this.title.setOptions(this.titleOptions());
+    this.menu?.refresh();
   }
 
   private handleTogglePause(): void {
@@ -502,7 +499,11 @@ export class Game {
   }
 
   private handleToggleMute(): void {
-    this.muted = this.sound.toggleMute();
+    this.muted = !this.muted;
+    this.sound.setMuted(this.muted);
+    this.writeSettings({ muted: this.muted });
+    this.menu?.refresh();
+    this.hud.invalidate();
   }
 
   private handleBuyUpgrade(key: UpgradeKey): void {
@@ -591,10 +592,16 @@ export class Game {
     return { faction: this.ownFaction, paint: this.customization.paint, tankClass: this.tankClass };
   }
 
-  private lobbyView(): LobbyView {
+  private menuState(): MenuState {
     const self = this.lobbyRoster.find((p) => p.peerId === this.matchNet?.selfId);
     return {
-      mode: this.netMode,
+      difficulty: this.difficulty,
+      bestScore: Math.max(readStoredBestScore(), this.checkpoint?.bestScore ?? 0),
+      continueSector: this.checkpoint ? this.checkpoint.sector : null,
+      muted: this.muted,
+      lang: getLang(),
+      netMode: this.netMode,
+      inChamber: this.transport !== null,
       roster: this.lobbyRoster,
       selfId: this.matchNet?.selfId ?? "local",
       isHost: this.matchNet?.host ?? true,
@@ -604,24 +611,56 @@ export class Game {
     };
   }
 
+  private applyLang(lang: Lang): void {
+    setLang(lang);
+    if (this.engine) this.engine.texts = BATTLE_TEXTS[lang];
+    this.writeSettings({ lang });
+    this.menu?.refresh();
+    this.hangar?.refreshLang();
+    this.status?.refreshLang();
+    this.hud?.invalidate();
+    this.worldCanvas?.setAttribute("aria-label", T().menu.canvasLabel);
+  }
+
+  private readSettings(): { lang?: Lang; muted?: boolean } {
+    try {
+      const raw = window.localStorage.getItem(Game.SETTINGS_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw) as { lang?: Lang; muted?: boolean };
+      return {
+        lang: parsed.lang === "pl" || parsed.lang === "en" ? parsed.lang : undefined,
+        muted: parsed.muted === true ? true : undefined,
+      };
+    } catch {
+      return {};
+    }
+  }
+
+  private writeSettings(patch: { lang?: Lang; muted?: boolean }): void {
+    try {
+      const merged = { ...this.readSettings(), ...patch };
+      window.localStorage.setItem(Game.SETTINGS_KEY, JSON.stringify(merged));
+    } catch {
+      // Storage can be unavailable; the session simply forgets.
+    }
+  }
+
   private handleSelectMode(mode: MatchMode): void {
     this.netMode = mode;
     this.matchNet?.join(mode, this.lobbyPrefs());
-    if (mode === "solo") this.lobbyPanel?.hide();
-    else this.lobbyPanel?.show();
-    this.lobbyPanel?.render();
+    this.menu?.refresh();
   }
 
   private handleSetLobbyFaction(faction: Faction | null): void {
     this.ownFaction = faction;
     this.matchNet?.setPrefs(this.lobbyPrefs());
-    this.lobbyPanel?.render();
+    this.menu?.refresh();
   }
 
   private handleToggleLobbyReady(): void {
     const ready = !(this.lobbyRoster.find((p) => p.peerId === this.matchNet?.selfId)?.ready ?? false);
     this.matchNet?.setReady(ready);
-    this.lobbyPanel?.render();
+    this.menu?.refresh();
   }
 
   private handleHostStart(): void {
@@ -681,9 +720,8 @@ export class Game {
     this.engine.focusedUnitId = this.ownUnitId;
     this.defeatShown = false;
     document.body.dataset.state = "playing";
-    this.titleRoot.classList.add("ib-hidden");
+    this.menuRoot.classList.add("ib-hidden");
     this.hudRoot.classList.remove("ib-hidden-hud");
-    this.lobbyPanel?.hide();
     this.status.hide();
     this.focusCanvas();
   }

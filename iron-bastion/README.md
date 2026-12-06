@@ -21,6 +21,16 @@ interface, bundled fonts and bilingual EN/PL text.
   vision and radar range mid-fight; the mist banks, rain and lightning are
   drawn over the world at screen scale.
 
+## The menu
+
+The title experience is a bespoke menu, not a port: a left stage with the
+lockup, three mode cards (Solo / Co-op / PvP FFA), the difficulty toggle and
+the launch button beside a right rail of **settings** — language (Polski /
+English), sound on/off and the control sheet — plus, inside a Stellarr
+chamber, a live match card with the roster, faction pick, ready states and
+the host's start. Settings persist in `localStorage` and win over the
+handshake locale on boot; the menu re-renders the moment anything moves.
+
 ## Multiplayer
 
 Inside a Stellarr chamber the title screen carries a lobby: **Solo** plays the

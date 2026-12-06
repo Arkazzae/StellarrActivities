@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- Menu redesigned from zero: mode cards, difficulty, launch button and a
+  settings rail (language, sound, controls) with localStorage persistence;
+  the multiplayer lobby folded into the menu as a live match card.
+
 ## 0.2.0
 
 - Multiplayer over the Stellarr session: lockstep 30 Hz frames with resend
