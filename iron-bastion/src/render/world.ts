@@ -765,10 +765,12 @@ export class ZorzaWorld {
   private drawProjectiles(engine: GameEngine): void {
     for (const proj of engine.projectiles) {
       if (proj.faction !== "blue" && !engine.isPointVisible(proj.x, proj.y)) continue;
-      const color = linearRgb(proj.color);
+      // The last third of a shell's life fades so expiry reads as a dim-out.
+      const fade = Math.min(1, proj.life / 0.3);
+      const color = linearRgb(proj.color, fade);
       this.line(
         LAYER.projectile,
-        withAlpha(color, 0.6),
+        withAlpha(color, 0.6 * fade),
         proj.trailX - proj.vx * 0.02,
         proj.trailY - proj.vy * 0.02,
         proj.x,
@@ -778,7 +780,7 @@ export class ZorzaWorld {
       const rx = Math.round(proj.x);
       const ry = Math.round(proj.y);
       this.quad(LAYER.projectile, color, rx, ry, 3, 3);
-      this.quad(LAYER.projectile, WHITE, rx, ry, 1, 1);
+      this.quad(LAYER.projectile, withAlpha(WHITE, fade), rx, ry, 1, 1);
     }
   }
 

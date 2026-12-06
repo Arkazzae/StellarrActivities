@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { BATTLE_TEXTS } from "./battleText.ts";
 import { createEmptyInput, GameEngine } from "./engine.ts";
 import { buildArena } from "./maps.ts";
-import { ALL_FACTIONS, TileType, type HumanInput } from "./types.ts";
+import { ALL_FACTIONS, TILE_SIZE, TileType, type HumanInput } from "./types.ts";
 
 const DT = 1 / 30;
 
@@ -175,4 +175,35 @@ test("ffa ends in victory once three HQs fall", () => {
   for (const f of ["red", "green", "violet"] as const) engine.bases[f].destroyed = true;
   for (let i = 0; i < 90; i++) engine.step(DT, createEmptyInput());
   assert.equal(engine.phase, "victory");
+});
+
+test("shells die at their range instead of flying the whole map", () => {
+  const engine = new GameEngine({ seed: 21 });
+  engine.loadArena();
+  const id = engine.addCoopTank("blue");
+  const unit = engine.units.find((u) => u.id === id);
+  assert.ok(unit);
+  // Down the empty road lane so nothing intercepts the round early.
+  unit.x = 10 * TILE_SIZE;
+  unit.y = 15.5 * TILE_SIZE;
+  unit.turretAngle = 0;
+  unit.fireCooldown = 0;
+  const frame = emptyHuman({ aimActive: true, aimX: unit.x + 400, aimY: unit.y, fireJustPressed: true });
+  engine.humanInputs.set(id, frame);
+  engine.step(DT, createEmptyInput());
+  assert.ok(engine.projectiles.length > 0, "the shot left the barrel");
+  const proj = engine.projectiles[0];
+  const startX = proj.x;
+  const totalLife = proj.life;
+  assert.ok(totalLife > 0.3 && totalLife < 2.0, `life bounded: ${totalLife}`);
+
+  for (let i = 0; i < Math.ceil((totalLife / 2) / DT); i++) {
+    frame.fireJustPressed = false;
+    engine.step(DT, createEmptyInput());
+  }
+  assert.equal(engine.projectiles.length, 1, "still in flight at half life");
+  assert.ok(proj.x - startX < totalLife * 300, "travel bounded by life × speed");
+
+  for (let i = 0; i < Math.ceil((totalLife / 2) / DT) + 3; i++) engine.step(DT, createEmptyInput());
+  assert.equal(engine.projectiles.length, 0, "the shell expired at its range");
 });

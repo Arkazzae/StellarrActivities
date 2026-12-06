@@ -6,7 +6,13 @@
  * the hangar art keep the city burning behind everything.
  */
 
-import { ALL_FACTIONS, FACTION_META, type Difficulty, type Faction } from "../game/types.ts";
+import {
+  ALL_FACTIONS,
+  FACTION_META,
+  type Difficulty,
+  type Faction,
+  type WeatherType,
+} from "../game/types.ts";
 import type { MatchMode } from "../game/types.ts";
 import type { LobbyPlayer } from "../net/transport.ts";
 import { ASSET_PATHS } from "../game/textures.ts";
@@ -16,6 +22,7 @@ import { fmt, type Lang, T } from "./i18n.ts";
 
 export interface MenuState {
   difficulty: Difficulty;
+  weather: WeatherType;
   bestScore: number;
   continueSector: number | null;
   muted: boolean;
@@ -34,6 +41,7 @@ export interface MenuCallbacks {
   onStart: () => void;
   onContinue: () => void;
   onSelectDifficulty: (difficulty: Difficulty) => void;
+  onSetWeather: (weather: WeatherType) => void;
   onSelectMode: (mode: MatchMode) => void;
   onSetLang: (lang: Lang) => void;
   onToggleMute: () => void;
@@ -124,7 +132,7 @@ export class MenuScreen {
 
     const difficulty = el(
       "div",
-      { class: "ib-menu-difficulty", role: "group", "aria-label": t.menu.difficultyGroup },
+      { class: "ib-menu-setting-row", role: "group", "aria-label": t.menu.difficultyGroup },
       el("span", { class: "ib-menu-label" }, t.menu.difficultyGroup),
       el(
         "button",
@@ -146,6 +154,36 @@ export class MenuScreen {
         },
         t.menu.difficultyVeteran,
       ),
+    );
+
+    const weatherRow = el(
+      "div",
+      { class: "ib-menu-setting-row", role: "group", "aria-label": t.menu.gameSetup.weather },
+      el("span", { class: "ib-menu-label" }, t.menu.gameSetup.weather),
+      el(
+        "div",
+        { class: "ib-menu-segment" },
+        ...(["clear", "light_rain", "dense_fog", "storm"] as const).map((w) =>
+          el(
+            "button",
+            {
+              type: "button",
+              class: `ib-menu-seg-btn${s.weather === w ? " ib-menu-seg-on" : ""}`,
+              "aria-pressed": s.weather === w,
+              onclick: () => this.callbacks.onSetWeather(w),
+            },
+            t.weather[w].short,
+          ),
+        ),
+      ),
+    );
+
+    const setup = el(
+      "section",
+      { class: "ib-menu-card ib-menu-setup" },
+      el("h2", { class: "ib-menu-card-title" }, t.menu.gameSetup.title),
+      difficulty,
+      weatherRow,
     );
 
     const actions: Node[] = [];
@@ -197,7 +235,7 @@ export class MenuScreen {
         lockup,
         el("p", { class: "ib-menu-tagline" }, t.menu.tagline),
         modeCards,
-        ...(s.netMode === "solo" ? [difficulty] : []),
+        setup,
         el("div", { class: "ib-menu-actions" }, ...actions),
       ),
       ...(rail ? [rail] : []),

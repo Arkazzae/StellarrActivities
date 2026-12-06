@@ -184,6 +184,10 @@ export interface UiStrings {
     enterHint: string;
     canvasLabel: string;
     modes: Record<"solo" | "coop" | "ffa", { name: string; desc: string }>;
+    gameSetup: {
+      title: string;
+      weather: string;
+    };
     settings: {
       title: string;
       language: string;
@@ -236,6 +240,10 @@ const PL: UiStrings = {
         name: "PvP FFA",
         desc: "Free-for-all do 4 frakcji na arenie 48×32. Wymaga komnaty Stellarr.",
       },
+    },
+    gameSetup: {
+      title: "Ustawienia rozgrywki",
+      weather: "Pogoda",
     },
     settings: {
       title: "Ustawienia",
@@ -508,6 +516,10 @@ const EN: UiStrings = {
         name: "PvP FFA",
         desc: "Free-for-all of up to four factions on the 48×32 arena. Needs a Stellarr chamber.",
       },
+    },
+    gameSetup: {
+      title: "Game setup",
+      weather: "Weather",
     },
     settings: {
       title: "Settings",

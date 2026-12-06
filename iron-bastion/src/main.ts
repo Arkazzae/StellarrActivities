@@ -31,6 +31,7 @@ import {
   type TankClassId,
   type TankCustomization,
   type UpgradeKey,
+  type WeatherType,
   VIEW_HEIGHT,
   VIEW_WIDTH,
 } from "./game/types.ts";
@@ -132,6 +133,7 @@ export class Game {
   private matchNet: MatchNet | null = null;
 
   private netMode: MatchMode = "solo";
+  private weatherSetting: WeatherType = "clear";
   private ownUnitId: number | null = null;
   private ownFaction: Faction | null = null;
   private tickAccum = 0;
@@ -172,6 +174,7 @@ export class Game {
       this.muted = true;
       this.sound.setMuted(true);
     }
+    if (settings.weather) this.weatherSetting = settings.weather;
 
     this.checkpoint = parseCheckpoint(await loadProgress());
     const bestScore = Math.max(readStoredBestScore(), this.checkpoint?.bestScore ?? 0);
@@ -200,6 +203,11 @@ export class Game {
         onContinue: () => this.handleContinue(),
         onSelectDifficulty: (difficulty) => {
           this.difficulty = difficulty;
+          this.menu?.refresh();
+        },
+        onSetWeather: (weather) => {
+          this.weatherSetting = weather;
+          this.writeSettings({ weather });
           this.menu?.refresh();
         },
         onSelectMode: (mode) => this.handleSelectMode(mode),
@@ -425,6 +433,8 @@ export class Game {
     this.clearAllInputs();
     this.setHangarOpen(false);
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    this.engine.forcedInitialWeather = this.weatherSetting;
+    this.engine.weatherLocked = true;
     this.engine.startNewGame(this.difficulty, 0, this.tankClass, this.customization);
     document.body.dataset.state = "playing";
     this.focusCanvas();
@@ -436,6 +446,8 @@ export class Game {
     this.clearAllInputs();
     this.setHangarOpen(false);
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    this.engine.forcedInitialWeather = this.weatherSetting;
+    this.engine.weatherLocked = true;
     this.engine.startNewGame(cp.difficulty, cp.sector, cp.tankClass, cp.customization);
     applyCheckpoint(this.engine, cp);
     this.engine.bannerText = this.engine.texts.startBanner(this.engine.sectorIndex, this.engine.selectedClass);
@@ -596,6 +608,7 @@ export class Game {
     const self = this.lobbyRoster.find((p) => p.peerId === this.matchNet?.selfId);
     return {
       difficulty: this.difficulty,
+      weather: this.weatherSetting,
       bestScore: Math.max(readStoredBestScore(), this.checkpoint?.bestScore ?? 0),
       continueSector: this.checkpoint ? this.checkpoint.sector : null,
       muted: this.muted,
@@ -622,21 +635,28 @@ export class Game {
     this.worldCanvas?.setAttribute("aria-label", T().menu.canvasLabel);
   }
 
-  private readSettings(): { lang?: Lang; muted?: boolean } {
+  private readSettings(): { lang?: Lang; muted?: boolean; weather?: WeatherType } {
     try {
       const raw = window.localStorage.getItem(Game.SETTINGS_KEY);
       if (!raw) return {};
-      const parsed = JSON.parse(raw) as { lang?: Lang; muted?: boolean };
+      const parsed = JSON.parse(raw) as { lang?: Lang; muted?: boolean; weather?: WeatherType };
       return {
         lang: parsed.lang === "pl" || parsed.lang === "en" ? parsed.lang : undefined,
         muted: parsed.muted === true ? true : undefined,
+        weather:
+          parsed.weather === "clear" ||
+          parsed.weather === "light_rain" ||
+          parsed.weather === "dense_fog" ||
+          parsed.weather === "storm"
+            ? parsed.weather
+            : undefined,
       };
     } catch {
       return {};
     }
   }
 
-  private writeSettings(patch: { lang?: Lang; muted?: boolean }): void {
+  private writeSettings(patch: { lang?: Lang; muted?: boolean; weather?: WeatherType }): void {
     try {
       const merged = { ...this.readSettings(), ...patch };
       window.localStorage.setItem(Game.SETTINGS_KEY, JSON.stringify(merged));
@@ -680,6 +700,8 @@ export class Game {
       return { peerId: p.peerId, faction, unitId: 0, paint: p.paint, tankClass: p.tankClass };
     });
     this.matchBuilt = true;
+    this.engine.forcedInitialWeather = this.weatherSetting;
+    this.engine.weatherLocked = true;
     if (this.netMode === "ffa") this.engine.loadArena();
     else this.engine.startNewGame(this.difficulty, 0, this.tankClass, this.customization);
     this.engine.player.hp = 0;
@@ -703,6 +725,8 @@ export class Game {
   /** Every peer rebuilds the same world from the start assignments. */
   private beginMatch(start: MatchStart): void {
     if (!this.matchBuilt) {
+      this.engine.forcedInitialWeather = this.weatherSetting;
+      this.engine.weatherLocked = true;
       if (start.mode === "ffa") this.engine.loadArena();
       else this.engine.startNewGame(this.difficulty, 0, this.tankClass, this.customization);
       this.engine.player.hp = 0;

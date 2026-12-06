@@ -777,3 +777,13 @@ test('enemy aim sight-lines (aim_optics) and off-screen arrows (enemy_tracker) a
 
 
 
+
+test('locked weather stays fixed across the run', () => {
+  const engine = new GameEngine({ seed: 8 });
+  engine.forcedInitialWeather = 'storm';
+  engine.weatherLocked = true;
+  engine.startNewGame('standard', 0, 'assault');
+  assert.equal(engine.weather.current, 'storm');
+  for (let i = 0; i < 1500; i++) engine.step(1 / 30, createEmptyInput());
+  assert.equal(engine.weather.current, 'storm');
+});

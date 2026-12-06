@@ -78,6 +78,8 @@ export class GameEngine {
 
   public weather: WeatherState = createWeatherState('clear');
   public forcedInitialWeather: WeatherType | null = null;
+  /** Match settings pin the weather: no mid-run cycling when true. */
+  public weatherLocked = false;
 
   public radarPings: RadarPing[] = [];
   private pingCursor = 0;
@@ -1346,20 +1348,22 @@ export class GameEngine {
       this.empTimer = Math.max(0, this.empTimer - dt);
     }
 
-    const weatherEv = stepWeatherState(this.weather, dt, () => this.rand());
-    if (weatherEv.changedTo) {
-      const wSpec = WEATHER_SPECS[weatherEv.changedTo];
-      this.bannerText = this.texts.weatherBanner(weatherEv.changedTo);
-      this.bannerTimer = 2.6;
-      this.spawnFloatingText(
-        this.player.x,
-        this.player.y - 14,
-        this.texts.weatherText(weatherEv.changedTo),
-        wSpec.accentColor,
-      );
-    }
-    if (weatherEv.thunderTriggered) {
-      this.emitAudio({ type: 'thunder' });
+    if (!this.weatherLocked) {
+      const weatherEv = stepWeatherState(this.weather, dt, () => this.rand());
+      if (weatherEv.changedTo) {
+        const wSpec = WEATHER_SPECS[weatherEv.changedTo];
+        this.bannerText = this.texts.weatherBanner(weatherEv.changedTo);
+        this.bannerTimer = 2.6;
+        this.spawnFloatingText(
+          this.player.x,
+          this.player.y - 14,
+          this.texts.weatherText(weatherEv.changedTo),
+          wSpec.accentColor,
+        );
+      }
+      if (weatherEv.thunderTriggered) {
+        this.emitAudio({ type: 'thunder' });
+      }
     }
 
     this.updatePlayer(dt, input);
@@ -1636,6 +1640,11 @@ export class GameEngine {
       cannonLvl >= 2 ||
       ammoLvl >= 1 ||
       evo.breaksBrickFast;
+    // Shell range in tiles: the round dies at its reach, never mid-map.
+    const rangeTiles =
+      8 +
+      (piercing || p.customization.barrel === "rail" ? 2 : 0) +
+      (isArtillery || p.tankClass === "heavy" || p.customization.barrel === "howitzer" ? 1 : 0);
 
     const spawnBullet = (sideOffset: number, angleOffset = 0) => {
       const ang = p.turretAngle + angleOffset;
@@ -1660,7 +1669,7 @@ export class GameEngine {
         breaksSteel,
         breaksBrickFast,
         explosiveRadius,
-        life: 1.85,
+        life: (rangeTiles * TILE_SIZE) / speed,
         color:
           isArtillery || ammoLvl >= 2 || evo.explosiveRadius >= 15
             ? '#fb923c'
@@ -1967,7 +1976,7 @@ export class GameEngine {
       breaksSteel: false,
       breaksBrickFast: false,
       explosiveRadius: 0,
-      life: 1.6,
+      life: (7 * TILE_SIZE) / speed,
       color,
       trailX: mx,
       trailY: my,
@@ -2494,6 +2503,7 @@ export class GameEngine {
     const mx = u.x + dirX * (u.radius + 3);
     const my = u.y + dirY * (u.radius + 3);
     u.recoil = 2.0;
+    const rangeTiles = u.archetype === "bruiser" ? 8.5 : u.archetype === "vanguard" ? 7.5 : 8;
     this.projectiles.push({
       id: this.nextEntityId++,
       faction: u.faction,
@@ -2508,7 +2518,7 @@ export class GameEngine {
       breaksSteel: false,
       breaksBrickFast: false,
       explosiveRadius: 0,
-      life: 1.9,
+      life: (rangeTiles * TILE_SIZE) / speed,
       color,
       trailX: mx,
       trailY: my,
