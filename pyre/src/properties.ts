@@ -152,7 +152,7 @@ export const meltsInRule = Uint8Array.from({ length: 256 }, (_, k) => k === M.li
 // components of Etap 6B — pressure pump, force emitter, both sensors, the
 // dispenser and the drain — are the same indestructible instrument steel, and
 // so are the Etap 7 actuator pair: the piston and the beam it drives.
-export const fireproof = new Set<Material>([M.wall, M.grate, M.gravWall, M.gravPump,
+export const fireproof = new Set<Material>([M.wall, M.grate, M.fanWall, M.gravWall, M.gravPump,
   M.pump, M.forceEmitter, M.tempSensor, M.pressureSensor, M.cloner, M.drain, M.piston, M.frame]);
 
 export function meltingPoint(k: Material, pressure: number) {
@@ -204,7 +204,7 @@ const acidVulnIds: number[] = [
   M.quartzDust, M.seed, M.plant, M.oxygen, M.liquidNitrogen, M.solidNitrogen, M.nitrogen, M.distilled, M.liquidOxygen, M.ntc,
   M.ptc, M.lamp, M.filter, M.plasma, M.tungsten, M.tungstenGrit, M.silicon, M.nSilicon, M.pSilicon, M.platinum,
   M.nobleGas, M.coal, M.crushedCoal, M.hydrogen, M.gunpowder, M.thermite, M.switch, M.wire, M.photocell,
-  M.wall, M.grate, M.gravWall, M.gravPump, M.pump, M.forceEmitter, M.tempSensor, M.pressureSensor,
+  M.wall, M.fanWall, M.grate, M.gravWall, M.gravPump, M.pump, M.forceEmitter, M.tempSensor, M.pressureSensor,
   M.cloner, M.drain, M.piston, M.frame, M.dust, M.cement, M.concrete, M.lithium, M.magnesium, M.antiPowder,
   M.uranium, M.fusePowder, M.firework, M.spark, M.yeast, M.deadYeast, M.freezePowder, M.ash, M.soil, M.vine,
   M.oilVapour, M.tnt, M.bomb, M.gravityBomb, M.demolish, M.rayEmitter, M.rayPoint, M.particleRay, M.dupRay, M.neutron,
@@ -232,7 +232,7 @@ const acidVulnValues = [
   0, 19, 10, 0, 0, 20, 0, 20, 0, 1,
   1, 1, 1, 0, 1, 1, 0, 0, 0, 0,
   0, 18, 18, 0, 10, 2, 1, 1, 1,
-  0, 0, 0, 1, 9, 1, 1, 1,
+  0, 0, 0, 0, 1, 9, 1, 1, 1,
   0, 0, 1, 0, 30, 2, 2, 14, 14, 29,
   0, 19, 28, 21, 31, 31, 20, 1, 20, 10,
   1, 1, 20, 20, 20, 1, 1, 1, 1, 0,

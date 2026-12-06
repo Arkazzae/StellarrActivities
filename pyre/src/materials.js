@@ -44,7 +44,7 @@ export const M = {
   wwld: 164, etrd: 165, virs: 166, vrss: 167, vrsg: 168,
   prti: 169, prto: 170, wifi: 171,
   emp: 172, tron: 173, prot: 174,
-  base: 175, boyl: 176,
+  base: 175, boyl: 176, fanWall: 177,
 }         ;
                                                 
                                                                     
@@ -58,7 +58,7 @@ export const M = {
 export const paletteGroups                                           = [
   ['Sypkie', [M.sand, M.gravel, M.salt, M.dust, M.ash, M.antiPowder, M.stone, M.grav]],
   ['Ciecze', [M.water, M.oil, M.soap, M.lava, M.mercury, M.acid, M.refrigLiquid, M.diesel, M.glow, M.rsst, M.virs, M.base]],
-  ['Stałe', [M.rock, M.wood, M.ice, M.glass, M.wall, M.grate, M.goo, M.rsss, M.vrss, M.shield1, M.shield2, M.shield3, M.shield4]],
+  ['Stałe', [M.rock, M.wood, M.ice, M.glass, M.wall, M.grate, M.fanWall, M.goo, M.rsss, M.vrss, M.shield1, M.shield2, M.shield3, M.shield4]],
   ['Gazy i ogień', [M.steam, M.smoke, M.fire, M.hydrogen, M.oilVapour, M.caustic, M.refrigGas, M.anar, M.gas, M.vrsg, M.boyl]],
   ['Elektryczność', [M.metal, M.battery, M.heater, M.insulator, M.switch, M.wire, M.tesc, M.lcrv, M.hswc, M.inst, M.dlay, M.wwld, M.etrd, M.wifi, M.emp]],
   ['Glina i minerały', [M.clay, M.paste, M.pressedPaste, M.brick, M.ceramic, M.quartz, M.quartzDust, M.shards, M.cement, M.concrete, M.diamond]],
@@ -418,6 +418,8 @@ export const materials               = [
     colors: ['#486a7f', '#6499b8', '#90d5ff', '#c2e7ff'], info: 'Korozyjna woda zasadowa o stężeniu od 1 do 100 — rodzi się przy 76. Rozcieńcza ją woda: komórka wody staje się zasadą o połowie stężenia. Neutralizuje kwas i żrącość w solankę, przy 70 zamienia olej w mydło, przy 10 rdzewie przewodniki stałe (u źródła łamiący się metal — u nas rdza), a powoli rozpuszcza miękkie tworzywa. Gotuje się w boyel ponad 120 °C i zamarza poniżej minusa czwartej stężenia; stężenie dyfunduje między komórkami. TPT BASE.' },
   { name: 'Boyl', phase: 'gas', density: .05, conduct: .105, temperature: 22,
     colors: ['#051a00', '#072600', '#0a3200', '#145200'], info: 'Gaz praw Boyla: pcha ciśnienie swojej komory i sąsiedztwa w górę do granicy temperatury podzielonej przez 100 — rośnie, gdy jest ciepły. Woda obok zamienia się w mgłę raz na trzydziestu kroków; tlen łączy się z nim w wodę raz na dziewięć, z zastrzykiem ciśnienia. Powstaje z wywaru ponad 120 stopni. TPT BOYL.' },
+  { name: 'Wentylator', phase: 'solid', density: 100, conduct: 0, temperature: 20,
+    colors: ['#2a3038', '#3d4650', '#566270', '#7d8b99'], info: 'Wentylator wbudowany w mur — typ pyre\u0027owy, bo TPT nie ma wentylatorów: odcinek muru zna tylko jeden kierunek odpychania — dokładnie jedną otwartą stronę (w granicach mapy, nie szczelny solid). Wbudowany w mur komory pcha w nią powietrze trwale: stały wiatr 1,5 wzdłuż korytarza i wypycha luźne cząstki tędy. Na otwartym polu pozostaje cichy. Szczelny jak mur, nie topi się, nie koroduje.' },
 ];
 
 // Bilingual surface: the Polish literals above become live getters that answer
