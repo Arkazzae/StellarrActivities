@@ -1293,6 +1293,42 @@ export class World {
     }
   }
 
+  /** The fan wall: Pyre's own wall type — TPT has no fans. A wall segment
+   *  that knows one way to blow: exactly one open cardinal face, in bounds
+   *  and not a sealed solid — the map runs on beyond the edge, so an edge
+   *  face never counts. Embedded in the chamber wall it faces the room and
+   *  pushes air into it persistently, the force emitter's corridor mechanism
+   *  at a constant gentle rate: a steady wind of one and a half down the
+   *  corridor and a shove of three hundredths on every loose particle it
+   *  passes. In the open field, with nothing to push against, it stays
+   *  silent. */
+          fanBlow(i        ) {
+    let open = 0, side = -1;
+    for (let s = 0; s < 4; s++) {
+      const j = this.neighbour(i, s);
+      if (j < 0) continue;
+      const k = this.kind[j];
+      if (!k || phase[k] !== 'solid' || k === M.grate) { open++; side = s; }
+    }
+    if (open !== 1) return;
+    const bx = side === 1 ? 1 : side === 3 ? -1 : 0;
+    const by = side === 2 ? 1 : side === 0 ? -1 : 0;
+    let c = i;
+    for (let d = 1; d <= 14; d++) {
+      const j = this.neighbour(c, side);
+      if (j < 0) break;
+      const k = this.kind[j];
+      if (k === M.wall || k === M.gravWall) break;
+      if (k && (phase[k] === 'powder' || phase[k] === 'liquid' || phase[k] === 'gas')) {
+        this.drift[j] = clampSpeed(this.drift[j] + .03 * bx);
+        this.fall[j] = clampSpeed(this.fall[j] + .03 * by);
+      }
+      const a = this.air.map[j];
+      this.air.blow(a, .12 * bx, .12 * by, 1.5);
+      c = j;
+    }
+  }
+
           pulse(i        ) {
     this.chargeUntil[i] = this.tick + PULSE_CYCLE;
     if (this.chargeMax < this.chargeUntil[i]) this.chargeMax = this.chargeUntil[i];
@@ -2214,6 +2250,8 @@ export class World {
       this.senseProbe(i, type);
     } else if (type === M.dlay) {
       this.delayStep(i);
+    } else if (type === M.fanWall) {
+      this.fanBlow(i);
     } else if (type === M.piston) {
       // Krzem P (or the hand spark) sends the ram out, krzem N reels the beam
       // back until it seats in the port again.

@@ -204,6 +204,23 @@ scale with proportionally mapped thresholds.
   the 195 menu elements — driven by a bespoke global pass in Simulation.cpp
   over its own 9×9 rule table, with a partner (LOLZ) Pyre does not know;
   porting it would be porting a private physics, not a menu material.
+- The fan wall: Pyre's own wall type is in — TPT has no fans, and this was
+  the last paused item on the wall side. A solid wall segment mirroring the
+  chamber wall — density 100, conduct 0, fireproof, acid-proof, sealing air
+  like any wall — that knows one way to blow: exactly one open cardinal
+  face, in bounds and not a sealed solid; the map runs on beyond the edge,
+  so an edge face never counts. Built into the chamber wall it faces the
+  room and pushes air into it persistently — the force emitter's corridor
+  mechanism, up to fourteen cells, stopping at walls, at a constant gentle
+  rate: a steady wind of one and a half (a 0.12 addition a step against
+  the faces' 8% damping, landing exactly on the limit) and a shove of three
+  hundredths a step on every loose powder, liquid or gas it passes. In the
+  open field there is nothing to push against and it stays silent; two or
+  more open faces are ambiguous and stay silent too. The blow lives in
+  world.ts beside the force emitter, where the speed clamp is available.
+  Three tests: the silence in the open field, the steady wind down into a
+  room with fireproof lava downstream, and the shove on a sand grain
+  shelved along the corridor.
 - The base: BASE is in with the corrosive liquor's whole chemistry, and
   the last of the deferred clusters. Its life is the concentration, one
   to a hundred, born at the source's own seventy-six, and the age clock
@@ -738,8 +755,9 @@ lands, so it stays open there.
   while the air still carries it, the vertical machinery stands down for it
   exactly as for radial, and the default mode remains bit-for-bit itself:
   the golden hashes never moved.
-- **Not present**: fan walls (persistent forced air) — a wall type, and new
-  types are paused.
+- **Now present**: fan walls (persistent forced air) — Pyre's own wall
+  type, built into a wall it blows from the one open face; the entry sits
+  in "Fixed during this pass".
 
 ## Still open, in the order worth doing
 
@@ -764,7 +782,8 @@ lands, so it stays open there.
    refusing itself: the 8% damping is what stops a sealed vessel ringing for
    ever, and a test pins it. Vorticity at TPT's 0.1 is an order of magnitude
    weaker than the same damping — dead code ported as-is, for the same
-   reason. Fan walls remain a paused wall type.
+   reason. Fan walls are in as a wall type of their own: persistent forced
+   air, silent unless built into a wall with exactly one open face.
 2. **Per-element Gravity table** — replacing density buoyancy would be a
    model swap for similar outcomes; not worth it.
 3. The material gap list under the active goal: with SOAP in, every major
