@@ -277,10 +277,21 @@ export function ensureNavRegions(world: WorldState): Int16Array {
   return regions;
 }
 
+/**
+ * The landmass grid as last validated. The simulation revalidates it once per
+ * tick (`ensureNavRegions` in the AI step), so the many lookups inside a tick
+ * reuse it instead of rehashing the whole map per call, which grew with area.
+ */
+function currentNavRegions(world: WorldState): Int16Array {
+  const cache = navCacheMap.get(world);
+  if (cache && cache.width === world.width && cache.height === world.height) return cache.landRegions;
+  return ensureNavRegions(world);
+}
+
 export function getLandmassId(world: WorldState, x: number, y: number): number {
   const tx = Math.max(1, Math.min(world.width - 2, Math.floor(x)));
   const ty = Math.max(1, Math.min(world.height - 2, Math.floor(y)));
-  const regions = ensureNavRegions(world);
+  const regions = currentNavRegions(world);
   const direct = regions[ty * world.width + tx];
   if (direct > 0) return direct;
 
