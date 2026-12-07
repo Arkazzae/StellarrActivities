@@ -2,13 +2,11 @@
   "protocol": 1,
   "id": "farm-it",
   "name": "Farm it!",
-  "description": "3D gra programistyczna o automatyzacji farmy: drony sterowane skryptami w stylu Pythona zbierają siano, drewno, marchew, dynie i słoneczniki na pływającej wyspie. Odblokowuj technologie, rozszerzaj pole i porównuj swoje skrypty ze wzorcem — w kampanii solo albo przy wspólnym kanale głosowym.",
-  "version": "0.1.0",
+  "description": "3D gra programistyczna o automatyzacji farmy: drony sterowane skryptami w stylu Pythona zbierają siano, drewno, marchew, dynie i słoneczniki na pływającej wyspie. Odblokowuj technologie i rozszerzaj pole od 3×3 do 30×30. Na kanale głosowym każdy gra na swojej wyspie i swojej kampanii, a razem wypełniacie zlecenia i odwiedzacie swoje farmy.",
+  "version": "0.2.0",
   "icon": "icon.webp",
   "cover": "cover.webp",
   "launchModes": ["voice", "personal"],
-  "authority": "host",
-  "seats": 4,
   "devices": ["desktop", "tablet"],
   "categories": ["games"]
 }

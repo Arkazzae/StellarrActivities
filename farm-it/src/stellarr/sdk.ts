@@ -6,21 +6,14 @@
  */
 
 import type { DevSession, JsonValue, Participant } from '@stellarr/sdk';
-import type { FarmSnapshot } from './codec.ts';
+import type { DoneOrder, IsleCard, Order } from './orders.ts';
 
-/** The shared room state: the campaign phase, each seat's script and the host's failover mirror. */
+/** The archipelago room: one card per player's island under `isle:<id>` (each player writes only
+    their own key, so cards never conflict) and the shared order book. */
 export type RoomState = {
-  phase: 'lobby' | 'running';
-  worldSize: number;
-  /** Each seated player's current script, keyed by participant id. */
-  scripts: Record<string, string>;
-  /** The compact farm snapshot the host keeps for failover and late joiners. */
-  snapshot: FarmSnapshot | null;
-  /** Mirror of the shared tech tree for the UI and for a host that takes over. */
-  purchased: string[];
-  /** droneId → participant id of the seat that owns the drone. */
-  droneOwners: Record<string, string>;
-  elapsedSeconds: number;
+  order: Order | null;
+  done: DoneOrder[];
+  [isle: `isle:${string}`]: IsleCard;
 };
 
 export type Session = DevSession<RoomState>;

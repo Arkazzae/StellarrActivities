@@ -136,6 +136,11 @@ export function buildFarmMeshes(worldSize: number, textures: ProceduralTextureSe
   add('island', island.geometry, [island.turf, island.cliff], {
     space: 'world origin; rebuilt with the field size', receiveShadows: true,
   });
+  // A voice room's neighbour islands: one small island the scene places and scales per neighbour.
+  const islet = createIsland(textures, 3);
+  names.set(islet.turf, 'islet.turf');
+  names.set(islet.cliff, 'islet.cliff');
+  add('islet', islet.geometry, [islet.turf, islet.cliff], { space: 'islet origin; 3×3 island scale' });
 
   for (const type of VOLUME_TYPES) {
     const material = new THREE.MeshBasicMaterial({

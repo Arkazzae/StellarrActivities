@@ -1,7 +1,7 @@
-// The room's wire format for one farm: tiles as parallel byte-quantised arrays, drones, inventory
-// and the tech tree as small records, plus the events and per-seat script status since the last
-// publish. A 30×30 megafarm snapshot stays well under the 64 KiB message limit, so the host can
-// stream the whole farm at ~10 Hz and keep a failover mirror in the room state.
+// The wire and save format for one farm: tiles as parallel byte-quantised arrays, drones, inventory
+// and the tech tree as small records, plus the drone events since the last send. A 30×30 megafarm
+// snapshot stays well under the 64 KiB message limit, so an island can stream itself to visitors
+// a few times a second, and the same shape is the personal campaign save.
 
 import type {
   Direction,
@@ -20,16 +20,6 @@ const ENTITY_ORDER: readonly EntityType[] = ['None', 'Grass', 'Bush', 'Tree', 'C
 const HAT_ORDER: readonly HatType[] = ['None', 'Straw_Hat', 'Wizard_Hat', 'Traffic_Cone', 'Crown'];
 const ITEM_ORDER: readonly ItemType[] = ['Hay', 'Wood', 'Carrot', 'Pumpkin', 'Power', 'Cactus', 'Water'];
 const GROUND_ORDER: readonly ('Grassland' | 'Soil')[] = ['Grassland', 'Soil'];
-
-/** One seat's runner status as the room publishes it: seat, drone, line, state, error and the log tail. */
-export type SeatStatus = {
-  seatId: string;
-  droneId: number;
-  activeLine: number | null;
-  status: 'idle' | 'running' | 'done' | 'error';
-  error: string | null;
-  logs: string[];
-};
 
 /** The wire shape of a drone action event: the enum fields ride as their string values. */
 export type FarmEvent = {
@@ -87,11 +77,9 @@ export type FarmSnapshot = {
   };
   /** Drone action events since the last publish. */
   ev: FarmEvent[];
-  /** Per-seat runner status. */
-  st: SeatStatus[];
 };
 
-export function encodeFarm(farm: FarmState, seats: SeatStatus[]): FarmSnapshot {
+export function encodeFarm(farm: FarmState): FarmSnapshot {
   const size = farm.worldSize;
   const g: number[] = [];
   const e: number[] = [];
@@ -149,7 +137,6 @@ export function encodeFarm(farm: FarmState, seats: SeatStatus[]): FarmSnapshot {
       nextEventId: farm.nextEventId,
     },
     ev: farm.events,
-    st: seats,
   };
 }
 

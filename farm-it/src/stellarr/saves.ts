@@ -1,10 +1,12 @@
-// Personal-mode persistence: the campaign farm and the player's settings ride session.progress in
-// Stellarr (64 KiB, per account, across rooms, servers and devices); on a plain static host they
-// fall back to localStorage, so a solo board still remembers its farm between visits.
+// Personal persistence: the campaign farm, the player's settings and their archipelago ledger ride
+// session.progress in Stellarr (64 KiB, per account, across rooms, launch modes and devices), so
+// the same campaign continues solo and on a voice channel. On a plain static host they fall back
+// to localStorage, so a solo board still remembers its farm between visits.
 
 import type { JsonValue } from '@stellarr/sdk';
 import type { Session } from './sdk.ts';
 import { decodeFarm, encodeFarm, type FarmSnapshot } from './codec.ts';
+import type { Amounts } from './orders.ts';
 import type { FarmState } from '../game/types.ts';
 
 const KEY = 'farm-it:personal';
@@ -16,12 +18,19 @@ export type PersonalSettings = {
   followDrone: boolean;
 };
 
+/** The archipelago ledger: orders already paid out, and crops owed to a closed campaign. */
+export type CoopSave = {
+  claimed: string[];
+  pending: Amounts;
+};
+
 export type PersonalSave = {
   version: 1;
   farm: FarmSnapshot | null;
   /** The campaign script the player last ran, so a continued campaign keeps its code. */
   code: string | null;
   settings: PersonalSettings;
+  coop: CoopSave;
 };
 
 export const DEFAULT_SETTINGS: PersonalSettings = {
@@ -98,7 +107,7 @@ export class Saves {
   }
 
   farmSave(farm: FarmState): FarmSnapshot {
-    return encodeFarm(farm, []);
+    return encodeFarm(farm);
   }
 }
 
@@ -125,5 +134,19 @@ function validate(data: JsonValue): PersonalSave | null {
       farm = snapshot as FarmSnapshot;
     }
   }
-  return { version: 1, farm, settings: parsed, code: typeof record.code === 'string' ? record.code : null };
+  return { version: 1, farm, settings: parsed, code: typeof record.code === 'string' ? record.code : null, coop: validateCoop(record.coop) };
+}
+
+/** Saves from before the archipelago carry no ledger; a broken one reads as empty. */
+function validateCoop(data: unknown): CoopSave {
+  const coop: CoopSave = { claimed: [], pending: {} };
+  if (typeof data !== 'object' || data === null) return coop;
+  const record = data as Record<string, unknown>;
+  if (Array.isArray(record.claimed)) coop.claimed = record.claimed.filter((id): id is string => typeof id === 'string');
+  if (typeof record.pending === 'object' && record.pending !== null) {
+    for (const [item, amount] of Object.entries(record.pending as Record<string, unknown>)) {
+      if (typeof amount === 'number' && Number.isFinite(amount) && amount > 0) coop.pending[item] = Math.floor(amount);
+    }
+  }
+  return coop;
 }

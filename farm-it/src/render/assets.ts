@@ -48,7 +48,12 @@ export function scaledIslandModel(asset: SpaceModel, size: number): SpaceModel {
   return { ...asset, positions, normals };
 }
 
-/** Cache the decoded sources while the scene is active. Only the current island is rendered. */
+/** The neighbour islands of a voice room all wear the smallest island, scaled by their farm. */
+export const ISLET_MODEL = 'moonlet';
+export const ISLET_SIZE = 3;
+
+/** Cache the decoded sources while the scene is active: the current island, the debris and the
+    islet the archipelago's neighbours share. */
 export class SpaceIslandAssets {
   private readonly models = new Map<string, Promise<SpaceModel | undefined>>();
 
@@ -57,18 +62,24 @@ export class SpaceIslandAssets {
     const islandId = urls[`../scene/spaceAssets/${island}.glb`] ? island : 'basalt';
     const assets = await Promise.all([
       this.load(islandId, 'island'),
+      this.load(ISLET_MODEL, 'islet'),
       ...DEBRIS_KINDS.map(kind => this.load(kind, `space.${kind}`)),
     ]);
     return assets.filter(model => model !== undefined);
   }
 
+  /** One decode per file; the same file may serve under two names (the 3×3 island and the islet). */
   private load(id: string, name: string): Promise<SpaceModel | undefined> {
+    return this.decode(id).then(model => model && { ...model, name });
+  }
+
+  private decode(id: string): Promise<SpaceModel | undefined> {
     const cached = this.models.get(id);
     if (cached) return cached;
     const url = urls[`../scene/spaceAssets/${id}.glb`];
     if (!url) return Promise.resolve(undefined);
     const task = readGlb(url).then(({ streams, material, image }): SpaceModel => ({
-      name,
+      name: id,
       positions: streams.positions,
       normals: streams.normals,
       uvs: streams.uvs,

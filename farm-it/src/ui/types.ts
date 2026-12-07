@@ -62,6 +62,68 @@ export interface FarmActions {
   clearField(): void; // debug: Wyczyść
   fillEntity(entity: EntityType): void; // debug: Wypełnij
   grantResources(): void; // debug: +1000 zasobów
+  // --- Archipelag (kanał głosowy) ---
+  setArchipelagoOpen(open: boolean): void;
+  visitIsland(id: string): void;
+  returnHome(): void;
+  deliverToOrder(item: ItemType): void;
+  rerollOrder(): void;
+}
+
+/** A neighbour islet's name tag: who, how big, and where it sits on screen. */
+export interface IsletTag {
+  id: string;
+  name: string;
+  size: number;
+  /** The tag over this player's own island while they visit someone else. */
+  me: boolean;
+  x: number;
+  y: number;
+}
+
+/** One island on the channel as the menu and the in-game panel show it. */
+export interface IslandSnapshot {
+  id: string;
+  name: string;
+  me: boolean;
+  connected: boolean;
+  /** Null until the player's tab reports in. */
+  mode: 'menu' | 'campaign' | 'sandbox' | null;
+  size: number;
+  step: number;
+  running: boolean;
+  /** This player is looking at that island now. */
+  visiting: boolean;
+}
+
+export interface OrderLineSnapshot {
+  item: ItemType;
+  need: number;
+  got: number;
+  /** What this player delivered to the line. */
+  mine: number;
+  /** What this player could deliver now: min(own stock, still needed), 0 outside the campaign. */
+  give: number;
+}
+
+export interface ArchipelagoSnapshot {
+  islands: IslandSnapshot[];
+  /** At least two campaign islands are on the channel. */
+  ordersOpen: boolean;
+  order: { n: number; progress: number; canReroll: boolean; lines: OrderLineSnapshot[] } | null;
+  /** The number of the last completed order, 0 before the first. */
+  completed: number;
+  /** Deliveries come from the campaign only. */
+  canGive: boolean;
+  /** Names of the players looking at this player's island. */
+  visitors: string[];
+  open: boolean;
+}
+
+export interface ArchipelagoView {
+  readonly root: HTMLElement;
+  render(snapshot: ArchipelagoSnapshot): void;
+  dispose(): void;
 }
 
 export interface HudSnapshot {
@@ -98,7 +160,12 @@ export interface HudSnapshot {
   // --- Rozszerzenia integracyjne (controller uzupełnia; hud.ts używa) ---
   fieldTask: string | null; // zadanie polowe następnego celu (getUpgradeFieldTask, np. bramka expand_10)
   wateringBlock: WateringBlock | null; // blokada "Podlej" (locked/empty/wet/null) + waterTitle
-  voice: boolean; // tryb kanału głosowego: debug/turbo/sandbox schowane, akcje przez komendy
+  voice: boolean; // kanał głosowy: w docku pojawia się Archipelag
+  /** The island being visited, null at home. */
+  visit: { name: string; size: number; mode: 'campaign' | 'sandbox'; loading: boolean; stale: boolean } | null;
+  /** A short message (a payout, a delivery, a closed visit), null when there is none. */
+  notice: string | null;
+  archipelagoOpen: boolean;
 }
 
 export interface EditorSnapshot {
@@ -199,6 +266,8 @@ export interface TitleView {
   /** A slot under the menu's actions; the voice room puts the archipelago there. */
   readonly extra: HTMLElement;
   render(snapshot: TitleSnapshot): void;
+  /** The voice room's islands and order under the menu's actions. */
+  renderArchipelago(snapshot: ArchipelagoSnapshot): void;
   dispose(): void;
 }
 
@@ -208,6 +277,8 @@ export interface GameHudView {
   dispose(): void;
   /** Warstwa na animowane pickups — controller dokleja własne <img> (oryginał: motion.div). */
   readonly pickupLayer: HTMLElement;
+  /** Name tags over the archipelago's neighbour islets, placed every frame. */
+  placeIslets(tags: IsletTag[]): void;
 }
 
 export interface EditorView {

@@ -1,6 +1,7 @@
 // GameController: the imperative orchestration the React App used to do. It owns the farm state,
-// the personal simulation (campaign and showcase) or the shared room (voice mode), the scene's
-// onTick contract, the DOM harvest pickups and every panel's snapshots. Panels call FarmActions;
+// the simulation (campaign and showcase, in every launch mode), the archipelago of a voice room
+// (island cards, the shared order, visits), the scene's onTick contract, the DOM harvest pickups
+// and every panel's snapshots. Panels call FarmActions;
 // the controller pushes HudSnapshot/EditorSnapshot/… into the views at ≤8 Hz, exactly where the
 // old hudTick throttle sat.
 
@@ -59,8 +60,10 @@ import type {
   UpgradeId,
 } from './game/types.ts';
 import type { FarmScene } from './render/farmScene.ts';
-import { farmIcon, RESOURCE_ICONS } from './ui/icons.ts';
+import { farmIcon, ITEM_LABELS_PL, RESOURCE_ICONS } from './ui/icons.ts';
 import type {
+  ArchipelagoSnapshot,
+  ArchipelagoView,
   CampaignSummary,
   DebugView,
   EditorInsets,
@@ -69,6 +72,7 @@ import type {
   FarmActions,
   GameHudView,
   HudSnapshot,
+  IsletTag,
   PauseView,
   PauseSnapshot,
   TechTreeView,
@@ -77,8 +81,10 @@ import type {
   TitleView,
   TrialInputs,
 } from './ui/types.ts';
-import { SharedFarm } from './stellarr/room.ts';
-import { type PersonalSave, type PersonalSettings, type Saves } from './stellarr/saves.ts';
+import { Archipelago, type ArchipelagoSession } from './stellarr/archipelago.ts';
+import { encodeFarm } from './stellarr/codec.ts';
+import { canReroll, orderProgress, remaining, type Amounts } from './stellarr/orders.ts';
+import { type CoopSave, type PersonalSave, type PersonalSettings, type Saves } from './stellarr/saves.ts';
 
 const HUD_SYNC_INTERVAL = 0.125;
 const DEMO_STEP = 0.85;
@@ -87,6 +93,9 @@ const LOG_TAIL = 15;
 const PICKUP_CAP = 24;
 const TIME_SCALES = [1, 2, 4] as const;
 const VISIBLE_ITEMS: ItemType[] = ['Hay', 'Wood', 'Carrot', 'Pumpkin', 'Power', 'Cactus', 'Water'];
+const OUTBOUND_EVENT_CAP = 240;
+const CLAIMED_KEPT = 40;
+const NOTICE_MS = 5000;
 
 const SWARM_PRESET = SCRIPT_PRESETS.find(preset => preset.id === 'megafarm_swarm')!;
 
@@ -147,6 +156,7 @@ export interface Views {
   techTree: TechTreeView;
   pause: PauseView;
   debug: DebugView;
+  archipelago: ArchipelagoView;
 }
 
 export interface ControllerOptions {
@@ -161,8 +171,6 @@ export interface ControllerOptions {
 export class GameController implements FarmActions {
   private readonly workspace: HTMLElement;
   private readonly views: Views;
-  /** The shared room, attached after construction so its phase callback can reach the controller. */
-  private room: SharedFarm | null;
   private readonly saves: Saves | null;
   private readonly voice: boolean;
   private readonly autostart: boolean;
@@ -197,15 +205,25 @@ export class GameController implements FarmActions {
   private reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   private scene: FarmScene | null = null;
-  private roomPhase: 'lobby' | 'running' = 'lobby';
   private savedPersonal: PersonalSave | null = null;
+  /** Order ids already paid out and crops owed to the campaign; both ride the personal save. */
+  private coop: CoopSave = { claimed: [], pending: {} };
+  // The archipelago (voice room only).
+  private archipelago: Archipelago | null = null;
+  private archipelagoOpen = false;
+  /** Own drone events waiting for the next stream to visitors. */
+  private outboundEvents: DroneActionEvent[] = [];
+  private editorOpenBeforeVisit = true;
+  private notice: { text: string; until: number } | null = null;
+  private editorInsets: EditorInsets = { right: 0, bottom: 0, maximized: false };
+  private islets: { id: string; name: string; size: number; me: boolean }[] = [];
+  private appliedInsets = '';
   private disposed = false;
   private readonly unbinds: (() => void)[] = [];
 
   constructor(options: ControllerOptions) {
     this.workspace = options.workspace;
     this.views = options.views;
-    this.room = null;
     this.saves = options.saves;
     this.voice = options.voice;
     this.autostart = options.autostart;
@@ -228,9 +246,6 @@ export class GameController implements FarmActions {
     this.applyScreenState(this.screenState);
     this.bindShortcuts();
     this.bindLifecycle();
-    if (this.room) {
-      this.roomPhase = 'lobby';
-    }
   }
 
   /** main.ts calls this once the scene exists; the onTick contract routes through tick(). */
@@ -239,12 +254,37 @@ export class GameController implements FarmActions {
     scene.setScreenState(this.screenState);
     scene.setDebugOpen(this.debugOpen && this.sandbox);
     scene.setFollowDrone(this.followDrone);
+    this.appliedInsets = '';
     this.syncHud();
   }
 
-  /** main.ts attaches the shared room after the controller exists, so the phase callback binds. */
-  attachRoom(room: SharedFarm): void {
-    this.room = room;
+  /** In a voice room every player farms their own island; the archipelago shares the rest. */
+  connectArchipelago(session: ArchipelagoSession): void {
+    this.archipelago = new Archipelago(session, {
+      card: () => {
+        const mode = this.screenState === 'title' || !this.mode ? 'menu' : this.mode;
+        return {
+          mode,
+          size: this.farm.worldSize,
+          step: mode === 'campaign' ? campaignProgress(this.farm.purchasedUpgrades).step : 0,
+          harvested: Math.round(this.farm.totalHarvested),
+          running: this.scriptRunning,
+        };
+      },
+      snapshot: () => {
+        const snapshot = encodeFarm(this.farm);
+        snapshot.ev = this.outboundEvents.splice(0, this.outboundEvents.length);
+        return snapshot;
+      },
+      payout: (done, items) => this.receivePayout(done.n, done.id, items),
+      claimed: id => this.coop.claimed.includes(id),
+      changed: () => this.syncHud(),
+      visitEnded: name => {
+        this.restoreAfterVisit();
+        this.showNotice(`${name} zamyka swoją wyspę. Wracasz do siebie.`);
+      },
+    });
+    this.syncHud();
   }
 
   private get sandbox(): boolean {
@@ -253,21 +293,65 @@ export class GameController implements FarmActions {
 
   // ======================== FRAME LOOP ========================
 
-  /** The scene's onTick: title demo, personal simulation, shared room, or a static paused farm. */
+  /** The scene's onTick: the own island (title demo, simulation or a paused farm), then the
+      archipelago's turn, which may hand the scene a visited island instead. */
   tick(dt: number): { farm: FarmState; events: DroneActionEvent[] } {
     if (this.disposed) return { farm: this.farm, events: [] };
+    const own = this.tickOwn(dt);
+    const archipelago = this.archipelago;
+    if (!archipelago) return own;
 
-    if (this.voice && this.room && this.roomPhase === 'running') {
-      const stepped = this.room.step(dt);
-      if (stepped.farm) this.farm = stepped.farm;
-      if (stepped.events.length > 0) {
-        playEventAudio(stepped.events);
-        this.spawnPickups(stepped.events);
+    if (archipelago.hasVisitors && own.events.length > 0 && this.screenState !== 'title') {
+      this.outboundEvents.push(...own.events);
+      if (this.outboundEvents.length > OUTBOUND_EVENT_CAP) {
+        this.outboundEvents.splice(0, this.outboundEvents.length - OUTBOUND_EVENT_CAP);
       }
-      this.hudSync(dt);
-      return { farm: this.farm, events: stepped.events };
     }
+    archipelago.pump(performance.now());
+    if (this.notice && performance.now() > this.notice.until) {
+      this.notice = null;
+      this.syncHud();
+    }
+    this.placeIslets();
+    if (archipelago.visiting && this.screenState !== 'title') {
+      const visit = archipelago.visitFrame();
+      if (visit) {
+        if (visit.events.length > 0) playEventAudio(visit.events);
+        return visit;
+      }
+    }
+    return own;
+  }
 
+  /** The neighbours float around whichever island is on screen: everyone else's open island,
+      and this player's own one while they are away visiting. */
+  private syncIslets(): void {
+    const archipelago = this.archipelago;
+    if (!archipelago) return;
+    const centre = this.visitingIsland ? archipelago.visiting : archipelago.me;
+    this.islets = archipelago.islands()
+      .filter(island => island.id !== centre && island.connected
+        && (island.card?.mode === 'campaign' || island.card?.mode === 'sandbox'))
+      .map(island => ({ id: island.id, name: island.name, size: island.card!.size, me: island.me }));
+    this.scene?.setIslets(this.islets);
+  }
+
+  private placeIslets(): void {
+    if (!this.scene || this.screenState !== 'playing') return;
+    const info = new Map(this.islets.map(islet => [islet.id, islet]));
+    const tags: IsletTag[] = [];
+    for (const point of this.scene.isletScreenPositions()) {
+      const islet = info.get(point.id);
+      if (islet) tags.push({ ...islet, x: point.x, y: point.y });
+    }
+    this.views.hud.placeIslets(tags);
+  }
+
+  private get visitingIsland(): boolean {
+    return Boolean(this.archipelago?.visiting) && this.screenState !== 'title';
+  }
+
+  private tickOwn(dt: number): { farm: FarmState; events: DroneActionEvent[] } {
     if (this.screenState === 'title') {
       const farm = this.previewFarm;
       tickFarm(farm, dt);
@@ -298,7 +382,7 @@ export class GameController implements FarmActions {
     });
 
     const events = drainEvents(this.farm);
-    if (events.length > 0) {
+    if (events.length > 0 && !this.visitingIsland) {
       playEventAudio(events);
       this.spawnPickups(events);
     }
@@ -310,16 +394,14 @@ export class GameController implements FarmActions {
     this.hudSyncAccum += dt;
     if (this.hudSyncAccum < HUD_SYNC_INTERVAL) return;
     this.hudSyncAccum = 0;
-    this.activeLine = this.voice && this.room ? this.room.myStatus()?.activeLine ?? null : this.runner?.activeLine ?? null;
+    this.activeLine = this.runner?.activeLine ?? null;
     if (this.scene) this.renderStats = this.scene.getRenderStats();
     this.syncHud();
-    if (!this.voice) {
-      // Wall-clock autosave: a slow frame rate must not stretch the interval.
-      const now = performance.now();
-      if (now - this.lastAutosave >= SAVE_INTERVAL * 1000 && this.screenState === 'playing') {
-        this.lastAutosave = now;
-        void this.savePersonal();
-      }
+    // Wall-clock autosave: a slow frame rate must not stretch the interval.
+    const now = performance.now();
+    if (now - this.lastAutosave >= SAVE_INTERVAL * 1000 && this.screenState === 'playing') {
+      this.lastAutosave = now;
+      void this.savePersonal();
     }
   }
 
@@ -396,6 +478,10 @@ export class GameController implements FarmActions {
     const leavingPlay = this.screenState === 'playing' && state !== 'playing';
     this.screenState = state;
     if (leavingPlay) void this.savePersonal();
+    if (state === 'title' && this.archipelago?.visiting) {
+      this.archipelago.visit(null);
+      this.editorOpen = this.editorOpenBeforeVisit;
+    }
     document.body.dataset.state = state;
     this.scene?.setScreenState(state);
     if (state !== 'playing') this.clearPickups();
@@ -408,11 +494,6 @@ export class GameController implements FarmActions {
   startCampaign(): void {
     farmAudio.unlock();
     this.blurActive();
-    if (this.voice && this.room) {
-      // The host decides; the phase callback moves the room into running.
-      void this.room.command('start', null);
-      return;
-    }
     if (this.mode === 'campaign') {
       this.resume();
       return;
@@ -433,7 +514,6 @@ export class GameController implements FarmActions {
   startShowcase(): void {
     farmAudio.unlock();
     this.blurActive();
-    if (this.voice) return; // The shared room runs the campaign only.
     this.beginFarm(createShowcase10x10Farm(), 'sandbox', SWARM_PRESET.code);
   }
 
@@ -458,6 +538,7 @@ export class GameController implements FarmActions {
     this.scene?.resetCamera();
     this.scene?.setDebugOpen(debug && this.sandbox);
     this.scene?.setFollowDrone(false);
+    this.applyPendingPayout();
   }
 
   resume(): void {
@@ -485,10 +566,6 @@ export class GameController implements FarmActions {
     farmAudio.unlock();
     this.errorText = null;
     this.logs = [];
-    if (this.voice && this.room) {
-      void this.room.command('run', { code: this.code });
-      return;
-    }
     this.runner = new PythonRunner(this.farm);
     const res = this.runner.compileAndStart(this.code);
     if (!res.ok) {
@@ -503,10 +580,6 @@ export class GameController implements FarmActions {
   }
 
   stopScript(): void {
-    if (this.voice && this.room) {
-      void this.room.command('stop', null);
-      return;
-    }
     this.runner?.stop();
     despawnExtraDrones(this.farm);
     this.scriptRunning = false;
@@ -517,7 +590,6 @@ export class GameController implements FarmActions {
   stepScript(): void {
     farmAudio.unlock();
     this.errorText = null;
-    if (this.voice) return; // A shared farm steps on the host only.
     if (this.runner?.status !== 'running') {
       this.runner = new PythonRunner(this.farm);
       const compiled = this.runner.compileAndStart(this.code);
@@ -555,10 +627,6 @@ export class GameController implements FarmActions {
 
   purchaseUpgrade(id: UpgradeId): void {
     farmAudio.unlock();
-    if (this.voice && this.room) {
-      void this.room.command('buy', { id });
-      return;
-    }
     if (purchaseUpgrade(this.farm, id)) {
       this.syncHud();
       void this.savePersonal();
@@ -567,14 +635,12 @@ export class GameController implements FarmActions {
 
   unlockSandbox(): void {
     farmAudio.unlock();
-    if (this.voice) return;
     unlockSandboxMode(this.farm);
     this.syncHud();
   }
 
   setGridSize(size: number): void {
     farmAudio.unlock();
-    if (this.voice) return;
     unlockSandboxMode(this.farm);
     setFarmGridSize(this.farm, size);
     this.scene?.resetCamera();
@@ -584,7 +650,6 @@ export class GameController implements FarmActions {
 
   seedShowcase(): void {
     farmAudio.unlock();
-    if (this.voice) return;
     unlockSandboxMode(this.farm);
     seedBotanicalShowcase(this.farm);
     this.techTreeOpen = false;
@@ -604,14 +669,12 @@ export class GameController implements FarmActions {
 
   setMaxDrones(limit: number): void {
     farmAudio.unlock();
-    if (this.voice) return;
     setMaxDrones(this.farm, limit);
     this.syncHud();
   }
 
   launchSwarm(limit?: number): void {
     farmAudio.unlock();
-    if (this.voice) return;
     unlockSandboxMode(this.farm);
     setMaxDrones(this.farm, limit ?? Math.max(this.farm.maxDrones, 8));
     this.code = SWARM_PRESET.code;
@@ -631,7 +694,6 @@ export class GameController implements FarmActions {
 
   changeHat(hat: HatType): void {
     farmAudio.unlock();
-    if (this.voice) return;
     this.farm.unlockedHats[hat] = true;
     for (const drone of this.farm.drones) changeDroneHat(this.farm, hat, drone.id);
     this.syncHud();
@@ -639,63 +701,41 @@ export class GameController implements FarmActions {
 
   doFlip(): void {
     farmAudio.unlock();
-    if (this.voice) return;
     for (const drone of this.farm.drones) triggerDroneFlip(this.farm, drone.id);
     this.syncHud();
   }
 
   manualMove(dir: Direction): void {
     farmAudio.unlock();
-    if (this.voice && this.room) {
-      void this.room.command('action', { type: 'move', dir });
-      return;
-    }
     moveDrone(this.farm, dir, this.myDroneId());
     this.syncHud();
   }
 
   manualHarvest(): void {
     farmAudio.unlock();
-    if (this.voice && this.room) {
-      void this.room.command('action', { type: 'harvest' });
-      return;
-    }
     harvestTile(this.farm, this.myDroneId());
     this.syncHud();
   }
 
   manualTill(): void {
     farmAudio.unlock();
-    if (this.voice && this.room) {
-      void this.room.command('action', { type: 'till' });
-      return;
-    }
     tillTile(this.farm, this.myDroneId());
     this.syncHud();
   }
 
   manualPlant(entity: EntityType): void {
     farmAudio.unlock();
-    if (this.voice && this.room) {
-      void this.room.command('action', { type: 'plant', entity });
-      return;
-    }
     plantEntity(this.farm, entity, this.myDroneId());
     this.syncHud();
   }
 
   manualWater(): void {
     farmAudio.unlock();
-    if (this.voice && this.room) {
-      void this.room.command('action', { type: 'water' });
-      return;
-    }
     useItem(this.farm, 'Water', this.myDroneId());
     this.syncHud();
   }
 
   toggleTurbo(): void {
-    if (this.voice) return;
     this.farm.turboEnabled = !this.farm.turboEnabled;
     this.syncHud();
   }
@@ -789,31 +829,158 @@ export class GameController implements FarmActions {
     this.syncHud();
   }
 
-  /** This player's drone: the primary in personal mode, the seat's drone in the shared room. */
+  /** The drone the manual controls move: the farm's primary drone. */
   private myDroneId(): number {
-    return this.voice && this.room ? this.room.myDroneId() ?? 0 : getDroneById(this.farm).id;
+    return getDroneById(this.farm).id;
   }
 
-  // ======================== ROOM WIRING ========================
+  // ======================== ARCHIPELAGO ========================
 
-  /** The shared room's phase callback: a running room takes the controller into playing. */
-  onRoomPhase(phase: 'lobby' | 'running', _worldSize: number): void {
-    this.roomPhase = phase;
-    if (phase === 'running') {
-      this.mode = 'campaign';
-      const seat = this.room?.mySeat();
-      this.code = (seat && this.room ? this.room.scriptFor(seat) : null) ?? CAMPAIGN_STARTER.code;
-      this.logs = [];
-      this.errorText = null;
-      this.activeLine = null;
-      this.scriptRunning = false;
-      this.editorOpen = true;
-      this.prevInventory = { ...this.farm.inventory };
-      this.applyScreenState('playing');
-      this.scene?.resetCamera();
-    } else {
-      this.applyScreenState('title');
+  setArchipelagoOpen(open: boolean): void {
+    this.archipelagoOpen = open && this.archipelago !== null;
+    if (this.archipelagoOpen) this.techTreeOpen = false;
+    this.syncHud();
+  }
+
+  /** Looks at another player's island. The own farm keeps running in this tab meanwhile. */
+  visitIsland(id: string): void {
+    const archipelago = this.archipelago;
+    if (!archipelago || this.screenState === 'title' || id === archipelago.me) return;
+    if (!archipelago.visiting) this.editorOpenBeforeVisit = this.editorOpen;
+    archipelago.visit(id);
+    this.editorOpen = false;
+    this.techTreeOpen = false;
+    this.archipelagoOpen = false;
+    this.clearPickups();
+    this.scene?.resetCamera();
+    this.syncHud();
+  }
+
+  returnHome(): void {
+    this.archipelago?.visit(null);
+    this.restoreAfterVisit();
+  }
+
+  private restoreAfterVisit(): void {
+    this.editorOpen = this.editorOpenBeforeVisit;
+    this.scene?.resetCamera();
+    this.syncHud();
+  }
+
+  /** Gives the order as much of an item as the island has and the order still needs. The crops
+      leave the farm first and whatever the order did not take comes back. */
+  async deliverToOrder(item: ItemType): Promise<void> {
+    const archipelago = this.archipelago;
+    const order = archipelago?.book().order ?? null;
+    if (!archipelago || !order || this.mode !== 'campaign') return;
+    const farm = this.farm;
+    const amount = Math.min(Math.floor(farm.inventory[item]), remaining(order, item));
+    if (amount <= 0) return;
+    farm.inventory[item] -= amount;
+    this.syncHud();
+    const accepted = await archipelago.deliver(item, amount);
+    const refund = amount - accepted;
+    if (refund > 0) {
+      // The campaign may have been swapped for the sandbox meanwhile: then the crops wait for it.
+      if (farm === this.farm && this.mode === 'campaign') farm.inventory[item] += refund;
+      else this.coop.pending[item] = (this.coop.pending[item] ?? 0) + refund;
     }
+    if (accepted > 0) {
+      this.prevInventory[item] = Math.round(this.farm.inventory[item]);
+      this.showNotice(`Do zlecenia idzie ${accepted} × ${ITEM_LABELS_PL[item].toLowerCase()}.`);
+    }
+    this.syncHud();
+    void this.savePersonal();
+  }
+
+  rerollOrder(): void {
+    void this.archipelago?.reroll();
+  }
+
+  /** A completed order pays out into the campaign, or waits in the save until the campaign is open. */
+  private receivePayout(n: number, id: string, items: Amounts): void {
+    this.coop.claimed = [...this.coop.claimed, id].slice(-CLAIMED_KEPT);
+    const entries = Object.entries(items).filter(([, amount]) => amount > 0) as [ItemType, number][];
+    if (entries.length > 0) {
+      if (this.mode === 'campaign') {
+        for (const [item, amount] of entries) this.farm.inventory[item] += amount;
+      } else {
+        for (const [item, amount] of entries) this.coop.pending[item] = (this.coop.pending[item] ?? 0) + amount;
+      }
+      const list = entries.map(([item, amount]) => `${ITEM_LABELS_PL[item].toLowerCase()} +${amount}`).join(', ');
+      this.showNotice(this.mode === 'campaign'
+        ? `Zlecenie ${n} wykonane. Wypłata: ${list}.`
+        : `Zlecenie ${n} wykonane. Wypłata czeka w kampanii: ${list}.`);
+    }
+    this.syncHud();
+    void this.savePersonal();
+  }
+
+  /** Crops an order paid while the campaign was closed land when it opens. */
+  private applyPendingPayout(): void {
+    const entries = Object.entries(this.coop.pending).filter(([, amount]) => amount > 0) as [ItemType, number][];
+    if (entries.length === 0 || this.mode !== 'campaign') return;
+    for (const [item, amount] of entries) this.farm.inventory[item] += amount;
+    this.coop.pending = {};
+    this.showNotice(`Z archipelagu: ${entries.map(([item, amount]) => `${ITEM_LABELS_PL[item].toLowerCase()} +${amount}`).join(', ')}.`);
+  }
+
+  private showNotice(text: string): void {
+    this.notice = { text, until: performance.now() + NOTICE_MS };
+    this.syncHud();
+  }
+
+  private visitSnapshot(): HudSnapshot['visit'] {
+    const archipelago = this.archipelago;
+    const id = archipelago?.visiting;
+    if (!archipelago || !id || this.screenState === 'title') return null;
+    const island = archipelago.islands().find(entry => entry.id === id);
+    return {
+      name: island?.name ?? 'Gracz',
+      size: island?.card?.size ?? 0,
+      mode: island?.card?.mode === 'sandbox' ? 'sandbox' : 'campaign',
+      loading: !archipelago.visitReady,
+      stale: archipelago.visitStale,
+    };
+  }
+
+  private archipelagoSnapshot(): ArchipelagoSnapshot | null {
+    const archipelago = this.archipelago;
+    if (!archipelago) return null;
+    const book = archipelago.book();
+    const order = book.order;
+    const me = archipelago.me;
+    const canGive = this.mode === 'campaign';
+    return {
+      islands: archipelago.islands().map(island => ({
+        id: island.id,
+        name: island.name,
+        me: island.me,
+        connected: island.connected,
+        mode: island.card?.mode ?? null,
+        size: island.card?.size ?? 0,
+        step: island.card?.step ?? 0,
+        running: island.card?.running ?? false,
+        visiting: archipelago.visiting === island.id,
+      })),
+      ordersOpen: archipelago.ordersOpen(),
+      order: order ? {
+        n: order.n,
+        progress: orderProgress(order),
+        canReroll: canReroll(order),
+        lines: order.lines.map(line => ({
+          item: line.item,
+          need: line.need,
+          got: line.got,
+          mine: order.by[me]?.[line.item] ?? 0,
+          give: canGive ? Math.min(Math.floor(this.farm.inventory[line.item]), Math.max(0, line.need - line.got)) : 0,
+        })),
+      } : null,
+      completed: book.done.length > 0 ? Math.max(...book.done.map(done => done.n)) : 0,
+      canGive,
+      visitors: archipelago.visitorNames(),
+      open: this.archipelagoOpen,
+    };
   }
 
   // ======================== SNAPSHOTS ========================
@@ -875,19 +1042,25 @@ export class GameController implements FarmActions {
       fieldTask: nextUpgrade ? getUpgradeFieldTask(farm, nextUpgrade.id) ?? null : null,
       wateringBlock: getWateringBlock(farm, tile),
       voice: this.voice,
+      visit: this.visitSnapshot(),
+      notice: this.notice?.text ?? null,
+      archipelagoOpen: this.archipelagoOpen,
     };
     this.views.hud.render(hud);
+    this.syncIslets();
+    const archipelago = this.archipelagoSnapshot();
+    if (archipelago) {
+      this.views.archipelago.render(archipelago);
+      this.views.title.renderArchipelago(archipelago);
+    }
 
-    const status = this.voice && this.room ? this.room.myStatus() : null;
     const editor: EditorSnapshot = {
       code: this.code,
-      isRunning: this.voice ? status?.status === 'running' : this.scriptRunning,
+      isRunning: this.scriptRunning,
       activeLine: this.activeLine,
       errorText: this.errorText,
-      logs: this.voice ? status?.logs ?? [] : this.logs,
-      status: this.errorText !== null
-        ? 'error'
-        : (this.voice ? status?.status === 'running' : this.scriptRunning) ? 'running' : 'ready',
+      logs: this.logs,
+      status: this.errorText !== null ? 'error' : this.scriptRunning ? 'running' : 'ready',
     };
     this.views.editor.render(editor);
 
@@ -956,10 +1129,14 @@ export class GameController implements FarmActions {
     const state = this.screenState;
     this.views.title.root.hidden = state !== 'title';
     this.views.hud.root.hidden = state !== 'playing';
-    this.views.editor.root.hidden = state !== 'playing' || !this.editorOpen;
+    // A visit hides the own editor and debug tools: the island on screen is someone else's.
+    const visiting = this.visitingIsland;
+    this.views.editor.root.hidden = state !== 'playing' || !this.editorOpen || visiting;
     this.views.techTree.root.hidden = state !== 'playing' || !this.techTreeOpen;
-    this.views.debug.root.hidden = state !== 'playing' || !this.debugOpen || !this.sandbox;
+    this.views.debug.root.hidden = state !== 'playing' || !this.debugOpen || !this.sandbox || visiting;
     this.views.pause.root.hidden = state !== 'paused';
+    this.views.archipelago.root.hidden = state !== 'playing' || !this.archipelagoOpen;
+    this.applyEditorInsets();
   }
 
   /** Fresh trial inputs for the editor's Próba tab: a cloned farm, the code and the unlocks. */
@@ -979,10 +1156,24 @@ export class GameController implements FarmActions {
   // ======================== INSETS & LIFECYCLE ========================
 
   handleEditorInsets(insets: EditorInsets): void {
-    this.workspace.style.setProperty('--editor-right', `${insets.right}px`);
-    this.workspace.style.setProperty('--editor-bottom', `${insets.bottom}px`);
-    this.workspace.dataset.editorMaximized = String(insets.maximized);
-    this.scene?.setEditorInsets(insets.right, insets.bottom);
+    this.editorInsets = insets;
+    this.appliedInsets = '';
+    this.applyEditorInsets();
+  }
+
+  /** The camera and the dock make room for the editor only while it is on screen. */
+  private applyEditorInsets(): void {
+    const shown = this.screenState === 'playing' && this.editorOpen && !this.visitingIsland;
+    const right = shown ? this.editorInsets.right : 0;
+    const bottom = shown ? this.editorInsets.bottom : 0;
+    const maximized = shown && this.editorInsets.maximized;
+    const key = `${right}|${bottom}|${maximized}`;
+    if (key === this.appliedInsets) return;
+    this.appliedInsets = key;
+    this.workspace.style.setProperty('--editor-right', `${right}px`);
+    this.workspace.style.setProperty('--editor-bottom', `${bottom}px`);
+    this.workspace.dataset.editorMaximized = String(maximized);
+    this.scene?.setEditorInsets(right, bottom);
   }
 
   private blurActive(): void {
@@ -1000,6 +1191,8 @@ export class GameController implements FarmActions {
         event.preventDefault();
         if (this.techTreeOpen) {
           this.setTechTreeOpen(false);
+        } else if (this.archipelagoOpen) {
+          this.setArchipelagoOpen(false);
         } else if (this.screenState === 'playing') {
           this.applyScreenState('paused');
         } else if (this.screenState === 'paused') {
@@ -1027,6 +1220,9 @@ export class GameController implements FarmActions {
       } else if (event.key === 'h' || event.key === 'H') {
         event.preventDefault();
         this.toggleDock();
+      } else if (this.archipelago && (event.key === 'a' || event.key === 'A')) {
+        event.preventDefault();
+        this.setArchipelagoOpen(!this.archipelagoOpen);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -1035,7 +1231,7 @@ export class GameController implements FarmActions {
 
   private bindLifecycle(): void {
     const onHide = (): void => {
-      if (document.visibilityState === 'hidden' && !this.voice) void this.savePersonal();
+      if (document.visibilityState === 'hidden') void this.savePersonal();
     };
     document.addEventListener('visibilitychange', onHide);
     this.unbinds.push(() => document.removeEventListener('visibilitychange', onHide));
@@ -1046,6 +1242,7 @@ export class GameController implements FarmActions {
   applySave(save: PersonalSave | null): void {
     this.savedPersonal = save;
     if (!save) return;
+    this.coop = { claimed: [...save.coop.claimed], pending: { ...save.coop.pending } };
     this.muted = save.settings.muted;
     this.titleOrbit = save.settings.titleOrbit;
     this.timeScale = save.settings.timeScale;
@@ -1059,12 +1256,13 @@ export class GameController implements FarmActions {
   private async savePersonal(): Promise<void> {
     if (!this.saves) return;
     // The shared room owns the farm; personal saves keep the campaign and the settings only.
-    const keepFarm = !this.voice && this.mode === 'campaign' ? this.saves.farmSave(this.farm)
+    const keepFarm = this.mode === 'campaign' ? this.saves.farmSave(this.farm)
       : this.savedPersonal?.farm ?? null;
     const save: PersonalSave = {
       version: 1,
       farm: keepFarm,
-      code: !this.voice && this.mode === 'campaign' ? this.code : this.savedPersonal?.code ?? null,
+      code: this.mode === 'campaign' ? this.code : this.savedPersonal?.code ?? null,
+      coop: { claimed: [...this.coop.claimed], pending: { ...this.coop.pending } },
       settings: {
         muted: this.muted,
         titleOrbit: this.titleOrbit,
@@ -1082,6 +1280,6 @@ export class GameController implements FarmActions {
     for (const unbind of this.unbinds) unbind();
     this.unbinds.length = 0;
     this.clearPickups();
-    this.room?.dispose();
+    this.archipelago?.dispose();
   }
 }

@@ -135,6 +135,17 @@ function evalCubicBezier(
   return out;
 }
 
+/** A neighbour island of the voice room's archipelago, as the scene places it. */
+export interface SceneIslet {
+  id: string;
+  /** The neighbour's field side: a bigger farm floats as a bigger islet. */
+  size: number;
+}
+
+const MAX_ISLETS = 7;
+/** The camera starts at this orbit angle; the islets fan out on the far side of the island. */
+const ISLET_BEARING = 0.56 + Math.PI;
+
 export class FarmScene {
   private readonly container: HTMLElement;
   private readonly renderer: FarmRenderer;
@@ -162,6 +173,9 @@ export class FarmScene {
   private debris: Record<DebrisKind, number[]> = {
     'basalt-shard': [], 'sandstone-shard': [], 'geode-pebble': [], 'cyan-crystal': [],
   };
+  private isletTargets: SceneIslet[] = [];
+  private isletHandles: (number | undefined)[] = [];
+  private isletAnchors: { id: string; x: number; y: number; z: number }[] = [];
   private droneSlots: DroneVisualSlot[] = [];
   private droneSlotsById = new Map<number, DroneVisualSlot>();
   private primaryDroneWorldPos = new Vector3(0, 1.32, 0);
@@ -311,6 +325,7 @@ export class FarmScene {
     this.spawnStatics();
     for (const placement of this.atmosphere) placement.handles.length = 0;
     for (const kind of DEBRIS_KINDS) this.debris[kind].length = 0;
+    this.isletHandles.length = 0;
     for (const slot of this.droneSlots) {
       // Slots persist across a rebuild; their handles die with the old scene and respawn here.
       slot.body = this.spawnMesh('drone.body');
@@ -425,6 +440,7 @@ export class FarmScene {
     this.syncDrones(farm, dt);
     if (events.length > 0) this.processEvents(farm, events);
     this.animateDebris();
+    this.animateIslets();
     this.updateFlyingResources(dt);
     this.updateParticles(dt);
     this.updateCamera(dt);
@@ -1131,10 +1147,59 @@ export class FarmScene {
     }
   }
 
+  /** The neighbour islands to float around this one, in the order they take their places. */
+  setIslets(islets: readonly SceneIslet[]): void {
+    this.isletTargets = islets.slice(0, MAX_ISLETS);
+  }
+
+  /** Neighbours fan out behind the island, alternating sides, each a little lower and farther. */
+  private animateIslets(): void {
+    const scene = this.renderer.scene;
+    const { halfWidth, depth } = this.islandSize;
+    this.isletAnchors.length = 0;
+    for (let i = 0; i < MAX_ISLETS; i++) {
+      const target = this.isletTargets[i];
+      let handle = this.isletHandles[i];
+      if (!target) {
+        if (handle !== undefined) scene.setVisible(handle, false);
+        continue;
+      }
+      if (handle === undefined) handle = this.isletHandles[i] = this.spawnMesh('islet');
+      // Off to the far left and right, never straight behind the field, each pair wider and lower.
+      const rank = Math.floor(i / 2) + 1;
+      const side = i % 2 === 0 ? 1 : -1;
+      const angle = ISLET_BEARING + side * (0.5 + rank * 0.42);
+      const distance = halfWidth + 9 + rank * 2.2;
+      const scale = 0.3 + 0.045 * Math.pow(target.size, 0.75);
+      const drift = this.reducedMotion.matches ? 0 : this.elapsed;
+      const x = Math.sin(angle) * distance;
+      const z = Math.cos(angle) * distance;
+      const y = -depth * 0.3 - rank * 0.8 + Math.sin(drift * 0.35 + i * 1.7) * 0.3;
+      this._euler.set(0, i * 1.3 + drift * 0.02, 0);
+      this._quat.setFromEuler(this._euler);
+      scene.setTransform(handle, x, y, z, this._quat.x, this._quat.y, this._quat.z, this._quat.w, scale);
+      scene.setVisible(handle, true);
+      this.isletAnchors.push({ id: target.id, x, y: y + 0.35, z });
+    }
+  }
+
+  /** Where each islet's name tag goes on screen; islets behind the camera are left out. */
+  isletScreenPositions(): { id: string; x: number; y: number }[] {
+    const placed: { id: string; x: number; y: number }[] = [];
+    for (const anchor of this.isletAnchors) {
+      const point = this.projectToScreen(anchor.x, anchor.y, anchor.z);
+      if (point) placed.push({ id: anchor.id, ...point });
+    }
+    return placed;
+  }
+
   /** Projects a tile onto the screen for the DOM harvest pickups; null when off-camera. */
   cropScreenPosition(x: number, y: number, worldSize: number): { x: number; y: number } | null {
     const world = this.tileToWorld(x, y, worldSize);
-    const px = world.x, py = TILE_TOP_Y + 0.45, pz = world.z;
+    return this.projectToScreen(world.x, TILE_TOP_Y + 0.45, world.z);
+  }
+
+  private projectToScreen(px: number, py: number, pz: number): { x: number; y: number } | null {
     const vp = this.camera.viewProj;
     const w = vp[3] * px + vp[7] * py + vp[11] * pz + vp[15];
     if (Math.abs(w) < 1e-9) return null;

@@ -457,15 +457,7 @@ export function despawnDroneById(state: FarmState, droneId: number): void {
   }
 }
 
-export function despawnExtraDrones(state: FarmState, keepIds?: readonly number[]): void {
-  if (keepIds) {
-    // A co-op room runner despawns only the drones nobody keeps: its own swarm children go,
-    // every seat's primary drone and the other seats stay.
-    const keep = new Set(keepIds);
-    state.drones = state.drones.filter((d) => keep.has(d.id));
-    if (state.drones.length > 0 && state.drone !== state.drones[0]) state.drone = state.drones[0];
-    return;
-  }
+export function despawnExtraDrones(state: FarmState): void {
   if (state.drones.length > 1) {
     state.drones.splice(1, state.drones.length - 1);
   }
@@ -610,14 +602,8 @@ export function moveDrone(state: FarmState, dir: Direction, droneId = 0): boolea
   else if (dir === 'East') dx = 1;
   else if (dir === 'West') dx = -1;
 
-  const targetX = ((d.x + dx) % s + s) % s;
-  const targetY = ((d.y + dy) % s + s) % s;
-  // Two drones never share a tile: a move into an occupied tile is refused.
-  for (const other of state.drones) {
-    if (other.id !== d.id && other.x === targetX && other.y === targetY) return false;
-  }
-  d.x = targetX;
-  d.y = targetY;
+  d.x = ((d.x + dx) % s + s) % s;
+  d.y = ((d.y + dy) % s + s) % s;
   d.lastDirection = dir;
   consumePowerTick(state);
   emitEvent(state, { type: 'move', droneId: d.id, x: d.x, y: d.y });

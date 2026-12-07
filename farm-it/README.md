@@ -10,13 +10,13 @@ Scena renderuje wyłącznie przez [Zorza.js](https://github.com/Arkazzae/zorza.j
 | --- | --- |
 | Kampania (solo) | Start na 3×3 z pustym ekwipunkiem i jednym dronem. Podświetlony cel pokazuje następne odblokowanie i jego koszty; `expand_10` czeka na pierwszą połączoną dynię. Postęp zapisuje się na twoim koncie (Stellarr) albo w przeglądarce. |
 | Showcase (solo) | Stok 10×10 z wszystkimi gatunkami i narzędziami debugowania: rozmiary pola, limit dronów, roje, wzrost 100%, podlewanie, orka, wypełnianie, +1000 zasobów. |
-| Kanał głosowy | Wspólna farma na kanale: host prowadzi symulację, każdy gracz ma krzesło, swojego drona i swój skrypt (cztery krzesła; nadlicybowi gracze oglądają farmę). Ekwipunek i drzewo technologii są wspólne, akcje (ruch, zbiór, orka, siew, podlewanie) idą jako komendy zweryfikowane przez hosta. Snapshoty farmy lecą strumieniem ~10 Hz; zmiana hosta wznawia farmę z lustra w stanie pokoju. |
+| Kanał głosowy (archipelag) | Każdy gra na swojej wyspie i swojej kampanii (ten sam zapis co solo, więc postęp zostaje). Wyspy innych graczy wiszą obok twojej z etykietami; klik w etykietę albo w panelu Archipelag (`A`) pokazuje cudzą farmę na żywo, a twoja pracuje w tym czasie dalej. Gdy w kampanii są co najmniej dwie osoby z kanału, pojawia się wspólne zlecenie (kilka linii plonów, rozmiar według mediany postępu); dostawy idą z magazynu kampanii, a po zamknięciu zlecenia każdy, kto dołożył, dostaje swoje plony z powrotem i połowę więcej. Nikt nie liczy cudzego skryptu: pokój przechowuje tylko karty wysp i zlecenie, a odwiedziny to strumień migawek wysyłany wyłącznie do odwiedzającego. |
 | Próba | Zakładka edytora porównuje twój skrypt ze wzorcem na kopiach bieżącej farmy przez 60 sekund gry: netto zasobów, zużyta woda, zwiędłe rośliny, połączone zbiory. Wzorce dobierają się do odblokowań (marchew, dynia). |
 
 ## Sterowanie i efekty
 
 - Przeciąganie obraca kamerę, kółko przybliża; przyciski HUD przełączają śledzenie drona, wyśrodkowanie, prędkość symulacji (1×/2×/4×), dźwięk i pauzę.
-- Skróty: `Esc` pauza (albo zamknięcie drzewa technologii), `P` pauza, `M` dźwięk, `E` edytor, `D` narzędzia debug (tylko sandbox), `U` ulepszenia, `H` dok. W edytorze `Ctrl/Cmd+Enter` uruchamia skrypt, `Tab`/`Shift+Tab` wcięcia z auto-indentem po `:`.
+- Skróty: `Esc` pauza (albo zamknięcie drzewa technologii lub archipelagu), `P` pauza, `M` dźwięk, `E` edytor, `D` narzędzia debug (tylko sandbox), `U` ulepszenia, `H` dok, `A` archipelag (kanał głosowy). W edytorze `Ctrl/Cmd+Enter` uruchamia skrypt, `Tab`/`Shift+Tab` wcięcia z auto-indentem po `:`.
 - Zbiory wysyłają ikonę zasobu od uprawy do licznika w HUD; zbieranie, sadzenie, orka, podlewanie, turbo, flip i ulepszenia mają proceduralne dźwięki Web Audio (zero plików sample), a głośność steruje suwak **Game audio** w Stellarrze.
 - Przy `prefers-reduced-motion` animacje pickupów i auto-orbit tytułu wygaszają.
 

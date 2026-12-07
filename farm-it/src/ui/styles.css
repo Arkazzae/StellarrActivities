@@ -716,7 +716,8 @@ main {
   margin: 4px 12px 0;
 }
 
-.farm-hud__objective,
+/* .farm-hud .farm-hud__objective: the HUD's button reset would otherwise strip the backdrop. */
+.farm-hud .farm-hud__objective,
 .farm-hud__crop {
   border-radius: 4px;
   background: var(--workspace-surface);
@@ -2520,4 +2521,347 @@ main {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* ============================================================
+   Archipelag (kanał głosowy): baner odwiedzin, komunikaty,
+   panel w grze i lista wysp w menu
+   ============================================================ */
+
+.farm-hud__visit {
+  position: absolute;
+  top: 54px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: calc(100vw - 24px);
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--workspace-border);
+  border-radius: 7px;
+  background: var(--workspace-surface);
+  color: var(--workspace-text);
+  pointer-events: auto;
+  transform: translateX(-50%);
+}
+
+.farm-hud__visit[hidden],
+.farm-hud__notice[hidden] {
+  display: none;
+}
+
+.farm-hud__visit > div {
+  display: grid;
+  gap: 1px;
+}
+
+.farm-hud__visit strong {
+  font: 750 15px/1.2 var(--font-display);
+}
+
+.farm-hud__visit span {
+  color: var(--workspace-muted);
+  font-size: 12px;
+}
+
+.farm-hud__visit button {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--workspace-accent);
+  color: #241c0c;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.farm-hud__notice {
+  position: absolute;
+  right: calc(12px + var(--editor-right, 0px));
+  bottom: calc(74px + var(--editor-bottom, 0px));
+  left: 12px;
+  width: fit-content;
+  max-width: min(560px, calc(100% - 24px));
+  margin: 0 auto;
+  padding: 7px 12px;
+  border: 1px solid var(--workspace-border);
+  border-radius: 6px;
+  background: var(--workspace-surface);
+  color: var(--workspace-text);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.farm-isles--panel {
+  position: absolute;
+  z-index: 19;
+  top: 54px;
+  left: 12px;
+  width: min(360px, calc(100vw - 24px));
+  max-height: calc(100% - 140px - var(--editor-bottom, 0px));
+  overflow-y: auto;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--workspace-border);
+  border-radius: 8px;
+  background: var(--workspace-surface);
+  color: var(--workspace-text);
+  box-shadow: 0 12px 34px #0a0d0b55;
+}
+
+.farm-isles--panel[hidden] {
+  display: none;
+}
+
+.farm-isles__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.farm-isles__heading {
+  font: 800 18px/1.15 var(--font-display);
+}
+
+.farm-isles__close {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  cursor: pointer;
+}
+
+.farm-isles__close:hover {
+  background: var(--workspace-raised);
+}
+
+.farm-isles__list,
+.farm-isles__lines {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.farm-isles__island {
+  display: grid;
+  grid-template-areas: 'name size action' 'status status action';
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 1px 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--workspace-border);
+}
+
+.farm-isles__island[data-away='true'] {
+  opacity: 0.55;
+}
+
+.farm-isles__name {
+  grid-area: name;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.farm-isles__size {
+  grid-area: size;
+  color: var(--workspace-muted);
+  font: 600 12px var(--font-mono);
+}
+
+.farm-isles__status {
+  grid-area: status;
+  color: var(--workspace-muted);
+  font-size: 12px;
+}
+
+.farm-isles__visit {
+  grid-area: action;
+  min-height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--workspace-border);
+  border-radius: 5px;
+  background: var(--workspace-raised);
+  color: var(--workspace-text);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.farm-isles__visit:disabled,
+.farm-isles__give:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.farm-isles__order-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: 14px;
+}
+
+.farm-isles__order-head h3 {
+  font: 750 15px/1.2 var(--font-display);
+}
+
+.farm-isles__order-head span {
+  color: var(--workspace-muted);
+  font: 600 12px var(--font-mono);
+}
+
+.farm-isles__line {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 5px 8px;
+  padding: 8px 0 6px;
+}
+
+.farm-isles__item {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.farm-isles__count {
+  font: 600 12px var(--font-mono);
+}
+
+.farm-isles__give {
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--workspace-border);
+  border-radius: 5px;
+  background: var(--workspace-raised);
+  color: var(--workspace-text);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.farm-isles__line[data-done='false'] .farm-isles__give:not(:disabled) {
+  border-color: var(--workspace-accent);
+  background: var(--workspace-accent);
+  color: #241c0c;
+}
+
+.farm-isles__meter {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--workspace-border);
+}
+
+.farm-isles__meter::after {
+  position: absolute;
+  inset: 0;
+  background: var(--workspace-accent);
+  content: '';
+  transform: scaleX(var(--fill, 0));
+  transform-origin: left;
+}
+
+.farm-isles__mine {
+  grid-column: 2 / -1;
+  color: var(--workspace-muted);
+  font-size: 11px;
+}
+
+.farm-isles__mine:empty {
+  display: none;
+}
+
+.farm-isles__note {
+  margin: 8px 0 0;
+  color: var(--workspace-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.farm-isles__reroll {
+  margin-top: 6px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--workspace-text);
+  font-size: 12px;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* The same list on the dark menu. */
+.farm-isles--menu {
+  color: var(--menu-ink);
+}
+
+.farm-isles--menu .farm-isles__heading {
+  margin-bottom: 4px;
+  font-size: 16px;
+}
+
+.farm-isles--menu .farm-isles__island {
+  border-color: #b9a26f2e;
+}
+
+.farm-isles--menu .farm-isles__size,
+.farm-isles--menu .farm-isles__status,
+.farm-isles--menu .farm-isles__note {
+  color: var(--menu-muted);
+}
+
+/* Name tags over the neighbour islets. */
+.farm-hud__islets {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.farm-hud .farm-hud__islet {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  justify-items: center;
+  gap: 0;
+  padding: 4px 9px;
+  border: 1px solid var(--workspace-border);
+  border-radius: 6px;
+  background: var(--workspace-surface);
+  color: var(--workspace-text);
+  pointer-events: auto;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.farm-hud .farm-hud__islet strong {
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.farm-hud .farm-hud__islet span {
+  color: var(--workspace-muted);
+  font: 600 10.5px var(--font-mono);
+}
+
+.farm-hud .farm-hud__islet[data-me='true'] {
+  border-color: var(--workspace-accent);
+}
+
+.farm-hud .farm-hud__islet:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }

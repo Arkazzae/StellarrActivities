@@ -1,4 +1,5 @@
-import type { CampaignSummary, FarmActions, TitleSnapshot, TitleView } from './types.ts';
+import type { ArchipelagoSnapshot, CampaignSummary, FarmActions, TitleSnapshot, TitleView } from './types.ts';
+import { renderArchipelagoSummary } from './archipelago.ts';
 import { el, on } from './dom.ts';
 import { FARM_IT_LOGO_URL, farmIcon } from './icons.ts';
 import { CAMPAIGN_ISLAND_SIZES } from '../game/farmEngine.ts';
@@ -57,6 +58,7 @@ export function createTitleOverlay(root: HTMLElement, actions: FarmActions): Tit
   let panel: MenuPanel | null = null;
   let dialog: HTMLDialogElement | null = null;
   let lastKey = '';
+  let lastArchipelagoKey = '';
   let soundSwitch: HTMLButtonElement | null = null;
   let soundToggle: HTMLSpanElement | null = null;
   let orbitSwitch: HTMLButtonElement | null = null;
@@ -274,6 +276,12 @@ export function createTitleOverlay(root: HTMLElement, actions: FarmActions): Tit
         orbitSwitch.setAttribute('aria-checked', String(next.titleOrbit));
         orbitToggle.textContent = next.titleOrbit ? 'Wł.' : 'Wył.';
       }
+    },
+    renderArchipelago(next: ArchipelagoSnapshot) {
+      const key = JSON.stringify([next.islands, next.order?.n, next.order ? Math.round(next.order.progress * 100) : -1, next.ordersOpen]);
+      if (key === lastArchipelagoKey) return;
+      lastArchipelagoKey = key;
+      renderArchipelagoSummary(extra, next);
     },
     dispose() {
       offShortcut();

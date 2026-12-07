@@ -13,7 +13,6 @@ import { FarmRenderer } from './render/renderer.ts';
 import { FarmScene } from './render/farmScene.ts';
 import { SpaceIslandAssets } from './render/assets.ts';
 import { connectSession, inStellarr, type RoomState } from './stellarr/sdk.ts';
-import { SharedFarm } from './stellarr/room.ts';
 import { DEFAULT_SETTINGS, Saves } from './stellarr/saves.ts';
 import { createTitleOverlay } from './ui/title.ts';
 import { createGameHud } from './ui/hud.ts';
@@ -21,16 +20,12 @@ import { createCodeEditorPanel } from './ui/editor.ts';
 import { createTechTreePanel } from './ui/techtree.ts';
 import { createPausePanel } from './ui/pause.ts';
 import { createDebugPanel } from './ui/debug.ts';
+import { createArchipelagoPanel } from './ui/archipelago.ts';
 import type { EditorInsets, FarmActions, TrialInputs } from './ui/types.ts';
 
 const INITIAL_STATE: RoomState = {
-  phase: 'lobby',
-  worldSize: 3,
-  scripts: {},
-  snapshot: null,
-  purchased: [],
-  droneOwners: {},
-  elapsedSeconds: 0,
+  order: null,
+  done: [],
 };
 
 function shouldAutostart(): boolean {
@@ -120,6 +115,7 @@ async function boot(): Promise<void> {
     techTree: createTechTreePanel(workspace, actions),
     pause: createPausePanel(workspace, actions),
     debug: createDebugPanel(workspace, actions),
+    archipelago: createArchipelagoPanel(workspace, actions),
   };
 
   // 6. Controller, shared room and scene.
@@ -133,15 +129,13 @@ async function boot(): Promise<void> {
     autostart: shouldAutostart(),
   });
   box.controller = controller;
-  if (voice) {
-    controller.attachRoom(new SharedFarm(sess, {
-      phase: (phase, worldSize) => controller.onRoomPhase(phase, worldSize),
-    }));
-  }
   const scene = new FarmScene(mount, renderer, controller.currentFarm(), dt => controller.tick(dt));
   controller.bindScene(scene);
   for (const insets of pendingInsets) controller.handleEditorInsets(insets);
   controller.applySave(await saves.load());
+  // A voice room is an archipelago: everyone farms their own island and shares orders and visits.
+  // It connects after the save, so orders paid in an earlier tab are known before any payout.
+  if (voice) controller.connectArchipelago(sess);
 
   // 7. The browser waits for a gesture before audio may start.
   const unlock = (): void => {

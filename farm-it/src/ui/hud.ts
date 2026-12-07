@@ -1,6 +1,6 @@
 import { UPGRADES } from '../game/farmEngine.ts';
 import type { Direction, EntityType, ItemType } from '../game/types.ts';
-import type { FarmActions, GameHudView, HudSnapshot } from './types.ts';
+import type { FarmActions, GameHudView, HudSnapshot, IsletTag } from './types.ts';
 import { el, setAttr } from './dom.ts';
 import { farmIcon, ITEM_LABELS_PL, RESOURCE_ICONS } from './icons.ts';
 import { createCropPicker } from './picker.ts';
@@ -176,11 +176,31 @@ export function createGameHud(root: HTMLElement, actions: FarmActions): GameHudV
   }, [farmIcon('tech', 17), el('span', { className: 'farm-hud__action-label', text: 'Ulepszenia' })]);
   const techBadge = el('small', { attrs: { title: 'Dostępne ulepszenia' } });
   techButton.append(techBadge);
-  workspace.append(dockToggle, editorButton, techButton);
+  const archipelagoButton = el('button', {
+    type: 'button',
+    attrs: { title: 'Archipelag (A)', 'aria-label': 'Archipelag', 'aria-controls': 'farm-archipelago' },
+    listeners: { click: () => actions.setArchipelagoOpen(!(lastSnapshot?.archipelagoOpen ?? false)) },
+  }, [farmIcon('island', 17), el('span', { className: 'farm-hud__action-label', text: 'Archipelag' })]);
+  workspace.append(dockToggle, editorButton, techButton, archipelagoButton);
   dockShell.append(manual, workspace);
   dock.append(dockShell);
 
-  hud.append(top, context, pickupLayer, dock);
+  // --- Archipelag: baner odwiedzin i krótkie komunikaty ---
+  const visitTitle = el('strong');
+  const visitDetail = el('span');
+  const visitBanner = el('div', { className: 'farm-hud__visit', attrs: { role: 'status' } }, [
+    el('div', {}, [visitTitle, visitDetail]),
+    el('button', {
+      type: 'button',
+      text: 'Wróć na swoją wyspę',
+      listeners: { click: () => actions.returnHome() },
+    }),
+  ]);
+  const notice = el('p', { className: 'farm-hud__notice', attrs: { role: 'status', 'aria-live': 'polite' } });
+  // Name tags over the neighbour islets: a click visits that island (or brings you home).
+  const isletLayer = el('div', { className: 'farm-hud__islets' });
+  const isletTags = new Map<string, { button: HTMLButtonElement; key: string }>();
+  hud.append(top, isletLayer, visitBanner, notice, context, pickupLayer, dock);
   root.append(hud);
 
   // --- Pulse zasobów (data-gained + 220ms, 1:1 z GameHud.tsx lines 88-115) ---
@@ -218,9 +238,44 @@ export function createGameHud(root: HTMLElement, actions: FarmActions): GameHudV
     if (task) objectiveButton.append(el('small', { text: task }));
   }
 
+  function placeIslets(tags: IsletTag[]) {
+    const seen = new Set<string>();
+    for (const tag of tags) {
+      seen.add(tag.id);
+      let entry = isletTags.get(tag.id);
+      if (!entry) {
+        const button = el('button', {
+          type: 'button',
+          className: 'farm-hud__islet',
+          listeners: { click: () => { if (button.dataset.me === 'true') actions.returnHome(); else actions.visitIsland(tag.id); } },
+        });
+        entry = { button, key: '' };
+        isletTags.set(tag.id, entry);
+        isletLayer.append(button);
+      }
+      const key = `${tag.name}|${tag.size}|${tag.me}`;
+      if (key !== entry.key) {
+        entry.key = key;
+        entry.button.dataset.me = String(tag.me);
+        entry.button.replaceChildren(
+          el('strong', { text: tag.me ? 'Twoja wyspa' : tag.name }),
+          el('span', { text: `${tag.size}×${tag.size}` }),
+        );
+        entry.button.setAttribute('aria-label', tag.me ? 'Wróć na swoją wyspę' : `Odwiedź wyspę: ${tag.name}`);
+      }
+      entry.button.style.transform = `translate(${Math.round(tag.x)}px, ${Math.round(tag.y)}px) translate(-50%, -100%)`;
+    }
+    for (const [id, entry] of isletTags) {
+      if (seen.has(id)) continue;
+      entry.button.remove();
+      isletTags.delete(id);
+    }
+  }
+
   return {
     root: hud,
     pickupLayer,
+    placeIslets,
     render(snap: HudSnapshot) {
       lastSnapshot = snap;
       const sandbox = snap.mode === 'sandbox';
@@ -265,7 +320,7 @@ export function createGameHud(root: HTMLElement, actions: FarmActions): GameHudV
         : `Dron (${snap.dronePos.x}, ${snap.dronePos.y})`;
 
       // Narzędzia
-      debugButton.hidden = !sandbox || snap.voice;
+      debugButton.hidden = !sandbox;
       setAttr(debugButton, 'aria-pressed', String(snap.debugOpen));
       timeButton.textContent = `${snap.timeScale}×`;
       timeButton.setAttribute('aria-label', `Prędkość symulacji ${snap.timeScale}x`);
@@ -275,19 +330,35 @@ export function createGameHud(root: HTMLElement, actions: FarmActions): GameHudV
       muteIcon.src = farmIcon(snap.muted ? 'muted' : 'speaker', 18).src;
       muteButton.setAttribute('aria-label', snap.muted ? 'Włącz dźwięk' : 'Wycisz dźwięk');
 
-      // Kontekst
+      // Kontekst (cel i podpowiedź dotyczą własnej wyspy, więc znikają na czas odwiedzin)
+      const visiting = snap.visit !== null;
       renderObjective(snap);
       cropHint.hidden = snap.cropHint === null;
       if (snap.cropHint !== null) cropHint.textContent = snap.cropHint;
-      context.hidden = snap.objective === null && snap.cropHint === null;
+      context.hidden = visiting || (snap.objective === null && snap.cropHint === null);
 
-      // Dock — sterowanie ręczne
-      manual.hidden = snap.dockCollapsed;
+      // Archipelag
+      visitBanner.hidden = !visiting;
+      if (snap.visit) {
+        visitTitle.textContent = `Wyspa: ${snap.visit.name}`;
+        visitDetail.textContent = snap.visit.stale
+          ? 'Wyspa nie odpowiada. Karta tego gracza jest pewnie w tle.'
+          : snap.visit.loading
+          ? 'Łączę z wyspą…'
+          : `${snap.visit.mode === 'sandbox' ? 'Piaskownica' : 'Kampania'} ${snap.visit.size}×${snap.visit.size}. Twoja farma pracuje dalej.`;
+      }
+      notice.hidden = snap.notice === null;
+      notice.textContent = snap.notice ?? '';
+      archipelagoButton.hidden = !snap.voice;
+      setAttr(archipelagoButton, 'aria-pressed', String(snap.archipelagoOpen));
+
+      // Dock — sterowanie ręczne (na cudzej wyspie nie ma czym sterować)
+      manual.hidden = snap.dockCollapsed || visiting;
       tillButton.disabled = !snap.unlockedEntities.Carrot;
       tillButton.title = snap.unlockedEntities.Carrot ? 'till()' : 'Wymaga marchwi i orki';
       waterButton.disabled = snap.wateringBlock !== null;
       waterButton.title = waterTitleFor(snap);
-      turboButton.hidden = !snap.unlockedEntities.Sunflower || snap.voice;
+      turboButton.hidden = !snap.unlockedEntities.Sunflower;
       setAttr(turboButton, 'aria-pressed', String(snap.turboEnabled));
       picker.render();
 

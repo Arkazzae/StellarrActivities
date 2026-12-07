@@ -161,8 +161,8 @@ A pixel-art god sandbox rendered on [Zorza.js](https://github.com/Arkazzae/zorza
 A 3D programming game about automating a farm with code-driven drones. Write Python-style scripts that move, harvest, till, plant and water across a floating island that grows from 3×3 to 30×30, unlock technologies with your harvest, and compare your code against a reference script in a timed trial.
 
 - **The whole scene renders on Zorza.js over WebGPU:** procedural crops, clouds and mist, geometry-built stars and sky, drone tilt, flips and spinning rotors, and eight island models that change with the field size.
-- **Campaign and showcase solo:** one drone and a starter script on a 3×3 field, or a stocked 10×10 megafarm with debug tools; campaign progress saves to your Stellarr account.
-- **Shared farm in a voice channel:** every seat gets its own drone and script, the tech tree and inventory are shared, the host runs the simulation and streams compact snapshots at ~10 Hz, and a host change resumes the farm from the room state.
+- **Campaign and showcase:** one drone and a starter script on a 3×3 field, or a stocked 10×10 megafarm with debug tools; the campaign saves to your Stellarr account and continues in either launch mode.
+- **An archipelago in a voice channel:** everyone farms their own island on their own campaign, the other players' islands float nearby and can be visited live, and shared orders pay every contributor back with half more once the channel fills them together.
 
 ---
 

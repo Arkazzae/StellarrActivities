@@ -659,14 +659,13 @@ export class PythonRunner {
     this.farm = farm;
   }
 
-  compileAndStart(source: string, droneId = 0, keepIds?: readonly number[]): { ok: boolean; error?: string } {
+  compileAndStart(source: string, droneId = 0): { ok: boolean; error?: string } {
     this.logs = [];
     this.lastError = null;
     this.activeLine = null;
     this.tasks.clear();
     this.currentDroneId = droneId;
-    if (keepIds) despawnExtraDrones(this.farm, keepIds);
-    else despawnExtraDrones(this.farm);
+    despawnExtraDrones(this.farm);
 
     try {
       const ast = parsePython(source);
@@ -688,11 +687,10 @@ export class PythonRunner {
     }
   }
 
-  stop(keepIds?: readonly number[]): void {
+  stop(): void {
     this.tasks.clear();
     this.currentDroneId = 0;
-    if (keepIds) despawnExtraDrones(this.farm, keepIds);
-    else despawnExtraDrones(this.farm);
+    despawnExtraDrones(this.farm);
     this.status = 'idle';
     this.activeLine = null;
   }

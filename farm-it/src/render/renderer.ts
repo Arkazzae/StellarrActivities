@@ -15,7 +15,7 @@ import {
 import { Color } from '../geometry/index.ts';
 import { buildFarmContent, buildFarmGeometryContent, type FarmGeometryContent } from '../content/index.ts';
 import type { TextureCanvases } from '../scene/textureSources.ts';
-import { scaledIslandModel, type SpaceIslandAssets } from './assets.ts';
+import { ISLET_SIZE, scaledIslandModel, type SpaceIslandAssets } from './assets.ts';
 import { encodeLandmark } from './landmarkContent.ts';
 
 const linear = (hex: number): number[] => new Color(hex).toArray();
@@ -121,7 +121,8 @@ export class FarmRenderer {
           meshes.push(mesh);
           continue;
         }
-        const encoded = await encodeLandmark(model.name === 'island' ? scaledIslandModel(model, size) : model);
+        const encoded = await encodeLandmark(model.name === 'island' ? scaledIslandModel(model, size)
+          : model.name === 'islet' ? scaledIslandModel(model, ISLET_SIZE) : model);
         const { mesh: imported, material, texture } = encoded;
         meshes.push({ ...imported, submeshes: imported.submeshes.map(group => ({ ...group, material: materials.length })) });
         materials.push(texture ? { ...material, baseColorTexture: content.textures.length + modelTextures.push(texture) - 1 } : material);

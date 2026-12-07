@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { decodeEvent, decodeFarm, encodeFarm, type SeatStatus } from './codec.ts';
+import { decodeEvent, decodeFarm, encodeFarm } from './codec.ts';
 import {
   createInitialFarmState,
   fillFieldWithEntity,
@@ -8,11 +8,6 @@ import {
   unlockSandboxMode,
 } from '../game/farmEngine.ts';
 import type { FarmState } from '../game/types.ts';
-
-const SEATS: SeatStatus[] = [
-  { seatId: 'p1', droneId: 0, activeLine: 3, status: 'running', error: null, logs: ['zbieram siano', 'x'] },
-  { seatId: 'p2', droneId: 1, activeLine: null, status: 'error', error: 'Linia 2: Oczekiwano \':\'', logs: [] },
-];
 
 function grownFarm(size: number): FarmState {
   const farm = createInitialFarmState(size);
@@ -24,7 +19,7 @@ function grownFarm(size: number): FarmState {
 
 test('a farm survives the wire format: tiles, drones, inventory, unlocks and counters', () => {
   const farm = grownFarm(5);
-  const snap = encodeFarm(farm, SEATS);
+  const snap = encodeFarm(farm);
   const back = decodeFarm(snap);
 
   assert.equal(back.worldSize, farm.worldSize);
@@ -68,13 +63,8 @@ test('a farm survives the wire format: tiles, drones, inventory, unlocks and cou
   assert.deepEqual(back.events, farm.events.map(decodeEvent));
 });
 
-test('seat statuses ride the snapshot unchanged', () => {
-  const snap = encodeFarm(grownFarm(3), SEATS);
-  assert.deepEqual(snap.st, SEATS);
-});
-
 test('a 30×30 megafarm snapshot stays under the 64 KiB message limit', () => {
   const farm = grownFarm(30);
-  const bytes = JSON.stringify(encodeFarm(farm, SEATS)).length;
+  const bytes = JSON.stringify(encodeFarm(farm)).length;
   assert.ok(bytes < 65_536, `snapshot is ${bytes} bytes`);
 });
