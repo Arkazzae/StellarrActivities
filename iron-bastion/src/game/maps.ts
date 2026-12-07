@@ -129,6 +129,8 @@ export interface ParsedBase {
   spawnX: number;
   spawnY: number;
   turretSpots: Array<{ col: number; row: number; x: number; y: number }>;
+  /** Artillery pits in the back of the compound, shelling over the walls. */
+  artillerySpots: Array<{ col: number; row: number; x: number; y: number }>;
 }
 
 export interface ParsedPoi {
@@ -384,6 +386,21 @@ export function buildDistrict(spec: CityDistrictSpec): ParsedDistrict {
       turretSpots.push({ col: cc, row: rr, ...tileCenter(cc, rr) });
     }
 
+    // 2 artillery pits behind the HQ, away from the city, covering the approaches.
+    const backCol = exitDx > 0 ? col - 2 : col + 3;
+    const backRow = exitDy > 0 ? row - 2 : row + 3;
+    const rawArtillery: Array<[number, number]> = [
+      [backCol, backRow],
+      [exitDx > 0 ? col + 1 : col, backRow],
+    ];
+    const artillerySpots: Array<{ col: number; row: number; x: number; y: number }> = [];
+    for (const [ac, ar] of rawArtillery) {
+      const cc = Math.max(2, Math.min(GRID_COLS - 3, ac));
+      const rr = Math.max(2, Math.min(GRID_ROWS - 3, ar));
+      setTile(cc, rr, TileType.Road);
+      artillerySpots.push({ col: cc, row: rr, ...tileCenter(cc, rr) });
+    }
+
     const centerX = (col + 1) * TILE_SIZE;
     const centerY = (row + 1) * TILE_SIZE;
     const spawnX = centerX + exitDx * TILE_SIZE * 2.2;
@@ -398,6 +415,7 @@ export function buildDistrict(spec: CityDistrictSpec): ParsedDistrict {
       spawnX,
       spawnY,
       turretSpots,
+      artillerySpots,
     };
   }
 
@@ -614,6 +632,7 @@ export function buildArena(): ParsedDistrict {
       spawnX: (faction === 'red' || faction === 'violet' ? col - 1.5 : col + 2.5) * TILE_SIZE,
       spawnY: (row + 0.5) * TILE_SIZE,
       turretSpots: spots,
+      artillerySpots: [],
     };
   };
 

@@ -39,6 +39,9 @@ export class ArenaRenderer {
   private lastSimTime = -1;
   private lastSectorIndex = -1;
   private smokeTickAccum = 0;
+  /** Rounds seen last frame: new ids get a muzzle flash, vanished ones an impact puff. */
+  private liveShells = new Map<number, { x: number; y: number; heavy: boolean }>();
+  private nextShells = new Map<number, { x: number; y: number; heavy: boolean }>();
   private cssWidth = 384;
 
   private constructor(
@@ -85,6 +88,7 @@ export class ArenaRenderer {
       this.particleSystem.clear();
       this.smokeTickAccum = 0;
       this.lastSectorIndex = engine.sectorIndex;
+      this.liveShells.clear();
     }
 
     const dt =
@@ -100,6 +104,7 @@ export class ArenaRenderer {
     }
 
     if (engine.phase === "playing" && dt > 0) {
+      this.trackShells(engine);
       this.emitDamagedEntitiesSmoke(engine, dt);
       const shake = this.cameraShake.step(dt, engine.simTime);
       this.particleSystem.update(dt);
@@ -108,6 +113,30 @@ export class ArenaRenderer {
 
     const currentShake = this.cameraShake.getOffset();
     return { shakeX: currentShake.x, shakeY: currentShake.y };
+  }
+
+  /**
+   * Shells are engine state with no fire/impact events of their own: a round
+   * seen for the first time flashes at its muzzle, a round that vanished
+   * kicks up a puff where it stopped.
+   */
+  private trackShells(engine: GameEngine): void {
+    const next = this.nextShells;
+    next.clear();
+    for (const proj of engine.projectiles) {
+      const heavy = proj.radius >= 2.2 || proj.explosiveRadius > 0 || proj.damage >= 2;
+      if (!this.liveShells.has(proj.id) && engine.isPointVisible(proj.trailX, proj.trailY)) {
+        this.particleSystem.emitMuzzleFlash(proj.trailX, proj.trailY, Math.atan2(proj.vy, proj.vx), heavy);
+      }
+      next.set(proj.id, { x: proj.x, y: proj.y, heavy });
+    }
+    for (const [id, last] of this.liveShells) {
+      if (!next.has(id) && engine.isPointVisible(last.x, last.y)) {
+        this.particleSystem.emitImpactPuff(last.x, last.y, last.heavy);
+      }
+    }
+    this.nextShells = this.liveShells;
+    this.liveShells = next;
   }
 
   private emitDamagedEntitiesSmoke(engine: GameEngine, dt: number): void {

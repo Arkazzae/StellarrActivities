@@ -10,8 +10,9 @@
 import type { Engine2D, Scene2D, SpriteOptions2D } from "zorzajs/2d";
 
 import type { GameEngine } from "../game/engine.ts";
-import { hullLookFor } from "../game/parts.ts";
+import { hullLookFor, PART_SPECS } from "../game/parts.ts";
 import type { RenderParticleSystem } from "../game/vfx.ts";
+import { drawDecalPixels, drawEngineSquares, drawVfxPool, type PixelPen } from "./effects.ts";
 import {
   ALL_FACTIONS,
   FACTION_META,
@@ -23,6 +24,7 @@ import {
 import type { EnemyArchetype, Faction, TankPaintId, UnitTank } from "../game/types.ts";
 import { linearRgb, WHITE, type LinearRgba } from "./colors.ts";
 import type { ArenaArt, UnitFaction } from "./extras.ts";
+import { POWER_ACCENTS } from "../ui/partIcons.ts";
 import {
   FACTION_UNIT_PALETTES,
   PLAYER_PAINT_PALETTES,
@@ -68,8 +70,7 @@ const SHADOW = linearRgb("#000000");
 const BACKGROUND = linearRgb("#07090d");
 const WATER_EDGE = linearRgb("#040c14", 0.45);
 const BRICK_LIP = linearRgb("#ffe0c2", 0.14);
-const PART_DROP_BODY = linearRgb("#3f4650");
-const PART_DROP_EDGE = linearRgb("#fbbf24");
+const PART_DROP_EMBER = linearRgb("#fb923c", 0.85);
 const FIRE_CORE = linearRgb("#fde047", 0.9);
 const FIRE_EDGE = linearRgb("#f97316", 0.85);
 
@@ -113,11 +114,18 @@ export class ZorzaWorld {
     for (const faction of Object.keys(art.turretHeads) as UnitFaction[]) {
       put(`head:${faction}`, art.turretHeads[faction]);
       put(`headFlash:${faction}`, art.turretHeadsFlash[faction]);
+      put(`arty:${faction}`, art.artilleryHeads[faction]);
+      put(`artyFlash:${faction}`, art.artilleryHeadsFlash[faction]);
     }
+    put("artilleryBase", art.artilleryBase);
+    put("artilleryBaseFlash", art.artilleryBaseFlash);
     put("poiPad", art.poiPad);
     put("fuelBarrel", art.fuelBarrel);
     for (const [type, canvas] of Object.entries(art.supplyCrates)) {
       put(`crate:${type}`, canvas);
+    }
+    for (const [slot, canvas] of Object.entries(art.partDrops)) {
+      put(`drop:${slot}`, canvas);
     }
     put("decalTread", art.decalTread);
     put("decalScorch", art.decalScorch);
@@ -397,6 +405,7 @@ export class ZorzaWorld {
   }
 
   private drawDecals(engine: GameEngine, camX: number, camY: number): void {
+    const decalPen: PixelPen = (color, x, y, w, h) => this.quad(LAYER.decal, color, x + w / 2, y + h / 2, w, h);
     for (const d of engine.decals) {
       if (!d.active) continue;
       if (
@@ -410,6 +419,7 @@ export class ZorzaWorld {
       const col = Math.floor(d.x / TILE_SIZE);
       const row = Math.floor(d.y / TILE_SIZE);
       if (engine.getFogOpacity(col, row) >= 0.92) continue;
+      if (drawDecalPixels(d, decalPen)) continue;
       const key = d.kind === "tread" ? "decalTread" : d.kind === "scorch" ? "decalScorch" : "decalDebris";
       const entry = this.tex.get(key);
       if (!entry) continue;
@@ -451,16 +461,19 @@ export class ZorzaWorld {
     this.quad(LAYER.base, withAlpha(SHADOW, 0.55), x + 18, y + 19, 32, 32);
     this.sprite(flash ? "hqBunkerFlash" : "hqBunker", LAYER.base, x + 16, y + 16);
 
-    // Faction corner beacons.
-    this.quad(LAYER.base, metaColor, x + 3.5, y + 3.5, 3, 3);
-    this.quad(LAYER.base, metaColor, x + 28.5, y + 3.5, 3, 3);
-    this.quad(LAYER.base, metaColor, x + 3.5, y + 28.5, 3, 3);
-    this.quad(LAYER.base, metaColor, x + 28.5, y + 28.5, 3, 3);
-
-    // Command core pulse.
+    // Faction beacons in the bastion towers' sockets, with a lit glint.
     const pulse = Math.floor(engine.simTime * 4) % 2 === 0;
+    for (const [bx, by] of [[4.5, 4.5], [27.5, 4.5], [4.5, 27.5], [27.5, 27.5]] as const) {
+      this.quad(LAYER.base, metaColor, x + bx, y + by, 3, 3);
+      this.quad(LAYER.base, pulse ? metaLight : metaColor, x + bx - 0.5, y + by - 0.5, 1, 1);
+    }
+
+    // Command core pulse in the bunker's inked well.
     this.quad(LAYER.base, flash ? linearRgb("#ffffff") : pulse ? metaColor : metaLight, x + 16, y + 16, 8, 8);
+    this.quad(LAYER.base, linearRgb(meta.dark), x + 17, y + 17, 6, 6);
+    this.quad(LAYER.base, flash ? linearRgb("#ffffff") : pulse ? metaColor : metaLight, x + 16, y + 16, 6, 6);
     this.quad(LAYER.base, linearRgb("#fef08a"), x + 16, y + 16, 4, 4);
+    this.quad(LAYER.base, linearRgb("#ffffff"), x + 15.5, y + 15.5, 1, 1);
 
     // Spinning command radar bar.
     this.quad(
@@ -517,22 +530,28 @@ export class ZorzaWorld {
       const meta = FACTION_META[t.faction];
       const flash = t.hitFlashTimer > 0;
 
-      this.quad(LAYER.turret, withAlpha(SHADOW, 0.48), x + 0.5, y + 1.5, 15, 15);
-      this.sprite(flash ? "turretBaseFlash" : "turretBase", LAYER.turret, x, y);
+      const arty = t.kind === "artillery";
+      // Contact shadow under the emplacement: octagonal for turrets, round for artillery pits.
+      this.quad(LAYER.turret, withAlpha(SHADOW, 0.3), x + 1, y + 2, arty ? 18 : 14, arty ? 12 : 8);
+      this.quad(LAYER.turret, withAlpha(SHADOW, 0.3), x + 1, y + 2, arty ? 12 : 8, arty ? 18 : 14);
+      const baseKey = arty ? "artilleryBase" : "turretBase";
+      this.sprite(flash ? `${baseKey}Flash` : baseKey, LAYER.turret, x, y);
 
-      // Rotating twin-cannon head, knocked back by recoil along its aim.
+      // Rotating head (twin cannon or howitzer), knocked back by recoil along its aim.
       const rec = Math.round(t.recoil);
       const hx = x - Math.cos(t.angle) * rec;
       const hy = y - Math.sin(t.angle) * rec;
-      const headKey = flash ? `headFlash:${t.faction}` : `head:${t.faction}`;
+      const headKey = arty
+        ? `${flash ? "artyFlash" : "arty"}:${t.faction}`
+        : `${flash ? "headFlash" : "head"}:${t.faction}`;
       const head = this.tex.get(headKey);
       if (head) {
         this.spr({
           texture: head.texture,
           x: hx,
           y: hy,
-          width: 16,
-          height: 16,
+          width: head.width,
+          height: head.height,
           angle: t.angle,
           pivotX: 0.5,
           pivotY: 0.5,
@@ -541,10 +560,11 @@ export class ZorzaWorld {
       }
 
       if (t.hp < t.maxHp) {
-        this.quad(LAYER.turret, linearRgb("#090b0f"), x, y - 8.5, 12, 3);
+        const barY = y - (arty ? 11.5 : 8.5);
+        this.quad(LAYER.turret, linearRgb("#090b0f"), x, barY, 12, 3);
         const w = Math.round((t.hp / t.maxHp) * 10);
         if (w > 0) {
-          this.quad(LAYER.turret, linearRgb(meta.color), x - 5 + w / 2, y - 8.5, w, 1);
+          this.quad(LAYER.turret, linearRgb(meta.color), x - 5 + w / 2, barY, w, 1);
         }
       }
     }
@@ -556,7 +576,9 @@ export class ZorzaWorld {
       if (engine.getFogOpacity(b.col, b.row) >= 0.92) continue;
       const x = Math.round(b.x);
       const y = Math.round(b.y);
-      this.quad(LAYER.prop, withAlpha(SHADOW, 0.45), x + 1, y + 2, 10, 10);
+      // Round contact shadow to match the drum.
+      this.quad(LAYER.prop, withAlpha(SHADOW, 0.3), x + 1, y + 2, 10, 6);
+      this.quad(LAYER.prop, withAlpha(SHADOW, 0.3), x + 1, y + 2, 6, 10);
       this.sprite("fuelBarrel", LAYER.prop, x, y);
     }
   }
@@ -566,39 +588,60 @@ export class ZorzaWorld {
       if (!engine.isPointVisible(item.x, item.y)) continue;
       if (item.life < 3 && Math.floor(engine.simTime * 10) % 2 === 0) continue;
 
+      const bob = Math.sin(item.bobPhase) * 1.5;
       const x = Math.round(item.x);
-      const y = Math.round(item.y + Math.sin(item.bobPhase) * 1.5);
-      const accent = linearRgb(PICKUP_ACCENTS[item.type]);
+      const y = Math.round(item.y + bob);
+      const accent = PICKUP_ACCENTS[item.type];
 
-      this.quad(LAYER.prop, withAlpha(SHADOW, 0.45), x + 0.5, y + 1.5, 11, 11);
-      // Thin accent outline around the crate (the old strokeRect).
-      this.quad(LAYER.prop, accent, x, y - 6, 13, 1);
-      this.quad(LAYER.prop, accent, x, y + 6, 13, 1);
-      this.quad(LAYER.prop, accent, x - 6, y, 1, 13);
-      this.quad(LAYER.prop, accent, x + 6, y, 1, 13);
+      // Ground shadow shrinks as the crate lifts; a soft beacon glow under it.
+      const lift = Math.round(bob + 1.5);
+      this.quad(LAYER.prop, withAlpha(SHADOW, 0.42), Math.round(item.x) + 1, Math.round(item.y) + 6, 12 - lift, 3);
+      this.glow(accent, 0.3 + 0.1 * Math.sin(item.bobPhase * 2), x, y, 24);
       this.sprite(`crate:${item.type}`, LAYER.prop, x, y);
+
+      // A glint sweeps across the lid every couple of seconds.
+      const sweep = (engine.simTime * 1.6 + item.bobPhase * 0.3) % 2.4;
+      if (sweep < 0.6) {
+        const gx = x - 5 + Math.floor(sweep * 18);
+        if (gx <= x + 5) {
+          this.quad(LAYER.prop, withAlpha(WHITE, 0.75), gx, y - 6, 1, 1);
+          this.quad(LAYER.prop, withAlpha(WHITE, 0.35), gx + 1, y - 5, 1, 1);
+        }
+      }
     }
   }
 
-  /** Parts a wreck left behind: a steel crate with an amber frame. */
+  /** A soft round beacon under a prop, tinted with its accent. */
+  private glow(color: string, alpha: number, x: number, y: number, size: number): void {
+    const disc = this.tex.get("softDisc");
+    if (!disc) return;
+    this.spr({
+      texture: disc.texture,
+      x,
+      y,
+      width: size,
+      height: size,
+      pivotX: 0.5,
+      pivotY: 0.5,
+      tint: tintOf(linearRgb(color, alpha)),
+      layer: LAYER.prop,
+    });
+  }
+
+  /** Salvage a wreck left behind: a scorched crate showing which slot the part fits. */
   private drawPartDrops(engine: GameEngine): void {
     for (const d of engine.partDrops) {
       if (!engine.isPointVisible(d.x, d.y)) continue;
       if (d.life < 4 && Math.floor(engine.simTime * 10) % 2 === 0) continue;
+      const bob = Math.sin(d.bobPhase) * 1.5;
       const x = Math.round(d.x);
-      const y = Math.round(d.y + Math.sin(d.bobPhase) * 1.5);
-      this.quad(LAYER.prop, withAlpha(SHADOW, 0.45), x + 0.5, y + 1.5, 10, 10);
-      this.quad(LAYER.prop, PART_DROP_BODY, x, y, 9, 9);
-      this.quad(LAYER.prop, PART_DROP_EDGE, x, y - 5, 11, 1);
-      this.quad(LAYER.prop, PART_DROP_EDGE, x, y + 5, 11, 1);
-      this.quad(LAYER.prop, PART_DROP_EDGE, x - 5, y, 1, 11);
-      this.quad(LAYER.prop, PART_DROP_EDGE, x + 5, y, 1, 11);
-      // A cog: four teeth around a hub.
-      this.quad(LAYER.prop, PART_DROP_EDGE, x, y, 3, 3);
-      this.quad(LAYER.prop, PART_DROP_EDGE, x, y - 3, 1, 1);
-      this.quad(LAYER.prop, PART_DROP_EDGE, x, y + 3, 1, 1);
-      this.quad(LAYER.prop, PART_DROP_EDGE, x - 3, y, 1, 1);
-      this.quad(LAYER.prop, PART_DROP_EDGE, x + 3, y, 1, 1);
+      const y = Math.round(d.y + bob);
+      this.quad(LAYER.prop, withAlpha(SHADOW, 0.42), Math.round(d.x) + 1, Math.round(d.y) + 5, 10 - Math.round(bob + 1.5), 3);
+      this.glow("#fbbf24", 0.2, x, y, 18);
+      this.sprite(`drop:${PART_SPECS[d.part].slot}`, LAYER.prop, x, y);
+      // Embers still drift off the hot metal.
+      const ember = Math.floor(engine.simTime * 6 + d.id) % 5;
+      if (ember < 2) this.quad(LAYER.prop, PART_DROP_EMBER, x + 3 - ember, y - 6 - ember, 1, 1);
     }
   }
 
@@ -609,6 +652,8 @@ export class ZorzaWorld {
     palette: TankPalette;
     hullVariant: HullVariant;
     turretVariant: TurretVariant;
+    emblem: TurretEmblem;
+    glow: BarrelGlow;
   } {
     const palette = u.paint
       ? PLAYER_PAINT_PALETTES[u.paint]
@@ -617,15 +662,33 @@ export class ZorzaWorld {
     if (u.crew) {
       // A human-driven tank shows the parts its crew mounted.
       const mods = engine.crewMods(u.crew);
-      return { paletteKey, palette, hullVariant: hullLookFor(mods, false), turretVariant: mods.turret };
+      return {
+        paletteKey,
+        palette,
+        hullVariant: hullLookFor(mods, false),
+        turretVariant: mods.turret,
+        emblem: "plain",
+        glow: mods.glow,
+      };
     }
-    return {
-      paletteKey,
-      palette,
-      hullVariant: u.archetype === "bruiser" ? "reactive" : "std",
-      turretVariant:
-        u.archetype === "vanguard" ? "twin" : u.archetype === "mortar" ? "mortar" : "std",
-    };
+    // AI tanks wear the tech their faction had when they rolled out (aiBalance.ts):
+    // composite armour bulks the hull, the turbodiesel slims the scout, rail
+    // guns and hot rounds show on the barrel, rank marks climb on the roof.
+    const tech = u.tech ?? 0;
+    const hullVariant: HullVariant =
+      u.archetype === "bruiser" || tech >= 5 ? "reactive" : u.archetype === "scout" && tech >= 3 ? "lightweight" : "std";
+    const turretVariant: TurretVariant =
+      u.archetype === "vanguard"
+        ? "twin"
+        : u.archetype === "mortar"
+          ? "mortar"
+          : u.archetype === "bruiser"
+            ? "howitzer"
+            : tech >= 4
+              ? "rail"
+              : "std";
+    const emblem: TurretEmblem = tech >= 6 ? "star" : tech >= 4 ? "stripe" : tech >= 2 ? "chevron" : "plain";
+    return { paletteKey, palette, hullVariant, turretVariant, emblem, glow: tech >= 4 ? "ammo" : "none" };
   }
 
   private drawUnits(engine: GameEngine): void {
@@ -657,8 +720,8 @@ export class ZorzaWorld {
         look.paletteKey,
         look.palette,
         look.turretVariant,
-        "plain",
-        "none",
+        look.emblem,
+        look.glow,
         look.hullVariant === "reactive",
         false,
         flash,
@@ -804,91 +867,69 @@ export class ZorzaWorld {
       // The last third of a shell's life fades so expiry reads as a dim-out.
       const fade = Math.min(1, proj.life / 0.3);
       const color = linearRgb(proj.color, fade);
+      const heavy = proj.damage >= 2 || proj.explosiveRadius > 0;
+
+      // A faint wide wake under the classic streak; tracers draw a longer one.
+      const wakeLen = proj.tracer ? 0.09 : 0.05;
+      this.line(
+        LAYER.projectile,
+        withAlpha(linearRgb(proj.thermite ? "#f97316" : proj.color), 0.16 * fade),
+        proj.trailX - proj.vx * wakeLen,
+        proj.trailY - proj.vy * wakeLen,
+        proj.x,
+        proj.y,
+        proj.piercing || heavy ? 4 : 3,
+      );
       this.line(
         LAYER.projectile,
         withAlpha(color, 0.6 * fade),
-        proj.trailX - proj.vx * 0.02,
-        proj.trailY - proj.vy * 0.02,
+        proj.trailX - proj.vx * (proj.tracer ? 0.04 : 0.02),
+        proj.trailY - proj.vy * (proj.tracer ? 0.04 : 0.02),
         proj.x,
         proj.y,
-        proj.piercing || proj.damage >= 2 ? 2 : 1,
+        proj.piercing || heavy ? 2 : 1,
       );
+      if (proj.thermite) {
+        const flicker = (proj.id * 7 + Math.floor(engine.simTime * 30)) % 3 === 0;
+        this.quad(
+          LAYER.projectile,
+          linearRgb(flicker ? "#fde047" : "#fb923c", 0.85 * fade),
+          Math.round(proj.x - proj.vx * 0.03),
+          Math.round(proj.y - proj.vy * 0.03),
+          1,
+          1,
+        );
+      }
+
       const rx = Math.round(proj.x);
       const ry = Math.round(proj.y);
-      this.quad(LAYER.projectile, color, rx, ry, 3, 3);
-      this.quad(LAYER.projectile, withAlpha(WHITE, fade), rx, ry, 1, 1);
+      if (proj.piercing) {
+        // Armour-piercing dart: the classic glow stretched along its flight.
+        const angle = Math.atan2(proj.vy, proj.vx);
+        this.quad(LAYER.projectile, color, rx, ry, 6, 2, angle);
+        this.quad(LAYER.projectile, withAlpha(WHITE, fade), rx + Math.cos(angle) * 2, ry + Math.sin(angle) * 2, 2, 1, angle);
+      } else if (heavy) {
+        // Heavy and explosive rounds: a fatter blob with a soft halo.
+        this.quad(LAYER.projectile, withAlpha(color, 0.3 * fade), rx, ry, 6, 6);
+        this.quad(LAYER.projectile, color, rx, ry, 4, 4);
+        this.quad(LAYER.projectile, withAlpha(WHITE, fade), rx, ry, 2, 2);
+      } else {
+        this.quad(LAYER.projectile, color, rx, ry, 3, 3);
+        this.quad(LAYER.projectile, withAlpha(WHITE, fade), rx, ry, 1, 1);
+      }
     }
   }
 
   // ---------------------------------------------------------- particles ---
 
   private drawParticles(engine: GameEngine, vfx: RenderParticleSystem): void {
-    // Engine-owned pooled particles: squares ride the scene, rings go to the overlay.
-    for (const p of engine.particles) {
-      if (!p.active || p.shape === "ring") continue;
-      if (!engine.isPointVisible(p.x, p.y)) continue;
-      const t = Math.max(0, p.life / p.maxLife);
-      const sz = Math.max(1, Math.round(p.size * (0.45 + 0.55 * t)));
-      this.quad(LAYER.particle, linearRgb(p.color, t), p.x, p.y, sz, sz);
-    }
-
-    // Renderer-owned VFX pool: smoke, debris, sparks and embers.
-    for (const p of vfx.pool) {
-      if (!p.active) continue;
-      if (!engine.isPointVisible(p.x, p.y)) continue;
-      const t = Math.max(0, p.life / p.maxLife);
-      const rx = Math.round(p.x);
-      const ry = Math.round(p.y);
-      if (p.kind === "smoke") {
-        const age = 1 - t;
-        const sz = Math.max(2, Math.round(p.size + (p.maxSize - p.size) * age));
-        const alpha = p.alpha * t * (0.45 + 0.55 * Math.min(1, age * 4));
-        this.quad(LAYER.particle, linearRgb(p.color, alpha), rx, ry, sz, sz);
-        if (sz >= 4) {
-          this.quad(
-            LAYER.particle,
-            linearRgb(p.coreColor, alpha),
-            rx,
-            ry,
-            sz - 2,
-            sz - 2,
-          );
-        }
-      } else if (p.kind === "debris") {
-        const sz = Math.max(1, Math.round(p.size));
-        const alpha = p.alpha * Math.min(1, t * 1.4);
-        this.quad(LAYER.particle, linearRgb(p.color, alpha), rx, ry, sz, sz);
-        this.quad(LAYER.particle, linearRgb(p.coreColor, alpha), rx, ry, 1, 1);
-      } else if (p.kind === "spark") {
-        const alpha = p.alpha * t;
-        this.line(
-          LAYER.particle,
-          linearRgb(p.color, alpha),
-          rx - p.vx * 0.032,
-          ry - p.vy * 0.032,
-          rx,
-          ry,
-          1,
-        );
-        this.quad(LAYER.particle, linearRgb(p.coreColor, alpha), rx, ry, 1, 1);
-      } else {
-        const alpha = p.alpha * t;
-        this.quad(LAYER.particle, linearRgb(p.color, alpha), rx, ry, 2, 2);
-        this.quad(LAYER.particle, linearRgb(p.coreColor, alpha), rx, ry, 1, 1);
-      }
-    }
+    const pen: PixelPen = (color, x, y, w, h) => this.quad(LAYER.particle, color, x + w / 2, y + h / 2, w, h);
+    const visible = (x: number, y: number) => engine.isPointVisible(x, y);
+    // Engine-owned pooled squares first (rings go to the overlay), then the renderer's VFX.
+    drawEngineSquares(engine.particles, visible, pen);
+    drawVfxPool(vfx.pool, visible, pen);
   }
 }
 
-const PICKUP_ACCENTS: Record<string, string> = {
-  overdrive: "#fde047",
-  piercer: "#38bdf8",
-  repair: "#34d399",
-  shield: "#2dd4bf",
-  artillery: "#fb923c",
-  turbo: "#facc15",
-  aim_optics: "#fb7185",
-  enemy_tracker: "#34d399",
-  emp: "#a78bfa",
-};
+const PICKUP_ACCENTS: Record<string, string> = POWER_ACCENTS;
 

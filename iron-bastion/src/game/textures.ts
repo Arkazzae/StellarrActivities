@@ -1,4 +1,13 @@
 import { TILE_SIZE } from './types.ts';
+import {
+  drawBrickTile,
+  drawFuelBarrel,
+  drawHqBunker,
+  drawPoiPad,
+  drawSteelTile,
+  drawTurretBase,
+  paintCanvas,
+} from '../render/propArt.ts';
 import type { EnemyArchetype, TankClassId, TankPaintId } from './types.ts';
 
 export const ASSET_PATHS = {
@@ -180,28 +189,24 @@ function bakeRoadFromGround(ground: HTMLCanvasElement): HTMLCanvasElement {
   return c;
 }
 
-function bakeDamagedBrick16(brickCanvas: HTMLCanvasElement): HTMLCanvasElement {
-  const c = makeCanvas(TILE_SIZE, TILE_SIZE);
-  const ctx = c.getContext('2d')!;
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(brickCanvas, 0, 0);
-
-  ctx.fillStyle = '#120b09';
-  const cracks: Array<[number, number, number, number]> = [
-    [2, 2, 3, 2],
-    [4, 4, 2, 3],
-    [6, 6, 3, 2],
-    [8, 8, 2, 4],
-    [10, 11, 3, 2],
-    [11, 3, 3, 2],
-    [3, 11, 3, 2],
-  ];
-  for (const [x, y, w, h] of cracks) {
-    ctx.fillRect(x, y, w, h);
-  }
-  ctx.fillStyle = 'rgba(15, 9, 8, 0.35)';
-  ctx.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
-  return c;
+/**
+ * The fixed props are hand-placed pixel art (render/propArt.ts) rather than
+ * JPG bakes: the 16px walls tile cleanly and every prop shares the tanks'
+ * ink outline and lighting.
+ */
+function bakeProps(): Pick<
+  PixelTextureAtlas,
+  'brick' | 'brickDamaged' | 'steel' | 'hqBunker' | 'defenseTurret' | 'poiPad' | 'fuelBarrel'
+> {
+  return {
+    brick: paintCanvas(TILE_SIZE, (ctx) => drawBrickTile(ctx, false)),
+    brickDamaged: paintCanvas(TILE_SIZE, (ctx) => drawBrickTile(ctx, true)),
+    steel: paintCanvas(TILE_SIZE, drawSteelTile),
+    hqBunker: paintCanvas(32, (ctx) => drawHqBunker(ctx)),
+    defenseTurret: paintCanvas(16, (ctx) => drawTurretBase(ctx)),
+    poiPad: paintCanvas(48, drawPoiPad),
+    fuelBarrel: paintCanvas(12, drawFuelBarrel),
+  };
 }
 
 function buildFallbackAtlas16(): PixelTextureAtlas {
@@ -215,34 +220,6 @@ function buildFallbackAtlas16(): PixelTextureAtlas {
   gctx.fillRect(9, 9, 6, 6);
 
   const road = bakeRoadFromGround(ground);
-
-  const brick = makeCanvas(s, s);
-  const bctx = brick.getContext('2d')!;
-  bctx.fillStyle = '#1e1210';
-  bctx.fillRect(0, 0, s, s);
-  for (let row = 0; row < 4; row++) {
-    const off = (row % 2) * 4;
-    for (let x = -4; x < s; x += 8) {
-      bctx.fillStyle = '#b4482e';
-      bctx.fillRect(x + off + 1, row * 4 + 1, 7, 3);
-      bctx.fillStyle = '#d96b47';
-      bctx.fillRect(x + off + 1, row * 4 + 1, 7, 1);
-    }
-  }
-
-  const steel = makeCanvas(s, s);
-  const sctx = steel.getContext('2d')!;
-  sctx.fillStyle = '#2c3542';
-  sctx.fillRect(0, 0, s, s);
-  sctx.fillStyle = '#566475';
-  sctx.fillRect(2, 2, 12, 12);
-  sctx.fillStyle = '#8b99ab';
-  sctx.fillRect(2, 2, 12, 2);
-  sctx.fillStyle = '#181e27';
-  sctx.fillRect(2, 2, 2, 2);
-  sctx.fillRect(12, 2, 2, 2);
-  sctx.fillRect(2, 12, 2, 2);
-  sctx.fillRect(12, 12, 2, 2);
 
   const water = makeCanvas(s, s);
   const wctx = water.getContext('2d')!;
@@ -260,41 +237,6 @@ function buildFallbackAtlas16(): PixelTextureAtlas {
   fctx.fillRect(3, 3, 5, 5);
   fctx.fillRect(8, 7, 5, 5);
 
-  const hqBunker = makeCanvas(32, 32);
-  const hctx = hqBunker.getContext('2d')!;
-  hctx.fillStyle = '#090b0f';
-  hctx.fillRect(0, 0, 32, 32);
-  hctx.fillStyle = '#334155';
-  hctx.fillRect(1, 1, 30, 30);
-  hctx.fillStyle = '#1e293b';
-  hctx.fillRect(4, 4, 24, 24);
-
-  const defenseTurret = makeCanvas(16, 16);
-  const tctx = defenseTurret.getContext('2d')!;
-  tctx.fillStyle = '#090b0f';
-  tctx.fillRect(2, 2, 12, 12);
-  tctx.fillStyle = '#475569';
-  tctx.fillRect(3, 3, 10, 10);
-  tctx.fillStyle = '#1e293b';
-  tctx.fillRect(5, 5, 6, 6);
-
-  const poiPad = makeCanvas(48, 48);
-  const pctx = poiPad.getContext('2d')!;
-  pctx.fillStyle = '#1e293b';
-  pctx.fillRect(0, 0, 48, 48);
-  pctx.strokeStyle = '#334155';
-  pctx.strokeRect(2.5, 2.5, 43, 43);
-
-  const fuelBarrel = makeCanvas(12, 12);
-  const fbctx = fuelBarrel.getContext('2d')!;
-  fbctx.fillStyle = '#090b0f';
-  fbctx.fillRect(1, 1, 10, 10);
-  fbctx.fillStyle = '#dc2626';
-  fbctx.fillRect(2, 2, 8, 8);
-  fbctx.fillStyle = '#fbbf24';
-  fbctx.fillRect(2, 4, 8, 1);
-  fbctx.fillRect(2, 7, 8, 1);
-
   const supplyCrate = makeCanvas(12, 12);
   const scctx = supplyCrate.getContext('2d')!;
   scctx.fillStyle = '#090b0f';
@@ -305,17 +247,11 @@ function buildFallbackAtlas16(): PixelTextureAtlas {
   scctx.fillRect(2, 5, 8, 2);
 
   return {
+    ...bakeProps(),
     ground,
     road,
-    brick,
-    brickDamaged: bakeDamagedBrick16(brick),
-    steel,
     water,
     forest,
-    hqBunker,
-    defenseTurret,
-    poiPad,
-    fuelBarrel,
     supplyCrate,
     loaded: false,
   };
@@ -342,27 +278,10 @@ export function createInitialAtlas(): PixelTextureAtlas {
 export async function loadPixelTextureAtlas(): Promise<PixelTextureAtlas> {
   const fallback = buildFallbackAtlas16();
   try {
-    const [
-      groundImg,
-      brickImg,
-      steelImg,
-      waterImg,
-      forestImg,
-      hqImg,
-      turretImg,
-      poiPadImg,
-      barrelImg,
-      crateImg,
-    ] = await Promise.all([
+    const [groundImg, waterImg, forestImg, crateImg] = await Promise.all([
       loadImageSafe(ASSET_PATHS.ground),
-      loadImageSafe(ASSET_PATHS.brick),
-      loadImageSafe(ASSET_PATHS.steel),
       loadImageSafe(ASSET_PATHS.water),
       loadImageSafe(ASSET_PATHS.forest),
-      loadImageSafe(ASSET_PATHS.hqBunker),
-      loadImageSafe(ASSET_PATHS.defenseTurret),
-      loadImageSafe(ASSET_PATHS.poiPad),
-      loadImageSafe(ASSET_PATHS.fuelBarrel),
       loadImageSafe(ASSET_PATHS.supplyCrate),
     ]);
 
@@ -370,43 +289,12 @@ export async function loadPixelTextureAtlas(): Promise<PixelTextureAtlas> {
       ? bakePixelSprite(groundImg, TILE_SIZE, { darken: 0.72, contrastBoost: 1.05 })
       : fallback.ground;
     const road = bakeRoadFromGround(ground);
-    const brick = brickImg
-      ? bakePixelSprite(brickImg, TILE_SIZE, { contrastBoost: 1.12 })
-      : fallback.brick;
-    const brickDamaged = bakeDamagedBrick16(brick);
-    const steel = steelImg
-      ? bakePixelSprite(steelImg, TILE_SIZE, { contrastBoost: 1.12 })
-      : fallback.steel;
     const water = waterImg
       ? bakePixelSprite(waterImg, TILE_SIZE, { darken: 0.9, contrastBoost: 1.08 })
       : fallback.water;
     const forest = forestImg
       ? bakePixelSprite(forestImg, TILE_SIZE, { alphaKeyBlack: true, contrastBoost: 1.12 })
       : fallback.forest;
-    const hqBunker = hqImg
-      ? bakePixelSprite(hqImg, 32, {
-          alphaKeyCorners: true,
-          cornerTolerance: 24,
-          contrastBoost: 1.1,
-        })
-      : fallback.hqBunker;
-    const defenseTurret = turretImg
-      ? bakePixelSprite(turretImg, 16, {
-          alphaKeyCorners: true,
-          cornerTolerance: 30,
-          contrastBoost: 1.1,
-        })
-      : fallback.defenseTurret;
-    const poiPad = poiPadImg
-      ? bakePixelSprite(poiPadImg, 48, { darken: 0.78, contrastBoost: 1.08 })
-      : fallback.poiPad;
-    const fuelBarrel = barrelImg
-      ? bakePixelSprite(barrelImg, 12, {
-          alphaKeyCorners: true,
-          cornerTolerance: 34,
-          contrastBoost: 1.15,
-        })
-      : fallback.fuelBarrel;
     const supplyCrate = crateImg
       ? bakePixelSprite(crateImg, 12, {
           alphaKeyCorners: true,
@@ -416,17 +304,11 @@ export async function loadPixelTextureAtlas(): Promise<PixelTextureAtlas> {
       : fallback.supplyCrate;
 
     return {
+      ...bakeProps(),
       ground,
       road,
-      brick,
-      brickDamaged,
-      steel,
       water,
       forest,
-      hqBunker,
-      defenseTurret,
-      poiPad,
-      fuelBarrel,
       supplyCrate,
       loaded: true,
     };

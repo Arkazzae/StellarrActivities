@@ -9,6 +9,7 @@
  * direct style writes.
  */
 
+import { AI_TECH_MAX } from "../game/aiBalance.ts";
 import {
   ALL_FACTIONS,
   TANK_CLASSES,
@@ -109,7 +110,7 @@ export class Hud {
     const poiSig = snapshot.pois.map((pt) => `${pt.owner}:${pt.contested ? 1 : 0}`).join(",");
     const baseSig = ALL_FACTIONS.map((f) => {
       const b = snapshot.bases[f];
-      return `${b.hp}:${b.destroyed ? 1 : 0}:${b.shielded ? 1 : 0}:${b.turretsAlive}:${b.tactic}:${b.homePoisHeld}`;
+      return `${b.hp}:${b.destroyed ? 1 : 0}:${b.shielded ? 1 : 0}:${b.turretsAlive}:${b.tactic}:${b.homePoisHeld}:${b.techLevel}`;
     }).join(",");
     const signature = [
       snapshot.phase,
@@ -216,7 +217,7 @@ export class Hud {
       const title = `${meta.name} HQ: ${
         b.destroyed
           ? t.hud.destroyed
-          : `${b.hp}/${b.maxHp} HP · ${b.shielded ? t.hud.shieldActive : t.hud.baseOpen} · ${t.hud.poi} ${b.homePoisHeld}/${b.homePoisTotal} · ${t.hud.tactic}: ${tacMeta.name} · ${t.hud.turrets} ${b.turretsAlive}/4 · ${t.hud.tanksAlive} ${b.unitsAlive} · ${t.hud.respawn}: ${b.respawnDelaySec.toFixed(1)}s (${t.hud.losses}: ${b.totalLosses})`
+          : `${b.hp}/${b.maxHp} HP · ${b.shielded ? t.hud.shieldActive : t.hud.baseOpen} · ${t.hud.poi} ${b.homePoisHeld}/${b.homePoisTotal} · ${t.hud.tactic}: ${tacMeta.name} · ${t.hud.turrets} ${b.turretsAlive}/4 · ${t.hud.tanksAlive} ${b.unitsAlive} · ${t.hud.respawn}: ${b.respawnDelaySec.toFixed(1)}s (${t.hud.losses}: ${b.totalLosses}) · ${t.hud.tech}: ${b.techLevel}/${AI_TECH_MAX}`
       }`;
       const scoreChip =
         snapshot.mode !== "solo"
@@ -266,7 +267,7 @@ export class Hud {
                 class: "ib-card-tactic",
                 style: { color: b.destroyed ? "#64748b" : tacticColor(b.tactic) },
               },
-              b.destroyed ? "✕" : tacMeta.short,
+              b.destroyed ? "✕" : `${tacMeta.short} · T${b.techLevel}`,
             ),
           ),
           el(

@@ -111,7 +111,9 @@ export function parseCheckpoint(data: ActivityState | null): Checkpoint | null {
       paint: stringOr(customization.paint, "desert") as TankCustomization["paint"],
       emblem: stringOr(customization.emblem, "star") as TankCustomization["emblem"],
     },
-    difficulty: stringOr(data.difficulty, "standard") as Difficulty,
+    difficulty: (["standard", "veteran", "elite"].includes(data.difficulty as string)
+      ? data.difficulty
+      : "standard") as Difficulty,
   };
 }
 

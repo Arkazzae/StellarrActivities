@@ -5,6 +5,7 @@
  */
 
 import type { PowerUpType, WeatherType } from "../game/types.ts";
+import { powerUpPixelSvg } from "./partIcons.ts";
 
 export function titleLockupSvg(): string {
   return `<svg viewBox="0 0 460 128" role="img" aria-label="Iron Bastion">
@@ -42,51 +43,9 @@ export function armorPipSvg(state: "full" | "shield" | "empty"): string {
 </svg>`;
 }
 
+/** The HUD's power-up glyph: the crate badge's pixel art, drawn large. */
 export function powerUpIconSvg(type: PowerUpType): string {
-  switch (type) {
-    case "overdrive":
-      return `<svg viewBox="0 0 24 24" class="ib-icon" aria-hidden="true">
-        <rect x="5" y="4" width="4" height="14" fill="#fde047" stroke="#090c11" stroke-width="1.5"/>
-        <rect x="15" y="4" width="4" height="14" fill="#fde047" stroke="#090c11" stroke-width="1.5"/>
-        <rect x="3" y="14" width="18" height="5" fill="#f59e0b" stroke="#090c11" stroke-width="1.5"/>
-      </svg>`;
-    case "piercer":
-      return `<svg viewBox="0 0 24 24" class="ib-icon" aria-hidden="true">
-        <polygon points="12,2 20,12 15,12 15,21 9,21 9,12 4,12" fill="#38bdf8" stroke="#090c11" stroke-width="1.5"/>
-      </svg>`;
-    case "repair":
-      return `<svg viewBox="0 0 24 24" class="ib-icon" aria-hidden="true">
-        <path d="M9 4 H15 V9 H20 V15 H15 V20 H9 V15 H4 V9 H9 Z" fill="#34d399" stroke="#090c11" stroke-width="1.5"/>
-      </svg>`;
-    case "shield":
-      return `<svg viewBox="0 0 24 24" class="ib-icon" aria-hidden="true">
-        <path d="M12 2 L20 5.5 V12 C20 16.8 16.4 20.4 12 22 C7.6 20.4 4 16.8 4 12 V5.5 Z" fill="#22d3ee" stroke="#090c11" stroke-width="1.5"/>
-      </svg>`;
-    case "artillery":
-      return `<svg viewBox="0 0 24 24" class="ib-icon" aria-hidden="true">
-        <polygon points="12,2 15,8 21,9 16.5,14 18,21 12,17.5 6,21 7.5,14 3,9 9,8" fill="#fb923c" stroke="#090c11" stroke-width="1.5"/>
-      </svg>`;
-    case "turbo":
-      return `<svg viewBox="0 0 24 24" class="ib-icon" aria-hidden="true">
-        <polygon points="4,5 12,12 4,19 8,19 16,12 8,5" fill="#fbbf24" stroke="#090c11" stroke-width="1.2"/>
-        <polygon points="11,5 19,12 11,19 15,19 22,12 15,5" fill="#fde047" stroke="#090c11" stroke-width="1.2"/>
-      </svg>`;
-    case "aim_optics":
-      return `<svg viewBox="0 0 24 24" class="ib-icon" aria-hidden="true">
-        <circle cx="12" cy="12" r="7" fill="none" stroke="#fb7185" stroke-width="2"/>
-        <path d="M12 2 V7 M12 17 V22 M2 12 H7 M17 12 H22" stroke="#fda4af" stroke-width="2"/>
-        <rect x="10.5" y="10.5" width="3" height="3" fill="#fef08a"/>
-      </svg>`;
-    case "enemy_tracker":
-      return `<svg viewBox="0 0 24 24" class="ib-icon" aria-hidden="true">
-        <polygon points="21,12 5,4 9,12 5,20" fill="#34d399" stroke="#090c11" stroke-width="1.5"/>
-        <rect x="10" y="10.5" width="3" height="3" fill="#fef08a"/>
-      </svg>`;
-    case "emp":
-      return `<svg viewBox="0 0 24 24" class="ib-icon" aria-hidden="true">
-        <polygon points="14,2 5,13 11,13 10,22 19,11 13,11" fill="#a78bfa" stroke="#090c11" stroke-width="1.5"/>
-      </svg>`;
-  }
+  return powerUpPixelSvg(type);
 }
 
 export function muteIconSvg(muted: boolean): string {

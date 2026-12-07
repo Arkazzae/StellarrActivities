@@ -39,7 +39,8 @@ import {
   type TankClassId,
   type TankCustomization,
 } from "../game/types.ts";
-import { el } from "./dom.ts";
+import { el, svg } from "./dom.ts";
+import { frameIconSvg, partIconSvg } from "./partIcons.ts";
 import { fmt, getLang, T } from "./i18n.ts";
 import { TankPreview } from "./tankPreview.ts";
 
@@ -278,6 +279,7 @@ export class HangarModal {
             this.render();
           },
         },
+        partIcon(frameIconSvg(id, spec.accentHex), "ib-dk-ico-frame"),
         // Rows group the tiers; only the lone MK I row has room to say so.
         el(
           "span",
@@ -314,6 +316,7 @@ export class HangarModal {
             this.render();
           },
         },
+        part ? partIcon(partIconSvg(part)) : el("span", { class: "ib-dk-ico ib-dk-ico-empty" }),
         el(
           "span",
           { class: "ib-dk-slot-text" },
@@ -525,6 +528,7 @@ export class HangarModal {
               this.render();
             },
           },
+          id ? partIcon(partIconSvg(id)) : el("span", { class: "ib-dk-ico ib-dk-ico-empty" }),
           el(
             "span",
             { class: "ib-dk-cand-text" },
@@ -607,7 +611,7 @@ export class HangarModal {
       el(
         "div",
         { class: "ib-dk-act-head" },
-        el("span", { class: "ib-dk-act-title" }, candName),
+        el("span", { class: "ib-dk-act-title" }, cand ? partIcon(partIconSvg(cand), "ib-dk-ico-lg") : null, candName),
         stored && cand
           ? el(
               "button",
@@ -723,7 +727,11 @@ export class HangarModal {
       el(
         "div",
         { class: "ib-dk-act" },
-        el("div", { class: "ib-dk-act-head" }, el("span", { class: "ib-dk-act-title" }, FRAME_NAMES[lang][id])),
+        el(
+          "div",
+          { class: "ib-dk-act-head" },
+          el("span", { class: "ib-dk-act-title" }, partIcon(frameIconSvg(id, spec.accentHex), "ib-dk-ico-frame-lg"), FRAME_NAMES[lang][id]),
+        ),
         el("p", { class: "ib-dk-act-note" }, note),
         el(
           "button",
@@ -816,8 +824,13 @@ export class HangarModal {
               this.render();
             },
           },
-          el("span", { class: "ib-dk-store-name" }, PART_NAMES[lang][id]),
-          el("span", { class: "ib-dk-store-sub" }, `${fmt(t.hangar.tonnes, num(spec.mass))}, ${t.hangar.slots[spec.slot].toLowerCase()}`),
+          partIcon(partIconSvg(id)),
+          el(
+            "span",
+            { class: "ib-dk-store-text" },
+            el("span", { class: "ib-dk-store-name" }, PART_NAMES[lang][id]),
+            el("span", { class: "ib-dk-store-sub" }, `${fmt(t.hangar.tonnes, num(spec.mass))}, ${t.hangar.slots[spec.slot].toLowerCase()}`),
+          ),
         ),
       );
     }
@@ -833,6 +846,13 @@ export class HangarModal {
       el("div", { class: "ib-dk-store-grid" }, ...cells),
     );
   }
+}
+
+/** A pixel icon in its framed tile. */
+function partIcon(markup: string, extra = ""): HTMLElement {
+  const holder = svg(markup);
+  holder.className = `ib-dk-ico${extra ? ` ${extra}` : ""}`;
+  return holder;
 }
 
 /** The part in a slot (or electronics socket); null for an empty socket. */

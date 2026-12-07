@@ -58,23 +58,30 @@ function makeMockUnit(overrides: Partial<UnitTank>): UnitTank {
     dashDirX: 0,
     dashDirY: 0,
     invulnTimer: 0,
+    tech: 0,
+    burstTimer: 0,
+    eraTimer: 0,
+    boostTimer: 0,
     ...overrides,
   };
 }
 
-test('72x54 urban map initializes 4 warring factions, 16 HQ turrets, 12 per-faction POIs, 7 opening tanks each, and player survives 3s without input', () => {
+test('72x54 urban map initializes 4 warring factions, 16 HQ turrets + 8 artillery pits, 12 per-faction POIs, 7 opening tanks each, and player survives 3s without input', () => {
   const engine = new GameEngine({ seed: 42 });
   engine.startNewGame('standard', 0, 'assault');
 
   assert.equal(GRID_COLS, 72);
   assert.equal(GRID_ROWS, 54);
   assert.equal(engine.pois.length, 12);
-  assert.equal(engine.turrets.length, 16);
+  assert.equal(engine.turrets.filter((t) => t.kind !== 'artillery').length, 16);
+  assert.equal(engine.turrets.filter((t) => t.kind === 'artillery').length, 8);
 
   for (const f of ALL_FACTIONS) {
     assert.ok(engine.bases[f], `base for ${f} exists`);
-    const fTurrets = engine.turrets.filter((t) => t.faction === f);
+    const fTurrets = engine.turrets.filter((t) => t.faction === f && t.kind !== 'artillery');
     assert.equal(fTurrets.length, 4, `${f} HQ should have 4 defense turrets`);
+    const fArty = engine.turrets.filter((t) => t.faction === f && t.kind === 'artillery');
+    assert.equal(fArty.length, 2, `${f} HQ should have 2 artillery pits`);
     const fUnits = engine.units.filter((u) => u.faction === f);
     assert.ok(fUnits.length >= 7, `${f} should start with at least 7 tanks, got ${fUnits.length}`);
     const fPois = engine.getFactionHomePois(f);

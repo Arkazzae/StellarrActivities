@@ -375,6 +375,8 @@ export class Game {
         dockAwayLabel: T().dock.away,
       });
       this.hud.tickBars(this.engine.player);
+      // Engines idle and rev with the own tank; nearby tanks hum underneath.
+      this.sound.tickEngines(this.engine, !this.hangarOpen);
 
       const phase = this.engine.phase;
       if (phase !== this.lastPhase) {
@@ -637,7 +639,7 @@ export class Game {
       tankClass: p.tankClass,
       hp: p.hp,
       maxHp: p.maxHp,
-      baseMaxHp: e.difficulty === "veteran" ? cls.veteranMaxHp : cls.maxHp,
+      baseMaxHp: cls.maxHp,
       customization: e.customization,
       inBaseZone: e.isPlayerInBaseZone() && p.respawnTimer <= 0,
     };

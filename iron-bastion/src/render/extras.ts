@@ -1,13 +1,16 @@
 /**
- * Arena art assembly: the AI-baked 16px texture atlas (chroma-keyed JPGs via
- * the game's own loader) plus the small vector pieces the JPGs never
- * contained — faction turret heads, hit-flash squares, water animation
+ * Arena art assembly: the 16px texture atlas (terrain from chroma-keyed JPGs,
+ * walls and props hand-drawn in propArt.ts) plus the small pieces the atlas
+ * never contained — faction turret heads, hit-flash silhouettes, water animation
  * * frames, road markings, supply-crate pips, the soft
  * disc, exhaust flame and battle decals.
  */
 
 import { FACTION_META, type PowerUpType } from "../game/types.ts";
 import { loadPixelTextureAtlas, type PixelTextureAtlas } from "../game/textures.ts";
+import type { SlotId } from "../game/parts.ts";
+import { paintPixelArt, partDropArt, POWER_ACCENTS, supplyCrateArt, type PixelArt } from "../ui/partIcons.ts";
+import { drawArtilleryBase, drawArtilleryHead, drawHqBunker, drawTurretBase, drawTurretHead, paintCanvas } from "./propArt.ts";
 
 export type UnitFaction = "blue" | "red" | "green" | "violet";
 
@@ -28,9 +31,15 @@ export interface ArenaArt {
   turretBaseFlash: HTMLCanvasElement;
   turretHeads: Record<UnitFaction, HTMLCanvasElement>;
   turretHeadsFlash: Record<UnitFaction, HTMLCanvasElement>;
+  artilleryBase: HTMLCanvasElement;
+  artilleryBaseFlash: HTMLCanvasElement;
+  artilleryHeads: Record<UnitFaction, HTMLCanvasElement>;
+  artilleryHeadsFlash: Record<UnitFaction, HTMLCanvasElement>;
   poiPad: HTMLCanvasElement;
   fuelBarrel: HTMLCanvasElement;
   supplyCrates: Record<PowerUpType, HTMLCanvasElement>;
+  /** Wreck salvage, one crate per workshop slot. */
+  partDrops: Record<SlotId, HTMLCanvasElement>;
   decalTread: HTMLCanvasElement;
   decalScorch: HTMLCanvasElement;
   decalDebris: HTMLCanvasElement;
@@ -59,15 +68,6 @@ export async function loadArenaArt(): Promise<ArenaArt> {
   return bakeExtras(atlas);
 }
 
-/** A solid white square of the given size — the old full-area hit flash. */
-function whiteSquare(size: number): HTMLCanvasElement {
-  const c = makeCanvas(size, size);
-  const ctx = ctx2d(c);
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, size, size);
-  return c;
-}
-
 /** Slide a 16px tile horizontally by `shift` px, wrapping, for shimmer. */
 function shiftedFrame(tile: HTMLCanvasElement, shift: number): HTMLCanvasElement {
   const c = makeCanvas(tile.width, tile.height);
@@ -89,107 +89,22 @@ function roadMarking(road: HTMLCanvasElement, axis: "h" | "v"): HTMLCanvasElemen
   return c;
 }
 
-/** Supply crate art with the dark badge and the coloured type pip on top. */
-function crateWithPip(crate: HTMLCanvasElement, type: PowerUpType): HTMLCanvasElement {
-  const c = makeCanvas(12, 12);
-  const ctx = ctx2d(c);
-  ctx.drawImage(crate, 0, 0, 12, 12);
-  ctx.fillStyle = "#090b0f";
-  ctx.fillRect(3, 3, 6, 6);
-  ctx.fillStyle = PICKUP_ACCENTS[type];
-  for (const [gx, gy, gw, gh] of PICKUP_GLYPHS[type]) {
-    ctx.fillRect(gx, gy, gw, gh);
-  }
-  if (type === "artillery") {
-    ctx.fillStyle = "#fef08a";
-    ctx.fillRect(5, 5, 2, 2);
-  }
-  if (type === "aim_optics") {
-    ctx.fillStyle = "#fef08a";
-    ctx.fillRect(6, 6, 1, 1);
-  }
+/** Bake recorded pixel art (crates, salvage) into its own canvas. */
+function bakePixelArt(art: PixelArt): HTMLCanvasElement {
+  const c = makeCanvas(art.width, art.height);
+  paintPixelArt(ctx2d(c), art);
   return c;
 }
 
-const PICKUP_ACCENTS: Record<PowerUpType, string> = {
-  overdrive: "#fde047",
-  piercer: "#38bdf8",
-  repair: "#34d399",
-  shield: "#2dd4bf",
-  artillery: "#fb923c",
-  turbo: "#facc15",
-  aim_optics: "#fb7185",
-  enemy_tracker: "#34d399",
-  emp: "#a78bfa",
-};
-
-/** Pip glyphs exactly as the old crate badges drew them, in sprite space. */
-const PICKUP_GLYPHS: Record<PowerUpType, Array<[number, number, number, number]>> = {
-  overdrive: [
-    [4, 4, 1, 4],
-    [7, 4, 1, 4],
-  ],
-  piercer: [
-    [5, 4, 2, 4],
-    [4, 5, 4, 1],
-  ],
-  repair: [
-    [5, 4, 2, 4],
-    [4, 5, 4, 2],
-  ],
-  shield: [
-    [4, 4, 4, 1],
-    [4, 5, 1, 2],
-    [7, 5, 1, 2],
-    [5, 7, 2, 1],
-  ],
-  artillery: [
-    [4, 4, 4, 4],
-    [5, 5, 2, 2],
-  ],
-  turbo: [
-    [4, 5, 3, 1],
-    [5, 7, 3, 1],
-  ],
-  aim_optics: [
-    [4, 6, 5, 1],
-    [6, 4, 1, 5],
-    [6, 6, 1, 1],
-  ],
-  enemy_tracker: [
-    [4, 4, 2, 1],
-    [5, 5, 2, 1],
-    [6, 6, 2, 1],
-    [5, 7, 2, 1],
-    [4, 8, 2, 1],
-  ],
-  emp: [
-    [6, 4, 2, 2],
-    [4, 6, 4, 1],
-    [4, 7, 2, 2],
-  ],
-};
+const POWER_UP_TYPES = Object.keys(POWER_ACCENTS) as PowerUpType[];
+const SLOTS: SlotId[] = ["gun", "ammo", "armor", "drive", "elec"];
 
 /**
  * Rotating twin-cannon head, baked facing +x with the turret centred at
  * (8, 8). `flash` whitens only the lit parts, exactly like the old renderer.
  */
 function bakeTurretHead(faction: UnitFaction, flash: boolean): HTMLCanvasElement {
-  const c = makeCanvas(16, 16);
-  const ctx = ctx2d(c);
-  const meta = FACTION_META[faction];
-  const light = flash ? "#ffffff" : meta.light;
-  const core = flash ? "#ffffff" : meta.color;
-  ctx.fillStyle = "#090b0f";
-  ctx.fillRect(10, 5, 8, 6);
-  ctx.fillStyle = light;
-  ctx.fillRect(10, 6, 7, 1);
-  ctx.fillRect(10, 9, 7, 1);
-  ctx.fillStyle = "#090b0f";
-  ctx.fillRect(5, 5, 6, 6);
-  ctx.fillStyle = core;
-  ctx.fillRect(6, 6, 4, 4);
-  return c;
+  return paintCanvas(16, (ctx) => drawTurretHead(ctx, FACTION_META[faction], flash));
 }
 
 function bakeDashFlame(): HTMLCanvasElement {
@@ -248,14 +163,18 @@ function bakeDecals(): {
 function bakeExtras(atlas: PixelTextureAtlas): ArenaArt {
   const turretHeads = {} as Record<UnitFaction, HTMLCanvasElement>;
   const turretHeadsFlash = {} as Record<UnitFaction, HTMLCanvasElement>;
+  const artilleryHeads = {} as Record<UnitFaction, HTMLCanvasElement>;
+  const artilleryHeadsFlash = {} as Record<UnitFaction, HTMLCanvasElement>;
   for (const faction of ["blue", "red", "green", "violet"] as const) {
     turretHeads[faction] = bakeTurretHead(faction, false);
     turretHeadsFlash[faction] = bakeTurretHead(faction, true);
+    artilleryHeads[faction] = paintCanvas(24, (ctx) => drawArtilleryHead(ctx, FACTION_META[faction], false));
+    artilleryHeadsFlash[faction] = paintCanvas(24, (ctx) => drawArtilleryHead(ctx, FACTION_META[faction], true));
   }
   const supplyCrates = {} as Record<PowerUpType, HTMLCanvasElement>;
-  for (const type of Object.keys(PICKUP_GLYPHS) as PowerUpType[]) {
-    supplyCrates[type] = crateWithPip(atlas.supplyCrate, type);
-  }
+  for (const type of POWER_UP_TYPES) supplyCrates[type] = bakePixelArt(supplyCrateArt(type));
+  const partDrops = {} as Record<SlotId, HTMLCanvasElement>;
+  for (const slot of SLOTS) partDrops[slot] = bakePixelArt(partDropArt(slot));
   const decals = bakeDecals();
   return {
     ground: atlas.ground,
@@ -268,14 +187,19 @@ function bakeExtras(atlas: PixelTextureAtlas): ArenaArt {
     water: [0, 1, 2, 3].map((frame) => shiftedFrame(atlas.water, frame * 4)),
     forest: atlas.forest,
     hqBunker: atlas.hqBunker,
-    hqBunkerFlash: whiteSquare(32),
+    hqBunkerFlash: paintCanvas(32, (ctx) => drawHqBunker(ctx, true)),
     turretBase: atlas.defenseTurret,
-    turretBaseFlash: whiteSquare(12),
+    turretBaseFlash: paintCanvas(16, (ctx) => drawTurretBase(ctx, true)),
     turretHeads,
     turretHeadsFlash,
+    artilleryBase: paintCanvas(20, (ctx) => drawArtilleryBase(ctx, false)),
+    artilleryBaseFlash: paintCanvas(20, (ctx) => drawArtilleryBase(ctx, true)),
+    artilleryHeads,
+    artilleryHeadsFlash,
     poiPad: atlas.poiPad,
     fuelBarrel: atlas.fuelBarrel,
     supplyCrates,
+    partDrops,
     decalTread: decals.tread,
     decalScorch: decals.scorch,
     decalDebris: decals.debris,

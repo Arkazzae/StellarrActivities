@@ -1,3 +1,5 @@
+import { AI_TECH_TIERS, ARCHETYPE_COMBAT, attackCycleSec, BASE_ARTILLERY, DIFFICULTY_SPECS, EVEN_SPEC, TECH_GAIN, AI_TECH_MAX, techLoadout } from './aiBalance.ts';
+import type { DifficultySpec } from './aiBalance.ts';
 import { computeTacticalSteering, evaluateFactionTactic, selectTacticalObjective } from './aiTactics.ts';
 import { BASE_CLASS_SWAP_COST, BASE_DOCK_RADIUS_TILES, BASE_INSTANT_REPAIR_COST, computeFactionSpawnIntervalSec, computePlayerRespawnSec } from './evolution.ts';
 import { buildArena, buildDistrict, DISTRICTS, tileCenter } from './maps.ts';
@@ -31,6 +33,15 @@ const CREW_CLASS: TankClassId = 'assault';
 /** How long a knocked-out human tank waits before it rolls out of its HQ again. */
 const CREW_RESPAWN_SEC = 4;
 /** Every purse a networked match opens with. */
+/** A target an AI gunner has picked, with how it is moving. */
+interface HostileContact {
+  x: number;
+  y: number;
+  dist: number;
+  vx: number;
+  vy: number;
+}
+
 const MATCH_START_SCRAP = 80;
 
 /** Who pulls the trigger and with what: the solo player and human crews share one shot builder. */
@@ -108,6 +119,12 @@ export class GameEngine {
   public scrap = 80;
   /** Purses of the other factions, used when humans drive them in FFA. */
   public rivalScrap: Record<Faction, number> = { blue: 0, red: 0, green: 0, violet: 0 };
+  /**
+   * Each side's war effort in tech points (aiBalance.ts): a new AI tank rolls
+   * out with every tier up to floor(points). Seeded from the district and the
+   * difficulty, then earned with kills, POIs, HQs and time.
+   */
+  public factionTech: Record<Faction, number> = { blue: 0, red: 0, green: 0, violet: 0 };
   /** The solo player's parts, storage and built frames; it survives districts and respawns. */
   public workshop: Workshop = defaultWorkshop();
   /** Stats derived from the solo player's loadout, refreshed on every dock change. */
@@ -298,7 +315,8 @@ export class GameEngine {
     this.playerMods = deriveMods(this.workshop.loadout);
     const mods = this.playerMods;
     const cust = this.customization;
-    const baseMaxHp = this.difficulty === 'veteran' ? spec.veteranMaxHp : spec.maxHp;
+    // Difficulty strengthens the hostile AI; it never trims the player's own hull.
+    const baseMaxHp = spec.maxHp;
     const maxHp = baseMaxHp + mods.hpBonus;
     const maxAutoShield = mods.autoShield;
 
@@ -422,10 +440,8 @@ export class GameEngine {
     this.trophiesThisDistrict = { blue: 0, red: 0, green: 0, violet: 0 };
 
     this.factionMix = parsed.factionMix;
-    this.maxUnitsPerFaction = parsed.maxUnitsPerFaction + (this.difficulty === 'veteran' ? 1 : 0);
-
-    const baseHp = this.difficulty === 'veteran' ? 60 : 48;
-    const turretHp = this.difficulty === 'veteran' ? 12 : 10;
+    this.maxUnitsPerFaction = parsed.maxUnitsPerFaction;
+    for (const f of ALL_FACTIONS) this.factionTech[f] = this.startingTech(f);
 
     this.bases = {} as Record<Faction, FactionBase>;
     this.turrets = [];
@@ -439,8 +455,10 @@ export class GameEngine {
 
     for (const faction of ALL_FACTIONS) {
       const pb = parsed.bases[faction];
-      const baseSpawnInterval =
-        faction === 'blue' ? 6.0 : this.difficulty === 'veteran' ? 5.4 : 6.2;
+      const spec = this.sideSpec(faction);
+      const baseHp = spec.hqHp;
+      const turretHp = spec.turretHp;
+      const baseSpawnInterval = faction === 'blue' ? 6.0 : 6.2 - spec.spawnHaste;
       this.bases[faction] = {
         faction,
         col: pb.col,
@@ -486,6 +504,32 @@ export class GameEngine {
           targetY: (this.gridRows * TILE_SIZE) / 2,
           recoil: 0,
           hitFlashTimer: 0,
+        });
+      }
+
+      for (const spot of pb.artillerySpots) {
+        const initAngle = Math.atan2((this.gridRows * TILE_SIZE) / 2 - spot.y, (this.gridCols * TILE_SIZE) / 2 - spot.x);
+        const artilleryHp = Math.round(turretHp * BASE_ARTILLERY.hpMult);
+        this.turrets.push({
+          id: this.nextEntityId++,
+          faction,
+          col: spot.col,
+          row: spot.row,
+          x: spot.x,
+          y: spot.y,
+          radius: 7.5,
+          angle: initAngle,
+          hp: artilleryHp,
+          maxHp: artilleryHp,
+          destroyed: false,
+          fireCooldown: 3 + this.rand() * 3,
+          telegraphTimer: 0,
+          telegraphMax: BASE_ARTILLERY.telegraph,
+          targetX: (this.gridCols * TILE_SIZE) / 2,
+          targetY: (this.gridRows * TILE_SIZE) / 2,
+          recoil: 0,
+          hitFlashTimer: 0,
+          kind: 'artillery',
         });
       }
     }
@@ -579,6 +623,37 @@ export class GameEngine {
     }
   }
 
+  /** The difficulty a side fights at: the hostile AI gets the edge, allies and FFA stay even. */
+  public sideSpec(faction: Faction): DifficultySpec {
+    return this.mode !== 'ffa' && faction !== 'blue' ? DIFFICULTY_SPECS[this.difficulty] : EVEN_SPEC;
+  }
+
+  /** Tech points a side opens the district with: campaign progress plus the hostile head start. */
+  private startingTech(faction: Faction): number {
+    if (this.mode === 'ffa') return 0;
+    return Math.min(AI_TECH_MAX, this.sectorIndex * TECH_GAIN.perSector + this.sideSpec(faction).techStart);
+  }
+
+  /** The tech level a side's next tank rolls out with. */
+  public techLevelOf(faction: Faction): number {
+    return Math.max(0, Math.min(AI_TECH_MAX, Math.floor(this.factionTech[faction] + 1e-6)));
+  }
+
+  /** Credit a side's war effort; hostile sides research faster on harder settings. */
+  private gainTech(faction: Faction | null | undefined, amount: number): void {
+    if (!faction || this.mode === 'ffa') return;
+    const before = this.techLevelOf(faction);
+    this.factionTech[faction] = Math.min(AI_TECH_MAX, this.factionTech[faction] + amount * this.sideSpec(faction).techRate);
+    const after = this.techLevelOf(faction);
+    if (after > before && faction !== 'blue') {
+      // A rival rolling out better tanks is worth a banner, unless one is up.
+      if (this.bannerTimer <= 0) {
+        this.bannerText = this.texts.techBanner(faction, after, AI_TECH_TIERS[after - 1].part);
+        this.bannerTimer = 2.4;
+      }
+    }
+  }
+
   private createUnit(
     faction: Faction,
     x: number,
@@ -586,33 +661,13 @@ export class GameEngine {
     archetype: EnemyArchetype,
     isDropper: boolean,
   ): UnitTank {
-    const vetSpeed = faction !== 'blue' && this.difficulty === 'veteran' ? 1.08 : 1.0;
-    let hp = 2;
-    let speed = 28;
-    let radius = 5.8;
-
-    switch (archetype) {
-      case 'scout':
-        hp = faction === 'blue' ? 2 : 2;
-        speed = 35 * vetSpeed;
-        radius = 5.5;
-        break;
-      case 'bruiser':
-        hp = faction !== 'blue' && this.difficulty === 'veteran' ? 4 : 3;
-        speed = 21 * vetSpeed;
-        radius = 6.5;
-        break;
-      case 'mortar':
-        hp = 2;
-        speed = 23 * vetSpeed;
-        radius = 6.0;
-        break;
-      case 'vanguard':
-        hp = 3;
-        speed = 31 * vetSpeed;
-        radius = 6.0;
-        break;
-    }
+    const base = ARCHETYPE_COMBAT[archetype];
+    const spec = this.sideSpec(faction);
+    const tech = this.mode === 'ffa' ? 0 : this.techLevelOf(faction);
+    const kit = techLoadout(tech);
+    const hp = base.hp + spec.hpBonus + kit.hpBonus;
+    const speed = base.speed * spec.speedMult * kit.speedMult;
+    const radius = base.radius;
 
     const startAngle = Math.atan2((this.gridRows * TILE_SIZE) / 2 - y, (this.gridCols * TILE_SIZE) / 2 - x);
     return {
@@ -661,6 +716,10 @@ export class GameEngine {
       dashDirY: 0,
       invulnTimer: 0,
       retreating: false,
+      tech,
+      burstTimer: 0,
+      eraTimer: 0,
+      boostTimer: 0,
     };
   }
 
@@ -765,7 +824,7 @@ export class GameEngine {
     const cls = TANK_CLASSES[p.tankClass];
     this.playerMods = deriveMods(this.workshop.loadout);
     const mods = this.playerMods;
-    const baseMaxHp = this.difficulty === 'veteran' ? cls.veteranMaxHp : cls.maxHp;
+    const baseMaxHp = cls.maxHp;
     // Armour moves with the plates: gained points arrive whole, lost points
     // come off the current hull. Swapping back and forth never heals.
     const prevMaxHp = p.maxHp;
@@ -803,7 +862,7 @@ export class GameEngine {
   /** Hull points of a human crew's factory tank before any armour part. */
   public crewBaseMaxHp(): number {
     const cls = TANK_CLASSES[CREW_CLASS];
-    return this.difficulty === 'veteran' ? cls.veteranMaxHp : cls.maxHp;
+    return cls.maxHp;
   }
 
   /**
@@ -1147,7 +1206,7 @@ export class GameEngine {
       const b = this.bases[f];
       let turretsAlive = 0;
       for (const t of this.turrets) {
-        if (t.faction === f && !t.destroyed) turretsAlive++;
+        if (t.faction === f && !t.destroyed && t.kind !== 'artillery') turretsAlive++;
       }
       let unitsAlive = 0;
       for (const u of this.units) {
@@ -1172,6 +1231,7 @@ export class GameEngine {
         tactic: b.tactic,
         respawnDelaySec: Math.round(b.currentRespawnDelay * 10) / 10,
         totalLosses: Math.round(b.totalLosses),
+        techLevel: this.techLevelOf(f),
       };
     }
 
@@ -1548,6 +1608,10 @@ export class GameEngine {
     }
 
     this.sectorElapsedSec += dt;
+    // Every side keeps researching while the district is contested.
+    for (const f of ALL_FACTIONS) {
+      if (!this.bases[f]?.destroyed) this.gainTech(f, (TECH_GAIN.perMinute / 60) * dt);
+    }
 
     if (this.combo > 0) {
       this.comboTimer -= dt;
@@ -1963,13 +2027,14 @@ export class GameEngine {
         this.player.respawnTimer <= 0 &&
         Math.hypot(this.player.x - poi.x, this.player.y - poi.y) <= poi.radius
       ) {
-        powerByFaction.blue += 1.55 * cls.captureRateMult * radarCapMult;
+        // The player captures like any tank; only class and radar scale it.
+        powerByFaction.blue += 1.0 * cls.captureRateMult * radarCapMult;
       }
 
       for (const u of this.units) {
         if (u.aiState === 'ko') continue;
         if (Math.hypot(u.x - poi.x, u.y - poi.y) <= poi.radius) {
-          powerByFaction[u.faction] += 0.9;
+          powerByFaction[u.faction] += 1.0;
         }
       }
 
@@ -1996,6 +2061,7 @@ export class GameEngine {
             if (poi.progress >= 100) {
               poi.owner = activeFaction;
               poi.progress = 100;
+              this.gainTech(activeFaction, TECH_GAIN.poi);
             }
           } else {
             poi.progress -= rate;
@@ -2104,7 +2170,7 @@ export class GameEngine {
         heldPois,
       );
 
-      if (counts[f] < this.maxUnitsPerFaction) {
+      if (counts[f] < this.maxUnitsPerFaction + this.sideSpec(f).extraUnits) {
         base.spawnTimer -= dt;
         if (base.spawnTimer <= 0) {
           base.spawnTimer = base.currentRespawnDelay;
@@ -2143,6 +2209,11 @@ export class GameEngine {
       }
 
       t.fireCooldown = Math.max(0, t.fireCooldown - dt);
+
+      if (t.kind === 'artillery') {
+        this.updateArtillery(t, dt);
+        continue;
+      }
 
       // Find nearest hostile tank/player within range & clear of steel/brick walls
       let targetX: number | null = null;
@@ -2194,6 +2265,81 @@ export class GameEngine {
     }
   }
 
+  /**
+   * A base artillery piece: picks the nearest hostile tank between its minimum
+   * and maximum range (no line of sight needed, it fires over walls), lays the
+   * gun during a telegraph, then lobs a marked shell where the target is heading.
+   */
+  private updateArtillery(t: BaseTurret, dt: number): void {
+    const maxRange = BASE_ARTILLERY.rangeTiles * TILE_SIZE;
+    const minRange = BASE_ARTILLERY.minRangeTiles * TILE_SIZE;
+    let best: HostileContact | null = null;
+
+    if (t.faction !== 'blue' && this.player.hp > 0 && this.player.respawnTimer <= 0) {
+      const d = Math.hypot(this.player.x - t.x, this.player.y - t.y);
+      if (d >= minRange && d <= maxRange * (this.playerMods.jammer ? 0.75 : 1)) {
+        best = { x: this.player.x, y: this.player.y, dist: d, vx: this.player.vx, vy: this.player.vy };
+      }
+    }
+    for (const u of this.units) {
+      if (u.aiState === 'ko' || u.faction === t.faction) continue;
+      const d = Math.hypot(u.x - t.x, u.y - t.y);
+      if (d < minRange || d > maxRange || (best && d >= best.dist)) continue;
+      const [vx, vy] = this.unitVelocity(u);
+      best = { x: u.x, y: u.y, dist: d, vx, vy };
+    }
+
+    if (!best) {
+      t.telegraphTimer = 0;
+      return;
+    }
+
+    // Lead the target over the shell's flight, as well as the side's gunners can.
+    const flight = 0.55 + best.dist / 420 + BASE_ARTILLERY.extraFlight;
+    const lead = this.sideSpec(t.faction).leadAccuracy;
+    const aimX = best.x + best.vx * flight * lead;
+    const aimY = best.y + best.vy * flight * lead;
+    t.angle = lerpAngle(t.angle, Math.atan2(aimY - t.y, aimX - t.x), Math.min(1, dt * 3));
+    t.targetX = aimX;
+    t.targetY = aimY;
+
+    if (t.telegraphTimer > 0) {
+      t.telegraphTimer -= dt;
+      if (t.telegraphTimer <= 0) this.fireArtillery(t, aimX, aimY, flight);
+    } else if (t.fireCooldown <= 0) {
+      t.telegraphTimer = t.telegraphMax;
+    }
+  }
+
+  private fireArtillery(t: BaseTurret, aimX: number, aimY: number, flight: number): void {
+    const spread = BASE_ARTILLERY.spread;
+    const tx = Math.max(TILE_SIZE, Math.min(this.gridCols * TILE_SIZE - TILE_SIZE, aimX + (this.rand() - 0.5) * 2 * spread));
+    const ty = Math.max(TILE_SIZE, Math.min(this.gridRows * TILE_SIZE - TILE_SIZE, aimY + (this.rand() - 0.5) * 2 * spread));
+    this.mortars.push({
+      id: this.nextEntityId++,
+      faction: t.faction,
+      x: tx,
+      y: ty,
+      radius: BASE_ARTILLERY.splashRadius,
+      timer: flight,
+      maxTimer: flight,
+      damage: BASE_ARTILLERY.damage,
+    });
+    // Reload scales with the side's turret cooldown: hostile batteries fire faster on harder settings.
+    t.fireCooldown = BASE_ARTILLERY.cooldown * (this.sideSpec(t.faction).turretCooldown / EVEN_SPEC.turretCooldown);
+    t.recoil = 3.2;
+    const muzzleX = t.x + Math.cos(t.angle) * 11;
+    const muzzleY = t.y + Math.sin(t.angle) * 11;
+    if (t.faction === 'blue' || this.isPointVisible(t.x, t.y)) {
+      this.spawnBurst(muzzleX, muzzleY, 8, '#fb923c', 18, 52, 0.24, 2.2);
+    }
+    const nearPlayer = Math.hypot(t.x - this.player.x, t.y - this.player.y) < TILE_SIZE * 12;
+    if (nearPlayer) this.emitAudio({ type: 'shoot_heavy' });
+    if (Math.hypot(tx - this.player.x, ty - this.player.y) < TILE_SIZE * 6) {
+      this.emitAudio({ type: 'mortar_warn' });
+    }
+  }
+
   private fireTurretShell(t: BaseTurret): void {
     const dirX = Math.cos(t.angle);
     const dirY = Math.sin(t.angle);
@@ -2203,7 +2349,7 @@ export class GameEngine {
     const color = FACTION_META[t.faction].color;
 
     t.recoil = 2.4;
-    t.fireCooldown = this.difficulty === 'veteran' ? 1.45 : 1.75;
+    t.fireCooldown = this.sideSpec(t.faction).turretCooldown;
 
     this.projectiles.push({
       id: this.nextEntityId++,
@@ -2310,17 +2456,15 @@ export class GameEngine {
     return false;
   }
 
-  private findNearestHostileForUnit(
-    u: UnitTank,
-  ): { x: number; y: number; dist: number } | null {
-    let best: { x: number; y: number; dist: number } | null = null;
+  private findNearestHostileForUnit(u: UnitTank): HostileContact | null {
+    let best: HostileContact | null = null;
     const scanRange = TILE_SIZE * 9.0;
 
     // 1. Player (hostile to Red, Green, Violet); the jammer hides it until close.
     if (u.faction !== 'blue' && this.player.hp > 0 && this.player.respawnTimer <= 0) {
       const dp = Math.hypot(this.player.x - u.x, this.player.y - u.y);
       if (dp < scanRange * (this.playerMods.jammer ? 0.6 : 1)) {
-        best = { x: this.player.x, y: this.player.y, dist: dp };
+        best = { x: this.player.x, y: this.player.y, dist: dp, vx: this.player.vx, vy: this.player.vy };
       }
     }
 
@@ -2330,7 +2474,8 @@ export class GameEngine {
       const d = Math.hypot(other.x - u.x, other.y - u.y);
       const reach = other.crew && this.crewMods(other.crew).jammer ? scanRange * 0.6 : scanRange;
       if (d < reach && (!best || d < best.dist)) {
-        best = { x: other.x, y: other.y, dist: d };
+        const [vx, vy] = this.unitVelocity(other);
+        best = { x: other.x, y: other.y, dist: d, vx, vy };
       }
     }
 
@@ -2339,7 +2484,7 @@ export class GameEngine {
       if (t.destroyed || t.faction === u.faction) continue;
       const d = Math.hypot(t.x - u.x, t.y - u.y);
       if (d < TILE_SIZE * 7.5 && (!best || d < best.dist)) {
-        best = { x: t.x, y: t.y, dist: d };
+        best = { x: t.x, y: t.y, dist: d, vx: 0, vy: 0 };
       }
     }
 
@@ -2350,7 +2495,7 @@ export class GameEngine {
       if (base.destroyed || base.shielded) continue;
       const d = Math.hypot(base.x - u.x, base.y - u.y);
       if (d < TILE_SIZE * 8.0 && (!best || d < best.dist)) {
-        best = { x: base.x, y: base.y, dist: d };
+        best = { x: base.x, y: base.y, dist: d, vx: 0, vy: 0 };
       }
     }
 
@@ -2417,6 +2562,8 @@ export class GameEngine {
       // A command link nearby speeds the allied AI's reload by 10%.
       const linked = !u.crew && this.isUnderCommandLink(u);
       u.fireCooldown = Math.max(0, u.fireCooldown - dt * (linked ? 1.1 : 1));
+      u.eraTimer = Math.max(0, u.eraTimer - dt);
+      u.boostTimer = Math.max(0, u.boostTimer - dt);
       u.repathTimer -= dt;
       // Spawn protection runs out whether or not the crew is at the controls.
       if (u.crew) u.invulnTimer = Math.max(0, u.invulnTimer - dt);
@@ -2429,16 +2576,16 @@ export class GameEngine {
 
       const hostile = this.findNearestHostileForUnit(u);
       const objective = this.pickStrategicObjectiveForUnit(u);
-      const combatTargetX = hostile ? hostile.x : objective.x;
-      const combatTargetY = hostile ? hostile.y : objective.y;
-      const angleToTarget = Math.atan2(combatTargetY - u.y, combatTargetX - u.x);
+      // Guns lead a moving target by where it will be when the shell arrives.
+      const [aimX, aimY] = hostile ? this.leadPoint(u, hostile) : [objective.x, objective.y];
+      const angleToTarget = Math.atan2(aimY - u.y, aimX - u.x);
 
       if (u.aiState === 'telegraph') {
         u.stateTimer -= dt;
         if (u.archetype !== 'mortar' && hostile) {
           u.turretAngle = lerpAngle(u.turretAngle, angleToTarget, Math.min(1, dt * 7));
-          u.telegraphTargetX = hostile.x;
-          u.telegraphTargetY = hostile.y;
+          u.telegraphTargetX = aimX;
+          u.telegraphTargetY = aimY;
         }
         if (u.stateTimer <= 0) {
           this.executeUnitAttack(u);
@@ -2448,9 +2595,14 @@ export class GameEngine {
 
       if (u.aiState === 'recover') {
         u.stateTimer -= dt;
-        if (u.archetype === 'vanguard' && u.burstRemaining > 0 && u.stateTimer <= 0.16) {
-          u.burstRemaining = 0;
-          this.fireUnitProjectile(u, 118, 1, FACTION_META[u.faction].color);
+        if (u.burstRemaining > 0) {
+          if (hostile) u.turretAngle = lerpAngle(u.turretAngle, angleToTarget, Math.min(1, dt * 7));
+          u.burstTimer -= dt;
+          if (u.burstTimer <= 0) {
+            u.burstRemaining -= 1;
+            u.burstTimer = ARCHETYPE_COMBAT[u.archetype].burstGap * this.unitReloadMult(u);
+            this.fireUnitShell(u);
+          }
         }
         if (u.stateTimer <= 0) {
           u.aiState = hostile ? 'alert' : 'patrol';
@@ -2469,7 +2621,8 @@ export class GameEngine {
         factionTactic === 'blitz' ? 1.07 : factionTactic === 'flank' ? 1.04 : 1.0;
       const moveMult =
         (u.aiState === 'recover' ? 0.45 : u.retreating ? 1.05 : hostile ? 0.9 : 0.88) *
-        tacticSpeedBonus;
+        tacticSpeedBonus *
+        (u.boostTimer > 0 ? 1.15 : 1);
       const moved = this.moveCircleWithSlide(
         u,
         u.moveDirX * u.speed * moveMult * dt,
@@ -2510,20 +2663,13 @@ export class GameEngine {
 
       if (hostile && (u.aiState === 'patrol' || u.aiState === 'alert') && u.fireCooldown <= 0) {
         const canEngage = this.canUnitStartAttack(u, hostile);
-        const maxTokens = this.difficulty === 'veteran' ? 6 : 5;
-        if (canEngage && this.countActiveAttackTokensForFaction(u.faction) < maxTokens) {
+        const spec = this.sideSpec(u.faction);
+        if (canEngage && this.countActiveAttackTokensForFaction(u.faction) < spec.attackTokens) {
           u.hasAttackToken = true;
           u.aiState = 'telegraph';
-          u.telegraphTargetX = hostile.x;
-          u.telegraphTargetY = hostile.y;
-          u.telegraphDuration =
-            u.archetype === 'scout'
-              ? 0.4
-              : u.archetype === 'bruiser'
-                ? 0.6
-                : u.archetype === 'mortar'
-                  ? 0.54
-                  : 0.5;
+          u.telegraphTargetX = u.archetype === 'mortar' ? hostile.x : aimX;
+          u.telegraphTargetY = u.archetype === 'mortar' ? hostile.y : aimY;
+          u.telegraphDuration = ARCHETYPE_COMBAT[u.archetype].telegraph * spec.telegraphMult;
           u.stateTimer = u.telegraphDuration;
         }
       }
@@ -2677,7 +2823,6 @@ export class GameEngine {
         }
         return;
       }
-      const color = FACTION_META[u.faction].color;
       if (u.archetype === 'mortar') {
         this.mortars.push({
           id: this.nextEntityId++,
@@ -2688,16 +2833,12 @@ export class GameEngine {
           timer: 0.92,
           maxTimer: 0.92,
         });
-        u.fireCooldown = 3.8;
-      } else if (u.archetype === 'bruiser') {
-        this.fireUnitProjectile(u, 104, 1, color);
-        u.fireCooldown = 1.6;
-      } else if (u.archetype === 'vanguard') {
-        this.fireUnitProjectile(u, 120, 1, color);
-        u.fireCooldown = 1.15;
+        u.fireCooldown = attackCycleSec(ARCHETYPE_COMBAT.mortar);
       } else {
-        this.fireUnitProjectile(u, 112, 1, color);
-        u.fireCooldown = 0.95;
+        // Single shots at the AI tank's sustained rate: same firepower, no burst.
+        const combat = ARCHETYPE_COMBAT[u.archetype];
+        this.fireUnitShell(u);
+        u.fireCooldown = attackCycleSec(combat) / combat.burst;
       }
     }
   }
@@ -2722,6 +2863,7 @@ export class GameEngine {
       peerId,
     };
     u.maxHp = 0;
+    u.tech = 0;
     this.refreshCrewLoadout(u);
     u.hp = u.maxHp;
     u.fireCooldown = 0;
@@ -2753,17 +2895,19 @@ export class GameEngine {
   }
 
   private canUnitStartAttack(u: UnitTank, hostile: { x: number; y: number; dist: number }): boolean {
+    // Researched rail guns reach further, so their crews open fire from further out.
+    const reach = (ARCHETYPE_COMBAT[u.archetype].rangeTiles + techLoadout(u.tech).rangeBonus) * TILE_SIZE;
     if (u.archetype === 'mortar') {
-      return hostile.dist < TILE_SIZE * 10;
+      return hostile.dist < reach;
     }
     if (u.archetype === 'bruiser') {
       return (
-        hostile.dist < TILE_SIZE * 8.5 &&
+        hostile.dist < reach &&
         !this.hasSteelWallBetween(u.x, u.y, hostile.x, hostile.y)
       );
     }
     return (
-      hostile.dist < TILE_SIZE * 8.0 &&
+      hostile.dist < reach &&
       !this.hasSolidWallBetween(u.x, u.y, hostile.x, hostile.y)
     );
   }
@@ -2796,8 +2940,36 @@ export class GameEngine {
     return false;
   }
 
+  /** How a tank appears to move, for a gunner leading it. */
+  private unitVelocity(other: UnitTank): [number, number] {
+    if (this.humanInputs.has(other.id)) return [other.vx, other.vy];
+    if (other.aiState === 'telegraph' || other.aiState === 'ko') return [0, 0];
+    const mult = other.aiState === 'recover' ? 0.45 : 0.9;
+    return [other.moveDirX * other.speed * mult, other.moveDirY * other.speed * mult];
+  }
+
+  /** Where to point the gun: the target plus its travel during the shell's flight. */
+  private leadPoint(u: UnitTank, target: HostileContact): [number, number] {
+    const lead = this.sideSpec(u.faction).leadAccuracy;
+    const speed = this.unitShellSpeed(u);
+    if (lead <= 0 || speed <= 0) return [target.x, target.y];
+    const t = target.dist / speed;
+    return [target.x + target.vx * t * lead, target.y + target.vy * t * lead];
+  }
+
+  /** Reload multiplier for an AI tank: difficulty edge, faction tech, a picked-up boost. */
+  private unitReloadMult(u: UnitTank): number {
+    return this.sideSpec(u.faction).reloadMult * techLoadout(u.tech).reloadMult * (u.boostTimer > 0 ? 0.7 : 1);
+  }
+
+  private unitShellSpeed(u: UnitTank): number {
+    return ARCHETYPE_COMBAT[u.archetype].shellSpeed * techLoadout(u.tech).shellSpeedMult;
+  }
+
   private executeUnitAttack(u: UnitTank): void {
     const color = FACTION_META[u.faction].color;
+    const combat = ARCHETYPE_COMBAT[u.archetype];
+    const reload = this.unitReloadMult(u);
     if (u.faction !== 'blue' && !this.isPointVisible(u.x, u.y)) {
       if (Math.hypot(u.x - this.player.x, u.y - this.player.y) < TILE_SIZE * 14) {
         this.spawnRadarPing(u.x, u.y, color);
@@ -2822,11 +2994,13 @@ export class GameEngine {
         radius: 18,
         timer: 0.92,
         maxTimer: 0.92,
+        damage: combat.damage,
       });
       u.recoil = 2.2;
-      u.fireCooldown = 3.8;
       u.aiState = 'recover';
-      u.stateTimer = 0.5;
+      u.stateTimer = combat.recover;
+      // The cooldown ticks during recover too, so it is counted from the attack.
+      u.fireCooldown = combat.recover + combat.cooldown * reload;
       if (Math.hypot(u.x - this.player.x, u.y - this.player.y) < TILE_SIZE * 13) {
         this.emitAudio({ type: 'mortar_warn' });
       }
@@ -2834,36 +3008,31 @@ export class GameEngine {
       return;
     }
 
-    if (u.archetype === 'bruiser') {
-      this.fireUnitProjectile(u, 104, 1, color);
-      u.fireCooldown = 2.4;
-      u.aiState = 'recover';
-      u.stateTimer = 0.42;
-      return;
-    }
-
-    if (u.archetype === 'vanguard') {
-      this.fireUnitProjectile(u, 120, 1, color);
-      u.burstRemaining = 1;
-      u.fireCooldown = 2.3;
-      u.aiState = 'recover';
-      u.stateTimer = 0.34;
-      return;
-    }
-
-    this.fireUnitProjectile(u, 112, 1, color);
-    u.fireCooldown = 1.9;
+    // One telegraph, then the whole burst: the first round now, the rest in recover.
+    this.fireUnitShell(u);
+    u.burstRemaining = combat.burst - 1;
+    u.burstTimer = combat.burstGap * reload;
     u.aiState = 'recover';
-    u.stateTimer = 0.28;
+    u.stateTimer = (combat.burst - 1) * combat.burstGap * reload + combat.recover;
+    // The cooldown ticks during the burst too: it starts once the burst is over.
+    u.fireCooldown = u.stateTimer + combat.cooldown * reload;
   }
 
-  private fireUnitProjectile(u: UnitTank, speed: number, damage: number, color: string): void {
-    const dirX = Math.cos(u.turretAngle);
-    const dirY = Math.sin(u.turretAngle);
+  /** One round from an AI tank's gun, with the difficulty's aim error. */
+  private fireUnitShell(u: UnitTank): void {
+    const combat = ARCHETYPE_COMBAT[u.archetype];
+    const kit = techLoadout(u.tech);
+    // A human at the controls aims for themselves; only the AI gets the difficulty's aim error.
+    const jitter = this.humanInputs.has(u.id) ? 0 : this.sideSpec(u.faction).aimJitter;
+    const angle = u.turretAngle + (this.rand() - 0.5) * 2 * jitter;
+    const speed = combat.shellSpeed * kit.shellSpeedMult;
+    const color = FACTION_META[u.faction].color;
+    const dirX = Math.cos(angle);
+    const dirY = Math.sin(angle);
     const mx = u.x + dirX * (u.radius + 3);
     const my = u.y + dirY * (u.radius + 3);
-    u.recoil = 2.0;
-    const rangeTiles = u.archetype === "bruiser" ? 8.5 : u.archetype === "vanguard" ? 7.5 : 8;
+    u.recoil = combat.damage >= 2 ? 2.6 : 2.0;
+    const rangeTiles = combat.rangeTiles + kit.rangeBonus;
     this.projectiles.push({
       id: this.nextEntityId++,
       faction: u.faction,
@@ -2872,11 +3041,11 @@ export class GameEngine {
       y: my,
       vx: dirX * speed,
       vy: dirY * speed,
-      radius: 1.7,
-      damage,
+      radius: combat.damage >= 2 ? 2.2 : 1.7,
+      damage: combat.damage,
       piercing: false,
       breaksSteel: false,
-      breaksBrickFast: false,
+      breaksBrickFast: combat.damage >= 2,
       explosiveRadius: 0,
       life: (rangeTiles * TILE_SIZE) / speed,
       color,
@@ -2885,7 +3054,7 @@ export class GameEngine {
     });
     this.spawnBurst(mx, my, 3, color, 14, 34, 0.12, 1.5);
     if (Math.hypot(u.x - this.player.x, u.y - this.player.y) < TILE_SIZE * 10) {
-      this.emitAudio({ type: 'shoot', weight: 0.48 });
+      this.emitAudio({ type: 'shoot', weight: combat.damage >= 2 ? 0.62 : 0.48 });
     }
   }
 
@@ -3099,32 +3268,6 @@ export class GameEngine {
         continue;
       }
 
-      // Player bullet intercepts hostile bullets
-      if (proj.fromPlayer) {
-        let intercepted = false;
-        for (let j = this.projectiles.length - 1; j >= 0; j--) {
-          if (i === j) continue;
-          const other = this.projectiles[j];
-          if (other.faction === 'blue') continue;
-          if (Math.hypot(proj.x - other.x, proj.y - other.y) <= proj.radius + other.radius + 1.5) {
-            this.spawnBurst(
-              (proj.x + other.x) * 0.5,
-              (proj.y + other.y) * 0.5,
-              4,
-              '#fef08a',
-              16,
-              42,
-              0.15,
-              1.5,
-            );
-            this.projectiles.splice(j, 1);
-            if (j < i) i--;
-            if (!proj.piercing) intercepted = true;
-            break;
-          }
-        }
-        if (intercepted) this.projectiles.splice(i, 1);
-      }
     }
   }
 
@@ -3153,6 +3296,7 @@ export class GameEngine {
       t.hp = 0;
       t.destroyed = true;
       this.bases[t.faction].totalLosses += 1.5;
+      this.gainTech(attackerFaction ?? (creditPlayer ? 'blue' : null), TECH_GAIN.turret);
       this.spawnDecal(t.x, t.y, 0, 'scorch', 0.55, 13);
       this.spawnBurst(t.x, t.y, 14, '#f97316', 20, 72, 0.34, 2.4);
       this.spawnRing(t.x, t.y, '#fbbf24', 18, 0.25);
@@ -3235,6 +3379,7 @@ export class GameEngine {
 
     if (base.hp <= 0) {
       base.destroyed = true;
+      this.gainTech(attackerFaction ?? (creditPlayer ? 'blue' : null), TECH_GAIN.hq);
       for (let dr = 0; dr <= 1; dr++) {
         for (let dc = 0; dc <= 1; dc++) {
           const cell = this.getTile(base.col + dc, base.row + dr);
@@ -3445,11 +3590,12 @@ export class GameEngine {
       }
     }
 
+    // Same blast, same rules: the player takes what a tank in its spot would.
     if (
       attackerFaction !== 'blue' &&
-      Math.hypot(this.player.x - x, this.player.y - y) <= radius + this.player.radius * 0.65
+      Math.hypot(this.player.x - x, this.player.y - y) <= radius + this.player.radius
     ) {
-      this.damagePlayer(1, Math.atan2(this.player.y - y, this.player.x - x), 'splash');
+      this.damagePlayer(damage, Math.atan2(this.player.y - y, this.player.x - x), 'splash');
     }
   }
 
@@ -3468,6 +3614,11 @@ export class GameEngine {
       if (u.invulnTimer > 0) return;
       amount = this.absorbCrewHit(u, u.crew, amount, kind, Math.atan2(-impulseVy, -impulseVx));
       if (amount <= 0) return;
+    } else if (kind === 'direct' && u.eraTimer <= 0 && techLoadout(u.tech).era) {
+      // Researched reactive armour shrugs one direct hit per recharge, as on the player's tank.
+      u.eraTimer = ERA_COOLDOWN_SEC;
+      this.armorShrug(u.x, u.y, Math.atan2(-impulseVy, -impulseVx), null);
+      return;
     }
     u.hp -= amount;
     u.hitFlashTimer = 0.065;
@@ -3502,6 +3653,7 @@ export class GameEngine {
       u.vx = knX;
       u.vy = knY;
       this.bases[u.faction].totalLosses += 1;
+      this.gainTech(creditFaction ?? (creditPlayer ? 'blue' : null), TECH_GAIN.kill);
       if (creditFaction) {
         this.factionScores[creditFaction] +=
           u.archetype === 'vanguard'
@@ -3612,8 +3764,13 @@ export class GameEngine {
       }
     }
 
-    if (p.shieldHp > 0) {
-      p.shieldHp = Math.max(0, p.shieldHp - amount);
+    // The shield soaks what it holds; the rest goes through, as on any crew tank.
+    const soaked = Math.min(p.shieldHp, amount);
+    if (soaked > 0) {
+      p.shieldHp -= soaked;
+      amount -= soaked;
+    }
+    if (soaked > 0 && amount <= 0) {
       p.hitFlashTimer = 0.09;
       this.cameraTrauma = Math.min(1, this.cameraTrauma + 0.14);
       this.emitVfx({
@@ -3933,7 +4090,33 @@ export class GameEngine {
       ) {
         this.applyPowerUp(item.type, item.x, item.y);
         this.pickups.splice(i, 1);
+        continue;
       }
+      // Rival AI tanks grab crates they drive over too: the player has no monopoly
+      // on supplies. Allied AI leaves them to the player.
+      const grabber = this.units.find(
+        (u) =>
+          !u.crew &&
+          u.faction !== 'blue' &&
+          u.aiState !== 'ko' &&
+          Math.hypot(u.x - item.x, u.y - item.y) <= u.radius + 7,
+      );
+      if (grabber) {
+        this.applyUnitPowerUp(grabber, item.type);
+        this.pickups.splice(i, 1);
+      }
+    }
+  }
+
+  /** A crate in an AI tank's hands: field repair, or a reload-and-drive boost. */
+  private applyUnitPowerUp(u: UnitTank, type: PowerUpType): void {
+    if (type === 'repair' || type === 'shield') {
+      u.hp = Math.min(u.maxHp, u.hp + 2);
+    } else {
+      u.boostTimer = 10;
+    }
+    if (u.faction === 'blue' || this.isPointVisible(u.x, u.y)) {
+      this.spawnRing(u.x, u.y, FACTION_META[u.faction].color, 14, 0.3);
     }
   }
 

@@ -29,7 +29,7 @@ export const CMD_END = "ib-end";
 export const MAX_MATCH_PLAYERS = 4;
 export const MIN_MATCH_PLAYERS = 2;
 
-const DIFFICULTIES = ["standard", "veteran"];
+const DIFFICULTIES = ["standard", "veteran", "elite"];
 const WEATHERS = ["clear", "light_rain", "dense_fog", "storm"];
 
 type Data = Record<string, JsonValue>;

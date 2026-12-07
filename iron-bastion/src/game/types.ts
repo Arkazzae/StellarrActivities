@@ -8,7 +8,7 @@ export type GamePhase =
   | 'victory'
   | 'gameover';
 
-export type Difficulty = 'standard' | 'veteran';
+export type Difficulty = 'standard' | 'veteran' | 'elite';
 /** 4 warring factions: Blue (Player & Allies), Red (Crimson), Green (Syndicate), Violet (Phantom) */
 export type Faction = 'blue' | 'red' | 'green' | 'violet';
 export type PoiOwner = 'neutral' | Faction;
@@ -169,7 +169,6 @@ export interface TankClassSpec {
   role: string;
   description: string;
   maxHp: number;
-  veteranMaxHp: number;
   speed: number;
   dashSpeed: number;
   dashCooldown: number;
@@ -194,11 +193,10 @@ export const TANK_CLASSES: Record<TankClassId, TankClassSpec> = {
     role: 'Szybki zwiad',
     description: 'Najdalszy zasięg wzroku, szybki radar i zwinność.',
     maxHp: 5,
-    veteranMaxHp: 4,
     speed: 55,
     dashSpeed: 132,
     dashCooldown: 1.9,
-    fireCooldown: 0.27,
+    fireCooldown: 0.48,
     projectileSpeed: 170,
     damage: 1,
     breaksBrickFast: false,
@@ -215,11 +213,10 @@ export const TANK_CLASSES: Record<TankClassId, TankClassSpec> = {
     role: 'Czołg liniowy',
     description: 'Zbalansowany pancerz i celne działo liniowe.',
     maxHp: 6,
-    veteranMaxHp: 5,
     speed: 45,
     dashSpeed: 118,
     dashCooldown: 2.5,
-    fireCooldown: 0.34,
+    fireCooldown: 0.6,
     projectileSpeed: 158,
     damage: 1,
     breaksBrickFast: false,
@@ -236,11 +233,10 @@ export const TANK_CLASSES: Record<TankClassId, TankClassSpec> = {
     role: 'Ciężki pancerz',
     description: 'Wysoki pancerz i pociski kruszące cegłę 1 strzałem.',
     maxHp: 9,
-    veteranMaxHp: 7,
     speed: 36,
     dashSpeed: 98,
     dashCooldown: 3.3,
-    fireCooldown: 0.54,
+    fireCooldown: 0.95,
     projectileSpeed: 146,
     damage: 2,
     breaksBrickFast: true,
@@ -257,11 +253,10 @@ export const TANK_CLASSES: Record<TankClassId, TankClassSpec> = {
     role: 'Obrona i naprawa',
     description: 'Szybciej przejmuje POI i naprawia sojuszników radarem.',
     maxHp: 6,
-    veteranMaxHp: 5,
     speed: 43,
     dashSpeed: 112,
     dashCooldown: 2.6,
-    fireCooldown: 0.37,
+    fireCooldown: 0.66,
     projectileSpeed: 152,
     damage: 1,
     breaksBrickFast: false,
@@ -376,6 +371,14 @@ export interface UnitTank {
   sonarRevealTimer: number;
   flankSide: -1 | 1;
   retreating: boolean;
+  /** The faction's war-effort level this tank rolled out with (aiBalance.ts); 0 for crews. */
+  tech: number;
+  /** Seconds to the next round of a burst in progress. */
+  burstTimer: number;
+  /** Reactive armour recharge; ready at 0 on a tank that carries it. */
+  eraTimer: number;
+  /** A power-up crate this AI tank drove over: faster reload and drive while > 0. */
+  boostTimer: number;
   /** Human-driven extras: dash/sonar buffers, cooldowns and invulnerability. */
   dashCooldown: number;
   dashMaxCooldown: number;
@@ -453,6 +456,8 @@ export interface BaseTurret {
   targetY: number;
   recoil: number;
   hitFlashTimer: number;
+  /** A gun turret (default) or a base artillery piece lobbing shells over walls. */
+  kind?: 'gun' | 'artillery';
 }
 
 export interface FactionBase {
@@ -690,6 +695,8 @@ export interface BaseHudState {
   tactic: AiTactic;
   respawnDelaySec: number;
   totalLosses: number;
+  /** Research level the side's new tanks roll out with (aiBalance.ts). */
+  techLevel: number;
 }
 
 export interface RunSnapshot {

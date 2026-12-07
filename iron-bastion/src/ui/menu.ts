@@ -141,31 +141,30 @@ export class MenuScreen {
       }),
     );
 
+    const levels: Array<[Difficulty, string]> = [
+      ["standard", t.menu.difficultyStandard],
+      ["veteran", t.menu.difficultyVeteran],
+      ["elite", t.menu.difficultyElite],
+    ];
     const difficulty = el(
       "div",
       { class: "ib-menu-setting-row", role: "group", "aria-label": t.menu.difficultyGroup },
       el("span", { class: "ib-menu-label" }, t.menu.difficultyGroup),
-      el(
-        "button",
-        {
-          type: "button",
-          class: `ib-menu-diff-btn${s.difficulty === "standard" ? " ib-menu-diff-on" : ""}`,
-          "aria-pressed": s.difficulty === "standard",
-          onclick: () => this.callbacks.onSelectDifficulty("standard"),
-        },
-        t.menu.difficultyStandard,
-      ),
-      el(
-        "button",
-        {
-          type: "button",
-          class: `ib-menu-diff-btn${s.difficulty === "veteran" ? " ib-menu-diff-on" : ""}`,
-          "aria-pressed": s.difficulty === "veteran",
-          onclick: () => this.callbacks.onSelectDifficulty("veteran"),
-        },
-        t.menu.difficultyVeteran,
+      ...levels.map(([level, label]) =>
+        el(
+          "button",
+          {
+            type: "button",
+            class: `ib-menu-diff-btn${s.difficulty === level ? " ib-menu-diff-on" : ""}`,
+            "aria-pressed": s.difficulty === level,
+            title: t.menu.difficultyHints[level],
+            onclick: () => this.callbacks.onSelectDifficulty(level),
+          },
+          label,
+        ),
       ),
     );
+    const difficultyHint = el("p", { class: "ib-menu-diff-hint" }, t.menu.difficultyHints[s.difficulty]);
 
     const weatherRow = el(
       "div",
@@ -213,6 +212,7 @@ export class MenuScreen {
       { class: "ib-menu-card ib-menu-setup" },
       el("h2", { class: "ib-menu-card-title" }, t.menu.gameSetup.title),
       difficulty,
+      difficultyHint,
       weatherRow,
     );
 

@@ -1,7 +1,16 @@
 import { TILE_SIZE } from './types.ts';
 import type { VfxEvent } from './types.ts';
 
-export type RenderParticleKind = 'smoke' | 'spark' | 'ember' | 'debris';
+export type RenderParticleKind =
+  | 'smoke'
+  | 'spark'
+  | 'ember'
+  | 'debris'
+  | 'flash'
+  | 'fire'
+  | 'ring'
+  | 'muzzle'
+  | 'dust';
 
 export interface RenderParticle {
   active: boolean;
@@ -20,6 +29,10 @@ export interface RenderParticle {
   coreColor: string;
   drag: number;
   alpha: number;
+  /** Facing for directional effects (muzzle flames), spin for debris. */
+  angle: number;
+  /** Stable per-particle noise so pixel shapes don't shimmer frame to frame. */
+  seed: number;
 }
 
 export interface CameraShakeOffset {
@@ -119,12 +132,19 @@ export class CameraShakeController {
   }
 }
 
-const MAX_RENDER_PARTICLES = 340;
+const MAX_RENDER_PARTICLES = 520;
+
+/** Fireball colour ramp, hottest first: white core → yellow → orange → red → soot. */
+export const FIRE_RAMP = ['#fffbeb', '#fde047', '#fb923c', '#ea580c', '#b91c1c', '#44403c'] as const;
 
 /**
  * Zero-GC pooled particle system owned by ArenaRenderer.
- * Generates rising dark smoke & embers for damaged tanks and directional metallic sparks
- * for armor hits, plus layered blast clouds for artillery strikes and heavy explosions.
+ *
+ * Every effect is built from a few hand-tuned layers drawn at native pixel
+ * resolution: a white-hot flash, a fireball that cools through `FIRE_RAMP`,
+ * a pixel shock ring, soot smoke that swells and drifts, tumbling debris,
+ * streaking sparks and slow embers. Damaged tanks smoke, armour throws
+ * sparks, shots leave a muzzle flash and every round that stops leaves a puff.
  */
 export class RenderParticleSystem {
   public readonly pool: RenderParticle[];
@@ -134,7 +154,7 @@ export class RenderParticleSystem {
   constructor(capacity = MAX_RENDER_PARTICLES) {
     this.pool = Array.from({ length: capacity }, () => ({
       active: false,
-      kind: 'smoke',
+      kind: 'smoke' as RenderParticleKind,
       x: 0,
       y: 0,
       prevX: 0,
@@ -149,6 +169,8 @@ export class RenderParticleSystem {
       coreColor: '#ffffff',
       drag: 1,
       alpha: 1,
+      angle: 0,
+      seed: 0,
     }));
   }
 
@@ -173,15 +195,77 @@ export class RenderParticleSystem {
     return count;
   }
 
-  private alloc(): RenderParticle {
+  private alloc(kind: RenderParticleKind, x: number, y: number): RenderParticle {
     const p = this.pool[this.cursor];
     this.cursor = (this.cursor + 1) % this.pool.length;
     p.active = true;
+    p.kind = kind;
+    p.x = x;
+    p.y = y;
+    p.prevX = x;
+    p.prevY = y;
+    p.vx = 0;
+    p.vy = 0;
+    p.angle = 0;
+    p.drag = 1;
+    p.alpha = 1;
+    p.seed = Math.floor(this.rand() * 1024);
     return p;
   }
 
+  private spark(x: number, y: number, ang: number, speed: number, life: number, hot: boolean): RenderParticle {
+    const p = this.alloc('spark', x, y);
+    p.vx = Math.cos(ang) * speed;
+    p.vy = Math.sin(ang) * speed;
+    p.size = 1;
+    p.maxSize = 1;
+    p.maxLife = life;
+    p.life = life;
+    p.drag = 3.8 + this.rand() * 2.2;
+    p.alpha = 1;
+    p.color = hot ? (this.rand() < 0.5 ? '#fde047' : '#fb923c') : this.rand() < 0.45 ? '#f97316' : '#fbbf24';
+    p.coreColor = '#ffffff';
+    return p;
+  }
+
+  private flash(x: number, y: number, size: number, life: number, color = '#fde047'): void {
+    const p = this.alloc('flash', x, y);
+    p.size = size;
+    p.maxSize = size;
+    p.maxLife = life;
+    p.life = life;
+    p.color = color;
+    p.coreColor = '#ffffff';
+  }
+
+  private ring(x: number, y: number, radius: number, life: number, color: string): void {
+    const p = this.alloc('ring', x, y);
+    p.size = 1;
+    p.maxSize = radius;
+    p.maxLife = life;
+    p.life = life;
+    p.color = color;
+    p.coreColor = color;
+    p.alpha = 0.85;
+  }
+
+  private ember(x: number, y: number, spread: number, rise: number): void {
+    const e = this.alloc('ember', x + (this.rand() - 0.5) * spread, y + (this.rand() - 0.5) * spread);
+    e.vx = (this.rand() - 0.5) * 22;
+    e.vy = -(rise + this.rand() * rise);
+    e.size = 1;
+    e.maxSize = 1;
+    e.maxLife = 0.45 + this.rand() * 0.5;
+    e.life = e.maxLife;
+    e.drag = 1.6;
+    e.alpha = 1;
+    e.color = this.rand() < 0.5 ? '#fb923c' : '#fde047';
+    e.coreColor = '#fffbeb';
+  }
+
   /**
-   * Emits high-velocity directional metallic sparks bursting off tank armor / steel on impact.
+   * Directional sparks bursting off armour or steel, a pinpoint impact flash,
+   * and on a shield deflect a cyan ripple instead of hot metal.
    */
   public emitArmorSparks(
     x: number,
@@ -192,34 +276,33 @@ export class RenderParticleSystem {
   ): void {
     const spread = shieldDeflect ? 1.5 : 1.05;
     for (let i = 0; i < count; i++) {
-      const p = this.alloc();
       const ang = normalAngle + (this.rand() - 0.5) * spread * 2;
       const speed = (shieldDeflect ? 58 : 70) + this.rand() * 95;
-      p.kind = 'spark';
-      p.x = x + (this.rand() - 0.5) * 2;
-      p.y = y + (this.rand() - 0.5) * 2;
-      p.prevX = p.x;
-      p.prevY = p.y;
-      p.vx = Math.cos(ang) * speed;
-      p.vy = Math.sin(ang) * speed;
-      p.size = 1;
-      p.maxSize = 1;
-      p.maxLife = 0.14 + this.rand() * 0.18;
-      p.life = p.maxLife;
+      const p = this.spark(
+        x + (this.rand() - 0.5) * 2,
+        y + (this.rand() - 0.5) * 2,
+        ang,
+        speed,
+        0.14 + this.rand() * 0.18,
+        false,
+      );
       p.drag = 4.2 + this.rand() * 2.0;
       p.alpha = 0.95;
       if (shieldDeflect) {
         p.color = this.rand() < 0.5 ? '#38bdf8' : '#2dd4bf';
         p.coreColor = '#e0f2fe';
-      } else {
-        p.color = this.rand() < 0.45 ? '#f97316' : '#fbbf24';
-        p.coreColor = '#ffffff';
       }
+    }
+    if (shieldDeflect) {
+      this.flash(x, y, 3, 0.08, '#67e8f9');
+      this.ring(x, y, 7, 0.24, '#2dd4bf');
+    } else {
+      this.flash(x, y, 3, 0.06);
     }
   }
 
   /**
-   * Emits a rising pixel-art smoke puff (and occasional ember when heavily damaged).
+   * A rising soot puff from a damaged hull (and the odd ember when it burns).
    */
   public emitDamageSmoke(
     x: number,
@@ -227,122 +310,175 @@ export class RenderParticleSystem {
     damageRatio: number,
     heavyFire = false,
   ): void {
-    const p = this.alloc();
     const dark = damageRatio >= 0.55 || heavyFire;
-    p.kind = 'smoke';
-    p.x = x + (this.rand() - 0.5) * 4;
-    p.y = y + (this.rand() - 0.5) * 3;
-    p.prevX = p.x;
-    p.prevY = p.y;
+    const p = this.alloc('smoke', x + (this.rand() - 0.5) * 4, y + (this.rand() - 0.5) * 3);
     p.vx = (this.rand() - 0.35) * 7.5; // gentle rightward breeze drift
     p.vy = -(9 + this.rand() * 10); // rising smoke column
-    p.size = 2.0 + this.rand() * 1.2;
-    p.maxSize = p.size + 3.2 + damageRatio * 2.2;
-    p.maxLife = 0.55 + this.rand() * 0.45;
+    p.size = 2 + Math.floor(this.rand() * 2);
+    p.maxSize = p.size + 3 + Math.round(damageRatio * 3);
+    p.maxLife = 0.6 + this.rand() * 0.5;
     p.life = p.maxLife;
     p.drag = 1.1;
-    p.alpha = dark ? 0.84 : 0.68;
-    p.color = dark
-      ? this.rand() < 0.5
-        ? '#475569'
-        : '#64748b'
-      : this.rand() < 0.5
-        ? '#64748b'
-        : '#94a3b8';
-    p.coreColor = dark ? '#1e293b' : '#334155';
+    p.alpha = dark ? 0.82 : 0.62;
+    p.color = dark ? (this.rand() < 0.5 ? '#3f3f46' : '#52525b') : this.rand() < 0.5 ? '#71717a' : '#a1a1aa';
+    p.coreColor = dark ? '#18181b' : '#3f3f46';
 
-    // Critically damaged tanks also spit rising orange fire embers
-    if (damageRatio >= 0.5 || heavyFire) {
-      if (this.rand() < (heavyFire ? 0.75 : 0.45)) {
-        const e = this.alloc();
-        e.kind = 'ember';
-        e.x = x + (this.rand() - 0.5) * 4;
-        e.y = y + (this.rand() - 0.5) * 3;
-        e.prevX = e.x;
-        e.prevY = e.y;
-        e.vx = (this.rand() - 0.5) * 16;
-        e.vy = -(16 + this.rand() * 18);
-        e.size = 1.5;
-        e.maxSize = 1;
-        e.maxLife = 0.28 + this.rand() * 0.26;
-        e.life = e.maxLife;
-        e.drag = 1.8;
-        e.alpha = 0.95;
-        e.color = this.rand() < 0.5 ? '#fb923c' : '#fde047';
-        e.coreColor = '#ffffff';
-      }
+    // Critically damaged hulls also spit rising embers.
+    if ((damageRatio >= 0.5 || heavyFire) && this.rand() < (heavyFire ? 0.75 : 0.45)) {
+      this.ember(x, y, 4, 16);
     }
   }
 
   /**
-   * Emits a multi-layered heavy unit explosion: dark rising smoke column, bright armor sparks,
-   * glowing embers, and tumbling steel debris.
+   * A layered blast: a white-hot flash, a fireball cooling through
+   * `FIRE_RAMP`, a pixel shock ring, sparks, tumbling debris, lingering
+   * embers and a soot column that swells and drifts off.
    */
   public emitLargeExplosion(x: number, y: number, scale = 1.0): void {
-    const smokeCount = Math.round(7 * scale);
+    const s = Math.max(0.6, Math.min(2, scale));
+
+    this.flash(x, y, Math.round(5 + 4 * s), 0.09 + 0.03 * s, '#fef9c3');
+    this.ring(x, y, Math.round(9 + 8 * s), 0.26 + 0.06 * s, '#fde68a');
+
+    const fireCount = Math.round(6 * s);
+    for (let i = 0; i < fireCount; i++) {
+      const ang = this.rand() * Math.PI * 2;
+      const dist = this.rand() * 4 * s;
+      const f = this.alloc('fire', x + Math.cos(ang) * dist, y + Math.sin(ang) * dist);
+      const speed = 8 + this.rand() * 26 * s;
+      f.vx = Math.cos(ang) * speed;
+      f.vy = Math.sin(ang) * speed - 4;
+      f.size = Math.round(2 + this.rand() * 2 * s);
+      f.maxSize = Math.round(f.size + 2 + this.rand() * 3 * s);
+      f.maxLife = 0.32 + this.rand() * 0.22 + 0.06 * s;
+      f.life = f.maxLife;
+      f.drag = 3.4;
+      f.alpha = 1;
+      f.color = FIRE_RAMP[1];
+      f.coreColor = FIRE_RAMP[0];
+    }
+
+    // Soot: overlapping puffs that billow out of the fireball and drift.
+    const smokeCount = Math.round(10 * s);
     for (let i = 0; i < smokeCount; i++) {
       const ang = this.rand() * Math.PI * 2;
-      const dist = this.rand() * 6 * scale;
-      this.emitDamageSmoke(
-        x + Math.cos(ang) * dist,
-        y + Math.sin(ang) * dist,
-        0.85,
-        true,
-      );
-    }
-
-    const sparkCount = Math.round(14 * scale);
-    for (let i = 0; i < sparkCount; i++) {
-      const p = this.alloc();
-      const ang = this.rand() * Math.PI * 2;
-      const speed = (55 + this.rand() * 105) * Math.min(1.4, scale);
-      p.kind = 'spark';
-      p.x = x;
-      p.y = y;
-      p.prevX = x;
-      p.prevY = y;
-      p.vx = Math.cos(ang) * speed;
-      p.vy = Math.sin(ang) * speed;
-      p.size = 1;
-      p.maxSize = 1;
-      p.maxLife = 0.18 + this.rand() * 0.22;
+      const dist = 1 + this.rand() * 5 * s;
+      const p = this.alloc('smoke', x + Math.cos(ang) * dist, y + Math.sin(ang) * dist);
+      const speed = 5 + this.rand() * 12 * s;
+      p.vx = Math.cos(ang) * speed + 2;
+      p.vy = Math.sin(ang) * speed - (6 + this.rand() * 8);
+      p.size = 3 + Math.floor(this.rand() * 2);
+      p.maxSize = Math.round(p.size + 4 + this.rand() * 4 * s);
+      p.maxLife = 0.9 + this.rand() * 0.65;
       p.life = p.maxLife;
-      p.drag = 3.8;
-      p.alpha = 1;
-      p.color = this.rand() < 0.5 ? '#f97316' : '#fde047';
-      p.coreColor = '#ffffff';
+      p.drag = 1.8;
+      p.alpha = 0.6;
+      p.color = this.rand() < 0.5 ? '#52525b' : '#3f3f46';
+      p.coreColor = '#27272a';
     }
 
-    const debrisCount = Math.round(6 * scale);
-    for (let i = 0; i < debrisCount; i++) {
-      const d = this.alloc();
+    const sparkCount = Math.round(14 * s);
+    for (let i = 0; i < sparkCount; i++) {
       const ang = this.rand() * Math.PI * 2;
-      const speed = (28 + this.rand() * 58) * Math.min(1.3, scale);
-      d.kind = 'debris';
-      d.x = x;
-      d.y = y;
-      d.prevX = x;
-      d.prevY = y;
+      const speed = (55 + this.rand() * 105) * Math.min(1.4, s);
+      this.spark(x, y, ang, speed, 0.18 + this.rand() * 0.22, true);
+    }
+
+    const debrisCount = Math.round(6 * s);
+    for (let i = 0; i < debrisCount; i++) {
+      const d = this.alloc('debris', x, y);
+      const ang = this.rand() * Math.PI * 2;
+      const speed = (28 + this.rand() * 58) * Math.min(1.3, s);
       d.vx = Math.cos(ang) * speed;
       d.vy = Math.sin(ang) * speed;
       d.size = 2 + (this.rand() < 0.4 ? 1 : 0);
       d.maxSize = d.size;
-      d.maxLife = 0.34 + this.rand() * 0.28;
+      d.maxLife = 0.42 + this.rand() * 0.3;
       d.life = d.maxLife;
-      d.drag = 4.6;
-      d.alpha = 0.9;
-      d.color = this.rand() < 0.5 ? '#334155' : '#1e293b';
-      d.coreColor = '#64748b';
+      d.drag = 4.2;
+      d.alpha = 1;
+      d.angle = this.rand() * Math.PI;
+      d.color = this.rand() < 0.5 ? '#3f3f46' : '#27272a';
+      d.coreColor = this.rand() < 0.5 ? '#a1a1aa' : '#f97316';
     }
+
+    const emberCount = Math.round(4 * s);
+    for (let i = 0; i < emberCount; i++) this.ember(x, y, 6 * s, 10);
   }
 
   /**
-   * Emits an artillery / mortar shell impact burst with dark crater smoke, radial shrapnel sparks,
-   * and flying scorched debris.
+   * A shell landing from above: the blast plus a ring of thrown dirt.
    */
   public emitArtilleryImpact(x: number, y: number, radius: number): void {
     const scale = Math.max(0.85, Math.min(1.6, radius / 22));
     this.emitLargeExplosion(x, y, scale);
+    const clods = Math.round(6 * scale);
+    for (let i = 0; i < clods; i++) {
+      const ang = (i / clods) * Math.PI * 2 + this.rand() * 0.5;
+      const d = this.alloc('dust', x + Math.cos(ang) * 3, y + Math.sin(ang) * 3);
+      const speed = 30 + this.rand() * 30 * scale;
+      d.vx = Math.cos(ang) * speed;
+      d.vy = Math.sin(ang) * speed;
+      d.size = 2;
+      d.maxSize = 4;
+      d.maxLife = 0.5 + this.rand() * 0.3;
+      d.life = d.maxLife;
+      d.drag = 5;
+      d.alpha = 0.7;
+      d.color = '#57534e';
+      d.coreColor = '#78716c';
+    }
+  }
+
+  /**
+   * The flame at a gun's mouth: a short forward tongue with side jets and a
+   * curl of grey smoke. `heavy` widens it for big guns.
+   */
+  public emitMuzzleFlash(x: number, y: number, angle: number, heavy = false): void {
+    const f = this.alloc('muzzle', x, y);
+    f.angle = angle;
+    f.size = heavy ? 6 : 4;
+    f.maxSize = f.size;
+    f.maxLife = heavy ? 0.09 : 0.07;
+    f.life = f.maxLife;
+    f.color = '#fb923c';
+    f.coreColor = '#fef9c3';
+    const puffs = heavy ? 3 : 2;
+    for (let i = 0; i < puffs; i++) {
+      const p = this.alloc('smoke', x + Math.cos(angle) * 2, y + Math.sin(angle) * 2);
+      const spd = 14 + this.rand() * 18;
+      const a = angle + (this.rand() - 0.5) * 0.9;
+      p.vx = Math.cos(a) * spd;
+      p.vy = Math.sin(a) * spd - 3;
+      p.size = 1 + Math.floor(this.rand() * 2);
+      p.maxSize = p.size + 2;
+      p.maxLife = 0.28 + this.rand() * 0.2;
+      p.life = p.maxLife;
+      p.drag = 4;
+      p.alpha = 0.5;
+      p.color = '#a1a1aa';
+      p.coreColor = '#71717a';
+    }
+  }
+
+  /** Where a round stops: a pinpoint flash and a small kick of dust. */
+  public emitImpactPuff(x: number, y: number, heavy = false): void {
+    this.flash(x, y, heavy ? 4 : 3, 0.06, '#fde68a');
+    const n = heavy ? 3 : 2;
+    for (let i = 0; i < n; i++) {
+      const ang = this.rand() * Math.PI * 2;
+      const d = this.alloc('dust', x, y);
+      d.vx = Math.cos(ang) * (8 + this.rand() * 14);
+      d.vy = Math.sin(ang) * (8 + this.rand() * 14) - 4;
+      d.size = 1;
+      d.maxSize = heavy ? 4 : 3;
+      d.maxLife = 0.3 + this.rand() * 0.2;
+      d.life = d.maxLife;
+      d.drag = 4;
+      d.alpha = 0.55;
+      d.color = '#78716c';
+      d.coreColor = '#a8a29e';
+    }
   }
 
   public applyEvent(
@@ -388,85 +524,20 @@ export class RenderParticleSystem {
       p.vx *= damp;
       p.vy *= damp;
 
-      if (p.kind === 'smoke') {
-        // Buoyancy keeps smoke curling slowly upward even after drag settles
-        p.vy -= 4.5 * safeDt;
+      if (p.kind === 'smoke' || p.kind === 'fire') {
+        // Buoyancy keeps smoke and flame curling upward after drag settles.
+        p.vy -= (p.kind === 'fire' ? 9 : 4.5) * safeDt;
         p.vx += 2.2 * safeDt;
+      } else if (p.kind === 'debris') {
+        p.angle += safeDt * 14;
       }
     }
   }
+}
 
-  public render(
-    ctx: CanvasRenderingContext2D,
-    isPointVisible: (x: number, y: number) => boolean,
-  ): void {
-    ctx.save();
-
-    // Pass 1: Rising dark smoke puffs & debris chunks (underneath bright sparks)
-    for (const p of this.pool) {
-      if (!p.active) continue;
-      if (p.kind !== 'smoke' && p.kind !== 'debris') continue;
-      if (!isPointVisible(p.x, p.y)) continue;
-
-      const t = Math.max(0, p.life / p.maxLife);
-      const age = 1 - t;
-
-      if (p.kind === 'smoke') {
-        const sz = Math.max(2, Math.round(p.size + (p.maxSize - p.size) * age));
-        const half = Math.floor(sz / 2);
-        const rx = Math.round(p.x);
-        const ry = Math.round(p.y);
-        ctx.globalAlpha = p.alpha * t * (0.45 + 0.55 * Math.min(1, age * 4));
-        ctx.fillStyle = p.color;
-        ctx.fillRect(rx - half, ry - half, sz, sz);
-        // Subtle darker pixel core for crisp 16px volume
-        if (sz >= 4) {
-          ctx.fillStyle = p.coreColor;
-          ctx.fillRect(rx - half + 1, ry - half + 1, sz - 2, sz - 2);
-        }
-      } else {
-        const sz = Math.max(1, Math.round(p.size));
-        ctx.globalAlpha = p.alpha * Math.min(1, t * 1.4);
-        ctx.fillStyle = p.color;
-        ctx.fillRect(Math.round(p.x - sz / 2), Math.round(p.y - sz / 2), sz, sz);
-        ctx.fillStyle = p.coreColor;
-        ctx.fillRect(Math.round(p.x), Math.round(p.y), 1, 1);
-      }
-    }
-
-    // Pass 2: Bright metallic armor sparks & glowing fire embers on top
-    for (const p of this.pool) {
-      if (!p.active) continue;
-      if (p.kind !== 'spark' && p.kind !== 'ember') continue;
-      if (!isPointVisible(p.x, p.y)) continue;
-
-      const t = Math.max(0, p.life / p.maxLife);
-      const rx = Math.round(p.x);
-      const ry = Math.round(p.y);
-
-      if (p.kind === 'spark') {
-        const tailX = Math.round(p.x - p.vx * 0.032);
-        const tailY = Math.round(p.y - p.vy * 0.032);
-        ctx.globalAlpha = p.alpha * t;
-        ctx.strokeStyle = p.color;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(tailX, tailY);
-        ctx.lineTo(rx, ry);
-        ctx.stroke();
-
-        // White-hot pixel spark tip
-        ctx.fillStyle = p.coreColor;
-        ctx.fillRect(rx, ry, 1, 1);
-      } else {
-        ctx.globalAlpha = p.alpha * t;
-        ctx.fillStyle = p.color;
-        ctx.fillRect(rx, ry, 2, 2);
-        ctx.fillStyle = p.coreColor;
-        ctx.fillRect(rx, ry, 1, 1);
-      }
-    }
-
-    ctx.restore();
-  }
+/** Colour of a fireball particle at `t` (1 = just born, 0 = gone). */
+export function fireColorAt(t: number): string {
+  const age = 1 - Math.max(0, Math.min(1, t));
+  const idx = Math.min(FIRE_RAMP.length - 1, 1 + Math.floor(age * (FIRE_RAMP.length - 1)));
+  return FIRE_RAMP[idx];
 }

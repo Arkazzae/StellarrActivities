@@ -75,6 +75,8 @@ export interface MatchSnapshotRecord {
   player: Record<string, number | string | boolean>;
   scrap: number;
   rivalScrap: Record<Faction, number>;
+  /** Each side's AI war-effort points (aiBalance.ts). */
+  factionTech: Record<Faction, number>;
   blueprints: Record<Faction, Faction[]>;
   trophies: Record<Faction, number>;
   partDrops: PartDrop[];
@@ -138,6 +140,7 @@ export function serializeSnapshot(engine: GameEngine): MatchSnapshotRecord {
     player,
     scrap: engine.scrap,
     rivalScrap: { ...engine.rivalScrap },
+    factionTech: { ...engine.factionTech },
     blueprints: clone(engine.blueprints),
     trophies: engine.trophyCounts(),
     partDrops: engine.partDrops.map((d) => ({ ...d })),
@@ -185,6 +188,7 @@ export function applySnapshotRecord(engine: GameEngine, record: MatchSnapshotRec
   engine.factionScores = record.scores;
   engine.scrap = record.scrap;
   engine.rivalScrap = record.rivalScrap;
+  engine.factionTech = record.factionTech ?? { blue: 0, red: 0, green: 0, violet: 0 };
   engine.blueprints = record.blueprints;
   engine.restoreTrophyCounts(record.trophies);
   engine.partDrops = record.partDrops;

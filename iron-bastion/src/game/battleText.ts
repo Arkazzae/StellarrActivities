@@ -114,6 +114,8 @@ export interface BattleTexts {
   /** Banner when a faction HQ shield drops or comes back. */
   shieldDownBanner(faction: Faction): string;
   shieldRestoredBanner(faction: Faction): string;
+  /** Banner when a rival side fields a new tech tier: "SCARLET · TECH 3 · TURBODIESEL". */
+  techBanner(faction: Faction, level: number, part: PartId): string;
   /** Floating texts for dock work: buying, mounting, storing, scrapping, frames. */
   partBought(part: PartId): string;
   partMounted(part: PartId): string;
@@ -204,6 +206,9 @@ const pl: BattleTexts = {
   },
   shieldRestoredBanner(faction) {
     return `TARCZA ${FACTION_META[faction].name.toUpperCase()} ODNOWIONA`;
+  },
+  techBanner(faction, level, part) {
+    return `${FACTION_META[faction].name.toUpperCase()} · TECHNOLOGIA ${level} · ${PART_NAMES.pl[part].toUpperCase()}`;
   },
   partBought(part) {
     return `KUPIONO: ${PART_NAMES.pl[part].toUpperCase()}`;
@@ -300,6 +305,9 @@ const en: BattleTexts = {
   },
   shieldRestoredBanner(faction) {
     return `${EN_FACTION_NAMES[faction]} SHIELD RESTORED`;
+  },
+  techBanner(faction, level, part) {
+    return `${EN_FACTION_NAMES[faction]} · TECH ${level} · ${PART_NAMES.en[part].toUpperCase()}`;
   },
   partBought(part) {
     return `BOUGHT: ${PART_NAMES.en[part].toUpperCase()}`;

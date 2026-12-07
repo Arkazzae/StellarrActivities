@@ -10,6 +10,7 @@ import { BASE_DOCK_RADIUS_TILES } from "../game/evolution.ts";
 import { FRAME_SPECS } from "../game/parts.ts";
 import type { GameEngine } from "../game/engine.ts";
 import { computeOffScreenEnemyIndicators } from "../game/indicators.ts";
+import { pixelCircle, pixelDisk } from "./effects.ts";
 import {
   ALL_FACTIONS,
   ENEMY_FACTIONS,
@@ -98,33 +99,69 @@ export class OverlayRenderer {
 
   // ------------------------------------------------------ world space ---
 
+  /** Whole-pixel fill on the overlay grid, CSS colour and alpha. */
+  private pixel = (color: string, x: number, y: number, w: number, h: number): void => {
+    this.ctx.fillStyle = color;
+    this.ctx.fillRect(x, y, w, h);
+  };
+
+  /**
+   * Incoming mortar rounds: a shaded danger disk with a marching dashed rim,
+   * a closing ring that times the drop, corner brackets on the aim point,
+   * and the shell itself falling in with its shadow swelling under it.
+   */
   private drawMortarTargets(engine: GameEngine): void {
     const ctx = this.ctx;
+    const pen = this.pixel;
     for (const m of engine.mortars) {
       const progress = 1 - Math.max(0, m.timer / m.maxTimer);
       const x = Math.round(m.x);
       const y = Math.round(m.y);
+      const r = Math.round(m.radius);
       const col = FACTION_META[m.faction].color;
+      const urgent = progress > 0.72;
+      const blink = urgent && Math.floor(engine.simTime * 16) % 2 === 0;
 
       ctx.save();
-      ctx.beginPath();
-      ctx.arc(x, y, m.radius, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(239, 68, 68, ${(0.12 + progress * 0.22).toFixed(2)})`;
-      ctx.fill();
-      ctx.strokeStyle = col;
-      ctx.lineWidth = 1;
-      ctx.stroke();
+      ctx.globalAlpha = 0.1 + progress * 0.2;
+      pixelDisk(pen, blink ? "#fbbf24" : "#ef4444", x, y, r);
+      ctx.globalAlpha = 0.9;
+      pixelCircle(pen, col, x, y, r, 2, Math.floor(engine.simTime * 14));
 
-      const innerR = Math.max(2, m.radius * (1 - progress));
-      ctx.beginPath();
-      ctx.arc(x, y, innerR, 0, Math.PI * 2);
-      ctx.strokeStyle = "#fef08a";
-      ctx.lineWidth = 1;
-      ctx.stroke();
+      const innerR = Math.max(1, Math.round(r * (1 - progress)));
+      ctx.globalAlpha = 1;
+      pixelCircle(pen, urgent ? "#fef08a" : "#fde68a", x, y, innerR);
 
-      ctx.fillStyle = col;
-      ctx.fillRect(x - 3, y, 6, 1);
-      ctx.fillRect(x, y - 3, 1, 6);
+      // Corner brackets around the aim point.
+      const g = 4;
+      for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+        const cx = x + sx * g;
+        const cy = y + sy * g;
+        pen(col, sx < 0 ? cx : cx - 1, cy, 2, 1);
+        pen(col, cx, sy < 0 ? cy : cy - 1, 1, 2);
+      }
+      pen("#fef08a", x, y, 1, 1);
+
+      // The round dropping in from up-screen, its shadow swelling below.
+      const shadow = Math.max(1, Math.round(1 + progress * 4));
+      ctx.globalAlpha = 0.25 + progress * 0.45;
+      pen("#090b0f", x - shadow, y, shadow * 2 + 1, 1);
+      if (shadow >= 2) {
+        pen("#090b0f", x - shadow + 1, y - 1, shadow * 2 - 1, 1);
+        pen("#090b0f", x - shadow + 1, y + 1, shadow * 2 - 1, 1);
+      }
+      ctx.globalAlpha = Math.min(1, progress * 3);
+      const fall = Math.round((1 - progress) * 34);
+      const sx = x + Math.round((1 - progress) * 6);
+      const sy = y - fall;
+      pen("#090b0f", sx - 1, sy - 2, 3, 5);
+      pen("#a1a1aa", sx, sy - 1, 1, 3);
+      pen(col, sx, sy - 2, 1, 1);
+      pen("#fef08a", sx, sy + 1, 1, 1);
+      if (fall > 3) {
+        ctx.globalAlpha *= 0.4;
+        pen("#e4e4e7", sx, sy - 6, 1, 3);
+      }
       ctx.restore();
     }
   }
@@ -429,11 +466,8 @@ export class OverlayRenderer {
       const radius = p.size * (1 - t * 0.65);
       ctx.save();
       ctx.globalAlpha = t;
-      ctx.strokeStyle = p.color;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(Math.round(p.x), Math.round(p.y), Math.max(1, radius), 0, Math.PI * 2);
-      ctx.stroke();
+      // Crisp pixel ring that breaks into dashes as it fades.
+      pixelCircle(this.pixel, p.color, p.x, p.y, Math.max(1, radius), t < 0.5 ? 2 : 0);
       ctx.restore();
     }
   }

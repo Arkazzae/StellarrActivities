@@ -97,6 +97,8 @@ export interface UiStrings {
     tanksAlive: string;
     respawn: string;
     losses: string;
+    /** Faction research level on the HQ cards. */
+    tech: string;
     poi: string;
   };
   powerups: Record<
@@ -242,6 +244,9 @@ export interface UiStrings {
     difficultyGroup: string;
     difficultyStandard: string;
     difficultyVeteran: string;
+    difficultyElite: string;
+    /** One line per level: what the AI gets on it. */
+    difficultyHints: Record<Difficulty, string>;
     best: string;
     controlsHint: string;
     enterHint: string;
@@ -293,6 +298,12 @@ const PL: UiStrings = {
     difficultyGroup: "Poziom trudności",
     difficultyStandard: "Standard",
     difficultyVeteran: "Weteran",
+    difficultyElite: "Elita",
+    difficultyHints: {
+      standard: "Równa walka: czołgi AI grają na tych samych zasadach i z tą samą siłą co Ty.",
+      veteran: "Przewaga AI: grubszy pancerz, szybsze przeładowanie, celniejszy ogień i start z technologią 1.",
+      elite: "Duża przewaga AI: najtwardsze czołgi, ogień z wyprzedzeniem, technologia 2 od startu i więcej jednostek.",
+    },
     best: "Rekord",
     controlsHint:
       "WASD Ruch · Mysz / Spacja Strzał · Shift Dopalacz · E Radar · B Dok HQ · T Taktyka AI",
@@ -390,6 +401,7 @@ const PL: UiStrings = {
     tanksAlive: "Czołgi",
     respawn: "Respawn",
     losses: "Straty",
+    tech: "Technologia",
     poi: "POI",
   },
   powerups: {
@@ -616,7 +628,7 @@ const PL: UiStrings = {
     dialogLabel: "Status rozgrywki",
   },
   dock: { here: "BAZA [B]", away: "DOK HQ" },
-  difficultyNames: { standard: "Standard", veteran: "Weteran" },
+  difficultyNames: { standard: "Standard", veteran: "Weteran", elite: "Elita" },
 };
 
 const EN: UiStrings = {
@@ -629,6 +641,12 @@ const EN: UiStrings = {
     difficultyGroup: "Difficulty",
     difficultyStandard: "Standard",
     difficultyVeteran: "Veteran",
+    difficultyElite: "Elite",
+    difficultyHints: {
+      standard: "An even war: AI tanks play by the same rules and with the same strength as you.",
+      veteran: "AI edge: thicker armour, faster reloads, sharper fire and a tech level 1 head start.",
+      elite: "Heavy AI edge: the toughest tanks, leading fire, tech level 2 from the start and more of them.",
+    },
     best: "Best",
     controlsHint:
       "WASD Move · Mouse / Space Fire · Shift Boost · E Radar · B HQ dock · T AI Tactic",
@@ -726,6 +744,7 @@ const EN: UiStrings = {
     tanksAlive: "Tanks",
     respawn: "Respawn",
     losses: "Losses",
+    tech: "Tech",
     poi: "POI",
   },
   powerups: {
@@ -952,7 +971,7 @@ const EN: UiStrings = {
     dialogLabel: "Run status",
   },
   dock: { here: "BASE [B]", away: "HQ DOCK" },
-  difficultyNames: { standard: "Standard", veteran: "Veteran" },
+  difficultyNames: { standard: "Standard", veteran: "Veteran", elite: "Elite" },
 };
 
 const TABLES: Record<Lang, UiStrings> = { pl: PL, en: EN };
