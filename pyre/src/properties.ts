@@ -264,9 +264,31 @@ export const ACID_TRIGGER = new Set<number>([M.nitro, M.c4, M.gunpowder]);
 export const FIRE_IONIZATION = celsius(2773);
 // What a cell's meltProduct holds. For nearly every material it is a
 // material id (the solid a melt sets into, the water a frost came from, the
-// fuel of a flame, the gas plasma came from, the feed a dispenser latched),
-// which snapshots remap between builds. These keep a port side instead.
-export const meltProductIsSide = new Set<number>([M.piston]);
+// fuel of a flame, the gas plasma came from, the feed a dispenser latched,
+// the filter of a drain, the target of a detector), which snapshots remap
+// between builds and validate against the material table. A few kinds
+// borrow the byte for something else; this table is the one place that says
+// which, and snapshot loads, stamp pastes and stamp rotations all read it:
+//   material  a material id (0 = none)
+//   side      a port side + 1 (0 none, then up, right, down, left): pistons
+//   heading   a heading 0..3 (up, right, down, left), meaningful while the
+//             cell is carrying (content != 0): pipe cargo
+//   tronHeading  the TRON head's heading, in the source's order 0..3 (left,
+//             up, right, down), meaningful while it is a head (content != 0)
+//   opaque    a counter, tally, state or flag: copied verbatim
+export type MeltProductUse = 'material' | 'side' | 'heading' | 'tronHeading' | 'opaque';
+const meltProductOverrides = new Map<number, MeltProductUse>([
+  [M.piston, 'side'],
+  [M.pipe, 'heading'], [M.tron, 'tronHeading'],
+  // The virus death clock (250 at birth) and the sleeping forms' copy of it.
+  [M.virs, 'opaque'], [M.vrss, 'opaque'], [M.vrsg, 'opaque'],
+  // Growing-tree direction / leaf mark, belly tally, decay count, charge
+  // state machine, previous generation, ignition flag.
+  [M.plant, 'opaque'], [M.sing, 'opaque'], [M.polo, 'opaque'],
+  [M.lcrv, 'opaque'], [M.wwld, 'opaque'], [M.ignt, 'opaque'],
+]);
+export const meltProductUse: readonly MeltProductUse[] =
+  materials.map((_, k) => meltProductOverrides.get(k) ?? 'material');
 // Latent heat of the water cycle, in Pyre's heat units: melting, boiling,
 // and the two together for frost that skips the liquid.
 export const WATER_MELT = 6;

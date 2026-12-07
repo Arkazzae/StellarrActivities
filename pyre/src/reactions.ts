@@ -3069,10 +3069,10 @@ rules[M.gravityBomb] = (w, i) => {
     if (touches8(w, i, GBMB_SAFE)) w.life[i] = 60;
     return;
   }
-  // The gravity solver skips its sweep unless a pump counter is up, and the
-  // counter only moves through set()/rebuild(): the fuse lights content
-  // mid-step, so the rule raises it by hand and set() pays it back on death.
-  if (!w.content[i]) { w.content[i] = 1; w.gravity.pumpCount++; }
+  // The gravity solver skips its sweep unless a pump counter is up: the fuse
+  // lights content mid-step, so the world books the pump, and set() pays it
+  // back on death.
+  if (!w.content[i]) w.latchPump(i, 1);
   w.temp[i] = w.life[i] > 20 ? 25 : -80;
   if (--w.life[i] === 0) w.set(i, M.empty);
 };
@@ -3105,8 +3105,7 @@ function demolishBlast(w: World, i: number) {
       w.drift[j] = Math.max(-3, Math.min(3, w.drift[j] + dx / d * 1.4));
       w.fall[j] = Math.max(-3, Math.min(3, w.fall[j] + dy / d * 1.4));
       const a = w.air.map[j];
-      w.air.u[a] = Math.max(-3, Math.min(3, w.air.u[a] + dx / d * 1.4));
-      w.air.v[a] = Math.max(-3, Math.min(3, w.air.v[a] + dy / d * 1.4));
+      w.air.blow(a, dx / d * 1.4, dy / d * 1.4, 3);
     }
   }
   w.set(i, M.empty);

@@ -12,7 +12,7 @@
 import { clampTemperature } from './temperature.ts';
 import { M, materials, type Material } from './materials.ts';
 import { MAX_RAYS, filterBands } from './optics.ts';
-import { meltProductIsSide } from './properties.ts';
+import { meltProductUse } from './properties.ts';
 import { DEFAULT_SETTINGS, normalizeSettings } from './settings.ts';
 import { World, type Traveller } from './world.ts';
 
@@ -22,7 +22,9 @@ const VERSION = 2;
 const HEADER = 64;
 const EMITTER = 16;
 const TRAVELLER = 36;
-const MAX_CELLS = 16 * 1024 * 1024;
+// Pyre's own chamber is 448 x 252; this leaves room for much larger worlds
+// while keeping a hostile header from asking for gigabytes.
+const MAX_CELLS = 2 * 1024 * 1024;
 // Header byte 5 holds flags; files written before it existed carry zero there.
 // AIR_MEMORY: previousPressure holds the air pressure alone. Older files stored
 // air plus the liquid head, so unpackWorld() reseeds it from the air for them.
@@ -51,6 +53,25 @@ if (MATERIAL_KEYS.some((key, id) => M[key as keyof typeof M] !== id))
 const KEYS_JSON = new TextEncoder().encode(JSON.stringify(MATERIAL_KEYS));
 
 const pad = (n: number) => (n + 7) & ~7;
+
+/**
+ * A cell's meltProduct after a load or a paste, by what its kind keeps there
+ * (see meltProductUse): a material id is remapped to this build's ids and
+ * dropped (0) when it names nothing; a port side or heading outside its
+ * range is dropped; a heading and a side turn with `turn` when the cell is
+ * rotated; counters and flags pass through untouched.
+ */
+function carryMelt(kind: number, melt: number, content: number, remap: Uint8Array, turn?: (side: number) => number) {
+  switch (meltProductUse[kind]) {
+    case 'material': return melt && remap[melt] !== 255 ? remap[melt] : 0;
+    case 'side': return melt >= 1 && melt <= 4 ? (turn ? turn(melt - 1) + 1 : melt) : 0;
+    // The heading only means something while the cell carries (content).
+    case 'heading': return melt > 3 ? 0 : turn && content ? turn(melt) : melt;
+    // TRON counts left, up, right, down: one step round from the sides.
+    case 'tronHeading': return melt > 3 ? 0 : turn && content ? (turn((melt + 3) & 3) + 1) & 3 : melt;
+    default: return melt;
+  }
+}
 const cellBytes = (cells: number) => CELL_FIELDS.reduce((sum, [, size]) => sum + pad(cells * size), 0);
 const airBytes = (blocks: number) => AIR_FIELDS.reduce((sum, [, size]) => sum + pad(blocks * size), 0);
 const lightBytes = (rays: number) => 8 + 4 * pad(rays * 4) + pad(rays) + pad(rays * 2);
@@ -266,11 +287,8 @@ export function unpackWorld(bytes: Uint8Array, target?: World): World {
     const saved = kind[i];
     const k = remap[saved];
     if (k === 255) throw new Error(`OSYP: unknown material ${saved} at cell ${i}`);
-    if (!identity) {
-      kind[i] = k;
-      // A piston keeps its push direction in meltProduct, not a material.
-      if (meltProduct[i] && !meltProductIsSide.has(k)) meltProduct[i] = remap[meltProduct[i]] === 255 ? 0 : remap[meltProduct[i]];
-    }
+    if (!identity) kind[i] = k;
+    meltProduct[i] = carryMelt(k, meltProduct[i], world.content[i], remap);
     if (k) {
       count++;
       if (phase[k] === 'solid' && k !== M.grate) solid[world.air.map[i]]++;
@@ -315,13 +333,17 @@ export function unpackWorld(bytes: Uint8Array, target?: World): World {
   const queue = sections.get('ARRI');
   const arrivals: Traveller[] = [], outbox: Traveller[] = [];
   if (queue) {
+    if (queue.byteLength % TRAVELLER) throw new Error('OSYP: corrupt traveller queue');
     const v = new DataView(queue.buffer, queue.byteOffset, queue.byteLength);
-    for (let off = 0; off + TRAVELLER <= queue.byteLength; off += TRAVELLER) {
+    for (let off = 0; off < queue.byteLength; off += TRAVELLER) {
       const flags = v.getUint8(off);
+      const saved = v.getUint8(off + 5), kind = remap[saved];
+      if (kind === 255) throw new Error(`OSYP: unknown material ${saved} in traveller #${off / TRAVELLER}`);
+      const content = v.getUint8(off + 18);
       const t: Traveller = {
-        side: (flags & 1) as 0 | 1, y: v.getFloat32(off + 1, true), kind: v.getUint8(off + 5),
+        side: (flags & 1) as 0 | 1, y: v.getFloat32(off + 1, true), kind,
         temp: v.getFloat64(off + 6, true), shade: v.getUint8(off + 14), life: v.getUint16(off + 15, true),
-        meltProduct: v.getUint8(off + 17), content: v.getUint8(off + 18), fall: v.getFloat32(off + 19, true),
+        meltProduct: carryMelt(kind, v.getUint8(off + 17), content, remap), content, fall: v.getFloat32(off + 19, true),
         drift: v.getFloat32(off + 23, true), latent: v.getFloat32(off + 27, true), decor: v.getUint32(off + 31, true),
       };
       (flags & 8 ? outbox : arrivals).push(t);
@@ -538,10 +560,7 @@ export function pasteRegion(world: World, bytes: Uint8Array, x: number, y: numbe
       const i = ty * ww + tx;
       for (const [name] of CELL_FIELDS) (world[name] as Bytes)[i] = (fields.get(name) as Bytes)[n];
       world.kind[i] = k;
-      const melt = world.meltProduct[i];
-      if (meltProductIsSide.has(k)) {
-        if (melt) world.meltProduct[i] = turnSide(melt - 1) + 1;
-      } else if (melt) world.meltProduct[i] = remap[melt] === 255 ? 0 : remap[melt];
+      world.meltProduct[i] = carryMelt(k, world.meltProduct[i], world.content[i], remap, turnSide);
       [world.drift[i], world.fall[i]] = turnVector(drift[n], fall[n]);
       [world.residual[i], world.residualY[i]] = turnVector(residual[n], residualY[n]);
       for (const name of RELATIVE) {
@@ -607,12 +626,35 @@ export async function deflate(bytes: Uint8Array): Promise<Uint8Array<ArrayBuffer
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-export async function inflate(bytes: Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
+// The biggest payload a valid file can inflate to: a snapshot or stamp of
+// MAX_CELLS cells with every optional layer, plus room for labels, settings
+// and the key table. A deflated stream can stand for any number of zeros, so
+// reading stops, and the file is refused, the moment it passes this.
+export const MAX_INFLATED = cellBytes(MAX_CELLS) + airBytes(Math.ceil(MAX_CELLS / 16) + 1024) + MAX_CELLS * 5 + (8 << 20);
+
+export async function inflate(bytes: Uint8Array, limit = MAX_INFLATED): Promise<Uint8Array<ArrayBuffer>> {
+  const chunks: Uint8Array[] = [];
+  let total = 0;
   try {
     const stream = new Blob([new Uint8Array(bytes)]).stream()
       .pipeThrough(new DecompressionStream('deflate-raw'));
-    return new Uint8Array(await new Response(stream).arrayBuffer());
+    const reader = stream.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > limit) {
+        await reader.cancel().catch(() => {});
+        break;
+      }
+      chunks.push(value);
+    }
   } catch (cause) {
     throw new Error('OSYP: the .osyp stream is not deflated data', { cause });
   }
+  if (total > limit) throw new Error(`OSYP: the .osyp stream inflates past ${limit} bytes`);
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const chunk of chunks) { out.set(chunk, at); at += chunk.length; }
+  return out;
 }

@@ -38,7 +38,7 @@ export const STEP_HZ = 40;
  * step() compute anything differently: a shared room refuses to mix
  * revisions, because peers running different rules can never stay in step.
  */
-export const SIM_REVISION = 56;
+export const SIM_REVISION = 57;
 export interface Emitter { x: number; y: number; material: Material; every: number }
 /**
  * A particle crossing into a linked neighbour: every field it carries, the
@@ -445,6 +445,10 @@ export class World {
     // The base is born at the source's DefaultProperties.life: seventy-six
     // parts in a hundred, and the concentration is the life.
     if (type === M.base) this.life[i] = 76;
+    // Acid and caustic are born with the source's 75 parts of dissolving
+    // budget, so a base next to a fresh pool reads the same life whichever
+    // of them the sweep reaches first.
+    if (type === M.acid || type === M.caustic) this.life[i] = 75;
     this.previousPressure[i] = this.air.pressure[this.air.map[i]];
     this.updated[i] = this.tick;
     // Paint stays on a particle that changes state, but not on emptiness.
@@ -1541,6 +1545,17 @@ export class World {
     this.setCluster(i, M.switch, state, !state ? j => { this.chargeUntil[j] = 0; } : undefined);
   }
 
+  /**
+   * Switch the pump-like cell at i (a stabiliser or an armed gravity bomb)
+   * on or off, and book the change in the gravity field's pump counter. The
+   * one place besides set(), the cluster edges and gravity.rebuild() that
+   * touches either, so they always agree.
+   */
+  latchPump(i: number, on: number) {
+    this.gravity.pumpCount += (on ? 1 : 0) - (this.content[i] ? 1 : 0);
+    this.content[i] = on ? 1 : 0;
+  }
+
   // Every ON/OFF edge of the stabiliser matrix books straight into the
   // gravity field's pump counter.
   private setPump(i: number, state: 0 | 1) {
@@ -1991,6 +2006,8 @@ export class World {
    *  solid bookkeeping kept in step for both cells, so a solid traded into
    *  open air still seals its block and vice versa. */
   swapParticles(i: number, j: number) {
+    // A traded gravity wall moves the cage it belongs to.
+    if (this.kind[i] === M.gravWall || this.kind[j] === M.gravWall) this.gravity.shieldDirty = true;
     const sealedOf = (k: number) => phase[k] === 'solid' && k !== M.grate;
     const si = sealedOf(this.kind[i]) ? 1 : 0, sj = sealedOf(this.kind[j]) ? 1 : 0;
     if (si !== sj) {
@@ -2026,6 +2043,8 @@ export class World {
     // The base's life is not a countdown but the concentration, one to a
     // hundred, climbed and spent by the rule's own hand.
     if (this.kind[i] === M.base) return;
+    // The gravity bomb's fuse is spent by its own rule, one a step.
+    if (this.kind[i] === M.gravityBomb) return;
     if (--this.life[i] !== 0) return;
     switch (this.kind[i]) {
       case M.calmFlame:
@@ -2908,7 +2927,8 @@ export class World {
           this.set(i, t.kind as Material, clampTemperature(t.temp), t.shade & 255);
           this.life[i] = t.life;
           this.meltProduct[i] = t.meltProduct;
-          this.content[i] = t.content;
+          if (t.kind === M.gravPump || t.kind === M.gravityBomb) this.latchPump(i, t.content);
+          else this.content[i] = t.content;
           this.fall[i] = clampSpeed(t.fall);
           this.drift[i] = clampSpeed(t.drift);
           this.latent[i] = t.latent;
