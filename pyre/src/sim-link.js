@@ -10,39 +10,32 @@
 // transit and the newest frame always wins; with one spare in flight a lagging
 // page simply drops frames. No SharedArrayBuffer, so this works without
 // cross-origin isolation.
+//
+// Requests (probe, pack, region, encode) always settle: the host answers with
+// a reply or an error for the id, and a dead or terminated host rejects every
+// request still waiting.
                                                    
-                                               
                                             
                                            
-                                                       
+                                                                                                        
 
-                              
-                       
-               
-                
-            
-            
-                   
+                                                                     
+
+/** The slice of Worker the link uses (a fake one stands in for it in tests). */
+                             
+                                                                
+                                                
+                                                                  
+                    
  
 
-/** Samples for the watched positions, sent the moment a watch changes. */
-                                                                        
-
-                 
-                                        
-                                
-                                
-                                       
-                                     
-                                                   
-                                              
-                                                
+                                                                             
 
 export class SimLink {
-                   worker        ;
+                   worker            ;
           nextId = 1;
-                   bytesWaiters = new Map                                              ();
-                   probeWaiters = new Map                                             ();
+          closed = false;
+                   pending = new Map                 ();
 
   /** Fired with a transferred frame buffer: copy it, then hand it back via spare(). */
   onFrame                                    = null;
@@ -52,12 +45,14 @@ export class SimLink {
   onReady                      = null;
   onError                                  = null;
 
-  constructor(url = './src/sim-worker-app.js') {
-    this.worker = new Worker(url, { type: 'module' });
+  constructor(url = './src/sim-worker-app.js', create                              = u => new Worker(u, { type: 'module' })) {
+    this.worker = create(url);
     this.worker.onerror = event => {
-      this.onError?.(new Error(event.message || 'the chamber host stopped'));
+      const error = new Error(event.message || 'the chamber host stopped');
+      this.failAll(error);
+      this.onError?.(error);
     };
-    this.worker.onmessage = (event                          ) => {
+    this.worker.onmessage = event => {
       const m = event.data;
       switch (m.t) {
         case 'ready': this.onReady?.(); return;
@@ -65,68 +60,95 @@ export class SimLink {
         case 'stats': this.onStats?.(m); return;
         case 'dims': this.onDims?.(m.w, m.h); return;
         case 'watched': this.onWatched?.(m); return;
-        case 'probe': {
-          const wait = this.probeWaiters.get(m.id);
-          if (wait) { this.probeWaiters.delete(m.id); wait(m.sample); }
-          return;
-        }
-        case 'packed': case 'encoded': {
-          const wait = this.bytesWaiters.get(m.id);
-          if (wait) { this.bytesWaiters.delete(m.id); wait(m.b                           ); }
-          return;
-        }
+        case 'probe': this.settle(m.id, m.sample); return;
+        case 'packed': case 'region': case 'encoded': this.settle(m.id, m.b); return;
+        case 'error': this.fail(m.id, new Error(m.message)); return;
       }
     };
   }
 
-  send(command         ) { this.worker.postMessage({ t: 'cmd', c: command }); }
+          post(m          , transfer                 ) {
+    if (this.closed) return;
+    this.worker.postMessage(m, transfer);
+  }
+
+          settle(id        , value         ) {
+    const wait = this.pending.get(id);
+    if (wait) { this.pending.delete(id); wait.resolve(value         ); }
+  }
+
+          fail(id        , error       ) {
+    const wait = this.pending.get(id);
+    if (wait) { this.pending.delete(id); wait.reject(error); }
+  }
+
+          failAll(error       ) {
+    const waits = [...this.pending.values()];
+    this.pending.clear();
+    for (const wait of waits) wait.reject(error);
+  }
+
+          request   (build                          )             {
+    if (this.closed) return Promise.reject(new Error('the chamber host is stopped'));
+    const id = this.nextId++;
+    return new Promise   ((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      try {
+        this.worker.postMessage(build(id));
+      } catch (error) {
+        this.pending.delete(id);
+        reject(error         );
+      }
+    });
+  }
+
+  send(command         ) { this.post({ t: 'cmd', c: command }); }
 
   /** Hand a packed world to the host (boot, and returning from a shared round). */
-  adopt(b            ) { this.worker.postMessage({ t: 'adopt', b }, [b.buffer               ]); }
+  adopt(b            ) { this.post({ t: 'adopt', b }, [b.buffer               ]); }
 
   /** Return a frame buffer to the host for the next paint. */
-  spare(b                   ) { this.worker.postMessage({ t: 'spare', b }, [b.buffer               ]); }
+  spare(b                   ) { this.post({ t: 'spare', b }, [b.buffer               ]); }
 
-  pause(v         ) { this.worker.postMessage({ t: 'pause', v }); }
+  pause(v         ) { this.post({ t: 'pause', v }); }
 
-  setView(v      ) { this.worker.postMessage({ t: 'view', v }); }
+  setView(v      ) { this.post({ t: 'view', v }); }
 
   /** Decoration visibility rides the host's raster, not the page's. */
-  setDecorShow(v         ) { this.worker.postMessage({ t: 'decor', v }); }
+  setDecorShow(v         ) { this.post({ t: 'decor', v }); }
 
   /** Positions the host samples into every stats message (cursor, pinned cell). */
   watch(probe                                 , pin                                 ) {
-    this.worker.postMessage({ t: 'watch', p: probe, i: pin });
+    this.post({ t: 'watch', p: probe, i: pin });
   }
 
   probe(x        , y        )                                  {
-    const id = this.nextId++;
-    return new Promise(resolve => {
-      this.probeWaiters.set(id, resolve);
-      this.worker.postMessage({ t: 'probe', id, x, y });
-    });
+    return this.request(id => ({ t: 'probe', id, x, y }));
   }
 
   /** The host's world, packed right now (undo entries, autosave, exports). */
   pack()                                   {
-    const id = this.nextId++;
-    return new Promise(resolve => {
-      this.bytesWaiters.set(id, resolve);
-      this.worker.postMessage({ t: 'pack', id });
-    });
+    return this.request(id => ({ t: 'pack', id }));
+  }
+
+  /**
+   * A region of the host's world as packRegion would pack it (copy, cut and
+   * stamps read the live chamber, not the page's dormant mirror). Queued in
+   * order with the edits sent before it.
+   */
+  packRegion(x        , y        , w        , h        )                                   {
+    return this.request(id => ({ t: 'region', id, x, y, w, h }));
   }
 
   /** The host's world as .osyp bytes (deflated, exactly encodeWorld would). */
   encode()                                   {
-    const id = this.nextId++;
-    return new Promise(resolve => {
-      this.bytesWaiters.set(id, resolve);
-      this.worker.postMessage({ t: 'encode', id });
-    });
+    return this.request(id => ({ t: 'encode', id }));
   }
 
   terminate() {
+    this.closed = true;
     this.worker.terminate();
+    this.failAll(new Error('the chamber host was stopped'));
     this.onFrame = this.onStats = this.onDims = this.onWatched = this.onReady = this.onError = null;
   }
 }

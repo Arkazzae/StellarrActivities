@@ -12,7 +12,7 @@ import { ZorzaView } from './zorza-view.ts';
 import { createStageInput, POINTER_MOUSE, POINTER_TOUCH, type StagePointer } from './stage-input.ts';
 import { packWorld, unpackWorld, encodeWorld, decodeWorld, deflate, inflate, packRegion, pasteRegion, regionSize } from './snapshot.ts';
 import { SHAPES, shapeRadii } from './brush.ts';
-import { Session, type Command } from './session.ts';
+import { Session, sanitizeCommands, validateCommand, type Command } from './session.ts';
 import { Lockstep, fnv1a, type Json } from './lockstep.ts';
 import { LinkedEdges, incomingKind, linkOrder, ring, type EdgeState } from './linked.ts';
 import { particles, probe, probeLine } from './probe.ts';
@@ -1434,7 +1434,7 @@ function pushUndo() {
       squeezeOlder(undoRing);
       syncHistory();
       settleHistory();
-    });
+    }, () => { /* the host is gone: no entry to bank */ });
     syncHistory();
     return;
   }
@@ -1603,7 +1603,7 @@ function paint(x: number, y: number) {
       }
       void link.probe(x, y).then(sample => {
         if (sample && sample.kind === target) edit({ type: 'fill', x, y, material });
-      });
+      }, () => { /* the host is gone; its onError reloads */ });
       return;
     }
     if (world.kind[y * world.width + x] === target) edit({ type: 'fill', x, y, material });
@@ -1661,7 +1661,7 @@ function pickUnderPointer() {
   };
   if (link) {
     // The cell under the cursor lives on the host; one sample answers.
-    void link.probe(pointer.x, pointer.y).then(sample => { if (sample) pick(sample.kind); });
+    void link.probe(pointer.x, pointer.y).then(sample => { if (sample) pick(sample.kind); }, () => { /* the host is gone */ });
     return;
   }
   pick(world.kind[pointer.y * world.width + pointer.x] as Material);
@@ -1749,17 +1749,15 @@ async function copySelection(cut = false) {
   clip = region;
   if (cut) {
     // Only now that the copy is in hand does the cut erase.
-    pushUndo();
-    edit({ type: 'rect', x0: box.x, y0: box.y, x1: box.x + box.w - 1, y1: box.y + box.h - 1, erase: true, material, filled: true });
-    dirty = true;
+    eraseSelection(box);
   }
   syncSelectionBar();
   toast(s.ui.copied(cut, box.w, box.h), { icon: cut ? 'cut' : 'copy', timeout: 3500 });
 }
-function eraseSelection() {
-  if (!selection) return;
+function eraseSelection(box: Box | null = selection) {
+  if (!box) return;
   pushUndo();
-  const { x, y, w, h } = selection;
+  const { x, y, w, h } = box;
   edit({ type: 'rect', x0: x, y0: y, x1: x + w - 1, y1: y + h - 1, erase: true, material, filled: true });
   dirty = true;
 }
@@ -1866,7 +1864,7 @@ async function keepAsStamp() {
 const selectionActions: Record<string, () => void> = {
   copy: () => void copySelection(),
   cut: () => void copySelection(true),
-  delete: eraseSelection,
+  delete: () => eraseSelection(),
   stamp: () => void keepAsStamp(),
   paste: () => { if (clip) startPaste(clip); },
 };
@@ -2503,8 +2501,6 @@ function enterRound() {
 }
 
 // ---- The shared chamber itself
-// (the validators sit here, with the engine that uses them)
-import { sanitizeCommands, validateCommand } from './session.ts';
 const SHARED_COMMANDS = new Set(['brush', 'line', 'fill', 'rect', 'decor', 'decor-clear', 'label', 'component', 'step']);
 const sharedInfo = () => ({ width: world.width, height: world.height, labels: world.labels });
 const sharedEngine = {

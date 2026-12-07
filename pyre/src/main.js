@@ -12,7 +12,7 @@ import { ZorzaView } from './zorza-view.js';
 import { createStageInput, POINTER_MOUSE, POINTER_TOUCH,                   } from './stage-input.js';
 import { packWorld, unpackWorld, encodeWorld, decodeWorld, deflate, inflate, packRegion, pasteRegion, regionSize } from './snapshot.js';
 import { SHAPES, shapeRadii } from './brush.js';
-import { Session,              } from './session.js';
+import { Session, sanitizeCommands, validateCommand,              } from './session.js';
 import { Lockstep, fnv1a,           } from './lockstep.js';
 import { LinkedEdges, incomingKind, linkOrder, ring,                } from './linked.js';
 import { particles, probe, probeLine } from './probe.js';
@@ -145,7 +145,11 @@ let link                 = null;
 let workerMode = false;
 let workerFailed = false;
 let hostStopping = false;
+let hostReloading = false;
 let hostPaused = false;
+// The size the host paints at, as last announced; a frame of any other size
+// (one in flight across an import) is dropped, never presented or recycled.
+let hostW = 0, hostH = 0;
 let lastFrame                     = null;
 // Whether the host has presented at least one frame; before that the page
 // shows its own (fresh at boot) mirror instead of an empty canvas.
@@ -173,10 +177,15 @@ function startHost() {
     // The host held the only live copy of the chamber and the dormant mirror
     // is far too stale to resume from; the autosave (every 10 s) is the
     // newest state there is.
+    // The reload waits a moment so the message can actually be read.
+    if (hostReloading) return;
+    hostReloading = true;
     toast(s.ui.hostLost, { icon: 'warn', timeout: 9000 });
-    location.reload();
+    setTimeout(() => location.reload(), 2500);
   };
   host.onDims = (w, h) => {
+    hostW = w;
+    hostH = h;
     renderer.resizeWorld(w, h);
     pointer.x = Math.min(pointer.x, w - 1);
     pointer.y = Math.min(pointer.y, h - 1);
@@ -206,6 +215,8 @@ function startHost() {
   };
   workerMode = true;
   gotHostFrame = false;
+  hostW = world.width;
+  hostH = world.height;
   hostPaused = hostHold();
   host.pause(hostPaused);
   host.setView(view);
@@ -227,12 +238,21 @@ function stopHost() {
   const back = (b             ) => {
     link = null;
     workerMode = false;
-    if (b) adopt(unpackWorld(b));
-    host.terminate();
     hostStopping = false;
-    dirty = true;
+    host.terminate();
+    try {
+      if (b) adopt(unpackWorld(b));
+    } finally {
+      dirty = true;
+    }
   };
-  void host.pack().then(back, () => back());
+  // A host that cannot answer (it crashed, or was already terminated) rejects
+  // the pack: leave worker mode anyway, on the page's own — stale — mirror,
+  // and say so; the autosave holds the newest state.
+  void host.pack().then(back, () => {
+    back();
+    toast(s.ui.hostLost, { icon: 'warn', timeout: 9000 });
+  });
 }
 
 /** Keep the host's watched positions in step with the cursor and the pin. */
@@ -820,8 +840,10 @@ async function loadFavoritesFromAccount() {
     progressRevision = saved.revision;
     const list = Array.isArray(saved.data?.favorites) ? (saved.data .favorites            ).filter(m => materials[m])               : [];
     const merged = [...list, ...favorites.filter(m => !list.includes(m))];
-    if (merged.length !== list.length) void saveFavoritesToAccount();
+    // Assign first: the save reads the list when it starts, and must send the
+    // merge, not the browser-only copy it would overwrite the account with.
     favorites = merged;
+    if (merged.length !== list.length) void saveFavoritesToAccount();
     renderPanel();
   } catch { /* the browser copy stays */ }
 }
@@ -1412,7 +1434,7 @@ function pushUndo() {
       squeezeOlder(undoRing);
       syncHistory();
       settleHistory();
-    });
+    }, () => { /* the host is gone: no entry to bank */ });
     syncHistory();
     return;
   }
@@ -1581,7 +1603,7 @@ function paint(x        , y        ) {
       }
       void link.probe(x, y).then(sample => {
         if (sample && sample.kind === target) edit({ type: 'fill', x, y, material });
-      });
+      }, () => { /* the host is gone; its onError reloads */ });
       return;
     }
     if (world.kind[y * world.width + x] === target) edit({ type: 'fill', x, y, material });
@@ -1639,7 +1661,7 @@ function pickUnderPointer() {
   };
   if (link) {
     // The cell under the cursor lives on the host; one sample answers.
-    void link.probe(pointer.x, pointer.y).then(sample => { if (sample) pick(sample.kind); });
+    void link.probe(pointer.x, pointer.y).then(sample => { if (sample) pick(sample.kind); }, () => { /* the host is gone */ });
     return;
   }
   pick(world.kind[pointer.y * world.width + pointer.x]            );
@@ -1705,18 +1727,37 @@ function finishBox() {
     syncSelectionBar();
   }
 }
-function copySelection(cut = false) {
-  if (!selection) return;
+// The region as the live chamber holds it: in worker mode that is the host's
+// (the page's mirror is never stepped), asked in order with the edits sent
+// before it; otherwise the page's own world, synchronously.
+function regionOf(box     )                                   {
   session.flush();
-  clip = packRegion(world, selection.x, selection.y, selection.w, selection.h);
-  if (cut) eraseSelection();
-  syncSelectionBar();
-  toast(s.ui.copied(cut, selection.w, selection.h), { icon: cut ? 'cut' : 'copy', timeout: 3500 });
+  return link ? link.packRegion(box.x, box.y, box.w, box.h) : packRegion(world, box.x, box.y, box.w, box.h);
 }
-function eraseSelection() {
-  if (!selection) return;
+async function copySelection(cut = false) {
+  // The box is taken now: the selection can be cleared (Esc) while the host
+  // answers, and the copy, the erase and the toast all belong to this box.
+  const box = selection && { ...selection };
+  if (!box) return;
+  let region            ;
+  try {
+    region = await regionOf(box);
+  } catch {
+    toast(s.ui.hostLost, { icon: 'warn', timeout: 9000 });
+    return;
+  }
+  clip = region;
+  if (cut) {
+    // Only now that the copy is in hand does the cut erase.
+    eraseSelection(box);
+  }
+  syncSelectionBar();
+  toast(s.ui.copied(cut, box.w, box.h), { icon: cut ? 'cut' : 'copy', timeout: 3500 });
+}
+function eraseSelection(box             = selection) {
+  if (!box) return;
   pushUndo();
-  const { x, y, w, h } = selection;
+  const { x, y, w, h } = box;
   edit({ type: 'rect', x0: x, y0: y, x1: x + w - 1, y1: y + h - 1, erase: true, material, filled: true });
   dirty = true;
 }
@@ -1796,16 +1837,24 @@ function placeStamp() {
   void shared?.resyncAll();
 }
 async function keepAsStamp() {
-  if (!selection || !store) return;
-  session.flush();
-  const region = packRegion(world, selection.x, selection.y, selection.w, selection.h);
+  // Everything below awaits; Esc (or a new drag) meanwhile changes `selection`
+  // and the library can close, so the box and the store are pinned up front.
+  const box = selection && { ...selection }, saves = store;
+  if (!box || !saves) return;
+  let region            ;
+  try {
+    region = await regionOf(box);
+  } catch {
+    toast(s.ui.hostLost, { icon: 'warn', timeout: 9000 });
+    return;
+  }
   const look = renderRegion(region, 0, false);
   const thumbnail = await new Promise             (resolve => look.toBlob(resolve, 'image/png'));
   const data = await deflate(region);
   const now = Date.now();
-  const name = s.ui.stampSize(selection.w, selection.h);
+  const name = s.ui.stampSize(box.w, box.h);
   try {
-    await store.put({ id: newId(), kind: 'stamp', name, created: now, updated: now, thumbnail, width: selection.w, height: selection.h,
+    await saves.put({ id: newId(), kind: 'stamp', name, created: now, updated: now, thumbnail, width: box.w, height: box.h,
       version: 1, bytes: data.length, origin: chamberTitle(), mode: 'solo', players: 1, data });
     toast(s.ui.stampSaved(name), { icon: 'stamp', action: { label: s.ui.openStamps, run: () => void library.open('stamps') } });
   } catch (error) {
@@ -1813,9 +1862,9 @@ async function keepAsStamp() {
   }
 }
 const selectionActions                             = {
-  copy: () => copySelection(),
-  cut: () => copySelection(true),
-  delete: eraseSelection,
+  copy: () => void copySelection(),
+  cut: () => void copySelection(true),
+  delete: () => eraseSelection(),
   stamp: () => void keepAsStamp(),
   paste: () => { if (clip) startPaste(clip); },
 };
@@ -2210,11 +2259,18 @@ function paintView() {
       if (lastFrame) {
         // A frame the host painted: present it and hand the buffer straight
         // back as the next spare, so the rotation keeps turning.
-        renderer.presentBytes(lastFrame.b, lastFrame.ov);
-        const used = lastFrame.b;
+        const f = lastFrame;
         lastFrame = null;
-        gotHostFrame = true;
-        link?.spare(used);
+        if (f.w === hostW && f.h === hostH && f.b.length === hostW * hostH * 4) {
+          renderer.presentBytes(f.b, f.ov);
+          gotHostFrame = true;
+          link?.spare(f.b);
+        } else {
+          // Painted before a resize: it does not fit the canvas any more.
+          // Drop it (no recycling) and give the host a buffer that fits, so
+          // the rotation does not stall.
+          link?.spare(new Uint8ClampedArray(hostW * hostH * 4));
+        }
       } else if (!gotHostFrame) {
         // Boot, before the host's first frame: the mirror is exactly what
         // was handed over, so it presents truthfully for once.
@@ -2272,7 +2328,11 @@ function frame(now        ) {
       accumulator += elapsed;
       const slot = 1000 / (STEP_HZ * (shared.isHost ? world.settings.tempo : 1));
       let slots = 0;
-      while (accumulator >= slot && slots < 8) { shared.tick(); accumulator -= slot; slots++; }
+      while (accumulator >= slot && slots < 8) {
+        // A throw here would end the requestAnimationFrame loop for good.
+        try { shared.tick(); } catch (error) { console.error('[pyre] shared tick failed', error); }
+        accumulator -= slot; slots++;
+      }
       if (accumulator > slot * 8) accumulator = 0;
       if (paused !== shared.paused || element('state').children[1].textContent !== (shared.paused && shared.pausedBy ? s.room.pausedBy(nameOf(shared.pausedBy)) : s.room.pausedPlain)) showPaused(shared.paused, shared.pausedBy);
     } else if (!paused) {
@@ -2442,15 +2502,19 @@ function enterRound() {
 
 // ---- The shared chamber itself
 const SHARED_COMMANDS = new Set(['brush', 'line', 'fill', 'rect', 'decor', 'decor-clear', 'label', 'component', 'step']);
+const sharedInfo = () => ({ width: world.width, height: world.height, labels: world.labels });
 const sharedEngine = {
   apply: (command      , from        ) => {
-    const c = command                      ;
-    if (!c || typeof c !== 'object') return;
+    // Anything from the network is rebuilt by the validator first; every peer
+    // reaches the same verdict, so a refused command is refused everywhere.
+    const c = validateCommand(command, sharedInfo());
+    if (!c) return;
     // Settings belong to the host; everything else any player may do.
     if (!SHARED_COMMANDS.has(c.type) && !(c.type === 'settings' && from === shared?.host)) return;
     session.submit(c);
     session.flush();
   },
+  sanitize: (commands        ) => sanitizeCommands(commands, sharedInfo()),
   step: () => world.step(),
   pack: async () => deflate(packWorld(world)),
   load: async (bytes            ) => {
