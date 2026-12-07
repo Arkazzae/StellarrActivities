@@ -2272,7 +2272,11 @@ function frame(now: number) {
       accumulator += elapsed;
       const slot = 1000 / (STEP_HZ * (shared.isHost ? world.settings.tempo : 1));
       let slots = 0;
-      while (accumulator >= slot && slots < 8) { shared.tick(); accumulator -= slot; slots++; }
+      while (accumulator >= slot && slots < 8) {
+        // A throw here would end the requestAnimationFrame loop for good.
+        try { shared.tick(); } catch (error) { console.error('[pyre] shared tick failed', error); }
+        accumulator -= slot; slots++;
+      }
       if (accumulator > slot * 8) accumulator = 0;
       if (paused !== shared.paused || element('state').children[1].textContent !== (shared.paused && shared.pausedBy ? s.room.pausedBy(nameOf(shared.pausedBy)) : s.room.pausedPlain)) showPaused(shared.paused, shared.pausedBy);
     } else if (!paused) {
@@ -2441,16 +2445,22 @@ function enterRound() {
 }
 
 // ---- The shared chamber itself
+// (the validators sit here, with the engine that uses them)
+import { sanitizeCommands, validateCommand } from './session.ts';
 const SHARED_COMMANDS = new Set(['brush', 'line', 'fill', 'rect', 'decor', 'decor-clear', 'label', 'component', 'step']);
+const sharedInfo = () => ({ width: world.width, height: world.height, labels: world.labels });
 const sharedEngine = {
   apply: (command: Json, from: string) => {
-    const c = command as unknown as Command;
-    if (!c || typeof c !== 'object') return;
+    // Anything from the network is rebuilt by the validator first; every peer
+    // reaches the same verdict, so a refused command is refused everywhere.
+    const c = validateCommand(command, sharedInfo());
+    if (!c) return;
     // Settings belong to the host; everything else any player may do.
     if (!SHARED_COMMANDS.has(c.type) && !(c.type === 'settings' && from === shared?.host)) return;
     session.submit(c);
     session.flush();
   },
+  sanitize: (commands: Json[]) => sanitizeCommands(commands, sharedInfo()),
   step: () => world.step(),
   pack: async () => deflate(packWorld(world)),
   load: async (bytes: Uint8Array) => {
