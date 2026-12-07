@@ -20,8 +20,8 @@ import { encodeLandmark } from './landmarkContent.ts';
 
 const linear = (hex: number): number[] => new Color(hex).toArray();
 // Zorza's built-in studio stands in for the reflection environment until one can be loaded.
-const ambient = { sky: linear(0xd8f0ff), ground: linear(0x3f612b), intensity: 2.4 };
-const studioIntensity = 2.8;
+const ambient = { sky: linear(0xd8f0ff), ground: linear(0x3f612b), intensity: 1.3 };
+const studioIntensity = 1.5;
 // The ACES operator includes a 1/0.6 brighter-viewing-environment factor.
 const exposure = 0.96 / 0.6;
 const skyColor = sceneColorForDisplay(new Float64Array(3), [11 / 255, 22 / 255, 40 / 255], 'aces', exposure);
