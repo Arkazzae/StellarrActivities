@@ -1,3 +1,5 @@
+import type { DockCommand, FrameId, PartId, Workshop } from './parts.ts';
+
 export type GamePhase =
   | 'title'
   | 'playing'
@@ -11,7 +13,6 @@ export type Difficulty = 'standard' | 'veteran';
 export type Faction = 'blue' | 'red' | 'green' | 'violet';
 export type PoiOwner = 'neutral' | Faction;
 export type TankClassId = 'recon' | 'assault' | 'heavy' | 'engineer';
-export type UpgradeKey = 'cannon' | 'armor' | 'engine' | 'radar' | 'shieldGen' | 'dash' | 'ammo';
 export type WeatherType = 'clear' | 'light_rain' | 'dense_fog' | 'storm';
 export type AiTactic = 'blitz' | 'flank' | 'fortify' | 'siege';
 export type EvolutionTier = 1 | 2 | 3;
@@ -66,21 +67,16 @@ export interface WeatherHudState {
 }
 
 export type TankPaintId = 'desert' | 'arctic' | 'forest' | 'crimson' | 'obsidian' | 'cobalt';
-export type TankChassisId = 'standard' | 'reactive' | 'lightweight';
-export type TankBarrelId = 'standard' | 'rail' | 'howitzer';
 export type TankEmblemId = 'star' | 'chevron' | 'stripe' | 'cross';
 
+/** Cosmetics only: the hardware lives in the workshop loadout (parts.ts). */
 export interface TankCustomization {
   paint: TankPaintId;
-  chassis: TankChassisId;
-  barrel: TankBarrelId;
   emblem: TankEmblemId;
 }
 
 export const DEFAULT_CUSTOMIZATION: TankCustomization = {
   paint: 'desert',
-  chassis: 'standard',
-  barrel: 'standard',
   emblem: 'star',
 };
 
@@ -103,28 +99,6 @@ export const TANK_PAINT_SPECS: Record<
   crimson: { name: 'Gwardzista', swatch: '#b91c1c', accent: '#fbbf24' },
   obsidian: { name: 'Obsydian', swatch: '#334155', accent: '#f59e0b' },
   cobalt: { name: 'Kobaltowy', swatch: '#1d4ed8', accent: '#7dd3fc' },
-};
-
-export const TANK_CHASSIS_LIST: TankChassisId[] = ['standard', 'reactive', 'lightweight'];
-
-export const TANK_CHASSIS_SPECS: Record<
-  TankChassisId,
-  { name: string; bonus: string }
-> = {
-  standard: { name: 'Standard', bonus: 'Zbalansowany' },
-  reactive: { name: 'Reaktywny', bonus: '+1 Tarcza, +1 HP' },
-  lightweight: { name: 'Lekki', bonus: '+8% SPD, -12% Dash' },
-};
-
-export const TANK_BARREL_LIST: TankBarrelId[] = ['standard', 'rail', 'howitzer'];
-
-export const TANK_BARREL_SPECS: Record<
-  TankBarrelId,
-  { name: string; bonus: string }
-> = {
-  standard: { name: 'Liniowa', bonus: 'Uniwersalna' },
-  rail: { name: 'Długa Rail', bonus: '+22% pręd. pocisku' },
-  howitzer: { name: 'Haubica', bonus: 'Odłamki HE (14px)' },
 };
 
 export const TANK_EMBLEM_LIST: TankEmblemId[] = ['star', 'chevron', 'stripe', 'cross'];
@@ -300,47 +274,6 @@ export const TANK_CLASSES: Record<TankClassId, TankClassSpec> = {
   },
 };
 
-export interface UpgradeLevels {
-  cannon: number; // 0..3
-  armor: number; // 0..3
-  engine: number; // 0..3
-  radar: number; // 0..3
-  shieldGen: number; // 0..3
-  dash: number; // 0..3
-  ammo: number; // 0..3
-}
-
-export const UPGRADE_KEYS: UpgradeKey[] = [
-  'cannon',
-  'armor',
-  'engine',
-  'radar',
-  'shieldGen',
-  'dash',
-  'ammo',
-];
-
-export const UPGRADE_MAX_LEVEL = 3;
-export const UPGRADE_COSTS: Record<UpgradeKey, [number, number, number]> = {
-  cannon: [120, 240, 400],
-  armor: [110, 220, 360],
-  engine: [100, 200, 320],
-  radar: [100, 200, 320],
-  shieldGen: [130, 250, 390],
-  dash: [90, 180, 300],
-  ammo: [140, 270, 420],
-};
-
-export const UPGRADE_LABELS: Record<UpgradeKey, { name: string; keyHint: string; short: string }> = {
-  cannon: { name: 'Działo', keyHint: '1', short: '+DMG / Szybkostrzelność / Podwójna lufa' },
-  armor: { name: 'Pancerz', keyHint: '2', short: '+2 Maks. HP i naprawa' },
-  engine: { name: 'Silnik', keyHint: '3', short: '+Prędkość i szybszy Dash' },
-  radar: { name: 'Radar', keyHint: '4', short: '+Wzrok / Szybki skan / Przejmowanie POI' },
-  shieldGen: { name: 'Tarcza', keyHint: '5', short: 'Regenerująca się tarcza energetyczna' },
-  dash: { name: 'Dopalacz', keyHint: '6', short: 'Szybszy Dopalacz, krótszy cooldown' },
-  ammo: { name: 'Amunicja', keyHint: '7', short: 'Lv1 Cegła · Lv2 Odłamki HE · Lv3 Przebicie Stali' },
-};
-
 export type EnemyArchetype = 'scout' | 'bruiser' | 'mortar' | 'vanguard';
 export type PowerUpType =
   | 'overdrive'
@@ -356,8 +289,8 @@ export type PowerUpType =
 export interface PlayerTank {
   tankClass: TankClassId;
   customization: TankCustomization;
-  evolutionId: EvolutionId;
-  evolutionTier: EvolutionTier;
+  /** The mounted frame (MK I–III); its parts live in the engine's workshop. */
+  frame: FrameId;
   inBaseZone: boolean;
   deaths: number;
   respawnTimer: number;
@@ -397,6 +330,12 @@ export interface PlayerTank {
   aimOpticsTimer: number;
   enemyTrackerTimer: number;
   baseHealTimer: number;
+  /** Reactive armour cooldown: the next hit is shrugged off when it reaches 0. */
+  eraTimer: number;
+  /** Mesh skirts flip on every splash hit and absorb every other one. */
+  meshToggle: boolean;
+  /** Units already rammed during the current dash. */
+  ramHits: number[];
 }
 
 export type UnitAIState = 'patrol' | 'alert' | 'telegraph' | 'recover' | 'ko';
@@ -450,6 +389,30 @@ export interface UnitTank {
   invulnTimer: number;
   /** Player camo override for a human-driven tank. */
   paint?: TankPaintId;
+  /** The workshop and armour state of a human-driven tank (co-op and FFA). */
+  crew?: HumanCrew;
+}
+
+/** A human tank's parts and the armour timers the solo player keeps on PlayerTank. */
+export interface HumanCrew {
+  workshop: Workshop;
+  /** The last dock command applied from this tank's input frames. */
+  dockSeq: number;
+  shieldHp: number;
+  shieldRegenTimer: number;
+  lastDamageAge: number;
+  eraTimer: number;
+  meshToggle: boolean;
+  ramHits: number[];
+  /** Seconds until a knocked-out crew rolls out of its HQ again. */
+  respawnTimer: number;
+  peerId: string;
+}
+
+/** A dock command riding in a human input frame; the sequence makes it apply once. */
+export interface DockOrder {
+  seq: number;
+  cmd: DockCommand;
 }
 
 export type MatchMode = 'solo' | 'coop' | 'ffa';
@@ -467,6 +430,8 @@ export interface HumanInput {
   aimActive: boolean;
   aimX: number;
   aimY: number;
+  /** A pending dock command, resent until the host frame applies it. */
+  dock?: DockOrder;
 }
 
 export interface BaseTurret {
@@ -551,6 +516,12 @@ export interface Projectile {
   color: string;
   trailX: number;
   trailY: number;
+  /** Fired by a human-driven unit: kills pay that faction's scrap. */
+  byHuman?: boolean;
+  /** Tracer rounds light the target up on radar. */
+  tracer?: boolean;
+  /** Thermite rounds set the forest they cross on fire. */
+  thermite?: boolean;
 }
 
 export interface MortarStrike {
@@ -561,6 +532,33 @@ export interface MortarStrike {
   radius: number;
   timer: number;
   maxTimer: number;
+  /** The player's own 120 mm round: credits the player like a shell. */
+  fromPlayer?: boolean;
+  byHuman?: boolean;
+  damage?: number;
+  thermite?: boolean;
+}
+
+/** A part left in an enemy wreck, waiting to be driven over. */
+export interface PartDrop {
+  id: number;
+  part: PartId;
+  x: number;
+  y: number;
+  life: number;
+  bobPhase: number;
+}
+
+/** A forest tile on fire: it hurts the igniter's enemies, then burns down to open ground. */
+export interface BurningTile {
+  col: number;
+  row: number;
+  timer: number;
+  tick: number;
+  faction: Faction;
+  byPlayer: boolean;
+  /** Lit by a human crew's thermite: fire kills pay that crew's side. */
+  byHuman?: boolean;
 }
 
 export interface ExplosiveBarrel {
@@ -719,8 +717,10 @@ export interface HudSnapshot {
   mode: MatchMode;
   tankClass: TankClassId;
   customization: TankCustomization;
-  evolutionId: EvolutionId;
-  evolutionTier: EvolutionTier;
+  frame: FrameId;
+  frameTier: 1 | 2 | 3;
+  /** A repair module or the Fortress frame makes the sonar heal allies. */
+  repairAura: boolean;
   inBaseZone: boolean;
   playerDeaths: number;
   playerRespawnTimer: number;
@@ -732,7 +732,6 @@ export interface HudSnapshot {
   score: number;
   bestScore: number;
   scrap: number;
-  upgrades: UpgradeLevels;
   combo: number;
   hp: number;
   maxHp: number;

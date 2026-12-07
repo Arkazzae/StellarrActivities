@@ -6,9 +6,9 @@
  * mirrors it key for key.
  */
 
-import { EVOLUTION_SPECS } from './evolution.ts';
+import type { FrameId, PartId } from './parts.ts';
 import { WEATHER_SPECS } from './weather.ts';
-import { FACTION_META, TANK_CLASSES, type EvolutionId, type Faction, type TankClassId, type UpgradeKey, type WeatherType } from './types.ts';
+import { FACTION_META, TANK_CLASSES, type Faction, type TankClassId, type WeatherType } from './types.ts';
 
 export type BattleLocale = 'pl' | 'en';
 
@@ -18,11 +18,95 @@ export const DISTRICT_NAMES: Record<BattleLocale, string[]> = {
   en: ['Port Metropolis', 'Industrial Zone', 'Central Citadel'],
 };
 
+/** Part names per locale: the dock lists them and the floating texts shout them. */
+export const PART_NAMES: Record<BattleLocale, Record<PartId, string>> = {
+  pl: {
+    gun_57: '57 mm',
+    gun_40: '40 mm szybkostrzelne',
+    gun_60_rail: '60 mm szynowe',
+    gun_105: '105 mm haubica',
+    gun_90: '90 mm długie',
+    gun_twin37: '2×37 mm',
+    gun_mortar120: '120 mm moździerz',
+    ammo_ap: 'Przeciwpancerna',
+    ammo_he: 'Odłamkowa HE',
+    ammo_tungsten: 'Rdzeń wolframowy',
+    ammo_tracer: 'Smugowa',
+    ammo_thermite: 'Termitowa',
+    armor_factory: 'Pancerz fabryczny',
+    armor_mesh: 'Siatka',
+    armor_plates: 'Płyty stalowe',
+    armor_era: 'Kostki reaktywne',
+    armor_composite: 'Kompozyt',
+    drive_diesel: 'Diesel 400 KM',
+    drive_turbodiesel: 'Turbodiesel 550 KM',
+    drive_turbine: 'Turbina 560 KM',
+    elec_radar: 'Radar dookólny',
+    elec_shield: 'Generator tarczy',
+    elec_injector: 'Wtrysk dopalacza',
+    elec_repair: 'Moduł naprawczy',
+    elec_jammer: 'Zagłuszacz',
+    elec_link: 'Łącze dowodzenia',
+  },
+  en: {
+    gun_57: '57 mm',
+    gun_40: '40 mm autocannon',
+    gun_60_rail: '60 mm rail',
+    gun_105: '105 mm howitzer',
+    gun_90: '90 mm long',
+    gun_twin37: '2×37 mm',
+    gun_mortar120: '120 mm mortar',
+    ammo_ap: 'Armor-piercing',
+    ammo_he: 'HE fragmentation',
+    ammo_tungsten: 'Tungsten core',
+    ammo_tracer: 'Tracer',
+    ammo_thermite: 'Thermite',
+    armor_factory: 'Factory armor',
+    armor_mesh: 'Mesh',
+    armor_plates: 'Steel plates',
+    armor_era: 'Reactive blocks',
+    armor_composite: 'Composite',
+    drive_diesel: 'Diesel 400 hp',
+    drive_turbodiesel: 'Turbodiesel 550 hp',
+    drive_turbine: 'Turbine 560 hp',
+    elec_radar: 'Rotating radar',
+    elec_shield: 'Shield generator',
+    elec_injector: 'Boost injector',
+    elec_repair: 'Repair module',
+    elec_jammer: 'Jammer',
+    elec_link: 'Command link',
+  },
+};
+
+/** Frame names per locale. */
+export const FRAME_NAMES: Record<BattleLocale, Record<FrameId, string>> = {
+  pl: {
+    field: 'Polowa',
+    ram: 'Taran',
+    node: 'Węzeł',
+    shade: 'Cień',
+    fortress: 'Twierdza',
+    wraith: 'Upiór',
+    charge: 'Szarża',
+  },
+  en: {
+    field: 'Field',
+    ram: 'Ram',
+    node: 'Node',
+    shade: 'Shade',
+    fortress: 'Fortress',
+    wraith: 'Spectre',
+    charge: 'Charge',
+  },
+};
+
 export interface BattleTexts {
   /** Opening banner when a run starts: district · faction count · class. */
   startBanner(sectorIndex: number, tankClass: TankClassId): string;
-  /** Banner when the player evolves inside the HQ dock. */
-  evolveBanner(evolutionId: EvolutionId): string;
+  /** Banner when a new frame is built in the dock. */
+  frameBuiltBanner(frame: FrameId): string;
+  /** Banner when a destroyed HQ hands over a frame blueprint. */
+  blueprintBanner(frame: FrameId): string;
   /** Banner when the weather flips mid-sector. */
   weatherBanner(type: WeatherType): string;
   /** Floating text when the weather flips: "WEATHER: X". */
@@ -30,12 +114,20 @@ export interface BattleTexts {
   /** Banner when a faction HQ shield drops or comes back. */
   shieldDownBanner(faction: Faction): string;
   shieldRestoredBanner(faction: Faction): string;
-  /** Floating text for a permanent upgrade purchase, level and all. */
-  upgradeText(key: UpgradeKey, level: number): string;
+  /** Floating texts for dock work: buying, mounting, storing, scrapping, frames. */
+  partBought(part: PartId): string;
+  partMounted(part: PartId): string;
+  partStored(part: PartId): string;
+  partScrapped(value: number): string;
+  frameSwitched(frame: FrameId): string;
+  /** A wreck dropped a part, picked up into storage. */
+  partFound(part: PartId): string;
+  /** A wreck part with no room in storage, scrapped on the spot. */
+  partFoundScrapped(value: number): string;
+  /** HQ destroyed and its blueprint taken instead of the scrap. */
+  hqBlueprint(frame: FrameId): string;
   /** Floating text for an in-base class swap: "CLASS: X". */
   classSwapText(tankClass: TankClassId): string;
-  /** Floating text for an evolution pick: "EVOLVED: CODENAME!". */
-  evolutionText(codename: string): string;
   poiCaptured(label: string): string;
   poiLost(label: string): string;
   respawnText(seconds: number): string;
@@ -62,6 +154,9 @@ export interface BattleTexts {
   pickupAimOptics: string;
   pickupEnemyTracker: string;
   pickupEmp: string;
+  eraBlock: string;
+  newPaint: string;
+  dashRam: string;
 }
 
 /** English display names for the ids the banners name-drop. */
@@ -91,8 +186,11 @@ const pl: BattleTexts = {
     const cls = TANK_CLASSES[tankClass];
     return `${DISTRICT_NAMES.pl[sectorIndex]?.toUpperCase() ?? 'MIASTO'} · 4 FRAKCJE · ${cls.name.toUpperCase()}`;
   },
-  evolveBanner(evolutionId) {
-    return `EWOLUCJA CZOŁGU · ${EVOLUTION_SPECS[evolutionId].name.toUpperCase()}`;
+  frameBuiltBanner(frame) {
+    return `NOWA RAMA · ${FRAME_NAMES.pl[frame].toUpperCase()}`;
+  },
+  blueprintBanner(frame) {
+    return `PLAN RAMY ZDOBYTY · ${FRAME_NAMES.pl[frame].toUpperCase()}`;
   },
   weatherBanner(type) {
     return WEATHER_SPECS[type].bannerText;
@@ -107,28 +205,29 @@ const pl: BattleTexts = {
   shieldRestoredBanner(faction) {
     return `TARCZA ${FACTION_META[faction].name.toUpperCase()} ODNOWIONA`;
   },
-  upgradeText(key, level) {
-    switch (key) {
-      case 'armor':
-        return `PANCERZ LV${level} (+2 HP)`;
-      case 'cannon':
-        return `DZIAŁO LV${level}`;
-      case 'engine':
-        return `SILNIK LV${level}`;
-      case 'radar':
-        return `RADAR LV${level}`;
-      case 'shieldGen':
-        return `TARCZA LV${level} (+1)`;
-      case 'dash':
-        return `DOPALACZ LV${level}`;
-      case 'ammo':
-        if (level >= 3) return 'AMUNICJA LV3 (PRZEBICIE STALI)';
-        if (level === 2) return 'AMUNICJA LV2 (ODŁAMKI HE)';
-        return 'AMUNICJA LV1 (CEGŁA)';
-    }
+  partBought(part) {
+    return `KUPIONO: ${PART_NAMES.pl[part].toUpperCase()}`;
   },
-  evolutionText(codename) {
-    return `EWOLUCJA: ${codename}!`;
+  partMounted(part) {
+    return `ZAMONTOWANO: ${PART_NAMES.pl[part].toUpperCase()}`;
+  },
+  partStored(part) {
+    return `DO MAGAZYNU: ${PART_NAMES.pl[part].toUpperCase()}`;
+  },
+  partScrapped(value) {
+    return `ROZEBRANO +${value} ZŁOMU`;
+  },
+  frameSwitched(frame) {
+    return `RAMA: ${FRAME_NAMES.pl[frame].toUpperCase()}`;
+  },
+  partFound(part) {
+    return `CZĘŚĆ Z WRAKU: ${PART_NAMES.pl[part].toUpperCase()}`;
+  },
+  partFoundScrapped(value) {
+    return `MAGAZYN PEŁNY · +${value} ZŁOMU`;
+  },
+  hqBlueprint(frame) {
+    return `HQ ZNISZCZONE · PLAN RAMY ${FRAME_NAMES.pl[frame].toUpperCase()}`;
   },
   classSwapText(tankClass) {
     return `KLASA: ${TANK_CLASSES[tankClass].name.toUpperCase()}`;
@@ -165,14 +264,20 @@ const pl: BattleTexts = {
   pickupAimOptics: 'LINIE STRZAŁU WROGA (18s)',
   pickupEnemyTracker: 'STRZAŁKI TAKTYCZNE (20s)',
   pickupEmp: 'IMPULS EMP',
+  eraBlock: 'KOSTKI REAKTYWNE',
+  newPaint: 'NOWY KAMUFLAŻ',
+  dashRam: 'TARAN!',
 };
 
 const en: BattleTexts = {
   startBanner(sectorIndex, tankClass) {
     return `${DISTRICT_NAMES.en[sectorIndex]?.toUpperCase() ?? 'CITY'} · 4 FACTIONS · ${EN_CLASS_NAMES[tankClass]}`;
   },
-  evolveBanner(evolutionId) {
-    return `TANK EVOLVED · ${EVOLUTION_SPECS[evolutionId].codename}`;
+  frameBuiltBanner(frame) {
+    return `NEW FRAME · ${FRAME_NAMES.en[frame].toUpperCase()}`;
+  },
+  blueprintBanner(frame) {
+    return `FRAME BLUEPRINT TAKEN · ${FRAME_NAMES.en[frame].toUpperCase()}`;
   },
   weatherBanner(type) {
     switch (type) {
@@ -196,28 +301,29 @@ const en: BattleTexts = {
   shieldRestoredBanner(faction) {
     return `${EN_FACTION_NAMES[faction]} SHIELD RESTORED`;
   },
-  upgradeText(key, level) {
-    switch (key) {
-      case 'armor':
-        return `ARMOR LV${level} (+2 HP)`;
-      case 'cannon':
-        return `CANNON LV${level}`;
-      case 'engine':
-        return `ENGINE LV${level}`;
-      case 'radar':
-        return `RADAR LV${level}`;
-      case 'shieldGen':
-        return `SHIELD LV${level} (+1)`;
-      case 'dash':
-        return `BOOST LV${level}`;
-      case 'ammo':
-        if (level >= 3) return 'AMMO LV3 (STEEL PENETRATOR)';
-        if (level === 2) return 'AMMO LV2 (HE FRAGMENTS)';
-        return 'AMMO LV1 (BRICK BREAKER)';
-    }
+  partBought(part) {
+    return `BOUGHT: ${PART_NAMES.en[part].toUpperCase()}`;
   },
-  evolutionText(codename) {
-    return `EVOLVED: ${codename}!`;
+  partMounted(part) {
+    return `MOUNTED: ${PART_NAMES.en[part].toUpperCase()}`;
+  },
+  partStored(part) {
+    return `STORED: ${PART_NAMES.en[part].toUpperCase()}`;
+  },
+  partScrapped(value) {
+    return `SCRAPPED +${value} SCRAP`;
+  },
+  frameSwitched(frame) {
+    return `FRAME: ${FRAME_NAMES.en[frame].toUpperCase()}`;
+  },
+  partFound(part) {
+    return `WRECK PART: ${PART_NAMES.en[part].toUpperCase()}`;
+  },
+  partFoundScrapped(value) {
+    return `STORAGE FULL · +${value} SCRAP`;
+  },
+  hqBlueprint(frame) {
+    return `HQ DESTROYED · ${FRAME_NAMES.en[frame].toUpperCase()} BLUEPRINT`;
   },
   classSwapText(tankClass) {
     return `CLASS: ${EN_CLASS_NAMES[tankClass]}`;
@@ -254,6 +360,9 @@ const en: BattleTexts = {
   pickupAimOptics: 'ENEMY FIRING LINES (18s)',
   pickupEnemyTracker: 'TACTICAL ARROWS (20s)',
   pickupEmp: 'EMP BURST',
+  eraBlock: 'REACTIVE BLOCKS',
+  newPaint: 'NEW PAINT',
+  dashRam: 'RAMMED!',
 };
 
 export const BATTLE_TEXTS: Record<BattleLocale, BattleTexts> = { pl, en };

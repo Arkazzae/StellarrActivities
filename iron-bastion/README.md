@@ -1,7 +1,7 @@
 # Iron Bastion
 
 A four-faction tank war over a 16px city — fog of war, living weather, POI
-capture and an evolution dock at your HQ. Ported from the original React +
+capture and a parts dock at your HQ. Ported from the original React +
 canvas build onto the Stellarr WebGPU 2D renderer (Zorza) with a vanilla DOM
 interface, bundled fonts and bilingual EN/PL text.
 
@@ -11,9 +11,10 @@ interface, bundled fonts and bilingual EN/PL text.
   locked behind a shield that only falls when its three home POI points are
   captured. Destroy all three enemy HQs to take the district; three districts
   make a run.
-- **Tanks with identity.** Four classes (Recon, Assault, Heavy, Engineer),
-  seven-tier evolution tree, field retrofits (chassis, barrel, camo, emblem)
-  and six permanent scrap upgrades — all visible on the 16px sprite.
+- **Tanks built from parts.** Four classes (Recon, Assault, Heavy,
+  Engineer), then real hardware: guns, ammo, armour, drives and electronics
+  with mass, on frames taken from enemy HQs. Every part shows on the 16px
+  sprite.
 - **A city that fights back.** AI factions rotate between Blitz, Flank,
   Fortify and Siege doctrine; you can set the allied doctrine by hand with
   `T`. Mortars, turrets, explosive barrels, supply drops, EMP and sonar.
@@ -25,8 +26,8 @@ interface, bundled fonts and bilingual EN/PL text.
 
 Mode cards, then the **class picker** — Recon, Assault, Heavy, Engineer with
 their roles — then game setup (difficulty, weather) and the settings rail.
-The class you choose persists in localStorage and rides into every match;
-the dock no longer swaps classes mid-run, it only grows the hull you picked.
+The class you choose persists in localStorage and rides into every solo run;
+the dock fits parts to that hull.
 
 ## The menu
 
@@ -38,30 +39,30 @@ chamber, a live match card with the roster, faction pick, ready states and
 the host's start. Settings persist in `localStorage` and win over the
 handshake locale on boot; the menu re-renders the moment anything moves.
 
-## The dock is a workshop around your tank
+## The parts dock
 
-Field modifications live in it too: chassis and barrel swap as node rows on
-the left branches, the class swap on the right, and the instant repair hangs
-under the hull branch beside the tank — active hardware green, affordable
-next option amber, everything bought with scrap inside the same workshop.
+`B` inside the HQ ring opens the dock. A tank is a **frame** with five slots
+(gun, ammo, armour, drive, electronics) and a hard **mass limit**: a part that
+would overload the frame cannot go on.
 
-The HQ modal no longer lists trees as cards: the tank turntable sits in the
-centre and everything grows out of it. Component rows radiate left and right
-(cannon, armor, engine · radar, shield, boost, ammo) with connector lines into
-the chassis, and the hull evolves as a branch directly under it — MK-I links
-out to the tier-2 options (STRYKER / SIEGE / AEGIS), which in turn link to
-their tier-3 successors, gated by parentage. Browse, install, evolve: all of
-it with scrap points, all of it visible on the tank you are looking at.
+- **Where parts come from.** The catalog sells some for scrap; others drop
+  from wrecks by enemy type (a mortar wreck can leave its 120 mm); storage
+  keeps six. Swapping between parts you own is free, factory parts are always
+  free, and a part you no longer want scraps for 40% (wreck parts for 50).
+- **Speed is horsepower per tonne.** 400 KM on 17 t is 100%, clamped to
+  60–140%, so heavy armour slows you unless the drive keeps up.
+- **Frames from trophies.** The first enemy HQ you destroy in a district hands
+  over its faction's frame blueprint (Ram, Node, Shade); MK II costs 100 to
+  build, MK III fuses two blueprints for 200 (Fortress, Spectre, Charge).
+  Built frames stay; switching between them is free.
+- **Parts with new mechanics.** Reactive blocks stop one direct round per
+  cooldown, mesh skirts halve splash, thermite sets forests alight, the
+  turbine is loud enough for turrets to hear from further off, the jammer
+  slows turret locks and enemy scans, the command link speeds allied reloads,
+  and the Charge frame's dash rams.
 
-## HQ components, not virtual levels
-
-Stats are bought as hardware at the dock, not as invisible levels: the HQ
-modal carries a **component tree** — cannon, armor plates, engine, radar,
-shield generator, boost (dash) and ammo, each a three-grade chain of nodes
-linked like a tree. Scrap points install the next grade; installed nodes turn
-green and the link fills, so the hull visibly grows part by part. The old
-mid-game upgrade strip and its 1-6 hotkeys are gone: everything permanent
-happens inside the HQ, and the evolution tree above it keeps the hull tiers.
+Solo pauses the world while the dock is open. Paint and emblem live in the
+same modal and cost nothing.
 
 ## Multiplayer
 
@@ -75,10 +76,16 @@ symmetric 48×32 arena — one faction each, no garrison, last HQ standing wins.
   that sees a gap asks for the missing frame; when the host's two-second ring
   runs dry or a player joins late, it ships a gzipped snapshot (run-encoded
   tiles and fog, JSON actors) and the peer rebuilds from it.
-- **Human tanks.** `engine.humanInputs` overrides AI steering per unit: buffered
-  fire and dash, world-space aim, archetype ballistics and a local sonar pulse.
-  Scores travel per faction in the HUD; the camera and HUD focus follow your
-  own tank.
+- **Human tanks.** Every human drives the assault hull with its own parts
+  workshop; the parts, not the lobby class, decide how it fights. Each side
+  shares one scrap purse. A knocked-out tank rolls out of its HQ again after
+  four seconds while that HQ stands. Scores travel per faction in the HUD;
+  the camera and HUD focus follow your own tank.
+- **The dock in a match.** The world never pauses: your tank holds still in
+  the HQ ring while you fit it. Each dock action rides in your input frames
+  with a sequence number until a host frame applies it, so a purchase lands
+  on the same tick on every peer and is never paid twice. Paint comes from
+  the lobby, and pause, the ally doctrine and checkpoints stay solo-only.
 - **Standalone.** Without a host there is no transport at all and the lobby
   stays hidden — the solo path is byte-for-byte the original game.
 
@@ -89,9 +96,8 @@ symmetric 48×32 arena — one faction each, no garrison, last HQ standing wins.
 | WASD / arrows | drive |
 | mouse / Space / J | aim & fire |
 | Shift / K / right click | dash |
-| E / F | sonar pulse (recon heals allies) |
-| 1-6 | buy upgrades |
-| B | HQ evolution & retrofit dock |
+| E / F | sonar pulse (recon and the repair module heal allies) |
+| B | HQ parts dock |
 | T | cycle allied AI tactic |
 | M / P / Esc / R | mute / pause / restart |
 
@@ -116,8 +122,9 @@ symmetric 48×32 arena — one faction each, no garrison, last HQ standing wins.
   string — including the engine's own floating texts and banners — comes from
   the PL/EN tables (`src/ui/i18n.ts`, `src/game/battleText.ts`).
 - **Stellarr.** The launch locale picks the language; `progress` stores a
-  district checkpoint (district, loadout, upgrades, evolution, records) so a
-  visit can continue where the last one ended.
+  district checkpoint (district, workshop, blueprints, scrap, records) so a
+  visit can continue where the last one ended; older checkpoints refund their
+  upgrades as scrap.
 - **Build.** `tools/build.mjs` strips TypeScript with Node itself, vendors
   Zorza through an import map and copies fonts/assets — no bundler, no
   runtime dependencies beyond the engine.

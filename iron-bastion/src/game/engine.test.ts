@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { computeTacticalSteering, evaluateFactionTactic, selectTacticalObjective } from './aiTactics.ts';
 import { createEmptyInput, GameEngine } from './engine.ts';
-import { computeFactionSpawnIntervalSec, computePlayerRespawnSec, EVOLUTION_SPECS } from './evolution.ts';
+import { computeFactionSpawnIntervalSec, computePlayerRespawnSec } from './evolution.ts';
+import { FRAME_SPECS, PART_SPECS } from './parts.ts';
 import { computeOffScreenEnemyIndicators } from './indicators.ts';
 import { DISTRICTS, tileCenter } from './maps.ts';
 import { computeEffectiveWeatherModifiers, createWeatherState, stepWeatherState, WEATHER_SPECS } from './weather.ts';
 import { CameraShakeController, RenderParticleSystem } from './vfx.ts';
-import { ALL_FACTIONS, DEFAULT_CUSTOMIZATION, ENEMY_FACTIONS, FogState, GRID_COLS, GRID_ROWS, TANK_CLASSES, TILE_SIZE, TileType, UPGRADE_COSTS, VIEW_HEIGHT, VIEW_WIDTH, WORLD_HEIGHT, WORLD_WIDTH } from './types.ts';
+import { ALL_FACTIONS, DEFAULT_CUSTOMIZATION, ENEMY_FACTIONS, FogState, GRID_COLS, GRID_ROWS, TANK_CLASSES, TILE_SIZE, TileType, VIEW_HEIGHT, VIEW_WIDTH, WORLD_HEIGHT, WORLD_WIDTH } from './types.ts';
 import type { UnitTank } from './types.ts';
 
 function makeMockUnit(overrides: Partial<UnitTank>): UnitTank {
@@ -161,81 +162,96 @@ test('off-screen enemy directional indicators clamp to viewport edges, skip on-s
   assert.ok(sep >= 20, `Clustered indicators must separate cleanly, got ${sep}px`);
 });
 
-test('tank customization kits apply real stats (Reactive +1 shield/+1 HP, Lightweight dash, Rail speed, Howitzer splash)', () => {
-  const reactiveEng = new GameEngine({ seed: 12 });
-  reactiveEng.startNewGame('standard', 0, 'assault', {
-    ...DEFAULT_CUSTOMIZATION,
-    paint: 'obsidian',
-    chassis: 'reactive',
-    barrel: 'rail',
-    emblem: 'chevron',
-  });
+test('mounted parts change the shell: rail speed, howitzer splash, twin barrels, tungsten steel', () => {
+  const engine = new GameEngine({ seed: 12 });
+  engine.startNewGame('standard', 0, 'assault', { ...DEFAULT_CUSTOMIZATION, paint: 'obsidian', emblem: 'chevron' });
+  engine.scrap = 2000;
 
-  assert.equal(reactiveEng.player.maxHp, TANK_CLASSES.assault.maxHp + 1);
-  assert.equal(reactiveEng.player.shieldHp, 1);
+  assert.equal(engine.dockCommand({ kind: 'mount', slot: 'gun', part: 'gun_60_rail' }).ok, true);
+  engine.step(1 / 60, { ...createEmptyInput(), fireJustPressed: true });
+  assert.ok(engine.projectiles.length >= 1);
+  const railSpeed = Math.hypot(engine.projectiles[0].vx, engine.projectiles[0].vy);
+  assert.ok(railSpeed > TANK_CLASSES.assault.projectileSpeed * 1.15, 'the rail gun speeds the shell up');
 
-  // Fire rail barrel and check shell speed boost (+22%)
-  reactiveEng.step(1 / 60, { ...createEmptyInput(), fireJustPressed: true });
-  assert.ok(reactiveEng.projectiles.length >= 1);
-  const railSpeed = Math.hypot(reactiveEng.projectiles[0].vx, reactiveEng.projectiles[0].vy);
-  assert.ok(railSpeed > TANK_CLASSES.assault.projectileSpeed * 1.15, 'Rail barrel should boost shell speed');
+  engine.projectiles = [];
+  engine.player.fireCooldown = 0;
+  assert.equal(engine.dockCommand({ kind: 'mount', slot: 'gun', part: 'gun_105' }).ok, true);
+  engine.step(1 / 60, { ...createEmptyInput(), fireJustPressed: true });
+  assert.ok(engine.projectiles[0].explosiveRadius >= 14, 'the howitzer adds splash');
 
-  // Lightweight chassis lowers dash cooldown, Howitzer adds HE splash radius
-  const lightHowitzer = new GameEngine({ seed: 12 });
-  lightHowitzer.startNewGame('standard', 0, 'assault', {
-    ...DEFAULT_CUSTOMIZATION,
-    chassis: 'lightweight',
-    barrel: 'howitzer',
-  });
-  assert.ok(lightHowitzer.player.dashMaxCooldown < TANK_CLASSES.assault.dashCooldown);
-  lightHowitzer.step(1 / 60, { ...createEmptyInput(), fireJustPressed: true });
-  assert.ok(lightHowitzer.projectiles[0].explosiveRadius >= 14, 'Howitzer barrel should add HE splash');
+  engine.projectiles = [];
+  engine.player.fireCooldown = 0;
+  engine.workshop = { ...engine.workshop, storage: [...engine.workshop.storage, 'gun_twin37'] };
+  assert.equal(engine.dockCommand({ kind: 'mount', slot: 'gun', part: 'gun_twin37' }).ok, true);
+  assert.equal(engine.dockCommand({ kind: 'mount', slot: 'ammo', part: 'ammo_tungsten' }).ok, true);
+  engine.step(1 / 60, { ...createEmptyInput(), fireJustPressed: true });
+  assert.equal(engine.projectiles.length, 2, 'twin 37 mm fires two rounds');
+  assert.equal(engine.projectiles[0].breaksSteel, true, 'tungsten crushes steel');
 });
 
-test('all 7 HQ components work including Shield Generator, Boost and Ammo Lv1-Lv3', () => {
+test('the dock buys from the catalog, swaps from storage for free and treats capacity as a hard limit', () => {
   const engine = new GameEngine({ seed: 19 });
   engine.startNewGame('standard', 0, 'assault');
-
   const startMaxHp = engine.player.maxHp;
-  const startDashCd = engine.player.dashMaxCooldown;
   const startSonarCd = engine.player.sonarMaxCooldown;
+  engine.scrap = 1000;
 
-  engine.scrap = 3000;
-  assert.equal(engine.buyUpgrade('cannon'), true);
-  assert.equal(engine.buyUpgrade('armor'), true);
-  assert.equal(engine.buyUpgrade('engine'), true);
-  assert.equal(engine.buyUpgrade('radar'), true);
-  assert.equal(engine.buyUpgrade('shieldGen'), true);
-  assert.equal(engine.buyUpgrade('ammo'), true);
-  assert.equal(engine.buyUpgrade('ammo'), true);
-  assert.equal(engine.buyUpgrade('ammo'), true);
-
+  // Steel plates: +2 armour for 110 scrap.
+  assert.equal(engine.dockCommand({ kind: 'mount', slot: 'armor', part: 'armor_plates' }).ok, true);
+  assert.equal(engine.scrap, 1000 - (PART_SPECS.armor_plates.price ?? 0));
   assert.equal(engine.player.maxHp, startMaxHp + 2);
-  assert.ok(engine.player.dashMaxCooldown < startDashCd);
+
+  // Radar: faster sonar, and the weather HUD reads it as radar level 1.
+  assert.equal(engine.dockCommand({ kind: 'mount', slot: 'elec', socket: 0, part: 'elec_radar' }).ok, true);
   assert.ok(engine.player.sonarMaxCooldown < startSonarCd);
-  assert.equal(engine.buyUpgrade('dash'), true);
-  assert.ok(engine.player.dashMaxCooldown < startDashCd * 0.9, 'boost component tightens the dash');
+
+  // The 90 mm with plates and radar weighs 10.5 t: the field frame carries 9 t.
+  engine.workshop = { ...engine.workshop, storage: [...engine.workshop.storage, 'gun_90'] };
+  const heavy = engine.dockCommand({ kind: 'mount', slot: 'gun', part: 'gun_90' });
+  assert.equal(heavy.ok, false);
+  assert.equal(heavy.reason, 'capacity');
+  assert.equal(engine.workshop.loadout.gun, 'gun_57');
+
+  // Back to factory armour, then the plates again from storage: no scrap moves.
+  const before = engine.scrap;
+  assert.equal(engine.dockCommand({ kind: 'mount', slot: 'armor', part: 'armor_factory' }).ok, true);
+  assert.deepEqual(engine.workshop.storage, ['gun_90', 'armor_plates']);
+  assert.equal(engine.player.maxHp, startMaxHp);
+  assert.equal(engine.dockCommand({ kind: 'mount', slot: 'armor', part: 'armor_plates' }).ok, true);
+  assert.equal(engine.scrap, before, 'swaps from storage are free');
+
+  // Swapping plates on a damaged tank moves armour, it never heals.
+  engine.player.hp = 2;
+  assert.equal(engine.dockCommand({ kind: 'mount', slot: 'armor', part: 'armor_factory' }).ok, true);
+  assert.equal(engine.player.hp, 1, 'losing plates takes their points, never below 1');
+  assert.equal(engine.dockCommand({ kind: 'mount', slot: 'armor', part: 'armor_plates' }).ok, true);
+  assert.equal(engine.player.hp, 3);
+  assert.equal(engine.dockCommand({ kind: 'mount', slot: 'armor', part: 'armor_factory' }).ok, true);
+  assert.equal(engine.player.hp, 1, 'the cycle ends where it started');
+  assert.equal(engine.dockCommand({ kind: 'mount', slot: 'armor', part: 'armor_plates' }).ok, true);
+
+  // Scrapping a stored part pays 40% of its price.
+  assert.equal(engine.dockCommand({ kind: 'dismantle', part: 'gun_90' }).ok, true);
+  assert.equal(engine.scrap, before + 50, 'a wreck-only part scraps for 50');
+});
+
+test('the shield generator rebuilds its point after a quiet spell', () => {
+  const engine = new GameEngine({ seed: 23 });
+  engine.startNewGame('standard', 0, 'assault');
+  engine.scrap = 500;
+  engine.units = [];
+  engine.turrets = [];
+  assert.equal(engine.dockCommand({ kind: 'mount', slot: 'elec', socket: 0, part: 'elec_shield' }).ok, true);
   assert.equal(engine.player.maxAutoShield, 1);
-  assert.equal(engine.player.shieldHp, 1);
-  assert.equal(engine.upgrades.ammo, 3);
+  assert.equal(engine.player.shieldHp, 0, 'a fresh generator starts empty');
+  for (let i = 0; i < 60 * 7; i++) engine.step(1 / 60, createEmptyInput());
+  assert.equal(engine.player.shieldHp, 1, 'the shield point charges');
 
-  // Ammo Lv3 gives steel-breaking piercing HE shells
-  engine.step(1 / 60, { ...createEmptyInput(), fireJustPressed: true });
-  const proj = engine.projectiles[0];
-  assert.equal(proj.breaksBrickFast, true);
-  assert.equal(proj.breaksSteel, true);
-  assert.equal(proj.piercing, true);
-  assert.ok(proj.explosiveRadius >= 18);
-
-  // Shield generator grants its shield on purchase; it never regens on a timer.
-  assert.equal(engine.player.shieldHp, 1, 'Shield Generator grants its shield on purchase');
+  // Cycling the generator through storage never refills it.
   engine.player.shieldHp = 0;
-  engine.player.lastDamageAge = 5;
-  for (let i = 0; i < 60 * 13; i++) {
-    engine.step(1 / 60, createEmptyInput());
-  }
-  assert.equal(engine.player.shieldHp, 0, 'shield never regens on a timer');
-  assert.ok(UPGRADE_COSTS.shieldGen[0] > 0 && UPGRADE_COSTS.ammo[0] > 0);
+  assert.equal(engine.dockCommand({ kind: 'mount', slot: 'elec', socket: 0, part: 'elec_radar' }).ok, true);
+  assert.equal(engine.dockCommand({ kind: 'mount', slot: 'elec', socket: 0, part: 'elec_shield' }).ok, true);
+  assert.equal(engine.player.shieldHp, 0);
 });
 
 test('each faction HQ opens as soon as all 3 of ITS OWN POIs are taken by any rival faction(s)', () => {
@@ -329,7 +345,7 @@ test('destroying all 3 enemy HQs wins final district and losing Blue HQ triggers
   assert.equal(engine.lastRunSnapshot?.reason, 'ally_hq');
 });
 
-test('dynamic weather transitions smoothly over mission time and Radar upgrades mitigate penalties', () => {
+test('dynamic weather transitions smoothly over mission time and the radar mitigates penalties', () => {
   let seed = 7;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
@@ -428,9 +444,9 @@ test('dense_fog and storm reduce Fog of War visible tiles and Sonar/Radar maxRad
   assert.equal(hudStorm.weather.visionPct, 72);
   assert.equal(hudStorm.weather.radarPct, 65);
 
-  // Buying Radar upgrade partially mitigates storm radar penalty
-  engine.scrap = 500;
-  assert.equal(engine.buyUpgrade('radar'), true);
+  // A mounted radar partially mitigates the storm radar penalty
+  const ws = engine.workshop;
+  engine.restoreWorkshop({ ...ws, loadout: { ...ws.loadout, elec: ['elec_radar'] } });
   const hudAfterRadar = engine.getHudSnapshot();
   assert.ok(hudAfterRadar.weather.radarPct > hudStorm.weather.radarPct);
 });
@@ -561,55 +577,61 @@ test('GameEngine emits VFX events for armor sparks, large-unit explosions, and a
   );
 });
 
-test('in-base Tank Evolution (Tier 1 -> Tier 2 -> Tier 3) and live retrofit require Blue HQ dock and apply real stats', () => {
+test('frames come from enemy HQ blueprints and the dock works only at the Blue HQ', () => {
   const engine = new GameEngine({ seed: 88 });
   engine.startNewGame('standard', 0, 'assault');
   engine.scrap = 1000;
 
   assert.equal(engine.isPlayerInBaseZone(), true, 'Player spawns inside Blue HQ dock');
-  assert.equal(engine.player.evolutionId, 'mk1_base');
-  assert.equal(engine.player.evolutionTier, 1);
+  assert.equal(engine.player.frame, 'field');
 
-  // Move player far away from Blue HQ -> evolution & retrofit MUST be rejected
+  // Away from the HQ every dock action is refused.
   engine.player.x = tileCenter(36, 27).x;
   engine.player.y = tileCenter(36, 27).y;
   assert.equal(engine.isPlayerInBaseZone(), false);
-  assert.equal(engine.evolvePlayer('t2_stryker'), false);
-  assert.equal(
-    engine.modifyTankInBase({ ...engine.customization, chassis: 'reactive' }),
-    false,
-  );
-
-  // Return to Blue HQ dock -> evolve to Tier 2 Stryker -> then Tier 3 Phantom-Rail
+  assert.equal(engine.dockCommand({ kind: 'mount', slot: 'armor', part: 'armor_plates' }).reason, 'away');
+  assert.equal(engine.modifyTankInBase({ ...engine.customization, paint: 'cobalt' }), false);
   engine.player.x = engine.bases.blue.x + 16;
   engine.player.y = engine.bases.blue.y;
   assert.equal(engine.isPlayerInBaseZone(), true);
 
+  // No blueprint yet: the Ram frame is locked.
+  assert.equal(engine.dockCommand({ kind: 'frame', frame: 'ram' }).reason, 'locked');
+
+  // The first enemy HQ destroyed in the district hands over its blueprint instead of scrap.
+  engine.bases.red.shielded = false;
+  const scrapBefore = engine.scrap;
+  engine.damageBase(engine.bases.red, 999, true);
+  assert.deepEqual(engine.blueprints.blue, ['red']);
+  assert.equal(engine.scrap, scrapBefore, 'a blueprint replaces the HQ scrap');
+
+  // The second HQ in the same district pays scrap, no second blueprint.
+  engine.bases.green.shielded = false;
+  engine.damageBase(engine.bases.green, 999, true);
+  assert.deepEqual(engine.blueprints.blue, ['red']);
+  assert.equal(engine.scrap, scrapBefore + 150);
+
+  // Build the Ram: 100 scrap, +2 armour; switching back and forth is free afterwards.
   const hpBefore = engine.player.maxHp;
-  assert.equal(engine.evolvePlayer('t2_stryker'), true);
-  assert.equal(engine.player.evolutionId, 't2_stryker');
-  assert.equal(engine.player.evolutionTier, 2);
-  assert.equal(engine.player.maxHp, hpBefore + EVOLUTION_SPECS.t2_stryker.bonusMaxHp);
+  const built = engine.dockCommand({ kind: 'frame', frame: 'ram' });
+  assert.equal(built.ok, true);
+  assert.equal(built.event, 'built');
+  assert.equal(engine.player.frame, 'ram');
+  assert.equal(engine.player.maxHp, hpBefore + FRAME_SPECS.ram.hpBonus);
+  const afterBuild = engine.scrap;
+  assert.equal(engine.dockCommand({ kind: 'frame', frame: 'field' }).event, 'switched');
+  assert.equal(engine.dockCommand({ kind: 'frame', frame: 'ram' }).event, 'switched');
+  assert.equal(engine.scrap, afterBuild);
 
-  // Cannot skip directly to an invalid branch (t3_colossus does not branch from t2_stryker)
-  assert.equal(engine.evolvePlayer('t3_colossus'), false);
+  // Two MK II blueprints fuse into an MK III frame; the Fortress repairs on sonar.
+  engine.blueprints.blue = ['red', 'green'];
+  assert.equal(engine.dockCommand({ kind: 'frame', frame: 'fortress' }).ok, true);
+  assert.equal(engine.getHudSnapshot().frameTier, 3);
+  assert.equal(engine.getHudSnapshot().repairAura, true);
 
-  // Valid branch t2_stryker -> t3_phantom succeeds and grants piercing twin railgun
-  assert.equal(engine.evolvePlayer('t3_phantom'), true);
-  assert.equal(engine.player.evolutionId, 't3_phantom');
-  assert.equal(engine.player.evolutionTier, 3);
-
-  // Live modification in base swaps barrel & paint
-  assert.equal(
-    engine.modifyTankInBase({
-      ...engine.customization,
-      paint: 'cobalt',
-      barrel: 'rail',
-    }),
-    true,
-  );
+  // Paint stays free in the dock.
+  assert.equal(engine.modifyTankInBase({ ...engine.customization, paint: 'cobalt' }), true);
   assert.equal(engine.customization.paint, 'cobalt');
-  assert.equal(engine.customization.barrel, 'rail');
 });
 
 test('escalating respawn timers grow with deaths/losses and mission time for both player and AI factions', () => {

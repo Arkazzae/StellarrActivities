@@ -20,6 +20,32 @@ export const FRAME_DT = 1 / TICK_HZ;
 /** Frames the host can resend: two seconds of catch-up at 30 Hz. */
 const RING = 60;
 
+/** The newest frame's controls with the taps of both frames. */
+export function mergeTaps(older: FrameInput, newer: FrameInput): FrameInput {
+  const a = older.input;
+  const b = newer.input;
+  return {
+    unitId: newer.unitId,
+    input: {
+      ...b,
+      fireJustPressed: a.fireJustPressed || b.fireJustPressed,
+      dashJustPressed: a.dashJustPressed || b.dashJustPressed,
+      sonarJustPressed: a.sonarJustPressed || b.sonarJustPressed,
+      // The client resends its open order in every input: the newest is the truth.
+      dock: b.dock,
+    },
+  };
+}
+
+function withoutEdges(frame: FrameInput): FrameInput {
+  const i = frame.input;
+  if (!i.fireJustPressed && !i.dashJustPressed && !i.sonarJustPressed) return frame;
+  return {
+    unitId: frame.unitId,
+    input: { ...i, fireJustPressed: false, dashJustPressed: false, sonarJustPressed: false },
+  };
+}
+
 export interface MatchNetCallbacks {
   /** This client's control frame for the current tick. */
   ownFrame(): FrameInput | null;
@@ -145,6 +171,12 @@ export class MatchNet {
         this.ring.push(lockstep);
         if (this.ring.length > RING) this.ring.shift();
         this.transport.send({ kind: "frame", frame: lockstep });
+        // A peer's taps ride in one frame only; held keys and the dock order stay.
+        for (const [peerId, frame] of this.peerFrames) {
+          this.peerFrames.set(peerId, withoutEdges(frame));
+        }
+        // The host runs the very frame it sent, so its world and the peers' stay one.
+        this.callbacks.onFrame(lockstep);
       } else {
         const own = this.callbacks.ownFrame();
         if (own) {
@@ -196,7 +228,10 @@ export class MatchNet {
       }
       case "input": {
         if (!this.isHost) break;
-        this.peerFrames.set(event.peerId, event.frame);
+        // Several inputs can land between two host ticks: keep the newest
+        // controls but every tap, so a shot or dash is neither lost nor repeated.
+        const prev = this.peerFrames.get(event.peerId);
+        this.peerFrames.set(event.peerId, prev ? mergeTaps(prev, event.frame) : event.frame);
         break;
       }
       case "frame": {
@@ -242,6 +277,16 @@ export class MatchNet {
       if (peerId < lowest) lowest = peerId;
     }
     this.isHost = lowest === this.transport.peerId;
+  }
+
+  /** Leaves the running match: frames stop, and the next start builds afresh. */
+  end(): void {
+    this.started = false;
+    this.tick = 0;
+    this.expectedTick = 0;
+    this.accumulator = 0;
+    this.ring.length = 0;
+    this.peerFrames.clear();
   }
 
   close(): void {

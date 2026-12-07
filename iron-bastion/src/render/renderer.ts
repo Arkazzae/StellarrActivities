@@ -131,6 +131,8 @@ export class ArenaRenderer {
     // 2. Damaged allies and enemies rise with battle smoke.
     for (const u of engine.units) {
       if (u.hp >= u.maxHp && u.aiState !== "ko") continue;
+      // A crew waiting for its new hull has no wreck left to smoke.
+      if (u.aiState === "ko" && u.koTimer <= 0) continue;
       if (u.faction !== "blue" && !engine.isPointVisible(u.x, u.y)) continue;
       const ratio = u.aiState === "ko" ? 1.0 : 1 - u.hp / Math.max(1, u.maxHp);
       const emitChance = u.aiState === "ko" ? 0.9 : 0.28 + ratio * 0.6;

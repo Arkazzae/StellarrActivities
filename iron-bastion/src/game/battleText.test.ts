@@ -1,9 +1,10 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 
-import { BATTLE_TEXTS, DISTRICT_NAMES, type BattleLocale } from "./battleText.ts";
+import { BATTLE_TEXTS, DISTRICT_NAMES, FRAME_NAMES, PART_NAMES, type BattleLocale } from "./battleText.ts";
 import { DISTRICTS } from "./maps.ts";
-import { UPGRADE_KEYS, type TankClassId } from "./types.ts";
+import { FRAME_LIST, PART_LIST } from "./parts.ts";
+import type { TankClassId } from "./types.ts";
 
 const CLASSES: TankClassId[] = ["recon", "assault", "heavy", "engineer"];
 
@@ -17,17 +18,28 @@ test("district name tables line up with the map districts", () => {
   assert.notDeepEqual(DISTRICT_NAMES.pl, DISTRICT_NAMES.en);
 });
 
-test("every locale renders every upgrade level without holes", () => {
+test("every locale names every part and frame, and the dock texts use them", () => {
   for (const locale of Object.keys(BATTLE_TEXTS) as BattleLocale[]) {
     const texts = BATTLE_TEXTS[locale];
-    for (const key of UPGRADE_KEYS) {
-      for (let level = 1; level <= 3; level++) {
-        const text = texts.upgradeText(key, level);
-        assert.ok(text && text.length > 3, `${locale} upgradeText(${key}, ${level})`);
+    for (const part of PART_LIST) {
+      assert.ok(PART_NAMES[locale][part]?.length > 1, `${locale} part ${part}`);
+      for (const text of [texts.partBought(part), texts.partMounted(part), texts.partStored(part), texts.partFound(part)]) {
+        assert.ok(text.includes(PART_NAMES[locale][part].toUpperCase()), text);
         assert.ok(!/\$\{|undefined|null/.test(text));
       }
     }
+    for (const frame of FRAME_LIST) {
+      assert.ok(FRAME_NAMES[locale][frame]?.length > 1, `${locale} frame ${frame}`);
+      assert.ok(texts.frameBuiltBanner(frame).includes(FRAME_NAMES[locale][frame].toUpperCase()));
+      assert.ok(texts.blueprintBanner(frame).length > 5);
+      assert.ok(texts.hqBlueprint(frame).length > 5);
+      assert.ok(texts.frameSwitched(frame).length > 5);
+    }
+    assert.ok(texts.partScrapped(48).includes("48"));
+    assert.ok(texts.partFoundScrapped(50).includes("50"));
   }
+  assert.equal(new Set(Object.values(FRAME_NAMES.en)).size, FRAME_LIST.length);
+  assert.equal(new Set(Object.values(FRAME_NAMES.pl)).size, FRAME_LIST.length);
 });
 
 test("banners and class swaps stay populated in both locales", () => {
@@ -44,7 +56,6 @@ test("banners and class swaps stay populated in both locales", () => {
     assert.ok(texts.shieldDownBanner("blue").length > 5);
     assert.ok(texts.shieldDownBanner("red").length > 5);
     assert.ok(texts.shieldRestoredBanner("violet").length > 5);
-    assert.ok(texts.evolveBanner("t2_siege").length > 5);
     assert.ok(texts.respawnText(3.25).includes("3.3") || texts.respawnText(3.25).includes("3,3"));
   }
 });

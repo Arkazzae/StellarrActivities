@@ -10,18 +10,22 @@ import type { ActivityState } from "@stellarr/sdk";
 import type { GameEngine } from "../game/engine.ts";
 import type {
   BaseTurret,
+  BurningTile,
   ExplosiveBarrel,
   Faction,
   FactionBase,
   MortarStrike,
+  PartDrop,
   PoiPoint,
+  Projectile,
   PowerUpPickup,
   TileType,
   UnitTank,
 } from "../game/types.ts";
 import type { WeatherState } from "../game/weather.ts";
 
-const SNAPSHOT_VERSION = 1;
+/** 2: purses, blueprints, crews, part drops, fires, shells and the entity cursor. */
+const SNAPSHOT_VERSION = 2;
 
 /** [start, length, code] runs over a value grid, row-major. */
 function runEncode(grid: ArrayLike<number>, values: number[]): number[] {
@@ -44,12 +48,19 @@ function runEncode(grid: ArrayLike<number>, values: number[]): number[] {
 export interface MatchSnapshotRecord {
   v: number;
   mode: string;
+  phase: string;
+  difficulty: string;
+  sectorElapsedSec: number;
+  killsInSector: number;
+  turretsDestroyedInSector: number;
+  exploredTilesCount: number;
+  weatherLocked: boolean;
   sectorIndex: number;
   simTime: number;
   rng: number;
   gridCols: number;
   gridRows: number;
-  tiles: Array<{ type: number; hp: number }>;
+  tiles: Array<{ type: number; hp: number; maxHp: number }>;
   fog: number[];
   fogOpacityBuckets: number[];
   units: UnitTank[];
@@ -62,6 +73,20 @@ export interface MatchSnapshotRecord {
   weather: WeatherState;
   scores: Record<Faction, number>;
   player: Record<string, number | string | boolean>;
+  scrap: number;
+  rivalScrap: Record<Faction, number>;
+  blueprints: Record<Faction, Faction[]>;
+  trophies: Record<Faction, number>;
+  partDrops: PartDrop[];
+  burningTiles: BurningTile[];
+  projectiles: Projectile[];
+  entityCursor: number;
+  hitstopTimer: number;
+}
+
+/** Deep copy through JSON: crews carry their workshop, and the record must not alias the engine. */
+function clone<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
 }
 
 const TILE_VALUES = [0, 1, 2, 3, 4, 5, 6];
@@ -70,6 +95,7 @@ export function serializeSnapshot(engine: GameEngine): MatchSnapshotRecord {
   const tiles = engine.tiles.map((cell) => ({
     type: TILE_VALUES[cell.type] ?? 0,
     hp: cell.hp,
+    maxHp: cell.maxHp,
   }));
   const player = {} as Record<string, number | string | boolean>;
   const p = engine.player as unknown as Record<string, number | string | boolean>;
@@ -82,6 +108,13 @@ export function serializeSnapshot(engine: GameEngine): MatchSnapshotRecord {
   return {
     v: SNAPSHOT_VERSION,
     mode: engine.mode,
+    phase: engine.phase,
+    difficulty: engine.difficulty,
+    sectorElapsedSec: engine.sectorElapsedSec,
+    killsInSector: engine.killsInSector,
+    turretsDestroyedInSector: engine.turretsDestroyedInSector,
+    exploredTilesCount: engine.exploredTilesCount,
+    weatherLocked: engine.weatherLocked,
     sectorIndex: engine.sectorIndex,
     simTime: engine.simTime,
     rng: engine.rngCursor(),
@@ -93,7 +126,7 @@ export function serializeSnapshot(engine: GameEngine): MatchSnapshotRecord {
       Uint8Array.from(engine.fogOpacity, (v) => Math.max(0, Math.min(31, Math.round(v * 32)))),
       Array.from({ length: 32 }, (_, i) => i),
     ),
-    units: engine.units.map((u) => ({ ...u })),
+    units: clone(engine.units),
     mortars: engine.mortars.map((m) => ({ ...m })),
     pickups: engine.pickups.map((item) => ({ ...item })),
     barrels: engine.barrels.map((b) => ({ ...b })),
@@ -103,12 +136,28 @@ export function serializeSnapshot(engine: GameEngine): MatchSnapshotRecord {
     weather: { ...engine.weather },
     scores: { ...engine.factionScores },
     player,
+    scrap: engine.scrap,
+    rivalScrap: { ...engine.rivalScrap },
+    blueprints: clone(engine.blueprints),
+    trophies: engine.trophyCounts(),
+    partDrops: engine.partDrops.map((d) => ({ ...d })),
+    burningTiles: engine.burningTiles.map((b) => ({ ...b })),
+    projectiles: engine.projectiles.map((proj) => ({ ...proj })),
+    entityCursor: engine.entityCursor(),
+    hitstopTimer: engine.hitstopTimer,
   };
 }
 
 export function applySnapshotRecord(engine: GameEngine, record: MatchSnapshotRecord): void {
   if (record.v !== SNAPSHOT_VERSION) return;
   engine.mode = record.mode as GameEngine["mode"];
+  engine.phase = record.phase as GameEngine["phase"];
+  engine.difficulty = record.difficulty as GameEngine["difficulty"];
+  engine.sectorElapsedSec = record.sectorElapsedSec;
+  engine.killsInSector = record.killsInSector;
+  engine.turretsDestroyedInSector = record.turretsDestroyedInSector;
+  engine.exploredTilesCount = record.exploredTilesCount;
+  engine.weatherLocked = record.weatherLocked;
   engine.sectorIndex = record.sectorIndex;
   engine.simTime = record.simTime;
   engine.restoreRng(record.rng);
@@ -117,7 +166,7 @@ export function applySnapshotRecord(engine: GameEngine, record: MatchSnapshotRec
   engine.tiles = record.tiles.map((cell) => ({
     type: (TILE_VALUES[cell.type] ?? 0) as TileType,
     hp: cell.hp,
-    maxHp: cell.type === 1 || cell.type === 2 ? Math.max(1, cell.hp) : 0,
+    maxHp: cell.maxHp,
   }));
   const fogLen = record.gridCols * record.gridRows;
   engine.fogGrid = Uint8Array.from(decodeFogRuns(record.fog, fogLen));
@@ -134,6 +183,15 @@ export function applySnapshotRecord(engine: GameEngine, record: MatchSnapshotRec
   engine.pois = record.pois;
   engine.weather = record.weather;
   engine.factionScores = record.scores;
+  engine.scrap = record.scrap;
+  engine.rivalScrap = record.rivalScrap;
+  engine.blueprints = record.blueprints;
+  engine.restoreTrophyCounts(record.trophies);
+  engine.partDrops = record.partDrops;
+  engine.burningTiles = record.burningTiles;
+  engine.projectiles = record.projectiles;
+  engine.restoreEntityCursor(record.entityCursor);
+  engine.hitstopTimer = record.hitstopTimer;
   const p = engine.player as unknown as Record<string, number | string | boolean>;
   for (const [key, value] of Object.entries(record.player)) {
     p[key] = value;

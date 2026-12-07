@@ -15,7 +15,8 @@ import {
   type HudSnapshot,
   type PowerUpType,
 } from "../game/types.ts";
-import { EVOLUTION_SPECS } from "../game/evolution.ts";
+import { FRAME_NAMES } from "../game/battleText.ts";
+import { FRAME_SPECS } from "../game/parts.ts";
 import { el, formatNumber, svg } from "./dom.ts";
 import {
   armorPipSvg,
@@ -113,7 +114,8 @@ export class Hud {
     const signature = [
       snapshot.phase,
       snapshot.tankClass,
-      snapshot.evolutionId,
+      snapshot.frame,
+      snapshot.repairAura ? 1 : 0,
       snapshot.inBaseZone ? 1 : 0,
       Math.ceil(snapshot.playerRespawnTimer * 5),
       snapshot.allyTacticOverride ?? "auto",
@@ -159,7 +161,7 @@ export class Hud {
 
   private renderTop(snapshot: HudSnapshot, muted: boolean): void {
     const t = T();
-    const evoSpec = EVOLUTION_SPECS[snapshot.evolutionId];
+    const frameSpec = FRAME_SPECS[snapshot.frame];
     this.topBar.replaceChildren();
     this.topBar.setAttribute("aria-label", t.hud.interfaceLabel);
 
@@ -186,9 +188,9 @@ export class Hud {
           {
             class: "ib-evo-codename",
             dataset: { testid: "hud-evolution" },
-            style: { color: evoSpec.accentHex },
+            style: { color: frameSpec.accentHex },
           },
-          evoSpec.codename,
+          FRAME_NAMES[getLang()][snapshot.frame].toUpperCase(),
         ),
         el(
           "span",
@@ -423,7 +425,6 @@ export class Hud {
   private renderBottom(snapshot: HudSnapshot, hangarOpen: boolean): void {
     const t = T();
     const clsSpec = TANK_CLASSES[snapshot.tankClass];
-    const evoSpec = EVOLUTION_SPECS[snapshot.evolutionId];
     const allyTacticMeta = t.tactics[snapshot.bases.blue.tactic];
     this.bottomBar.replaceChildren();
 
@@ -527,7 +528,7 @@ export class Hud {
         el(
           "span",
           { class: "ib-meter-key" },
-          clsSpec.repairAura || evoSpec.repairAura ? t.hud.sonarHeal : t.hud.sonarRadar,
+          clsSpec.repairAura || snapshot.repairAura ? t.hud.sonarHeal : t.hud.sonarRadar,
         ),
         el("div", { class: "ib-meter-track" }, this.sonarBar),
         this.sonarLabel,

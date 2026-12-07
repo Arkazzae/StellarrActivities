@@ -6,7 +6,8 @@
  * over the GPU world at the same pixel scale.
  */
 
-import { BASE_DOCK_RADIUS_TILES, EVOLUTION_SPECS } from "../game/evolution.ts";
+import { BASE_DOCK_RADIUS_TILES } from "../game/evolution.ts";
+import { FRAME_SPECS } from "../game/parts.ts";
 import type { GameEngine } from "../game/engine.ts";
 import { computeOffScreenEnemyIndicators } from "../game/indicators.ts";
 import {
@@ -321,21 +322,21 @@ export class OverlayRenderer {
       return;
     }
 
-    // Evolution tier aura.
-    if (p.evolutionTier >= 2) {
-      const evo = EVOLUTION_SPECS[p.evolutionId];
+    // Frame tier aura in the frame's accent.
+    const frame = FRAME_SPECS[p.frame];
+    if (frame.tier >= 2) {
       ctx.save();
       ctx.beginPath();
       ctx.arc(
         Math.round(p.x),
         Math.round(p.y),
-        p.radius + (p.evolutionTier === 3 ? 4.8 : 4.0),
+        p.radius + (frame.tier === 3 ? 4.8 : 4.0),
         0,
         Math.PI * 2,
       );
-      ctx.strokeStyle = evo.accentHex;
-      ctx.globalAlpha = p.evolutionTier === 3 ? 0.55 : 0.35;
-      ctx.lineWidth = p.evolutionTier === 3 ? 1.4 : 1;
+      ctx.strokeStyle = frame.accentHex;
+      ctx.globalAlpha = frame.tier === 3 ? 0.55 : 0.35;
+      ctx.lineWidth = frame.tier === 3 ? 1.4 : 1;
       ctx.stroke();
       ctx.restore();
     }

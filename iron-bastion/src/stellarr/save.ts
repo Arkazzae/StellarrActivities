@@ -3,25 +3,23 @@
  *
  * The run itself lives in engine state with no mid-sector snapshot, so the
  * host stores what a visit must be able to rebuild: the district the player
- * reached, the loadout they picked, and the permanent progress — upgrades,
- * evolution, scrap, score and the records — that carries into it. The blob
- * is plain JSON a few hundred bytes wide, well inside the host's frame.
+ * reached, the class and paint they picked, and the permanent progress that
+ * carries into it: the parts workshop (mounted loadout, storage, built
+ * frames), the frame blueprints, scrap, score and the records. The blob is
+ * plain JSON well inside the host's frame.
+ *
+ * Version 1 checkpoints came from the old levelled upgrades and evolutions.
+ * They load as a factory tank with the scrap those purchases cost refunded,
+ * so nothing a player paid for is lost.
  */
 
 import type { ActivityState, JsonValue } from "@stellarr/sdk";
 
 import type { GameEngine } from "../game/engine.ts";
-import { EVOLUTION_SPECS } from "../game/evolution.ts";
-import type {
-  Difficulty,
-  EvolutionId,
-  TankClassId,
-  TankCustomization,
-  UpgradeKey,
-  UpgradeLevels,
-} from "../game/types.ts";
+import { cloneWorkshop, defaultWorkshop, sanitizeWorkshop, type Workshop } from "../game/parts.ts";
+import type { Difficulty, Faction, TankClassId, TankCustomization } from "../game/types.ts";
 
-const SAVE_VERSION = 1;
+const SAVE_VERSION = 2;
 
 export interface Checkpoint {
   v: number;
@@ -29,31 +27,52 @@ export interface Checkpoint {
   score: number;
   bestScore: number;
   scrap: number;
-  upgrades: UpgradeLevels;
-  evolution: EvolutionId;
-  evolutionTier: number;
+  workshop: Workshop;
+  /** Factions whose frame blueprints the Alliance holds. */
+  blueprints: Faction[];
   tankClass: TankClassId;
   customization: TankCustomization;
   difficulty: Difficulty;
 }
 
-const UPGRADE_KEY_LIST: UpgradeKey[] = ["cannon", "armor", "engine", "radar", "shieldGen", "ammo"];
+/** What the version 1 upgrade levels cost, per saved key, cumulative by level. */
+const LEGACY_UPGRADE_COSTS: number[][] = [
+  [120, 240, 400], // cannon
+  [110, 220, 360], // armor
+  [100, 200, 320], // engine
+  [100, 200, 320], // radar
+  [130, 250, 390], // shield generator
+  [140, 270, 420], // ammo
+];
+const LEGACY_TIER2_COST = 160;
+const LEGACY_TIER3_COST = 340;
+
+const BLUEPRINT_FACTIONS: Faction[] = ["red", "green", "violet"];
 
 export function serializeCheckpoint(engine: GameEngine): ActivityState {
+  const ws = engine.workshop;
   return {
     v: SAVE_VERSION,
     sector: engine.sectorIndex,
     score: Math.round(engine.score),
     bestScore: Math.round(engine.bestScore),
     scrap: Math.round(engine.scrap),
-    upgrades: UPGRADE_KEY_LIST.map((key) => engine.upgrades[key]),
-    evolution: engine.player.evolutionId,
-    evolutionTier: engine.player.evolutionTier,
+    workshop: {
+      loadout: {
+        frame: ws.loadout.frame,
+        gun: ws.loadout.gun,
+        ammo: ws.loadout.ammo,
+        armor: ws.loadout.armor,
+        drive: ws.loadout.drive,
+        elec: [...ws.loadout.elec],
+      },
+      storage: [...ws.storage],
+      builtFrames: [...ws.builtFrames],
+    },
+    blueprints: [...engine.blueprints.blue],
     tankClass: engine.selectedClass,
     customization: {
       paint: engine.customization.paint,
-      chassis: engine.customization.chassis,
-      barrel: engine.customization.barrel,
       emblem: engine.customization.emblem,
     },
     difficulty: engine.difficulty,
@@ -61,37 +80,54 @@ export function serializeCheckpoint(engine: GameEngine): ActivityState {
 }
 
 export function parseCheckpoint(data: ActivityState | null): Checkpoint | null {
-  if (!data || data.v !== SAVE_VERSION) return null;
-  const upgradesRaw = data.upgrades;
-  if (!Array.isArray(upgradesRaw) || upgradesRaw.length !== UPGRADE_KEY_LIST.length) return null;
-  const upgrades = {} as UpgradeLevels;
-  UPGRADE_KEY_LIST.forEach((key, index) => {
-    const value = upgradesRaw[index];
-    upgrades[key] = typeof value === "number" && value >= 0 ? Math.floor(value) : 0;
-  });
+  if (!data || (data.v !== SAVE_VERSION && data.v !== 1)) return null;
   const custRaw = data.customization;
   if (typeof custRaw !== "object" || custRaw === null || Array.isArray(custRaw)) return null;
   const customization = custRaw as Record<string, JsonValue>;
-  const checkpoint: Checkpoint = {
+
+  let scrap = numberOr(data.scrap, 80);
+  let workshop: Workshop;
+  let blueprints: Faction[];
+  if (data.v === 1) {
+    scrap += legacyRefund(data);
+    workshop = defaultWorkshop();
+    blueprints = [];
+  } else {
+    workshop = sanitizeWorkshop(data.workshop);
+    const raw = Array.isArray(data.blueprints) ? data.blueprints : [];
+    blueprints = BLUEPRINT_FACTIONS.filter((f) => raw.includes(f));
+  }
+
+  return {
     v: SAVE_VERSION,
     sector: numberOr(data.sector, 0),
     score: numberOr(data.score, 0),
     bestScore: numberOr(data.bestScore, 0),
-    scrap: numberOr(data.scrap, 80),
-    upgrades,
-    evolution: stringOr(data.evolution, "mk1_base") as EvolutionId,
-    evolutionTier: numberOr(data.evolutionTier, 1),
+    scrap,
+    workshop,
+    blueprints,
     tankClass: stringOr(data.tankClass, "assault") as TankClassId,
     customization: {
       paint: stringOr(customization.paint, "desert") as TankCustomization["paint"],
-      chassis: stringOr(customization.chassis, "standard") as TankCustomization["chassis"],
-      barrel: stringOr(customization.barrel, "standard") as TankCustomization["barrel"],
       emblem: stringOr(customization.emblem, "star") as TankCustomization["emblem"],
     },
     difficulty: stringOr(data.difficulty, "standard") as Difficulty,
   };
-  if (!(checkpoint.evolution in EVOLUTION_SPECS)) checkpoint.evolution = "mk1_base";
-  return checkpoint;
+}
+
+/** Scrap a version 1 run spent on upgrade levels and evolutions. */
+function legacyRefund(data: ActivityState): number {
+  let refund = 0;
+  const levels = Array.isArray(data.upgrades) ? data.upgrades : [];
+  LEGACY_UPGRADE_COSTS.forEach((costs, index) => {
+    const raw = levels[index];
+    const level = typeof raw === "number" && raw > 0 ? Math.min(3, Math.floor(raw)) : 0;
+    for (let i = 0; i < level; i++) refund += costs[i];
+  });
+  const tier = numberOr(data.evolutionTier, 1);
+  if (tier >= 2) refund += LEGACY_TIER2_COST;
+  if (tier >= 3) refund += LEGACY_TIER3_COST;
+  return refund;
 }
 
 function numberOr(value: JsonValue | undefined, fallback: number): number {
@@ -103,32 +139,13 @@ function stringOr(value: JsonValue | undefined, fallback: string): string {
 }
 
 /**
- * Rebuild a saved run on top of a fresh `startNewGame`. The engine keeps no
- * state-restore API, so the checkpoint walks the public purchase paths:
- * scrap is granted, upgrades and evolutions are bought for real (derived
- * stats, shields and auras all apply), then the purse and score are put back.
+ * Rebuild a saved run on top of a fresh `startNewGame`: the workshop and
+ * blueprints go back in place, the tank is rebuilt from them, then the purse
+ * and score are restored.
  */
 export function applyCheckpoint(engine: GameEngine, checkpoint: Checkpoint): void {
-  engine.scrap = 100000;
-
-  for (const key of UPGRADE_KEY_LIST) {
-    const level = Math.min(3, checkpoint.upgrades[key]);
-    for (let i = 0; i < level; i++) engine.buyUpgrade(key);
-  }
-
-  if (checkpoint.evolution !== "mk1_base") {
-    const spec = EVOLUTION_SPECS[checkpoint.evolution];
-    if (spec.tier >= 2) {
-      for (const parentId of spec.parentIds) {
-        if (engine.player.evolutionId === parentId) break;
-        if (engine.evolvePlayer(parentId)) break;
-      }
-    }
-    if (engine.player.evolutionId !== checkpoint.evolution) {
-      engine.evolvePlayer(checkpoint.evolution);
-    }
-  }
-
+  engine.blueprints = { ...engine.blueprints, blue: [...checkpoint.blueprints] };
+  engine.restoreWorkshop(cloneWorkshop(checkpoint.workshop));
   engine.scrap = checkpoint.scrap;
   engine.score = checkpoint.score;
   if (checkpoint.bestScore > engine.bestScore) engine.bestScore = checkpoint.bestScore;

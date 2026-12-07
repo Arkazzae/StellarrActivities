@@ -79,7 +79,7 @@ test("human input drives a tank: movement, aim, buffered fire and dash all land"
   const unit = engine.units.find((u) => u.id === id);
   assert.ok(unit);
   engine.focusedUnitId = id;
-  engine.humanInputs.set(id, emptyHuman({ left: true, aimActive: true, aimX: unit.x - 40, aimY: unit.y }));
+  engine.humanInputs.set(id, emptyHuman({ left: true, aimActive: true, aimX: unit.x - 400, aimY: unit.y }));
 
   const startX = unit.x;
   for (let i = 0; i < 30; i++) engine.step(DT, createEmptyInput());

@@ -12,16 +12,15 @@ import { BATTLE_TEXTS } from "./game/battleText.ts";
 import { SoundEngine } from "./game/audio.ts";
 import { createEmptyInput, GameEngine } from "./game/engine.ts";
 import { DISTRICTS } from "./game/maps.ts";
+import type { DockCommand } from "./game/parts.ts";
 import {
   ALL_FACTIONS,
   DEFAULT_CUSTOMIZATION,
-  TANK_BARREL_SPECS,
-  TANK_CHASSIS_SPECS,
   TANK_CLASSES,
   TANK_EMBLEM_SPECS,
   TANK_PAINT_SPECS,
   type Difficulty,
-  type EvolutionId,
+  type DockOrder,
   type Faction,
   type GamePhase,
   type HudSnapshot,
@@ -30,13 +29,13 @@ import {
   type RunSnapshot,
   type TankClassId,
   type TankCustomization,
-  type UpgradeKey,
+  type UnitTank,
   type WeatherType,
   VIEW_HEIGHT,
   VIEW_WIDTH,
 } from "./game/types.ts";
 import { ArenaRenderer } from "./render/renderer.ts";
-import { FRAME_DT, MatchNet } from "./net/match.ts";
+import { MatchNet } from "./net/match.ts";
 import { sessionTransport, type LobbyPlayer, type LockstepFrame, type MatchStart, type Transport } from "./net/transport.ts";
 import { packSnapshot, unpackSnapshot } from "./net/snapshot.ts";
 import type { ActivityState } from "@stellarr/sdk";
@@ -49,7 +48,7 @@ import {
   type Checkpoint,
 } from "./stellarr/save.ts";
 import { Hud } from "./ui/hud.ts";
-import { HangarModal } from "./ui/hangar.ts";
+import { HangarModal, type DockView } from "./ui/hangar.ts";
 import { InputController } from "./ui/input.ts";
 import { StatusModal } from "./ui/status.ts";
 import { MenuScreen, type MenuState } from "./ui/menu.ts";
@@ -66,12 +65,6 @@ function readStoredCustomization(): TankCustomization {
     const parsed = JSON.parse(raw) as Partial<TankCustomization>;
     return {
       paint: parsed.paint && parsed.paint in TANK_PAINT_SPECS ? parsed.paint : DEFAULT_CUSTOMIZATION.paint,
-      chassis:
-        parsed.chassis && parsed.chassis in TANK_CHASSIS_SPECS
-          ? parsed.chassis
-          : DEFAULT_CUSTOMIZATION.chassis,
-      barrel:
-        parsed.barrel && parsed.barrel in TANK_BARREL_SPECS ? parsed.barrel : DEFAULT_CUSTOMIZATION.barrel,
       emblem:
         parsed.emblem && parsed.emblem in TANK_EMBLEM_SPECS ? parsed.emblem : DEFAULT_CUSTOMIZATION.emblem,
     };
@@ -135,8 +128,14 @@ export class Game {
   private weatherSetting: WeatherType = "clear";
   private ownUnitId: number | null = null;
   private ownFaction: Faction | null = null;
-  private tickAccum = 0;
   private matchBuilt = false;
+  /** Dock orders waiting for the host frame that applies them; the head rides in every input. */
+  private dockQueue: DockOrder[] = [];
+  private dockSeq = 0;
+  /** Taps seen by the render loop since the last control frame took them. */
+  private pendingTaps = { fire: false, dash: false, sonar: false };
+  /** What the open dock last showed, so a busy world redraws it only on a real change. */
+  private dockSignature = "";
   private defeatShown = false;
   private lobbyRoster: LobbyPlayer[] = [];
   private lastPhase: GamePhase | null = null;
@@ -248,10 +247,8 @@ export class Game {
     });
     this.hangar = new HangarModal(this.hangarRoot, {
       onClose: () => this.handleCloseHangar(),
-      onEvolve: (id) => this.handleEvolveInBase(id),
+      onCommand: (cmd) => this.handleDockCommand(cmd),
       onModifyTank: (next) => this.handleModifyInBase(next),
-      onInstantRepair: () => this.handleInstantRepair(),
-      onBuyComponent: (key) => this.handleBuyUpgrade(key),
     });
     this.status = new StatusModal(this.statusRoot, {
       onResume: () => this.handleResume(),
@@ -331,15 +328,14 @@ export class Game {
       lastTime = now;
 
       if (this.matchNet && this.matchNet.started) {
-        if (!this.hangarOpen) {
-          this.tickAccum += Math.min(rawDt, 0.1);
-          while (this.tickAccum >= FRAME_DT) {
-            this.tickAccum -= FRAME_DT;
-            this.feedOwnInput();
-            this.matchNet.pump(FRAME_DT);
-            this.engine.step(FRAME_DT, createEmptyInput());
-          }
-        }
+        // The world never waits for the dock here: every peer, host included,
+        // steps only from the host's numbered frames.
+        const inp = this.input.state;
+        this.pendingTaps.fire ||= inp.fireJustPressed;
+        this.pendingTaps.dash ||= inp.dashJustPressed;
+        this.pendingTaps.sonar ||= inp.sonarJustPressed;
+        this.matchNet.pump(rawDt);
+        this.watchNetDock();
       } else if (!this.hangarOpen) {
         this.engine.step(rawDt, this.input.state);
       }
@@ -368,7 +364,8 @@ export class Game {
         } else {
           this.syncStatus();
         }
-        if (phase === "sector_clear" || phase === "victory" || phase === "gameover") {
+        // A network match never writes over the solo checkpoint.
+        if ((phase === "sector_clear" || phase === "victory" || phase === "gameover") && !this.isNetMatch()) {
           void this.saveCheckpoint(phase);
         }
         this.hud.invalidate();
@@ -393,14 +390,14 @@ export class Game {
       if (phase === "playing" || phase === "paused") {
         hudAccum += Math.min(rawDt, 0.05);
         const snap = this.engine.getHudSnapshot();
+        this.mergeOwnSnapshot(snap);
         if (snap.bestScore > readStoredBestScore()) {
           writeStoredBestScore(snap.bestScore);
         }
-        const signature = `${snap.phase}|${snap.score}|${snap.scrap}|${snap.hp}|${snap.shieldHp}|${snap.bannerText ?? ""}|${Math.ceil(snap.playerRespawnTimer * 5)}|${getLang()}|${this.muted ? 1 : 0}|${this.hangarOpen ? 1 : 0}`;
+        const signature = `${snap.phase}|${snap.score}|${snap.scrap}|${snap.hp}|${snap.maxHp}|${snap.shieldHp}|${snap.frame}|${snap.bannerText ?? ""}|${Math.ceil(snap.playerRespawnTimer * 5)}|${getLang()}|${this.muted ? 1 : 0}|${this.hangarOpen ? 1 : 0}`;
         if (signature !== lastSignature && hudAccum >= 0.08) {
           lastSignature = signature;
           hudAccum = 0;
-          this.mergeOwnSnapshot(snap);
           this.hud.sync(snap, this.muted, this.hangarOpen);
         }
       }
@@ -432,6 +429,7 @@ export class Game {
   }
 
   private handleStartGame(): void {
+    this.leaveNetMatch();
     this.clearAllInputs();
     this.setHangarOpen(false);
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -445,6 +443,7 @@ export class Game {
   private handleContinue(): void {
     const cp = this.checkpoint;
     if (!cp) return;
+    this.leaveNetMatch();
     this.clearAllInputs();
     this.setHangarOpen(false);
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -467,6 +466,11 @@ export class Game {
   }
 
   private handleNextSector(): void {
+    // A district change in a match would run on this peer alone: leave instead.
+    if (this.isNetMatch()) {
+      this.handleReturnTitle();
+      return;
+    }
     this.clearAllInputs();
     this.setHangarOpen(false);
     this.engine.advanceNextSector();
@@ -475,6 +479,10 @@ export class Game {
   }
 
   private handleRestart(): void {
+    if (this.isNetMatch()) {
+      this.handleReturnTitle();
+      return;
+    }
     this.clearAllInputs();
     this.setHangarOpen(false);
     this.engine.startNewGame(
@@ -488,6 +496,7 @@ export class Game {
   }
 
   private handleReturnTitle(): void {
+    this.leaveNetMatch();
     this.clearAllInputs();
     this.setHangarOpen(false);
     this.engine.loadSector(0, false);
@@ -505,6 +514,8 @@ export class Game {
       this.focusCanvas();
       return;
     }
+    // A network match never pauses: one frozen peer would fall out of lockstep.
+    if (this.isNetMatch()) return;
     if (this.engine.phase === "playing" || this.engine.phase === "paused") {
       this.clearAllInputs();
       this.engine.togglePause();
@@ -520,11 +531,6 @@ export class Game {
     this.hud.invalidate();
   }
 
-  private handleBuyUpgrade(key: UpgradeKey): void {
-    if (this.engine.buyUpgrade(key)) this.hud.invalidate();
-    this.focusCanvas();
-  }
-
   private handleToggleHangar(): void {
     if (this.engine.phase !== "playing") return;
     if (this.hangarOpen) {
@@ -533,7 +539,10 @@ export class Game {
       this.focusCanvas();
       return;
     }
-    if (!this.engine.isPlayerInBaseZone() || this.engine.player.respawnTimer > 0) {
+    const docked = this.isNetMatch()
+      ? this.ownCrewDocked()
+      : this.engine.isPlayerInBaseZone() && this.engine.player.respawnTimer <= 0;
+    if (!docked) {
       this.engine.bannerText = T().hud.returnToBase;
       this.engine.bannerTimer = 1.8;
       return;
@@ -551,38 +560,143 @@ export class Game {
   private setHangarOpen(open: boolean): void {
     this.hangarOpen = open;
     if (open) {
-      this.hangar.show(this.engine.getHudSnapshot());
+      const view = this.dockView();
+      if (!view) {
+        this.hangarOpen = false;
+        return;
+      }
+      this.dockSignature = dockSignatureOf(view);
+      this.hangar.show(view);
     } else {
       this.hangar.hide();
     }
     this.hud.invalidate();
   }
 
-  private handleEvolveInBase(targetId: EvolutionId): void {
-    if (this.engine.evolvePlayer(targetId)) {
-      this.hangar.show(this.engine.getHudSnapshot());
-      this.hud.invalidate();
+  /**
+   * What the dock shows: in solo the player's tank and the Alliance purse; in
+   * a network match this client's own crew and its side's shared purse.
+   */
+  private dockView(): DockView | null {
+    const e = this.engine;
+    if (this.isNetMatch()) {
+      const u = this.ownUnit();
+      if (!u?.crew) return null;
+      return {
+        workshop: u.crew.workshop,
+        blueprints: e.blueprints[u.faction],
+        scrap: Math.round(e.scrapOf(u.faction)),
+        tankClass: "assault",
+        hp: u.hp,
+        maxHp: u.maxHp,
+        baseMaxHp: e.crewBaseMaxHp(),
+        customization: { ...DEFAULT_CUSTOMIZATION, paint: u.paint ?? DEFAULT_CUSTOMIZATION.paint },
+        inBaseZone: this.ownCrewDocked(),
+        canPaint: false,
+      };
     }
+    const p = e.player;
+    const cls = TANK_CLASSES[p.tankClass];
+    return {
+      workshop: e.workshop,
+      blueprints: e.blueprints.blue,
+      scrap: Math.round(e.scrap),
+      tankClass: p.tankClass,
+      hp: p.hp,
+      maxHp: p.maxHp,
+      baseMaxHp: e.difficulty === "veteran" ? cls.veteranMaxHp : cls.maxHp,
+      customization: e.customization,
+      inBaseZone: e.isPlayerInBaseZone() && p.respawnTimer <= 0,
+    };
+  }
+
+  private handleDockCommand(cmd: DockCommand): void {
+    if (this.isNetMatch()) {
+      // The order rides in this client's input until a host frame spends it;
+      // the shared purse and the workshop change on every peer on that frame.
+      const crew = this.ownUnit()?.crew;
+      if (!crew) return;
+      const key = JSON.stringify(cmd);
+      if (this.dockQueue.some((order) => JSON.stringify(order.cmd) === key)) return;
+      const last = this.dockQueue[this.dockQueue.length - 1]?.seq ?? 0;
+      this.dockSeq = Math.max(this.dockSeq, crew.dockSeq, last) + 1;
+      this.dockQueue.push({ seq: this.dockSeq, cmd });
+      return;
+    }
+    this.engine.dockCommand(cmd);
+    this.refreshDock();
+    this.hud.invalidate();
   }
 
   private handleModifyInBase(next: TankCustomization): void {
+    if (this.isNetMatch()) return;
     if (this.engine.modifyTankInBase(next)) {
       this.customization = next;
       writeStoredCustomization(next);
-      this.hangar.show(this.engine.getHudSnapshot());
+      this.refreshDock();
       this.hud.invalidate();
     }
   }
 
-  private handleInstantRepair(): void {
-    if (this.engine.instantBaseRepair()) {
-      this.hangar.show(this.engine.getHudSnapshot());
-      this.hud.invalidate();
+  /** Redraws the open dock when what it shows has changed. */
+  private refreshDock(): void {
+    if (!this.hangarOpen) return;
+    const view = this.dockView();
+    if (!view) return;
+    const signature = dockSignatureOf(view);
+    if (signature === this.dockSignature) return;
+    this.dockSignature = signature;
+    this.hangar.update(view);
+  }
+
+  /**
+   * Network dock upkeep after each render frame: drop orders the host has
+   * spent, close the dock when the own tank is knocked out, and redraw it
+   * when parts, purse or hull changed under it.
+   */
+  private watchNetDock(): void {
+    const u = this.ownUnit();
+    const spent = u?.crew?.dockSeq ?? Number.POSITIVE_INFINITY;
+    while (this.dockQueue.length > 0 && this.dockQueue[0].seq <= spent) this.dockQueue.shift();
+    if (!this.hangarOpen) return;
+    if (!u || u.aiState === "ko") {
+      this.setHangarOpen(false);
+      return;
     }
+    this.refreshDock();
+  }
+
+  /** Drops this client out of a network match so the next game, solo or not, starts clean. */
+  private leaveNetMatch(): void {
+    if (!this.matchNet?.started && !this.matchBuilt) return;
+    this.matchNet?.end();
+    this.matchBuilt = false;
+    this.ownUnitId = null;
+    this.engine.focusedUnitId = null;
+    this.engine.humanInputs.clear();
+    this.dockQueue = [];
+    this.pendingTaps = { fire: false, dash: false, sonar: false };
+    this.defeatShown = false;
+  }
+
+  private isNetMatch(): boolean {
+    return !!this.matchNet?.started && this.ownUnitId !== null;
+  }
+
+  private ownUnit(): UnitTank | undefined {
+    if (this.ownUnitId === null) return undefined;
+    return this.engine.units.find((x) => x.id === this.ownUnitId);
+  }
+
+  private ownCrewDocked(): boolean {
+    const u = this.ownUnit();
+    return !!u && u.aiState !== "ko" && this.engine.isUnitInOwnBase(u);
   }
 
   private handleCycleAllyTactic(): void {
     if (this.engine.phase !== "playing") return;
+    // The ally doctrine steers the shared AI; one peer changing it alone would desync.
+    if (this.isNetMatch()) return;
     this.engine.cycleAllyTactic();
     this.hud.invalidate();
     this.focusCanvas();
@@ -702,20 +816,19 @@ export class Game {
       if (!taken.includes(faction)) taken.push(faction);
       return { peerId: p.peerId, faction, unitId: 0, paint: p.paint, tankClass: p.tankClass };
     });
+    const start: MatchStart = {
+      mode: this.netMode,
+      seed: (Math.random() * 0x7fffffff) >>> 0,
+      difficulty: this.difficulty,
+      weather: this.weatherSetting,
+      players,
+    };
+    const ids = this.engine.buildMatch(start);
+    players.forEach((player, i) => {
+      player.unitId = ids[i];
+    });
     this.matchBuilt = true;
-    this.engine.forcedInitialWeather = this.weatherSetting;
-    this.engine.weatherLocked = true;
-    if (this.netMode === "ffa") this.engine.loadArena();
-    else this.engine.startNewGame(this.difficulty, 0, this.tankClass, this.customization);
-    this.engine.player.hp = 0;
-    this.engine.player.respawnTimer = 0;
-    for (const player of players) {
-      const unitId = this.engine.addCoopTank(player.faction);
-      player.unitId = unitId;
-      const u = this.engine.units.find((x) => x.id === unitId);
-      if (u) u.paint = player.paint;
-    }
-    net.hostStart({ mode: this.netMode, seed: 0x51a7f3, players });
+    net.hostStart(start);
   }
 
   private freeFaction(taken: Faction[]): Faction {
@@ -728,14 +841,16 @@ export class Game {
   /** Every peer rebuilds the same world from the start assignments. */
   private beginMatch(start: MatchStart): void {
     if (!this.matchBuilt) {
-      this.engine.forcedInitialWeather = this.weatherSetting;
-      this.engine.weatherLocked = true;
-      if (start.mode === "ffa") this.engine.loadArena();
-      else this.engine.startNewGame(this.difficulty, 0, this.tankClass, this.customization);
-      this.engine.player.hp = 0;
-      this.engine.player.respawnTimer = 0;
+      // A peer builds the host's world from the start message alone.
+      const ids = this.engine.buildMatch(start);
+      if (ids.some((id, i) => id !== start.players[i]?.unitId)) {
+        console.warn("[iron-bastion] match build drifted from the host's unit ids");
+      }
     }
     this.matchBuilt = true;
+    this.dockQueue = [];
+    this.dockSeq = 0;
+    this.pendingTaps = { fire: false, dash: false, sonar: false };
     this.netMode = start.mode;
     for (const player of start.players) {
       const u = this.engine.units.find((x) => x.id === player.unitId);
@@ -762,18 +877,40 @@ export class Game {
     const basisX = u?.x ?? this.engine.player.x;
     const basisY = u?.y ?? this.engine.player.y;
     const inp = this.input.state;
+    // Taps wait here until a control frame carries them, then are spent.
+    const taps = this.pendingTaps;
+    this.pendingTaps = { fire: false, dash: false, sonar: false };
+    const dock = this.dockQueue[0];
+    if (this.hangarOpen) {
+      // Parked in the dock: the tank holds still while the world goes on.
+      return {
+        up: false,
+        down: false,
+        left: false,
+        right: false,
+        fireHeld: false,
+        fireJustPressed: false,
+        dashJustPressed: false,
+        sonarJustPressed: false,
+        aimActive: false,
+        aimX: basisX,
+        aimY: basisY,
+        dock,
+      };
+    }
     return {
       up: inp.up,
       down: inp.down,
       left: inp.left,
       right: inp.right,
       fireHeld: inp.fireHeld,
-      fireJustPressed: inp.fireJustPressed,
-      dashJustPressed: inp.dashJustPressed,
-      sonarJustPressed: inp.sonarJustPressed,
+      fireJustPressed: taps.fire,
+      dashJustPressed: taps.dash,
+      sonarJustPressed: taps.sonar,
       aimActive: inp.mouseActive,
       aimX: basisX + (inp.mouseViewX - VIEW_WIDTH / 2),
       aimY: basisY + (inp.mouseViewY - VIEW_HEIGHT / 2),
+      dock,
     };
   }
 
@@ -782,16 +919,9 @@ export class Game {
     return { unitId: this.ownUnitId, input: this.buildOwnInput() };
   }
 
-  private feedOwnInput(): void {
-    if (this.ownUnitId === null) return;
-    this.engine.humanInputs.set(this.ownUnitId, this.buildOwnInput());
-  }
-
+  /** One host frame, the same on every peer: inputs and dock orders first, then the step. */
   private applyFrame(frame: LockstepFrame): void {
-    for (const item of frame.inputs) {
-      if (item.unitId === this.ownUnitId) continue;
-      this.engine.humanInputs.set(item.unitId, item.input);
-    }
+    this.engine.applyFrameInputs(frame.inputs);
     this.engine.step(frame.dt, createEmptyInput());
   }
 
@@ -811,13 +941,36 @@ export class Game {
     if (!u) return;
     snap.hp = u.hp;
     snap.maxHp = u.maxHp;
-    snap.shieldHp = 0;
-    snap.playerRespawnTimer = u.aiState === "ko" ? 0.2 : 0;
+    snap.playerRespawnTimer = u.aiState === "ko" ? Math.max(0.2, this.engine.crewRespawnIn(u)) : 0;
+    const crew = u.crew;
+    if (!crew) {
+      snap.shieldHp = 0;
+      return;
+    }
+    const mods = this.engine.crewMods(crew);
+    snap.shieldHp = crew.shieldHp;
+    snap.scrap = Math.round(this.engine.scrapOf(u.faction));
+    snap.frame = crew.workshop.loadout.frame;
+    snap.frameTier = mods.frameTier;
+    snap.repairAura = mods.repairAura;
   }
 
   private focusCanvas(): void {
     this.worldCanvas.focus();
   }
+}
+
+/** What decides whether the open dock needs a redraw. */
+function dockSignatureOf(view: DockView): string {
+  return JSON.stringify([
+    view.workshop,
+    view.blueprints,
+    view.scrap,
+    view.hp,
+    view.maxHp,
+    view.inBaseZone,
+    view.customization,
+  ]);
 }
 
 const root = document.getElementById("root");

@@ -1,10 +1,11 @@
 /**
- * The hangar turntable: a zoomed 64×44 canvas spinning the exact in-game
- * 16px tank — hull and turret baked through the same sprite art as the
- * arena — with live paint, chassis, barrel and emblem, and a turret that
- * follows the mouse.
+ * The dock turntable: a zoomed 64×44 canvas spinning the exact in-game 16px
+ * tank, hull and turret baked through the same sprite art as the arena. It
+ * shows the paint, the emblem and the mounted parts (gun, armour, drive,
+ * shield node), and the turret follows the mouse.
  */
 
+import { defaultLoadout, deriveMods, hullLookFor, type TankMods } from "../game/parts.ts";
 import { drawTankHull, drawTankTurret, type HullVariant, type TurretVariant } from "../render/tankArt.ts";
 import { PLAYER_PAINT_PALETTES } from "../game/textures.ts";
 import type { TankClassId, TankCustomization } from "../game/types.ts";
@@ -19,15 +20,17 @@ export class TankPreview {
   private pointerAngle: number | null = null;
   private tankClass: TankClassId = "assault";
   private customization: TankCustomization;
+  private mods: TankMods = deriveMods(defaultLoadout());
   private turretAngle = -Math.PI / 4;
   private time = 0;
   private last = performance.now();
   private step = 0.016;
 
-  constructor(host: HTMLElement, customization: TankCustomization, tankClass: TankClassId) {
+  constructor(host: HTMLElement, customization: TankCustomization, tankClass: TankClassId, mods?: TankMods) {
     this.host = host;
     this.customization = customization;
     this.tankClass = tankClass;
+    if (mods) this.mods = mods;
     this.canvas = el("canvas", {
       width: 64,
       height: 44,
@@ -51,9 +54,10 @@ export class TankPreview {
     this.rafId = requestAnimationFrame(this.loop);
   }
 
-  setOptions(tankClass: TankClassId, customization: TankCustomization): void {
+  setOptions(tankClass: TankClassId, customization: TankCustomization, mods?: TankMods): void {
     this.tankClass = tankClass;
     this.customization = customization;
+    if (mods) this.mods = mods;
     this.refreshCaption();
   }
 
@@ -125,8 +129,9 @@ export class TankPreview {
     ctx.fillRect(cx + 13, cy + 12, 4, 1);
     ctx.fillRect(cx + 16, cy + 9, 1, 4);
 
-    // Reactive shield halo preview.
-    if (cust.chassis === "reactive") {
+    const mods = this.mods;
+    // Shield generator halo.
+    if (mods.shieldNode) {
       ctx.save();
       ctx.beginPath();
       ctx.arc(cx, cy, 11, 0, Math.PI * 2);
@@ -137,14 +142,11 @@ export class TankPreview {
       ctx.restore();
     }
 
-    const heavySkirts = cls === "heavy";
-    const isReactive = heavySkirts || cust.chassis === "reactive";
-    const isLightweight = cust.chassis === "lightweight";
-    const hullVariant: HullVariant = isReactive ? "reactive" : isLightweight ? "lightweight" : "std";
-    const turretVariant: TurretVariant =
-      cust.barrel === "rail" ? "rail" : cls === "heavy" ? "howitzer" : "std";
-    const glow = cust.barrel === "rail" ? "piercer" : cust.barrel === "howitzer" ? "ammo" : "none";
-    const dashing = isLightweight && Math.sin(t * 4) > 0.25;
+    const hullVariant: HullVariant = hullLookFor(mods, cls === "heavy");
+    const isReactive = hullVariant === "reactive";
+    const turretVariant: TurretVariant = mods.turret === "std" && cls === "heavy" ? "howitzer" : mods.turret;
+    const glow = mods.glow;
+    const dashing = hullVariant === "lightweight" && Math.sin(t * 4) > 0.25;
     const treadPhase = Math.floor(t * 8 * 0.7) % 3;
 
     if (dashing) {
@@ -179,9 +181,9 @@ export class TankPreview {
       glow,
       false,
       isReactive,
-      cust.chassis === "reactive",
+      mods.shieldNode,
     );
-    if (cls === "recon") {
+    if (cls === "recon" || mods.radarLevel >= 1) {
       const spin = t * 6;
       ctx.fillStyle = "#38bdf8";
       ctx.fillRect(-2, -2, 1, 1);

@@ -8,7 +8,7 @@
 
 import type { ActivityState, DevSession, JsonValue } from "@stellarr/sdk";
 
-import type { HumanInput, MatchMode, TankClassId, TankPaintId, Faction } from "../game/types.ts";
+import type { Difficulty, HumanInput, MatchMode, TankClassId, TankPaintId, Faction, WeatherType } from "../game/types.ts";
 
 const CHANNEL = "ib-net";
 
@@ -43,6 +43,9 @@ export interface MatchPlayerAssignment {
 export interface MatchStart {
   mode: MatchMode;
   seed: number;
+  /** The host's difficulty and opening weather: every peer builds the same world from them. */
+  difficulty?: Difficulty;
+  weather?: WeatherType | null;
   players: MatchPlayerAssignment[];
 }
 

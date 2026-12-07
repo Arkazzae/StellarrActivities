@@ -2,7 +2,7 @@
   "protocol": 1,
   "id": "iron-bastion",
   "name": "Iron Bastion",
-  "description": "Wojna czterech frakcji czołgów o miasto 16px: mgła wojny, żywa pogoda, przejmowanie punktów POI i dok ewolucji w bazie HQ. / A four-faction tank war over a 16px city: fog of war, living weather, POI capture and an evolution dock at your HQ.",
+  "description": "Wojna czterech frakcji czołgów o miasto 16px: mgła wojny, żywa pogoda, przejmowanie punktów POI i dok części w bazie HQ. / A four-faction tank war over a 16px city: fog of war, living weather, POI capture and a parts dock at your HQ.",
   "version": "0.7.0",
   "icon": "icon.png",
   "devices": ["desktop", "tablet"],

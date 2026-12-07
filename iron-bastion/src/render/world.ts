@@ -9,8 +9,8 @@
 
 import type { Engine2D, Scene2D, SpriteOptions2D } from "zorzajs/2d";
 
-import { EVOLUTION_SPECS } from "../game/evolution.ts";
 import type { GameEngine } from "../game/engine.ts";
+import { hullLookFor } from "../game/parts.ts";
 import type { RenderParticleSystem } from "../game/vfx.ts";
 import {
   ALL_FACTIONS,
@@ -68,6 +68,10 @@ const SHADOW = linearRgb("#000000");
 const BACKGROUND = linearRgb("#07090d");
 const WATER_EDGE = linearRgb("#040c14", 0.45);
 const BRICK_LIP = linearRgb("#ffe0c2", 0.14);
+const PART_DROP_BODY = linearRgb("#3f4650");
+const PART_DROP_EDGE = linearRgb("#fbbf24");
+const FIRE_CORE = linearRgb("#fde047", 0.9);
+const FIRE_EDGE = linearRgb("#f97316", 0.85);
 
 function withAlpha(base: LinearRgba, alpha: number): LinearRgba {
   return { r: base.r, g: base.g, b: base.b, a: base.a * alpha };
@@ -214,6 +218,7 @@ export class ZorzaWorld {
     this.drawBaseTurrets(engine);
     this.drawBarrels(engine);
     this.drawPickups(engine);
+    this.drawPartDrops(engine);
     this.drawUnits(engine);
     this.drawPlayer(engine);
     this.drawProjectiles(engine);
@@ -294,19 +299,30 @@ export class ZorzaWorld {
   ): void {
     const pCol = Math.floor(engine.player.x / TILE_SIZE);
     const pRow = Math.floor(engine.player.y / TILE_SIZE);
+    const burning = new Map<number, number>();
+    for (const b of engine.burningTiles) burning.set(b.row * engine.gridCols + b.col, b.timer);
+    const flicker = Math.floor(engine.simTime * 12);
     for (let r = minRow; r <= maxRow; r++) {
       for (let c = minCol; c <= maxCol; c++) {
         if (engine.getFogOpacity(c, r) >= 0.92) continue;
         const cell = engine.getTile(c, r);
         if (!cell || cell.type !== TileType.Forest) continue;
         const playerNear = Math.abs(c - pCol) <= 1 && Math.abs(r - pRow) <= 1;
-        this.sprite(
-          "forest",
-          LAYER.canopy,
-          c * TILE_SIZE + TILE_SIZE / 2,
-          r * TILE_SIZE + TILE_SIZE / 2,
-          playerNear ? 0.45 : 0.94,
-        );
+        const cx = c * TILE_SIZE + TILE_SIZE / 2;
+        const cy = r * TILE_SIZE + TILE_SIZE / 2;
+        const burnLeft = burning.get(r * engine.gridCols + c);
+        if (burnLeft === undefined) {
+          this.sprite("forest", LAYER.canopy, cx, cy, playerNear ? 0.45 : 0.94);
+          continue;
+        }
+        // Thermite fire: the canopy thins as it burns and flames lick through it.
+        this.sprite("forest", LAYER.canopy, cx, cy, Math.max(0.15, Math.min(0.8, burnLeft / 6)));
+        for (let k = 0; k < 4; k++) {
+          const seed = (c * 7 + r * 13 + k * 5 + flicker) % 11;
+          const fx = cx - 5 + ((seed * 3) % 10);
+          const fy = cy - 4 + ((seed * 5) % 9);
+          this.quad(LAYER.canopy, seed % 3 === 0 ? FIRE_CORE : FIRE_EDGE, fx, fy, 2, 3);
+        }
       }
     }
   }
@@ -564,9 +580,31 @@ export class ZorzaWorld {
     }
   }
 
+  /** Parts a wreck left behind: a steel crate with an amber frame. */
+  private drawPartDrops(engine: GameEngine): void {
+    for (const d of engine.partDrops) {
+      if (!engine.isPointVisible(d.x, d.y)) continue;
+      if (d.life < 4 && Math.floor(engine.simTime * 10) % 2 === 0) continue;
+      const x = Math.round(d.x);
+      const y = Math.round(d.y + Math.sin(d.bobPhase) * 1.5);
+      this.quad(LAYER.prop, withAlpha(SHADOW, 0.45), x + 0.5, y + 1.5, 10, 10);
+      this.quad(LAYER.prop, PART_DROP_BODY, x, y, 9, 9);
+      this.quad(LAYER.prop, PART_DROP_EDGE, x, y - 5, 11, 1);
+      this.quad(LAYER.prop, PART_DROP_EDGE, x, y + 5, 11, 1);
+      this.quad(LAYER.prop, PART_DROP_EDGE, x - 5, y, 1, 11);
+      this.quad(LAYER.prop, PART_DROP_EDGE, x + 5, y, 1, 11);
+      // A cog: four teeth around a hub.
+      this.quad(LAYER.prop, PART_DROP_EDGE, x, y, 3, 3);
+      this.quad(LAYER.prop, PART_DROP_EDGE, x, y - 3, 1, 1);
+      this.quad(LAYER.prop, PART_DROP_EDGE, x, y + 3, 1, 1);
+      this.quad(LAYER.prop, PART_DROP_EDGE, x - 3, y, 1, 1);
+      this.quad(LAYER.prop, PART_DROP_EDGE, x + 3, y, 1, 1);
+    }
+  }
+
   // -------------------------------------------------------------- tanks ---
 
-  private unitAppearance(u: UnitTank): {
+  private unitAppearance(engine: GameEngine, u: UnitTank): {
     paletteKey: string;
     palette: TankPalette;
     hullVariant: HullVariant;
@@ -575,8 +613,14 @@ export class ZorzaWorld {
     const palette = u.paint
       ? PLAYER_PAINT_PALETTES[u.paint]
       : FACTION_UNIT_PALETTES[u.faction][u.archetype];
+    const paletteKey = u.paint ? paletteId(u.paint) : factionPaletteId(u.faction, u.archetype);
+    if (u.crew) {
+      // A human-driven tank shows the parts its crew mounted.
+      const mods = engine.crewMods(u.crew);
+      return { paletteKey, palette, hullVariant: hullLookFor(mods, false), turretVariant: mods.turret };
+    }
     return {
-      paletteKey: u.paint ? paletteId(u.paint) : factionPaletteId(u.faction, u.archetype),
+      paletteKey,
       palette,
       hullVariant: u.archetype === "bruiser" ? "reactive" : "std",
       turretVariant:
@@ -588,7 +632,7 @@ export class ZorzaWorld {
     for (const u of engine.units) {
       if (u.faction !== "blue" && !engine.isPointVisible(u.x, u.y)) continue;
       if (u.aiState === "ko" && u.koTimer <= 0) continue;
-      const look = this.unitAppearance(u);
+      const look = this.unitAppearance(engine, u);
       const alpha = u.aiState === "ko" ? Math.max(0.15, u.koTimer / 0.3) : 1;
       const flash = u.hitFlashTimer > 0;
       const treadPhase = Math.floor(u.treadDist * 0.7) % 3;
@@ -660,7 +704,7 @@ export class ZorzaWorld {
   private drawPlayer(engine: GameEngine): void {
     const p = engine.player;
     if (p.hp <= 0 || p.respawnTimer > 0) return;
-    const evo = EVOLUTION_SPECS[p.evolutionId];
+    const mods = engine.playerMods;
     const palette = PLAYER_PAINT_PALETTES[p.customization.paint] ?? PLAYER_PAINT_PALETTES.desert;
     const key = paletteId(p.customization.paint);
     const blinkInvuln =
@@ -685,11 +729,8 @@ export class ZorzaWorld {
       }
     }
 
-    const heavySkirts =
-      p.tankClass === "heavy" || engine.upgrades.armor >= 2 || p.evolutionTier >= 2;
-    const isReactive = heavySkirts || p.customization.chassis === "reactive";
-    const isLightweight = p.customization.chassis === "lightweight";
-    const hullVariant: HullVariant = isReactive ? "reactive" : isLightweight ? "lightweight" : "std";
+    const hullVariant: HullVariant = hullLookFor(mods, p.tankClass === "heavy");
+    const isReactive = hullVariant === "reactive";
     const treadPhase = Math.floor(p.treadDist * 0.7) % 3;
     const flash = p.hitFlashTimer > 0;
 
@@ -708,18 +749,13 @@ export class ZorzaWorld {
       layer: LAYER.tank,
     });
 
-    const twinBarrel = p.overdriveTimer > 0 || engine.upgrades.cannon >= 3 || evo.twinBarrel;
-    const isHeavyCannon =
-      p.tankClass === "heavy" || p.artilleryTimer > 0 || evo.explosiveRadius >= 20;
-    let turretVariant: TurretVariant = "std";
-    if (twinBarrel) turretVariant = "twin";
-    else if (p.customization.barrel === "rail") turretVariant = "rail";
-    else if (p.customization.barrel === "howitzer" || isHeavyCannon) turretVariant = "howitzer";
+    // The turret follows the mounted gun; power-ups still take over for their spell.
+    let turretVariant: TurretVariant = mods.turret;
+    if (p.overdriveTimer > 0) turretVariant = "twin";
+    else if (turretVariant === "std" && (p.tankClass === "heavy" || p.artilleryTimer > 0)) turretVariant = "howitzer";
 
-    const piercerGlow = p.piercerTimer > 0 || engine.upgrades.ammo >= 3 || evo.piercing;
-    const hasAmmoGlow = engine.upgrades.ammo >= 2 || evo.explosiveRadius > 0;
-    const glow: BarrelGlow = piercerGlow ? "piercer" : hasAmmoGlow ? "ammo" : "none";
-    const shieldNode = engine.upgrades.shieldGen >= 1 || evo.bonusAutoShield >= 1;
+    const glow: BarrelGlow = p.piercerTimer > 0 ? "piercer" : mods.glow;
+    const shieldNode = mods.shieldNode;
 
     const rec = Math.round(p.recoil);
     const turret = this.tankCache.turret(
@@ -747,7 +783,7 @@ export class ZorzaWorld {
     });
 
     // Orbiting radar dish pixels for recon-grade sensors.
-    if (engine.upgrades.radar >= 2 || p.evolutionTier >= 2) {
+    if (mods.radarLevel >= 1 || mods.frameTier >= 2) {
       const spin = engine.simTime * 6;
       const dishColor = linearRgb("#38bdf8");
       const cos = Math.cos(p.turretAngle);
@@ -855,3 +891,4 @@ const PICKUP_ACCENTS: Record<string, string> = {
   enemy_tracker: "#34d399",
   emp: "#a78bfa",
 };
+

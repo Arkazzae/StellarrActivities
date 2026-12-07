@@ -4,23 +4,21 @@
  * Polish is the game's native tongue; English mirrors every key. The engine
  * carries its own battle-text provider (`game/battleText.ts`) — this table
  * covers everything the chrome says: HUD labels, the hangar, the modals, the
- * title screen and the display names of classes, evolutions, tactics and
- * paint jobs. The language follows the Stellarr locale on boot and every
+ * title screen and the display names of classes, tactics, paint jobs and
+ * what every tank part does (part and frame names live with the battle texts). The language follows the Stellarr locale on boot and every
  * subscriber re-renders when it changes.
  */
 
 import { DISTRICT_NAMES, type BattleLocale } from "../game/battleText.ts";
+import type { PartId } from "../game/parts.ts";
 import type {
   AiTactic,
   Difficulty,
-  EvolutionId,
+  EnemyArchetype,
   Faction,
-  TankBarrelId,
-  TankChassisId,
   TankClassId,
   TankEmblemId,
   TankPaintId,
-  UpgradeKey,
   WeatherType,
 } from "../game/types.ts";
 
@@ -105,15 +103,15 @@ export interface UiStrings {
     "aim_optics" | "enemy_tracker" | "overdrive" | "piercer" | "artillery" | "turbo" | "emp",
     string
   >;
-  upgrades: Record<UpgradeKey, { name: string; short: string }>;
+  /** What each part does, one line for the dock list. */
+  parts: Record<PartId, string>;
+  /** Where a wreck-only part comes from: "Scout wreck". */
+  wreckOf: Record<EnemyArchetype, string>;
   factions: Record<Faction, string>;
   tactics: Record<AiTactic, { name: string; short: string; description: string }>;
   classes: Record<TankClassId, { name: string; role: string; description: string }>;
-  evolutions: Record<EvolutionId, { name: string; summary: string }>;
   weather: Record<WeatherType, { name: string; short: string }>;
   districts: string[];
-  chassis: Record<TankChassisId, { name: string; bonus: string }>;
-  barrels: Record<TankBarrelId, { name: string; bonus: string }>;
   emblems: Record<TankEmblemId, string>;
   paints: Record<TankPaintId, string>;
   hangar: {
@@ -122,42 +120,91 @@ export interface UiStrings {
     subtitle: string;
     scrap: string;
     close: string;
-    evoHeading: string;
-    evoCurrent: string;
-    requires: string;
-    active: string;
-    passed: string;
-    costScrap: string;
-    selected: string;
-    evolve: string;
-    locked: string;
-    tier: string;
-    retrofitHeading: string;
-    chassisHeading: string;
-    barrelHeading: string;
-    classHeading: string;
-    retrofitCost: string;
+    frameHeading: string;
+    slotsHeading: string;
+    storageHeading: string;
+    storageFree: string;
+    slots: {
+      gun: string;
+      ammo: string;
+      armor: string;
+      drive: string;
+      elec: string;
+    };
+    socketOf: string;
+    slotNotes: {
+      gun: string;
+      ammo: string;
+      armor: string;
+      drive: string;
+      elec: string;
+    };
+    emptySocket: string;
+    emptySocketFx: string;
+    tonnes: string;
+    mounted: string;
+    inStorage: string;
+    factoryFree: string;
+    priceScrap: string;
+    removeCurrent: string;
+    actMountedNote: string;
+    actWreckOnly: string;
+    actWreckNote: string;
+    actTooHeavy: string;
+    actTooHeavyNote: string;
+    actStorageFull: string;
+    actStorageFullNote: string;
+    actDuplicate: string;
+    actDuplicateNote: string;
+    actUnmount: string;
+    actUnmountNote: string;
+    actFromStorage: string;
+    actFree: string;
+    actBuy: string;
+    actShortScrap: string;
+    actCatalogNote: string;
+    oldToStorage: string;
+    oldFactory: string;
+    oldEmpty: string;
+    scrapIt: string;
+    frameMounted: string;
+    frameSwitchFree: string;
+    frameBuild: string;
+    frameBlueprintFrom: string;
+    frameNeedsPlans: string;
+    frameTooHeavy: string;
+    frameInfo: string;
+    frameActSwitch: string;
+    frameActBuild: string;
+    frameActLocked: string;
+    frameLockedMk2: string;
+    frameLockedMk3: string;
+    frameTooHeavyNote: string;
+    frameSwitchNote: string;
+    frameExtraHp: string;
+    frameExtraRepair: string;
+    frameExtraJammer: string;
+    frameExtraRam: string;
+    partsMass: string;
+    partsMassAfter: string;
+    capacity: string;
+    overBy: string;
+    massLine: string;
+    statArmor: string;
+    statSpeed: string;
+    statReload: string;
+    statVision: string;
+    was: string;
+    previewNow: string;
+    previewAfter: string;
     repairFull: string;
-    armorFull: string;
-    hull: {
-      title: string;
-      branch: string;
-    };
-    rows: {
-      chassis: string;
-      barrel: string;
-      class: string;
-      repair: string;
-    };
-    components: {
-      title: string;
-      install: string;
-      installed: string;
-      grade: string;
-    };
+    repairDone: string;
+    paintButton: string;
+    partsButton: string;
     camoHeading: string;
-    tacticHeading: string;
-    autoAi: string;
+    emblemHeading: string;
+    camoNote: string;
+    awayNote: string;
     previewHint: string;
     previewLabel: string;
   };
@@ -233,7 +280,7 @@ const PL: UiStrings = {
   menu: {
     regionLabel: "Menu Iron Bastion",
     tagline:
-      "Wojna 4 frakcji o miasto 16px z mgłą wojny i dynamiczną pogodą. Ewoluuj czołg w bazie HQ i przejmuj punkty POI, aby odsłaniać wrogie twierdze.",
+      "Wojna 4 frakcji o miasto 16px z mgłą wojny i dynamiczną pogodą. Składaj czołg z części w bazie HQ i przejmuj punkty POI, aby odsłaniać wrogie twierdze.",
     start: "Rozpocznij grę",
     continueRun: "Kontynuuj · Dzielnica {0}",
     difficultyGroup: "Poziom trudności",
@@ -241,14 +288,14 @@ const PL: UiStrings = {
     difficultyVeteran: "Weteran",
     best: "Rekord",
     controlsHint:
-      "WASD Ruch · Mysz / Spacja Strzał · Shift Dopalacz · E Radar · B Baza / Ewolucja · T Taktyka AI",
+      "WASD Ruch · Mysz / Spacja Strzał · Shift Dopalacz · E Radar · B Dok HQ · T Taktyka AI",
     enterHint: "Enter lub Spacja aby zacząć",
     canvasLabel: "Pole bitwy Iron Bastion",
     classLabel: "Klasa",
     modes: {
       solo: {
         name: "Solo",
-        desc: "Oryginalny run: jedna dzielnica, cztery frakcje, Twój czołg z dokiem ewolucji.",
+        desc: "Oryginalny run: jedna dzielnica, cztery frakcje, Twój czołg z dokiem części.",
       },
       coop: {
         name: "Co-op",
@@ -293,11 +340,10 @@ const PL: UiStrings = {
     tanks: "Czołgi:",
     sonarRadar: "E Radar",
     sonarHeal: "E Napr.",
-    evolutionHq: "Ewolucja HQ",
+    evolutionHq: "Dok HQ",
     dockHq: "Dok HQ",
-    hangarOpenTitle: "Otwórz Dok Ewolucji i Modyfikacji w Bazie HQ [B]",
-    hangarClosedTitle:
-      "Wjedź w strefę Bazy HQ (Sojusz), aby ewoluować i modyfikować czołg [B]",
+    hangarOpenTitle: "Otwórz dok HQ: rama, części, magazyn [B]",
+    hangarClosedTitle: "Wjedź w strefę bazy HQ, żeby zmieniać części [B]",
     allyTacticTitle: "Taktyka Sojuszu AI [T]: {0} — {1}",
     muteOn: "Włącz dźwięk [M]",
     muteOff: "Wycisz dźwięk [M]",
@@ -338,14 +384,39 @@ const PL: UiStrings = {
     turbo: "Turbo",
     emp: "EMP",
   },
-  upgrades: {
-    cannon: { name: "Działo", short: "+DMG / Szybkostrzelność / Podwójna lufa" },
-    armor: { name: "Pancerz", short: "+2 Maks. HP i naprawa" },
-    engine: { name: "Silnik", short: "+Prędkość i szybszy Dash" },
-    radar: { name: "Radar", short: "+Wzrok / Szybki skan / Przejmowanie POI" },
-    shieldGen: { name: "Tarcza", short: "Regenerująca się tarcza energetyczna" },
-    dash: { name: "Dopalacz", short: "Szybszy Dopalacz, krótszy cooldown" },
-    ammo: { name: "Amunicja", short: "Lv1 Cegła · Lv2 Odłamki HE · Lv3 Przebicie Stali" },
+  parts: {
+    gun_57: "Obrażenia i przeładowanie klasy",
+    gun_40: "Przeładowanie ×0,75, obrażenia bez premii",
+    gun_60_rail: "Pocisk o 22% szybszy, zasięg +2 pola",
+    gun_105: "Odłamki 14 px, zasięg +1 pole",
+    gun_90: "+1 obrażeń, cegła jednym strzałem, przeładowanie ×1,3",
+    gun_twin37: "Dwa pociski naraz",
+    gun_mortar120: "Strzał łukiem nad ścianami w punkt celownika, odłamki 24 px, przeładowanie ×2",
+    ammo_ap: "Bazowa",
+    ammo_he: "Odłamki 10 px, cegła szybciej",
+    ammo_tungsten: "Kruszy stalowe ściany",
+    ammo_tracer: "Trafiony wróg świeci na radarze przez 8 s",
+    ammo_thermite: "Podpala las: znika osłona, ogień rani",
+    armor_factory: "Pancerz klasy",
+    armor_mesh: "Odłamki (HE, moździerze) o połowę słabsze",
+    armor_plates: "+2 pancerza",
+    armor_era: "Odbijają pierwszy pocisk co 12 s",
+    armor_composite: "+3 pancerza",
+    drive_diesel: "Bazowy",
+    drive_turbodiesel: "Więcej mocy, dopalacz co 15% krócej",
+    drive_turbine: "Lżejsza o 1 t od turbodiesla, ale głośna: wieżyczki widzą cię z 1,5× dalej",
+    elec_radar: "+1,4 pola wzroku, sonar co 15% krócej, POI 25% szybciej",
+    elec_shield: "Jedna tarcza, odnawia się po 6 s",
+    elec_injector: "Dopalacz co 16% krócej",
+    elec_repair: "Sonar naprawia sojuszników w pobliżu",
+    elec_jammer: "Wróg widzi cię z bliska, wieżyczki celują wolniej",
+    elec_link: "Sojusznicze AI w promieniu 6 pól strzela 10% szybciej",
+  },
+  wreckOf: {
+    scout: "Wrak zwiadu",
+    bruiser: "Wrak taranu",
+    mortar: "Wrak moździerza",
+    vanguard: "Wrak awangardy",
   },
   factions: { blue: "Sojusz", red: "Szkarłatni", green: "Syndykat", violet: "Widmo" },
   tactics: {
@@ -392,36 +463,6 @@ const PL: UiStrings = {
       description: "Szybciej przejmuje POI i naprawia sojuszników radarem.",
     },
   },
-  evolutions: {
-    mk1_base: {
-      name: "Mk I · Kadłub Bazowy",
-      summary: "Standardowy pancerz polowy. Zbieraj złom i wróć do bazy HQ, aby ewoluować.",
-    },
-    t2_stryker: {
-      name: "Mk II · Łowca Stryker",
-      summary: "+18% prędkości, szybszy Dash i działo dalekiego zasięgu.",
-    },
-    t2_siege: {
-      name: "Mk II · Niszczyciel",
-      summary: "+2 Maks. HP, +1 DMG, niszczy cegły 1 strzałem i pociski HE.",
-    },
-    t2_aegis: {
-      name: "Mk II · Bastion Aegis",
-      summary: "+3 Maks. HP, +1 regenerująca się tarcza i aura naprawy sojuszników.",
-    },
-    t3_phantom: {
-      name: "Mk III · Widmo-Rail",
-      summary: "Podwójne działo Rail, przebija stal i czołgi, maksymalna mobilność.",
-    },
-    t3_colossus: {
-      name: "Mk III · Tytan Oblężniczy",
-      summary: "+5 Maks. HP, +2 DMG, potężne pociski HE (24px) kruszące stal.",
-    },
-    t3_command: {
-      name: "Mk III · Dowódca Polowy",
-      summary: "Podwójne działo, +2 regenerujące tarcze, aura naprawy i +50% przejmowania POI.",
-    },
-  },
   weather: {
     clear: { name: "Bezchmurnie", short: "Czysto" },
     light_rain: { name: "Lekki deszcz", short: "Deszcz" },
@@ -429,16 +470,6 @@ const PL: UiStrings = {
     storm: { name: "Burza", short: "Burza" },
   },
   districts: DISTRICT_NAMES.pl,
-  chassis: {
-    standard: { name: "Standard", bonus: "Zbalansowany" },
-    reactive: { name: "Reaktywny", bonus: "+1 Tarcza, +1 HP" },
-    lightweight: { name: "Lekki", bonus: "+8% SPD, -12% Dash" },
-  },
-  barrels: {
-    standard: { name: "Liniowa", bonus: "Uniwersalna" },
-    rail: { name: "Długa Rail", bonus: "+22% pręd. pocisku" },
-    howitzer: { name: "Haubica", bonus: "Odłamki HE (14px)" },
-  },
   emblems: { star: "Gwiazda", chevron: "Szewron", stripe: "Pasy", cross: "Celownik" },
   paints: {
     desert: "Pustynny",
@@ -449,48 +480,96 @@ const PL: UiStrings = {
     cobalt: "Kobaltowy",
   },
   hangar: {
-    regionLabel: "Hangar Bazy HQ — Ewolucja i Modyfikacje",
-    title: "DOK EWOLUCJI HQ",
-    subtitle:
-      "Ewoluuj kadłub w bazie, wymieniaj uzbrojenie i wyznaczaj doktrynę bojową sojuszników AI.",
+    regionLabel: "Dok HQ: rama, części i magazyn",
+    title: "Dok HQ",
+    subtitle: "Rama, części i magazyn. Zmiany tylko w bazie.",
     scrap: "Złom",
-    close: "Wróć do bitwy [B]",
-    evoHeading: "1. Drzewo Ewolucji Czołgu (Tier 1 → Tier 2 → Tier 3)",
-    evoCurrent: "Aktualnie: {0}",
-    requires: "Wymaga:",
-    active: "AKTYWNA",
-    passed: "POMINIĘTA",
-    costScrap: "{0} Złomu",
-    selected: "Wybrano",
-    evolve: "Ewoluuj",
-    locked: "Zablokowane",
-    tier: "TIER {0}",
-    retrofitHeading: "2. Modyfikacje Polowe w Bazie",
-    chassisHeading: "Podwozie (Przebudowa: {0} Złomu)",
-    barrelHeading: "Lufa (Przebudowa: {0} Złomu)",
-    classHeading: "Zmiana Klasy Czołgu ({0} Złomu)",
-    retrofitCost: "{0}",
-    repairFull: "Pełna Naprawa ({0}/{1}) · {2}",
-    armorFull: "Pancerz Pełny ({0}/{1})",
-    hull: {
-      title: "Kadłub",
-      branch: "Następna gałąź",
+    close: "Wróć do bitwy",
+    frameHeading: "Rama",
+    slotsHeading: "Gniazda",
+    storageHeading: "Magazyn",
+    storageFree: "Wolne",
+    slots: {
+      gun: "Działo",
+      ammo: "Amunicja",
+      armor: "Pancerz",
+      drive: "Napęd",
+      elec: "Elektronika",
     },
-    rows: {
-      chassis: "Podwozie",
-      barrel: "Lufa",
-      class: "Klasa",
-      repair: "Naprawa",
+    socketOf: "Elektronika, gniazdo {0} z {1}",
+    slotNotes: {
+      gun: "wieża na czołgu zmienia się z działem",
+      ammo: "każda 0,5 t, widać ją w poświacie lufy",
+      armor: "kadłub pokazuje dodatki",
+      drive: "moc dzielona przez masę",
+      elec: "liczba gniazd zależy od ramy",
     },
-    components: {
-      title: "Drzewo komponentów",
-      install: "Montuj LV{0}",
-      installed: "ZAMONTOWANE",
-      grade: "LV{0}",
-    },
-    camoHeading: "Kamuflaż i Emblemat (Darmowe w bazie)",
-    tacticHeading: "3. Taktyka Sojuszu AI [T]",
-    autoAi: "Auto AI",
+    emptySocket: "Puste gniazdo",
+    emptySocketFx: "Bez elektroniki",
+    tonnes: "{0} t",
+    mounted: "Zamontowane",
+    inStorage: "W magazynie",
+    factoryFree: "Fabryczne, za darmo",
+    priceScrap: "{0} złomu",
+    removeCurrent: "Zdejmij obecną",
+    actMountedNote: "{0}. Wybierz inną część z listy, żeby porównać.",
+    actWreckOnly: "Tylko z wraku",
+    actWreckNote: "{0}: co czwarty zniszczony wróg tego typu zostawia część na mapie. Podjedź i zabierz.",
+    actTooHeavy: "Za ciężkie: brakuje {0} t nośności",
+    actTooHeavyNote: "Zdejmij coś w innym gnieździe albo zbuduj ramę o większej nośności.",
+    actStorageFull: "Magazyn pełny",
+    actStorageFullNote: "Rozbierz coś w magazynie, żeby zrobić miejsce na {0}.",
+    actDuplicate: "Już w innym gnieździe",
+    actDuplicateNote: "Ta sama elektronika nie działa podwójnie.",
+    actUnmount: "Zdejmij: {0}",
+    actUnmountNote: "{0} trafi do magazynu, gniazdo zostanie puste.",
+    actFromStorage: "Zamontuj z magazynu",
+    actFree: "Zamontuj za darmo",
+    actBuy: "Kup za {0} i zamontuj",
+    actShortScrap: "Brakuje {0} złomu",
+    actCatalogNote: "Katalog Sojuszu, {0} złomu. Raz kupiona część zostaje na cały run.",
+    oldToStorage: "Zdjęte: {0}, trafi do magazynu.",
+    oldFactory: "Zdjęte: {0}. Części fabryczne nie zajmują magazynu.",
+    oldEmpty: "Gniazdo było puste.",
+    scrapIt: "Rozbierz za {0} złomu",
+    frameMounted: "Zamontowana",
+    frameSwitchFree: "Przełącz za darmo",
+    frameBuild: "Plan zdobyty. Zbuduj za {0}",
+    frameBlueprintFrom: "Plan z bazy: {0}",
+    frameNeedsPlans: "Plany: {0} i {1}",
+    frameTooHeavy: "Części ważą {0} t, uniesie {1} t",
+    frameInfo: "{0} t, nośność {1} t, gniazda: {2}",
+    frameActSwitch: "Przełącz ramę",
+    frameActBuild: "Zbuduj za {0} złomu",
+    frameActLocked: "Brak planu",
+    frameLockedMk2: "Zniszcz HQ frakcji {0}. Pierwsza baza w dzielnicy daje plan jej ramy.",
+    frameLockedMk3: "Łączy plany ram {0} i {1}. Zdobądź oba.",
+    frameTooHeavyNote: "Zdejmij cięższe części, zanim przełączysz.",
+    frameSwitchNote: "Części przechodzą na nową ramę. Elektronika ponad liczbę gniazd trafia do magazynu.",
+    frameExtraHp: "+{0} pancerza",
+    frameExtraRepair: "wbudowana aura naprawy",
+    frameExtraJammer: "wbudowany zagłuszacz",
+    frameExtraRam: "dopalacz taranuje (−2 pancerza wroga)",
+    partsMass: "Części {0} t",
+    partsMassAfter: "Części po zmianie {0} t",
+    capacity: "nośność {0} t",
+    overBy: "o {0} t za dużo",
+    massLine: "Rama {0} t i części {1} t, razem {2} t. {3} KM, czyli {4} KM/t.",
+    statArmor: "Pancerz",
+    statSpeed: "Prędkość",
+    statReload: "Przeładowanie",
+    statVision: "Wzrok",
+    was: "było {0}",
+    previewNow: "Zamontowane teraz",
+    previewAfter: "Podgląd po zmianie",
+    repairFull: "Pełna naprawa",
+    repairDone: "Pancerz {0} z {1}",
+    paintButton: "Malowanie i emblemat",
+    partsButton: "Wróć do części",
+    camoHeading: "Malowanie",
+    emblemHeading: "Emblemat",
+    camoNote: "Za darmo, w każdej chwili w bazie.",
+    awayNote: "Wjedź w strefę HQ, żeby zmieniać części.",
     previewHint: "Porusz myszą, aby obrócić wieżę",
     previewLabel: "Podgląd 16px czołgu {0}",
   },
@@ -527,7 +606,7 @@ const EN: UiStrings = {
   menu: {
     regionLabel: "Iron Bastion menu",
     tagline:
-      "A four-faction war for a 16px city with fog of war and living weather. Evolve your tank at the HQ base and capture POI points to expose enemy fortresses.",
+      "A four-faction war for a 16px city with fog of war and living weather. Build your tank from parts at the HQ base and capture POI points to expose enemy fortresses.",
     start: "Start game",
     continueRun: "Continue · District {0}",
     difficultyGroup: "Difficulty",
@@ -535,14 +614,14 @@ const EN: UiStrings = {
     difficultyVeteran: "Veteran",
     best: "Best",
     controlsHint:
-      "WASD Move · Mouse / Space Fire · Shift Boost · E Radar · B Base / Evolution · T AI Tactic",
+      "WASD Move · Mouse / Space Fire · Shift Boost · E Radar · B HQ dock · T AI Tactic",
     enterHint: "Press Enter or Space to begin",
     canvasLabel: "Iron Bastion battlefield",
     classLabel: "Class",
     modes: {
       solo: {
         name: "Solo",
-        desc: "The original run: one district, four factions, your tank with the evolution dock.",
+        desc: "The original run: one district, four factions, your tank with the parts dock.",
       },
       coop: {
         name: "Co-op",
@@ -587,10 +666,10 @@ const EN: UiStrings = {
     tanks: "Tanks:",
     sonarRadar: "E Radar",
     sonarHeal: "E Heal",
-    evolutionHq: "HQ Evolution",
+    evolutionHq: "HQ dock",
     dockHq: "HQ Dock",
-    hangarOpenTitle: "Open the Evolution & Retrofit Dock at the HQ base [B]",
-    hangarClosedTitle: "Drive into the HQ base zone to evolve and modify your tank [B]",
+    hangarOpenTitle: "Open the HQ dock: frame, parts, storage [B]",
+    hangarClosedTitle: "Drive into the HQ base zone to change parts [B]",
     allyTacticTitle: "Allied AI tactic [T]: {0} — {1}",
     muteOn: "Unmute [M]",
     muteOff: "Mute [M]",
@@ -631,14 +710,39 @@ const EN: UiStrings = {
     turbo: "Turbo",
     emp: "EMP",
   },
-  upgrades: {
-    cannon: { name: "Cannon", short: "+DMG / Fire rate / Twin barrel" },
-    armor: { name: "Armor", short: "+2 Max HP and repair" },
-    engine: { name: "Engine", short: "+Speed and faster dash" },
-    radar: { name: "Radar", short: "+Vision / Fast scan / POI capture" },
-    shieldGen: { name: "Shield", short: "Regenerating energy shield" },
-    dash: { name: "Boost", short: "Faster dash, shorter cooldown" },
-    ammo: { name: "Ammo", short: "Lv1 Brick · Lv2 HE Frag · Lv3 Steel Pen" },
+  parts: {
+    gun_57: "Class damage and reload",
+    gun_40: "Reload ×0.75, no damage bonus",
+    gun_60_rail: "Round 22% faster, range +2 tiles",
+    gun_105: "14 px splash, range +1 tile",
+    gun_90: "+1 damage, bricks in one shot, reload ×1.3",
+    gun_twin37: "Two rounds at once",
+    gun_mortar120: "Lobs over walls onto the crosshair, 24 px splash, reload ×2",
+    ammo_ap: "Baseline",
+    ammo_he: "10 px splash, faster on bricks",
+    ammo_tungsten: "Crushes steel walls",
+    ammo_tracer: "A hit enemy glows on radar for 8 s",
+    ammo_thermite: "Sets forest alight: cover burns away, fire hurts",
+    armor_factory: "Class armor",
+    armor_mesh: "Splash (HE, mortars) hits half as hard",
+    armor_plates: "+2 armor",
+    armor_era: "Stops the first round every 12 s",
+    armor_composite: "+3 armor",
+    drive_diesel: "Baseline",
+    drive_turbodiesel: "More power, boost 15% sooner",
+    drive_turbine: "1 t lighter than the turbodiesel but loud: turrets spot you from 1.5× further",
+    elec_radar: "+1.4 vision, sonar 15% sooner, POI 25% faster",
+    elec_shield: "One shield point, rebuilds after 6 s",
+    elec_injector: "Boost 16% sooner",
+    elec_repair: "The sonar repairs allies nearby",
+    elec_jammer: "Enemies spot you only up close, turrets aim slower",
+    elec_link: "Allied AI within 6 tiles fires 10% faster",
+  },
+  wreckOf: {
+    scout: "Scout wreck",
+    bruiser: "Bruiser wreck",
+    mortar: "Mortar wreck",
+    vanguard: "Vanguard wreck",
   },
   factions: { blue: "Alliance", red: "Scarlet", green: "Syndicate", violet: "Wraith" },
   tactics: {
@@ -685,36 +789,6 @@ const EN: UiStrings = {
       description: "Captures POI faster and repairs allies with radar pulses.",
     },
   },
-  evolutions: {
-    mk1_base: {
-      name: "Mk I · Base Hull",
-      summary: "Standard field armor. Collect scrap and return to the HQ to evolve.",
-    },
-    t2_stryker: {
-      name: "Mk II · Stryker Hunter",
-      summary: "+18% speed, faster dash and a long-range cannon.",
-    },
-    t2_siege: {
-      name: "Mk II · Destroyer",
-      summary: "+2 Max HP, +1 DMG, cracks brick in one shot and HE shells.",
-    },
-    t2_aegis: {
-      name: "Mk II · Aegis Bastion",
-      summary: "+3 Max HP, +1 regenerating shield and an ally repair aura.",
-    },
-    t3_phantom: {
-      name: "Mk III · Wraith-Rail",
-      summary: "Twin rail cannon, pierces steel and tanks, maximum mobility.",
-    },
-    t3_colossus: {
-      name: "Mk III · Siege Titan",
-      summary: "+5 Max HP, +2 DMG, mighty HE shells (24px) that crush steel.",
-    },
-    t3_command: {
-      name: "Mk III · Field Marshal",
-      summary: "Twin cannon, +2 regenerating shields, repair aura and +50% POI capture.",
-    },
-  },
   weather: {
     clear: { name: "Clear", short: "Clear" },
     light_rain: { name: "Light rain", short: "Rain" },
@@ -722,16 +796,6 @@ const EN: UiStrings = {
     storm: { name: "Storm", short: "Storm" },
   },
   districts: DISTRICT_NAMES.en,
-  chassis: {
-    standard: { name: "Standard", bonus: "Balanced" },
-    reactive: { name: "Reactive", bonus: "+1 Shield, +1 HP" },
-    lightweight: { name: "Lightweight", bonus: "+8% SPD, -12% dash" },
-  },
-  barrels: {
-    standard: { name: "Line", bonus: "All-round" },
-    rail: { name: "Long Rail", bonus: "+22% projectile speed" },
-    howitzer: { name: "Howitzer", bonus: "HE fragments (14px)" },
-  },
   emblems: { star: "Star", chevron: "Chevron", stripe: "Stripes", cross: "Reticle" },
   paints: {
     desert: "Desert",
@@ -742,50 +806,98 @@ const EN: UiStrings = {
     cobalt: "Cobalt",
   },
   hangar: {
-    regionLabel: "HQ Base Hangar — Evolution and Modifications",
-    title: "HQ EVOLUTION DOCK",
-    subtitle:
-      "Evolve the hull in base, swap armament and set the battle doctrine for your AI allies.",
+    regionLabel: "HQ dock: frame, parts and storage",
+    title: "HQ dock",
+    subtitle: "Frame, parts and storage. Changes only at the base.",
     scrap: "Scrap",
-    close: "Back to the battle [B]",
-    evoHeading: "1. Tank Evolution Tree (Tier 1 → Tier 2 → Tier 3)",
-    evoCurrent: "Currently: {0}",
-    requires: "Requires:",
-    active: "ACTIVE",
-    passed: "PASSED",
-    costScrap: "{0} Scrap",
-    selected: "Selected",
-    evolve: "Evolve",
-    locked: "Locked",
-    tier: "TIER {0}",
-    retrofitHeading: "2. Field Modifications at Base",
-    chassisHeading: "Chassis (Retrofit: {0} Scrap)",
-    barrelHeading: "Barrel (Retrofit: {0} Scrap)",
-    classHeading: "Tank Class Swap ({0} Scrap)",
-    retrofitCost: "{0}",
-    repairFull: "Full Repair ({0}/{1}) · {2}",
-    armorFull: "Armor Full ({0}/{1})",
-    hull: {
-      title: "Hull",
-      branch: "Next branch",
+    close: "Back to battle",
+    frameHeading: "Frame",
+    slotsHeading: "Slots",
+    storageHeading: "Storage",
+    storageFree: "Free",
+    slots: {
+      gun: "Gun",
+      ammo: "Ammo",
+      armor: "Armor",
+      drive: "Drive",
+      elec: "Electronics",
     },
-    rows: {
-      chassis: "Chassis",
-      barrel: "Barrel",
-      class: "Class",
-      repair: "Repair",
+    socketOf: "Electronics, socket {0} of {1}",
+    slotNotes: {
+      gun: "the turret on your tank changes with the gun",
+      ammo: "0.5 t each, shows in the muzzle glow",
+      armor: "the hull shows add-ons",
+      drive: "power divided by mass",
+      elec: "the frame sets the socket count",
     },
-    components: {
-      title: "Component tree",
-      install: "Install LV{0}",
-      installed: "INSTALLED",
-      grade: "LV{0}",
-    },
-    camoHeading: "Camo and Emblem (Free at base)",
-    tacticHeading: "3. Allied AI Tactic [T]",
-    autoAi: "Auto AI",
+    emptySocket: "Empty socket",
+    emptySocketFx: "No electronics",
+    tonnes: "{0} t",
+    mounted: "Mounted",
+    inStorage: "In storage",
+    factoryFree: "Factory, free",
+    priceScrap: "{0} scrap",
+    removeCurrent: "Take the current one off",
+    actMountedNote: "{0}. Pick another part from the list to compare.",
+    actWreckOnly: "Wreck drop only",
+    actWreckNote: "{0}: one in four destroyed enemies of that type leaves it on the map. Drive over to pick it up.",
+    actTooHeavy: "Too heavy: {0} t over capacity",
+    actTooHeavyNote: "Take something off another slot or build a frame that carries more.",
+    actStorageFull: "Storage full",
+    actStorageFullNote: "Scrap something in storage to make room for {0}.",
+    actDuplicate: "Already in another socket",
+    actDuplicateNote: "The same electronics do not stack.",
+    actUnmount: "Take off: {0}",
+    actUnmountNote: "{0} goes to storage and the socket stays empty.",
+    actFromStorage: "Mount from storage",
+    actFree: "Mount for free",
+    actBuy: "Buy for {0} and mount",
+    actShortScrap: "{0} scrap short",
+    actCatalogNote: "Alliance catalog, {0} scrap. A bought part stays for the whole run.",
+    oldToStorage: "Taken off: {0}, goes to storage.",
+    oldFactory: "Taken off: {0}. Factory parts take no storage.",
+    oldEmpty: "The socket was empty.",
+    scrapIt: "Scrap for {0}",
+    frameMounted: "Mounted",
+    frameSwitchFree: "Switch for free",
+    frameBuild: "Blueprint taken. Build for {0}",
+    frameBlueprintFrom: "Blueprint from the {0} base",
+    frameNeedsPlans: "Blueprints: {0} and {1}",
+    frameTooHeavy: "Parts weigh {0} t, it carries {1} t",
+    frameInfo: "{0} t, carries {1} t, sockets: {2}",
+    frameActSwitch: "Switch frame",
+    frameActBuild: "Build for {0} scrap",
+    frameActLocked: "No blueprint",
+    frameLockedMk2: "Destroy the {0} HQ. The first base in a district hands over its frame blueprint.",
+    frameLockedMk3: "Fuses the {0} and {1} blueprints. Take both.",
+    frameTooHeavyNote: "Take heavier parts off before you switch.",
+    frameSwitchNote: "Parts move to the new frame. Electronics past its socket count go to storage.",
+    frameExtraHp: "+{0} armor",
+    frameExtraRepair: "built-in repair aura",
+    frameExtraJammer: "built-in jammer",
+    frameExtraRam: "the boost rams (−2 enemy armor)",
+    partsMass: "Parts {0} t",
+    partsMassAfter: "Parts after the change {0} t",
+    capacity: "capacity {0} t",
+    overBy: "{0} t too much",
+    massLine: "Frame {0} t and parts {1} t, {2} t in all. {3} hp, so {4} hp/t.",
+    statArmor: "Armor",
+    statSpeed: "Speed",
+    statReload: "Reload",
+    statVision: "Vision",
+    was: "was {0}",
+    previewNow: "Mounted now",
+    previewAfter: "Preview after the change",
+    repairFull: "Full repair",
+    repairDone: "Armor {0} of {1}",
+    paintButton: "Paint and emblem",
+    partsButton: "Back to parts",
+    camoHeading: "Paint",
+    emblemHeading: "Emblem",
+    camoNote: "Free, any time at the base.",
+    awayNote: "Drive into the HQ zone to change parts.",
     previewHint: "Move the mouse to turn the turret",
-    previewLabel: "16px tank preview of {0}",
+    previewLabel: "16px preview of the {0} tank",
   },
   status: {
     pausedHeading: "Paused",

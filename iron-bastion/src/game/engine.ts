@@ -1,9 +1,11 @@
 import { computeTacticalSteering, evaluateFactionTactic, selectTacticalObjective } from './aiTactics.ts';
-import { BASE_CLASS_SWAP_COST, BASE_DOCK_RADIUS_TILES, BASE_INSTANT_REPAIR_COST, BASE_RETROFIT_COST, canEvolveTo, computeFactionSpawnIntervalSec, computePlayerRespawnSec, EVOLUTION_SPECS } from './evolution.ts';
+import { BASE_CLASS_SWAP_COST, BASE_DOCK_RADIUS_TILES, BASE_INSTANT_REPAIR_COST, computeFactionSpawnIntervalSec, computePlayerRespawnSec } from './evolution.ts';
 import { buildArena, buildDistrict, DISTRICTS, tileCenter } from './maps.ts';
 import type { ParsedDistrict } from './maps.ts';
-import { AI_TACTIC_LIST, AI_TACTIC_META, ALL_FACTIONS, DEFAULT_CUSTOMIZATION, ENEMY_FACTIONS, FACTION_META, FogState, GRID_COLS, GRID_ROWS, TANK_CLASSES, TILE_SIZE, TileType, UPGRADE_COSTS, UPGRADE_MAX_LEVEL, VIEW_HEIGHT, VIEW_WIDTH } from './types.ts';
-import type { AiTactic, BaseHudState, BaseTurret, Decal, Difficulty, EnemyArchetype, EvolutionId, ExplosiveBarrel, Faction, FactionBase, FloatingText, GameAudioEvent, GamePhase, HudSnapshot, InputState, MortarStrike, Particle, PlayerTank, PoiOwner, PoiPoint, PowerUpPickup, PowerUpType, Projectile, RadarPing, RunSnapshot, SonarWave, TankClassId, TankCustomization, TileCell, UnitTank, UpgradeKey, UpgradeLevels, VfxEvent, WeatherType, HumanInput, MatchMode } from './types.ts';
+import { applyDockCommand, COMMAND_LINK_RANGE_TILES, DASH_RAM_DAMAGE, defaultWorkshop, deriveMods, ERA_COOLDOWN_SEC, FRAME_SPECS, frameForBlueprint, mountedParts, pickWreckPart, RADAR_VISION_BONUS, SHIELD_REGEN_SEC, STORAGE_SLOTS, WRECK_DROP_CHANCE, WRECK_PART_VALUE } from './parts.ts';
+import type { DockCommand, DockResult, FrameId, PartId, TankMods, Workshop } from './parts.ts';
+import { AI_TACTIC_LIST, AI_TACTIC_META, ALL_FACTIONS, DEFAULT_CUSTOMIZATION, ENEMY_FACTIONS, FACTION_META, FogState, GRID_COLS, GRID_ROWS, TANK_CLASSES, TILE_SIZE, TileType, VIEW_HEIGHT, VIEW_WIDTH } from './types.ts';
+import type { AiTactic, BaseHudState, BaseTurret, BurningTile, Decal, Difficulty, DockOrder, EnemyArchetype, ExplosiveBarrel, Faction, FactionBase, FloatingText, GameAudioEvent, GamePhase, HudSnapshot, HumanCrew, InputState, MortarStrike, PartDrop, Particle, PlayerTank, PoiOwner, PoiPoint, PowerUpPickup, PowerUpType, Projectile, RadarPing, RunSnapshot, SonarWave, TankClassId, TankClassSpec, TankCustomization, TileCell, UnitTank, VfxEvent, WeatherType, HumanInput, MatchMode } from './types.ts';
 import { buildWeatherHudState, computeEffectiveWeatherModifiers, createWeatherState, setWeatherImmediate, stepWeatherState, transitionWeatherTo, WEATHER_SPECS } from './weather.ts';
 import type { EffectiveWeatherModifiers, WeatherState } from './weather.ts';
 import { BATTLE_TEXTS, type BattleLocale, type BattleTexts } from './battleText.ts';
@@ -14,6 +16,51 @@ const FLOATING_TEXT_POOL_SIZE = 36;
 const RADAR_PING_POOL_SIZE = 28;
 const COMBO_WINDOW_SEC = 5.5;
 const PLAYER_RADIUS = 6.0;
+/** How long a wreck's part waits on the ground. */
+const PART_DROP_LIFE_SEC = 30;
+/** How long thermite keeps a forest tile burning before it is open ground. */
+const FOREST_BURN_SEC = 6;
+/** How long a tracer hit keeps the target lit on radar. */
+const TRACER_REVEAL_SEC = 8;
+
+/** What kind of hit lands: reactive blocks stop direct rounds, mesh stops splash. */
+type HitKind = 'direct' | 'splash' | 'fire' | 'ram';
+
+/** A networked human tank drives the solo assault hull; its parts do the rest. */
+const CREW_CLASS: TankClassId = 'assault';
+/** How long a knocked-out human tank waits before it rolls out of its HQ again. */
+const CREW_RESPAWN_SEC = 4;
+/** Every purse a networked match opens with. */
+const MATCH_START_SCRAP = 80;
+
+/** Who pulls the trigger and with what: the solo player and human crews share one shot builder. */
+interface ShotSource {
+  x: number;
+  y: number;
+  angle: number;
+  faction: Faction;
+  fromPlayer: boolean;
+  byHuman: boolean;
+  cls: TankClassSpec;
+  heavyHull: boolean;
+  mods: TankMods;
+  frame: FrameId;
+  overdrive: boolean;
+  piercer: boolean;
+  artillery: boolean;
+  aimActive: boolean;
+  aimX: number;
+  aimY: number;
+}
+
+/** What one networked match is built from: the start message, identical on every peer. */
+export interface MatchBuildOptions {
+  mode: MatchMode;
+  seed: number;
+  difficulty?: Difficulty;
+  weather?: WeatherType | null;
+  players: ReadonlyArray<{ faction: Faction; peerId: string }>;
+}
 
 /** Forward turret spotlight half-angle in radians (~30 deg each side) */
 export const VISION_CONE_HALF_ANGLE = 0.54;
@@ -57,16 +104,27 @@ export class GameEngine {
   public barrels: ExplosiveBarrel[] = [];
   public pickups: PowerUpPickup[] = [];
 
+  /** The Alliance (blue) purse: the solo player's and the shared co-op scrap. */
   public scrap = 80;
-  public upgrades: UpgradeLevels = {
-    cannon: 0,
-    armor: 0,
-    engine: 0,
-    radar: 0,
-    shieldGen: 0,
-    dash: 0,
-    ammo: 0,
-  };
+  /** Purses of the other factions, used when humans drive them in FFA. */
+  public rivalScrap: Record<Faction, number> = { blue: 0, red: 0, green: 0, violet: 0 };
+  /** The solo player's parts, storage and built frames; it survives districts and respawns. */
+  public workshop: Workshop = defaultWorkshop();
+  /** Stats derived from the solo player's loadout, refreshed on every dock change. */
+  public playerMods: TankMods = deriveMods(defaultWorkshop().loadout);
+  /** Frame blueprints each faction holds (the enemy factions whose HQ fell). */
+  public blueprints: Record<Faction, Faction[]> = { blue: [], red: [], green: [], violet: [] };
+  public partDrops: PartDrop[] = [];
+  public burningTiles: BurningTile[] = [];
+  /** Solo and co-op: only the first enemy HQ in a district hands over its blueprint. */
+  /** Frame blueprints taken in this district: one per district, two on the FFA map. */
+  /** Derived stats per (immutable) crew workshop. */
+  private readonly crewModsCache = new WeakMap<Workshop, TankMods>();
+  private trophiesThisDistrict: Record<Faction, number> = { blue: 0, red: 0, green: 0, violet: 0 };
+  /** The player's last world-space aim point, where the 120 mm mortar lands. */
+  private playerAimX = 0;
+  private playerAimY = 0;
+  private playerAimActive = false;
 
   public sonarWave: SonarWave = {
     active: false,
@@ -234,27 +292,20 @@ export class GameEngine {
     tankClass: TankClassId,
     x: number,
     y: number,
-    evolutionId: EvolutionId = 'mk1_base',
     deaths = 0,
   ): PlayerTank {
     const spec = TANK_CLASSES[tankClass];
-    const evo = EVOLUTION_SPECS[evolutionId];
+    this.playerMods = deriveMods(this.workshop.loadout);
+    const mods = this.playerMods;
     const cust = this.customization;
     const baseMaxHp = this.difficulty === 'veteran' ? spec.veteranMaxHp : spec.maxHp;
-    const chassisHpBonus = cust.chassis === 'reactive' ? 1 : 0;
-    const maxHp = baseMaxHp + chassisHpBonus + evo.bonusMaxHp + this.upgrades.armor * 2;
-    const chassisDashMult = cust.chassis === 'lightweight' ? 0.88 : 1.0;
-    const maxAutoShield = this.upgrades.shieldGen + evo.bonusAutoShield;
-    const startShield =
-      (cust.chassis === 'reactive' ? 1 : 0) +
-      (this.upgrades.armor >= 3 ? 1 : 0) +
-      maxAutoShield;
+    const maxHp = baseMaxHp + mods.hpBonus;
+    const maxAutoShield = mods.autoShield;
 
     return {
       tankClass,
       customization: { ...cust },
-      evolutionId,
-      evolutionTier: evo.tier,
+      frame: this.workshop.loadout.frame,
       inBaseZone: true,
       deaths,
       respawnTimer: 0,
@@ -268,23 +319,19 @@ export class GameEngine {
       turretAngle: -Math.PI / 4,
       hp: maxHp,
       maxHp,
-      shieldHp: Math.min(5, startShield),
+      shieldHp: Math.min(5, maxAutoShield),
       maxAutoShield,
       shieldRegenTimer: 0,
       lastDamageAge: 10,
       fireCooldown: 0,
       recoil: 0,
       dashCooldown: 0,
-      dashMaxCooldown:
-        spec.dashCooldown *
-        chassisDashMult *
-        evo.dashCooldownMult *
-        Math.pow(0.86, this.upgrades.engine),
+      dashMaxCooldown: spec.dashCooldown * mods.dashCooldownMult,
       dashTimer: 0,
       dashDirX: 0.707,
       dashDirY: -0.707,
       sonarCooldown: 0,
-      sonarMaxCooldown: spec.sonarCooldown * Math.pow(0.85, this.upgrades.radar),
+      sonarMaxCooldown: spec.sonarCooldown * Math.pow(0.85, mods.radarLevel),
       invulnTimer: 0,
       hitFlashTimer: 0,
       treadDist: 0,
@@ -298,6 +345,9 @@ export class GameEngine {
       aimOpticsTimer: 0,
       enemyTrackerTimer: 0,
       baseHealTimer: 0,
+      eraTimer: 0,
+      meshToggle: false,
+      ramHits: [],
     };
   }
 
@@ -307,42 +357,33 @@ export class GameEngine {
     tankClass?: TankClassId,
     customization?: TankCustomization,
   ): void {
+    this.mode = 'solo';
     if (difficulty) this.difficulty = difficulty;
     if (tankClass) this.selectedClass = tankClass;
     if (customization) this.customization = { ...customization };
     this.score = 0;
     this.scrap = 80;
-    this.upgrades = {
-      cannon: 0,
-      armor: 0,
-      engine: 0,
-      radar: 0,
-      shieldGen: 0,
-      dash: 0,
-      ammo: 0,
-    };
+    this.rivalScrap = { blue: 0, red: 0, green: 0, violet: 0 };
+    this.workshop = defaultWorkshop();
+    this.blueprints = { blue: [], red: [], green: [], violet: [] };
     this.allyTacticOverride = null;
     this.maxCombo = 0;
     this.lastRunSnapshot = null;
-    this.loadSector(startSector, true, 'mk1_base');
+    this.loadSector(startSector, true);
   }
 
   public advanceNextSector(): void {
     const nextIdx = (this.sectorIndex + 1) % DISTRICTS.length;
     this.lastRunSnapshot = null;
-    // Keep permanent upgrades & evolution tier and carry bonus Scrap into next district!
+    // The workshop (parts, storage, frames, blueprints) rides into the next district with bonus scrap.
     this.scrap += 140;
-    this.loadSector(nextIdx, true, this.player.evolutionId);
+    this.loadSector(nextIdx, true);
   }
 
-  public loadSector(
-    index: number,
-    enterPlaying: boolean,
-    keepEvolution: EvolutionId = 'mk1_base',
-  ): void {
+  public loadSector(index: number, enterPlaying: boolean): void {
     const clampedIdx = Math.max(0, Math.min(DISTRICTS.length - 1, index));
     this.sectorIndex = clampedIdx;
-    this.applyParsedDistrict(buildDistrict(DISTRICTS[clampedIdx]), enterPlaying, keepEvolution);
+    this.applyParsedDistrict(buildDistrict(DISTRICTS[clampedIdx]), enterPlaying);
   }
 
   /**
@@ -351,17 +392,16 @@ export class GameEngine {
    */
   public loadArena(): void {
     this.mode = 'ffa';
-    this.applyParsedDistrict(buildArena(), true, 'mk1_base');
+    this.scrap = MATCH_START_SCRAP;
+    this.rivalScrap = { blue: MATCH_START_SCRAP, red: MATCH_START_SCRAP, green: MATCH_START_SCRAP, violet: MATCH_START_SCRAP };
+    this.blueprints = { blue: [], red: [], green: [], violet: [] };
+    this.applyParsedDistrict(buildArena(), true);
     for (const f of ALL_FACTIONS) this.bases[f].shielded = false;
     this.player.hp = 0;
     this.player.respawnTimer = 0;
   }
 
-  private applyParsedDistrict(
-    parsed: ParsedDistrict,
-    enterPlaying: boolean,
-    keepEvolution: EvolutionId,
-  ): void {
+  private applyParsedDistrict(parsed: ParsedDistrict, enterPlaying: boolean): void {
     this.gridCols = parsed.cols ?? GRID_COLS;
     this.gridRows = parsed.rows ?? GRID_ROWS;
     this.tiles = parsed.tiles;
@@ -377,9 +417,9 @@ export class GameEngine {
       this.selectedClass,
       parsed.playerSpawn.x,
       parsed.playerSpawn.y,
-      keepEvolution,
       0,
     );
+    this.trophiesThisDistrict = { blue: 0, red: 0, green: 0, violet: 0 };
 
     this.factionMix = parsed.factionMix;
     this.maxUnitsPerFaction = parsed.maxUnitsPerFaction + (this.difficulty === 'veteran' ? 1 : 0);
@@ -485,6 +525,8 @@ export class GameEngine {
     this.projectiles = [];
     this.mortars = [];
     this.pickups = [];
+    this.partDrops = [];
+    this.burningTiles = [];
     this.sonarWave.active = false;
 
     // Seed 2 forward tactical recon power-ups near Blue's outer avenues (Sight-Lines & Off-Screen Arrows)
@@ -622,78 +664,127 @@ export class GameEngine {
     };
   }
 
-  public buyUpgrade(key: UpgradeKey): boolean {
-    if (this.phase !== 'playing' || this.player.hp <= 0) return false;
-    const lvl = this.upgrades[key];
-    if (lvl >= UPGRADE_MAX_LEVEL) return false;
-    const cost = UPGRADE_COSTS[key][lvl];
-    if (this.scrap < cost) return false;
-
-    this.scrap -= cost;
-    this.upgrades[key] = lvl + 1;
-    const nextLvl = this.upgrades[key];
-    const p = this.player;
-
-    if (key === 'armor') {
-      p.maxHp += 2;
-      p.hp = Math.min(p.maxHp, p.hp + 2);
-      if (nextLvl >= 3) p.shieldHp = Math.min(5, p.shieldHp + 1);
-      this.spawnFloatingText(p.x, p.y - 10, this.texts.upgradeText('armor', nextLvl), '#34d399');
-      this.spawnRing(p.x, p.y, '#34d399', 18, 0.28);
-    } else if (key === 'cannon') {
-      this.spawnFloatingText(p.x, p.y - 10, this.texts.upgradeText('cannon', nextLvl), '#fbbf24');
-      this.spawnRing(p.x, p.y, '#fbbf24', 18, 0.28);
-    } else if (key === 'engine') {
-      this.recomputePlayerDerivedStats();
-      this.spawnFloatingText(p.x, p.y - 10, this.texts.upgradeText('engine', nextLvl), '#f97316');
-      this.spawnRing(p.x, p.y, '#f97316', 18, 0.28);
-    } else if (key === 'radar') {
-      this.recomputePlayerDerivedStats();
-      this.spawnFloatingText(p.x, p.y - 10, this.texts.upgradeText('radar', nextLvl), '#38bdf8');
-      this.spawnRing(p.x, p.y, '#38bdf8', 18, 0.28);
-    } else if (key === 'shieldGen') {
-      this.recomputePlayerDerivedStats();
-      p.shieldHp = Math.min(5, p.shieldHp + 1);
-      p.shieldRegenTimer = 0;
-      this.spawnFloatingText(p.x, p.y - 10, this.texts.upgradeText('shieldGen', nextLvl), '#2dd4bf');
-      this.spawnRing(p.x, p.y, '#2dd4bf', 20, 0.3);
-    } else if (key === 'dash') {
-      this.recomputePlayerDerivedStats();
-      this.spawnFloatingText(p.x, p.y - 10, this.texts.upgradeText('dash', nextLvl), '#f97316');
-      this.spawnRing(p.x, p.y, '#f97316', 18, 0.28);
-    } else if (key === 'ammo') {
-      this.spawnFloatingText(p.x, p.y - 10, this.texts.upgradeText('ammo', nextLvl), '#fb923c');
-      this.spawnRing(p.x, p.y, '#fb923c', 18, 0.28);
-    }
-
-    this.emitAudio({ type: 'pickup' });
-    return true;
+  /** Scrap in a faction's wallet: the Alliance spends `scrap`, rivals keep their own purse. */
+  public scrapOf(faction: Faction): number {
+    return faction === 'blue' ? this.scrap : this.rivalScrap[faction];
   }
 
-  private recomputePlayerDerivedStats(): void {
-    const p = this.player;
-    const cls = TANK_CLASSES[p.tankClass];
-    const evo = EVOLUTION_SPECS[p.evolutionId];
-    const baseMaxHp = this.difficulty === 'veteran' ? cls.veteranMaxHp : cls.maxHp;
-    const chassisHpBonus = p.customization.chassis === 'reactive' ? 1 : 0;
-    const prevMaxHp = p.maxHp;
-    p.maxHp = baseMaxHp + chassisHpBonus + evo.bonusMaxHp + this.upgrades.armor * 2;
-    if (p.maxHp > prevMaxHp && p.hp > 0) {
-      p.hp = Math.min(p.maxHp, p.hp + (p.maxHp - prevMaxHp));
-    } else if (p.hp > p.maxHp) {
-      p.hp = p.maxHp;
+  private grantScrap(faction: Faction, amount: number): void {
+    if (faction === 'blue') this.scrap = Math.max(0, this.scrap + amount);
+    else this.rivalScrap[faction] = Math.max(0, this.rivalScrap[faction] + amount);
+  }
+
+  /**
+   * One dock action for the solo player: buy, mount, store, scrap a part, or
+   * build/switch a frame. Swaps between parts already owned are free; only the
+   * catalog and frame builds cost scrap. Works only while parked in the HQ zone.
+   */
+  public dockCommand(cmd: DockCommand): DockResult {
+    const refuse = (reason: DockResult['reason']): DockResult => ({
+      ok: false,
+      reason,
+      workshop: this.workshop,
+      scrapDelta: 0,
+    });
+    if (this.phase !== 'playing' || this.player.hp <= 0 || this.player.respawnTimer > 0) return refuse('away');
+    this.player.inBaseZone = this.isPlayerInBaseZone();
+    if (!this.player.inBaseZone) return refuse('away');
+    if (cmd.kind === 'repair') {
+      return this.instantBaseRepair()
+        ? { ok: true, workshop: this.workshop, scrapDelta: -BASE_INSTANT_REPAIR_COST }
+        : refuse(this.player.hp >= this.player.maxHp ? 'same' : 'scrap');
     }
 
-    const chassisDashMult = p.customization.chassis === 'lightweight' ? 0.88 : 1.0;
-    p.dashMaxCooldown =
-      cls.dashCooldown *
-      chassisDashMult *
-      evo.dashCooldownMult *
-      Math.pow(0.86, this.upgrades.engine) *
-      Math.pow(0.84, this.upgrades.dash);
-    p.sonarMaxCooldown = cls.sonarCooldown * Math.pow(0.85, this.upgrades.radar);
-    p.maxAutoShield = this.upgrades.shieldGen + evo.bonusAutoShield;
+    const result = applyDockCommand(this.workshop, { scrap: this.scrap, blueprints: this.blueprints.blue }, cmd);
+    if (!result.ok) return result;
+    this.scrap = Math.max(0, this.scrap + result.scrapDelta);
+    this.workshop = result.workshop;
+    this.refreshPlayerLoadout();
+    this.announceDockResult(this.player.x, this.player.y, result);
+    return result;
+  }
+
+  /** Puts a saved workshop back and rebuilds the player's tank from it at full health. */
+  public restoreWorkshop(ws: Workshop): void {
+    this.workshop = ws;
+    const p = this.player;
+    this.player = this.createPlayerForClass(p.tankClass, p.x, p.y, p.deaths);
+  }
+
+  /** Floating text, ring and sound for a dock result at a tank's position. */
+  private announceDockResult(x: number, y: number, result: DockResult, own = true): void {
+    // Several dock moves in a row (the solo world stands still meanwhile)
+    // would stack their captions into one smear: the newest replaces the rest.
+    for (const ft of this.floatingTexts) {
+      if (ft.active && Math.abs(ft.x - x) < 2 && ft.y <= y - 10 && ft.y > y - 30) ft.active = false;
+    }
+    const subject = result.subject;
+    let text = '';
+    let color = '#fbbf24';
+    if (result.event === 'built' && subject && subject in FRAME_SPECS) {
+      const frame = subject as keyof typeof FRAME_SPECS;
+      color = FRAME_SPECS[frame].accentHex;
+      text = this.texts.frameSwitched(frame);
+      if (own) {
+        this.bannerText = this.texts.frameBuiltBanner(frame);
+        this.bannerTimer = 2.6;
+        this.emitAudio({ type: 'sector_clear' });
+      }
+      this.spawnRing(x, y, color, 28, 0.42);
+      this.spawnBurst(x, y, 16, color, 20, 72, 0.35, 2.2);
+      this.spawnFloatingText(x, y - 12, text, color);
+      return;
+    }
+    if (result.event === 'switched' && subject && subject in FRAME_SPECS) {
+      const frame = subject as keyof typeof FRAME_SPECS;
+      color = FRAME_SPECS[frame].accentHex;
+      text = this.texts.frameSwitched(frame);
+    } else if (subject && !(subject in FRAME_SPECS)) {
+      const part = subject as PartId;
+      if (result.event === 'bought') text = this.texts.partBought(part);
+      else if (result.event === 'mounted') text = this.texts.partMounted(part);
+      else if (result.event === 'unmounted') {
+        text = this.texts.partStored(part);
+        color = '#94a3b8';
+      } else if (result.event === 'dismantled') {
+        text = this.texts.partScrapped(result.scrapDelta);
+        color = '#fde047';
+      }
+    }
+    if (text) this.spawnFloatingText(x, y - 10, text, color);
+    this.spawnRing(x, y, color, 18, 0.28);
+    if (own) this.emitAudio({ type: 'pickup' });
+  }
+
+  /**
+   * Re-derives the player's stats from the mounted loadout after a dock change.
+   * Extra armour arrives repaired; lost armour trims hp but never kills.
+   */
+  private refreshPlayerLoadout(): void {
+    const p = this.player;
+    const cls = TANK_CLASSES[p.tankClass];
+    this.playerMods = deriveMods(this.workshop.loadout);
+    const mods = this.playerMods;
+    const baseMaxHp = this.difficulty === 'veteran' ? cls.veteranMaxHp : cls.maxHp;
+    // Armour moves with the plates: gained points arrive whole, lost points
+    // come off the current hull. Swapping back and forth never heals.
+    const prevMaxHp = p.maxHp;
+    p.maxHp = baseMaxHp + mods.hpBonus;
+    if (p.maxHp > prevMaxHp && p.hp > 0) {
+      p.hp = Math.min(p.maxHp, p.hp + (p.maxHp - prevMaxHp));
+    } else if (p.maxHp < prevMaxHp) {
+      p.hp = Math.max(1, Math.min(p.maxHp, p.hp - (prevMaxHp - p.maxHp)));
+    }
+    // A newly mounted generator starts empty and charges on its own timer.
+    p.maxAutoShield = mods.autoShield;
+    if (p.shieldHp > p.maxAutoShield) p.shieldHp = p.maxAutoShield;
+    p.dashMaxCooldown = cls.dashCooldown * mods.dashCooldownMult;
+    p.dashCooldown = Math.min(p.dashCooldown, p.dashMaxCooldown);
+    p.sonarMaxCooldown = cls.sonarCooldown * Math.pow(0.85, mods.radarLevel);
+    p.sonarCooldown = Math.min(p.sonarCooldown, p.sonarMaxCooldown);
     p.radius = p.tankClass === 'heavy' ? 6.5 : p.tankClass === 'recon' ? 5.6 : PLAYER_RADIUS;
+    p.frame = this.workshop.loadout.frame;
+    if (!mods.era) p.eraTimer = 0;
   }
 
   public isPlayerInBaseZone(): boolean {
@@ -702,46 +793,176 @@ export class GameEngine {
     return Math.hypot(this.player.x - blueHq.x, this.player.y - blueHq.y) <= TILE_SIZE * BASE_DOCK_RADIUS_TILES;
   }
 
-  /**
-   * Evolves the player's tank to a Tier 2 or Tier 3 evolution branch while docked at Blue HQ.
-   */
-  public evolvePlayer(targetId: EvolutionId): boolean {
-    if (this.phase !== 'playing' || this.player.hp <= 0 || this.player.respawnTimer > 0) {
-      return false;
-    }
-    this.player.inBaseZone = this.isPlayerInBaseZone();
-    if (!this.player.inBaseZone) return false;
-    if (!canEvolveTo(this.player.evolutionId, targetId)) return false;
+  /** True when a tank stands in its own faction's dock ring and that HQ still stands. */
+  public isUnitInOwnBase(u: UnitTank): boolean {
+    const hq = this.bases?.[u.faction];
+    if (!hq || hq.destroyed) return false;
+    return Math.hypot(u.x - hq.x, u.y - hq.y) <= TILE_SIZE * BASE_DOCK_RADIUS_TILES;
+  }
 
-    const spec = EVOLUTION_SPECS[targetId];
-    if (this.scrap < spec.cost) return false;
-
-    const prevEvo = EVOLUTION_SPECS[this.player.evolutionId];
-    this.scrap -= spec.cost;
-    this.player.evolutionId = targetId;
-    this.player.evolutionTier = spec.tier;
-    this.recomputePlayerDerivedStats();
-
-    // Reward evolution with full hull restoration and newly unlocked shield points
-    this.player.hp = this.player.maxHp;
-    const shieldGain = Math.max(0, spec.bonusAutoShield - prevEvo.bonusAutoShield);
-    if (shieldGain > 0) {
-      this.player.shieldHp = Math.min(5, this.player.shieldHp + shieldGain);
-    }
-
-    this.spawnRing(this.player.x, this.player.y, spec.accentHex, 28, 0.42);
-    this.spawnBurst(this.player.x, this.player.y, 16, spec.accentHex, 20, 72, 0.35, 2.2);
-    this.spawnFloatingText(this.player.x, this.player.y - 12, this.texts.evolutionText(spec.codename), spec.accentHex);
-    this.bannerText = this.texts.evolveBanner(targetId);
-    this.bannerTimer = 2.6;
-    this.emitAudio({ type: 'sector_clear' });
-    return true;
+  /** Hull points of a human crew's factory tank before any armour part. */
+  public crewBaseMaxHp(): number {
+    const cls = TANK_CLASSES[CREW_CLASS];
+    return this.difficulty === 'veteran' ? cls.veteranMaxHp : cls.maxHp;
   }
 
   /**
-   * Live in-base hardware & cosmetic retrofit (Chassis, Barrel, Paint, Emblem).
-   * Cosmetic paint/emblem swaps are free; changing chassis or barrel costs BASE_RETROFIT_COST Scrap.
+   * Builds a networked match from the start message alone: the same seed,
+   * entity ids, purses and human tanks on every peer, host included, whatever
+   * each engine did before. Returns the human tank ids in player order.
    */
+  public buildMatch(opts: MatchBuildOptions): number[] {
+    this.restoreRng(opts.seed);
+    this.nextEntityId = 1;
+    this.simTime = 0;
+    this.forcedInitialWeather = opts.weather ?? null;
+    this.weatherLocked = true;
+    // Whatever the solo run left behind stays out of the match.
+    this.workshop = defaultWorkshop();
+    this.blueprints = { blue: [], red: [], green: [], violet: [] };
+    this.allyTacticOverride = null;
+    if (opts.mode === 'ffa') {
+      if (opts.difficulty) this.difficulty = opts.difficulty;
+      this.selectedClass = CREW_CLASS;
+      this.customization = { ...DEFAULT_CUSTOMIZATION };
+      this.loadArena();
+    } else {
+      this.startNewGame(opts.difficulty ?? 'standard', 0, CREW_CLASS, DEFAULT_CUSTOMIZATION);
+      this.mode = opts.mode;
+      this.scrap = MATCH_START_SCRAP;
+    }
+    this.player.hp = 0;
+    this.player.respawnTimer = 0;
+    this.hitstopTimer = 0;
+    this.humanInputs.clear();
+    return opts.players.map((p) => this.addCoopTank(p.faction, p.peerId));
+  }
+
+  /**
+   * Applies one lockstep frame's inputs: each human tank's controls for the
+   * coming step and, once per sequence number, its dock order. Every peer runs
+   * this on the same frame, so a dock change lands on the same tick everywhere.
+   * Edges (fire, dash, sonar taps) count for one frame only.
+   */
+  public applyFrameInputs(inputs: ReadonlyArray<{ unitId: number; input: HumanInput }>): void {
+    for (const [id, held] of this.humanInputs) {
+      if (held.fireJustPressed || held.dashJustPressed || held.sonarJustPressed || held.dock) {
+        this.humanInputs.set(id, {
+          ...held,
+          fireJustPressed: false,
+          dashJustPressed: false,
+          sonarJustPressed: false,
+          dock: undefined,
+        });
+      }
+    }
+    for (const item of inputs) {
+      this.humanInputs.set(item.unitId, item.input);
+      if (item.input.dock) this.applyCrewDockOrder(item.unitId, item.input.dock);
+    }
+  }
+
+  /** One dock order from a human crew, spent once whether or not it can be carried out. */
+  private applyCrewDockOrder(unitId: number, order: DockOrder): void {
+    const u = this.units.find((x) => x.id === unitId);
+    const crew = u?.crew;
+    if (!u || !crew || order.seq <= crew.dockSeq) return;
+    crew.dockSeq = order.seq;
+    if (this.phase !== 'playing' || u.aiState === 'ko' || !this.isUnitInOwnBase(u)) return;
+    const own = u.id === this.focusedUnitId;
+    const cmd = order.cmd;
+    if (cmd.kind === 'repair') {
+      if (u.hp >= u.maxHp || this.scrapOf(u.faction) < BASE_INSTANT_REPAIR_COST) return;
+      this.grantScrap(u.faction, -BASE_INSTANT_REPAIR_COST);
+      u.hp = u.maxHp;
+      this.spawnRing(u.x, u.y, '#34d399', 20, 0.3);
+      this.spawnFloatingText(u.x, u.y - 10, this.texts.hqRepaired, '#34d399');
+      if (own) this.emitAudio({ type: 'pickup' });
+      return;
+    }
+    const result = applyDockCommand(
+      crew.workshop,
+      { scrap: this.scrapOf(u.faction), blueprints: this.blueprints[u.faction] },
+      cmd,
+    );
+    if (!result.ok) return;
+    crew.workshop = result.workshop;
+    this.grantScrap(u.faction, result.scrapDelta);
+    this.refreshCrewLoadout(u);
+    this.announceDockResult(u.x, u.y, result, own);
+  }
+
+  /** Re-derives a human crew's hull from its parts, the way refreshPlayerLoadout does for solo. */
+  private refreshCrewLoadout(u: UnitTank): void {
+    const crew = u.crew;
+    if (!crew) return;
+    const cls = TANK_CLASSES[CREW_CLASS];
+    const mods = this.crewMods(crew);
+    const prevMaxHp = u.maxHp;
+    u.maxHp = this.crewBaseMaxHp() + mods.hpBonus;
+    if (u.maxHp > prevMaxHp && u.hp > 0) {
+      u.hp = Math.min(u.maxHp, u.hp + (u.maxHp - prevMaxHp));
+    } else if (u.maxHp < prevMaxHp) {
+      u.hp = Math.max(1, Math.min(u.maxHp, u.hp - (prevMaxHp - u.maxHp)));
+    }
+    if (crew.shieldHp > mods.autoShield) crew.shieldHp = mods.autoShield;
+    u.speed = cls.speed * mods.speedFactor;
+    u.dashMaxCooldown = cls.dashCooldown * mods.dashCooldownMult;
+    u.dashCooldown = Math.min(u.dashCooldown, u.dashMaxCooldown);
+    u.sonarMaxCooldown = cls.sonarCooldown * Math.pow(0.85, mods.radarLevel);
+    u.sonarCooldown = Math.min(u.sonarCooldown, u.sonarMaxCooldown);
+    u.radius = PLAYER_RADIUS;
+    if (!mods.era) crew.eraTimer = 0;
+  }
+
+  /** Brings a knocked-out crew back at its HQ, or retires it when the HQ is gone. */
+  private respawnCrew(u: UnitTank, index: number): void {
+    const base = this.bases[u.faction];
+    if (!u.crew || base.destroyed) {
+      this.units.splice(index, 1);
+      return;
+    }
+    u.x = base.spawnX;
+    u.y = base.spawnY;
+    u.vx = 0;
+    u.vy = 0;
+    u.koSpin = 0;
+    u.hp = u.maxHp;
+    u.aiState = 'patrol';
+    u.dashTimer = 0;
+    u.dashCooldown = 0;
+    u.fireCooldown = 0;
+    u.invulnTimer = 1.5;
+    u.crew.eraTimer = 0;
+    u.crew.shieldRegenTimer = 0;
+    u.crew.ramHits = [];
+    this.spawnRing(u.x, u.y, FACTION_META[u.faction].color, 18, 0.3);
+  }
+
+  /** Seconds until a knocked-out crew rolls out again; 0 while it fights. */
+  public crewRespawnIn(u: UnitTank): number {
+    return u.aiState === 'ko' && u.crew ? Math.max(0, u.crew.respawnTimer) : 0;
+  }
+
+  /** The id the next spawned entity takes; snapshots carry it so resynced peers stay in step. */
+  public entityCursor(): number {
+    return this.nextEntityId;
+  }
+
+  public restoreEntityCursor(next: number): void {
+    this.nextEntityId = next;
+  }
+
+  /** HQ blueprints already taken per side in this district. */
+  public trophyCounts(): Record<Faction, number> {
+    return { ...this.trophiesThisDistrict };
+  }
+
+  public restoreTrophyCounts(counts: Record<Faction, number>): void {
+    this.trophiesThisDistrict = { ...counts };
+  }
+
+  /** Paint and emblem only: hardware now lives in the parts workshop. Free. */
   public modifyTankInBase(nextCust: TankCustomization): boolean {
     if (this.phase !== 'playing' || this.player.hp <= 0 || this.player.respawnTimer > 0) {
       return false;
@@ -750,30 +971,13 @@ export class GameEngine {
     if (!this.player.inBaseZone) return false;
 
     const prev = this.player.customization;
-    const hardwareChanged = prev.chassis !== nextCust.chassis || prev.barrel !== nextCust.barrel;
-    const cosmeticChanged = prev.paint !== nextCust.paint || prev.emblem !== nextCust.emblem;
-    if (!hardwareChanged && !cosmeticChanged) return false;
+    if (prev.paint === nextCust.paint && prev.emblem === nextCust.emblem) return false;
 
-    if (hardwareChanged) {
-      if (this.scrap < BASE_RETROFIT_COST) return false;
-      this.scrap -= BASE_RETROFIT_COST;
-    }
-
-    const becameReactive = prev.chassis !== 'reactive' && nextCust.chassis === 'reactive';
-    this.customization = { ...nextCust };
-    this.player.customization = { ...nextCust };
-    this.recomputePlayerDerivedStats();
-    if (becameReactive) {
-      this.player.shieldHp = Math.min(5, this.player.shieldHp + 1);
-    }
+    this.customization = { paint: nextCust.paint, emblem: nextCust.emblem };
+    this.player.customization = { ...this.customization };
 
     this.spawnRing(this.player.x, this.player.y, '#fbbf24', 18, 0.28);
-    this.spawnFloatingText(
-      this.player.x,
-      this.player.y - 10,
-      hardwareChanged ? 'MODYFIKACJA KADŁUBA' : 'NOWY KAMUFLAŻ',
-      '#fbbf24',
-    );
+    this.spawnFloatingText(this.player.x, this.player.y - 10, this.texts.newPaint, '#fbbf24');
     this.emitAudio({ type: 'pickup' });
     return true;
   }
@@ -793,7 +997,8 @@ export class GameEngine {
     this.scrap -= BASE_CLASS_SWAP_COST;
     this.selectedClass = nextClass;
     this.player.tankClass = nextClass;
-    this.recomputePlayerDerivedStats();
+    this.player.maxHp = 0;
+    this.refreshPlayerLoadout();
     this.player.hp = this.player.maxHp;
 
     this.spawnRing(this.player.x, this.player.y, TANK_CLASSES[nextClass].accentHex, 22, 0.32);
@@ -974,8 +1179,9 @@ export class GameEngine {
       phase: this.phase,
       tankClass: this.player.tankClass,
       customization: { ...this.customization },
-      evolutionId: this.player.evolutionId,
-      evolutionTier: this.player.evolutionTier,
+      frame: this.workshop.loadout.frame,
+      frameTier: this.playerMods.frameTier,
+      repairAura: this.playerMods.repairAura,
       inBaseZone: this.player.inBaseZone,
       playerDeaths: this.player.deaths,
       playerRespawnTimer: this.player.respawnTimer,
@@ -987,7 +1193,6 @@ export class GameEngine {
       score: Math.round(this.score),
       bestScore: Math.round(this.bestScore),
       scrap: Math.round(this.scrap),
-      upgrades: { ...this.upgrades },
       combo: this.combo,
       hp: this.player.hp,
       maxHp: this.player.maxHp,
@@ -1014,7 +1219,7 @@ export class GameEngine {
       aimOpticsTimer: this.player.aimOpticsTimer,
       enemyTrackerTimer: this.player.enemyTrackerTimer,
       empTimer: this.empTimer,
-      weather: buildWeatherHudState(this.weather, this.upgrades.radar),
+      weather: buildWeatherHudState(this.weather, this.playerMods.radarLevel),
       bannerText: this.bannerTimer > 0 ? this.bannerText : null,
       mode: this.mode,
       factionScores: { ...this.factionScores },
@@ -1022,7 +1227,7 @@ export class GameEngine {
   }
 
   public getWeatherModifiers(): EffectiveWeatherModifiers {
-    return computeEffectiveWeatherModifiers(this.weather, this.upgrades.radar);
+    return computeEffectiveWeatherModifiers(this.weather, this.playerMods.radarLevel);
   }
 
   public setWeather(type: WeatherType, immediate = true): void {
@@ -1158,8 +1363,7 @@ export class GameEngine {
       }
 
       const cls = TANK_CLASSES[this.player.tankClass];
-      const evo = EVOLUTION_SPECS[this.player.evolutionId];
-      const radarBonus = this.upgrades.radar * 1.35 + evo.visionBonus;
+      const radarBonus = this.playerMods.radarLevel * RADAR_VISION_BONUS;
       const vMult = weatherMods.visionMult;
       const alliedVMult = 0.3 + 0.7 * vMult;
       if (this.player.hp > 0 && this.player.respawnTimer <= 0) {
@@ -1188,7 +1392,9 @@ export class GameEngine {
       // Living Blue allied units share vision
       for (const u of this.units) {
         if (u.faction === 'blue' && u.aiState !== 'ko') {
-          this.applyVisionSource(u.x, u.y, Math.max(2.2, 4.0 * alliedVMult));
+          // A human crew's radar widens its share of the picture, as the solo player's does.
+          const radar = u.crew ? this.crewMods(u.crew).radarLevel * RADAR_VISION_BONUS : 0;
+          this.applyVisionSource(u.x, u.y, Math.max(2.2, (4.0 + radar) * alliedVMult));
         }
       }
     }
@@ -1267,9 +1473,9 @@ export class GameEngine {
     const p = this.player;
     if (p.sonarCooldown > 0 || p.hp <= 0 || p.respawnTimer > 0) return false;
     const cls = TANK_CLASSES[p.tankClass];
-    const evo = EVOLUTION_SPECS[p.evolutionId];
+    const mods = this.playerMods;
     const weatherMods = this.getWeatherModifiers();
-    const baseSonarTiles = (p.tankClass === 'recon' ? 17 : 14) + this.upgrades.radar * 2 + evo.visionBonus;
+    const baseSonarTiles = (p.tankClass === 'recon' ? 17 : 14) + mods.radarLevel * 2;
     p.sonarCooldown = p.sonarMaxCooldown;
     this.sonarWave = {
       active: true,
@@ -1281,7 +1487,7 @@ export class GameEngine {
     };
     this.emitAudio({ type: 'sonar' });
 
-    if (cls.repairAura || evo.repairAura) {
+    if (cls.repairAura || mods.repairAura) {
       let healedCount = 0;
       for (const u of this.units) {
         if (u.faction !== 'blue' || u.aiState === 'ko') continue;
@@ -1384,6 +1590,8 @@ export class GameEngine {
     this.updateProjectiles(dt);
     this.updateMortars(dt);
     this.updatePickups(dt);
+    this.updatePartDrops(dt);
+    this.updateBurningTiles(dt);
     this.updateParticlesAndTexts(dt);
 
     // Check Siege Victory / Defeat
@@ -1410,7 +1618,7 @@ export class GameEngine {
   private updatePlayer(dt: number, input: InputState): void {
     const p = this.player;
     const cls = TANK_CLASSES[p.tankClass];
-    const evo = EVOLUTION_SPECS[p.evolutionId];
+    const mods = this.playerMods;
 
     p.fireCooldown = Math.max(0, p.fireCooldown - dt);
     p.dashCooldown = Math.max(0, p.dashCooldown - dt);
@@ -1424,6 +1632,18 @@ export class GameEngine {
     p.enemyTrackerTimer = Math.max(0, p.enemyTrackerTimer - dt);
     p.recoil = Math.max(0, p.recoil - dt * 14);
     p.lastDamageAge += dt;
+    p.eraTimer = Math.max(0, p.eraTimer - dt);
+    // The shield generator rebuilds one point after a quiet spell.
+    if (p.maxAutoShield > 0 && p.shieldHp < p.maxAutoShield && p.hp > 0) {
+      p.shieldRegenTimer += dt;
+      if (p.shieldRegenTimer >= SHIELD_REGEN_SEC) {
+        p.shieldRegenTimer = 0;
+        p.shieldHp = Math.min(p.maxAutoShield, p.shieldHp + 1);
+        this.spawnRing(p.x, p.y, '#2dd4bf', 14, 0.22);
+      }
+    } else {
+      p.shieldRegenTimer = 0;
+    }
 
     // Player Escalating Respawn Countdown at Blue HQ
     if (p.respawnTimer > 0) {
@@ -1480,14 +1700,14 @@ export class GameEngine {
       moveY /= moveLen;
     }
 
-    const chassisSpeedMult = p.customization.chassis === 'lightweight' ? 1.08 : 1.0;
-    const engineMult = (1 + this.upgrades.engine * 0.12) * chassisSpeedMult * evo.speedMult;
+    const engineMult = mods.speedFactor;
     const turboMult = p.turboTimer > 0 ? 1.32 : 1.0;
 
     if (p.dashBuffer > 0 && p.dashCooldown <= 0 && p.dashTimer <= 0) {
       p.dashBuffer = 0;
       p.dashCooldown = p.turboTimer > 0 ? p.dashMaxCooldown * 0.65 : p.dashMaxCooldown;
       p.dashTimer = 0.17;
+      p.ramHits = [];
       if (moveLen > 0) {
         p.dashDirX = moveX;
         p.dashDirY = moveY;
@@ -1519,6 +1739,7 @@ export class GameEngine {
           'square',
         );
       }
+      if (mods.dashRam) this.applyDashRam(p.x, p.y, p.radius, p.dashDirX, p.dashDirY, 'blue', p.ramHits, true);
     } else {
       const accel = 13;
       const targetVx = moveX * baseSpeed;
@@ -1546,9 +1767,12 @@ export class GameEngine {
       p.hullAngle = lerpAngle(p.hullAngle, Math.atan2(moveY, moveX), Math.min(1, dt * 11));
     }
 
+    this.playerAimActive = input.mouseActive;
     if (input.mouseActive) {
       const worldMouseX = this.camX + input.mouseViewX;
       const worldMouseY = this.camY + input.mouseViewY;
+      this.playerAimX = worldMouseX;
+      this.playerAimY = worldMouseY;
       const aimAngle = Math.atan2(worldMouseY - p.y, worldMouseX - p.x);
       p.turretAngle = lerpAngle(p.turretAngle, aimAngle, Math.min(1, dt * 18));
     } else if (moveLen > 0) {
@@ -1563,128 +1787,165 @@ export class GameEngine {
 
   private firePlayerWeapon(): void {
     const p = this.player;
-    const cls = TANK_CLASSES[p.tankClass];
-    const evo = EVOLUTION_SPECS[p.evolutionId];
-    const isOverdrive = p.overdriveTimer > 0;
-    const isPiercer = p.piercerTimer > 0;
     const isArtillery = p.artilleryTimer > 0;
+    const shot = this.fireLoadoutShot({
+      x: p.x,
+      y: p.y,
+      angle: p.turretAngle,
+      faction: 'blue',
+      fromPlayer: true,
+      byHuman: false,
+      cls: TANK_CLASSES[p.tankClass],
+      heavyHull: p.tankClass === 'heavy',
+      mods: this.playerMods,
+      frame: this.workshop.loadout.frame,
+      overdrive: p.overdriveTimer > 0,
+      piercer: p.piercerTimer > 0,
+      artillery: isArtillery,
+      aimActive: this.playerAimActive,
+      aimX: this.playerAimX,
+      aimY: this.playerAimY,
+    });
+    p.fireCooldown = shot.cooldown;
+    p.recoil = shot.recoil;
+    this.cameraTrauma = Math.min(
+      1,
+      this.cameraTrauma + (shot.mortar ? 0.08 : p.tankClass === 'heavy' || isArtillery ? 0.07 : 0.03),
+    );
+    this.emitAudio({ type: shot.heavy ? 'shoot_heavy' : 'shoot' });
+  }
 
-    const cannonLvl = this.upgrades.cannon;
-    const ammoLvl = this.upgrades.ammo;
-    const rofMult = Math.pow(0.87, cannonLvl) * evo.fireRateMult;
-    const dmgBonus = (cannonLvl >= 3 ? 2 : cannonLvl >= 1 ? 1 : 0) + evo.damageBonus;
+  /**
+   * One trigger pull from a loadout. The solo player and every human crew
+   * fire through here, so each mounted part behaves the same for both: the
+   * 120 mm lobs onto the aim point (or straight ahead at full reach), the
+   * rest send shells that die at their reach.
+   */
+  private fireLoadoutShot(src: ShotSource): { cooldown: number; recoil: number; heavy: boolean; mortar: boolean } {
+    const { cls, mods } = src;
+    const cooldown = cls.fireCooldown * mods.reloadMult * (src.overdrive ? 0.68 : 1.0);
+    const damage = cls.damage + mods.damageBonus + (src.piercer ? 1 : 0);
+    const rangeTiles =
+      8 + mods.rangeBonus + (src.piercer ? 2 : 0) + (src.artillery || src.heavyHull ? 1 : 0);
+    const heavy = src.heavyHull || src.piercer || src.artillery || mods.damageBonus >= 1;
+    const dirX = Math.cos(src.angle);
+    const dirY = Math.sin(src.angle);
 
-    p.fireCooldown = cls.fireCooldown * rofMult * (isOverdrive ? 0.68 : 1.0);
-    p.recoil =
-      isPiercer ||
-      isArtillery ||
-      p.tankClass === 'heavy' ||
-      p.customization.barrel === 'howitzer' ||
-      evo.explosiveRadius > 0
-        ? 2.8
-        : 2.0;
+    if (mods.mortar && !src.artillery) {
+      const reach = rangeTiles * TILE_SIZE;
+      let tx = src.x + dirX * reach;
+      let ty = src.y + dirY * reach;
+      if (src.aimActive) {
+        const dx = src.aimX - src.x;
+        const dy = src.aimY - src.y;
+        const dist = Math.hypot(dx, dy);
+        const clamped = Math.max(TILE_SIZE * 2, Math.min(reach, dist));
+        tx = src.x + (dx / (dist || 1)) * clamped;
+        ty = src.y + (dy / (dist || 1)) * clamped;
+      }
+      this.launchMortar(src.faction, src.x, src.y, tx, ty, Math.max(18, mods.splash), damage, src.fromPlayer, src.byHuman, mods.thermite);
+      this.spawnBurst(src.x + dirX * 8, src.y + dirY * 8, 6, '#fb923c', 12, 36, 0.2, 2);
+      return { cooldown, recoil: 3.2, heavy: true, mortar: true };
+    }
 
-    const dirX = Math.cos(p.turretAngle);
-    const dirY = Math.sin(p.turretAngle);
     const perpX = -dirY;
     const perpY = dirX;
-    const barrelSpeedMult = p.customization.barrel === 'rail' ? 1.22 : 1.0;
-    const ammoSpeedMult = ammoLvl >= 1 ? 1.15 : 1.0;
-    const speed =
-      cls.projectileSpeed *
-      barrelSpeedMult *
-      ammoSpeedMult *
-      evo.projectileSpeedMult *
-      (isPiercer ? 1.2 : 1.0);
-    const damage = cls.damage + dmgBonus + (isPiercer ? 1 : 0);
-
-    const howitzerSplash = p.customization.barrel === 'howitzer' ? 14 : 0;
-    const ammoSplash = ammoLvl >= 2 ? 18 : 0;
-    const explosiveRadius = Math.max(
-      isArtillery ? 22 : 0,
-      howitzerSplash,
-      ammoSplash,
-      evo.explosiveRadius,
-    );
-    const piercing = isPiercer || ammoLvl >= 3 || evo.piercing;
-    const breaksSteel = isPiercer || cannonLvl >= 3 || ammoLvl >= 3 || evo.breaksSteel;
-    const breaksBrickFast =
-      cls.breaksBrickFast ||
-      isPiercer ||
-      isArtillery ||
-      cannonLvl >= 2 ||
-      ammoLvl >= 1 ||
-      evo.breaksBrickFast;
-    // Shell range in tiles: the round dies at its reach, never mid-map.
-    const rangeTiles =
-      8 +
-      (piercing || p.customization.barrel === "rail" ? 2 : 0) +
-      (isArtillery || p.tankClass === "heavy" || p.customization.barrel === "howitzer" ? 1 : 0);
+    const speed = cls.projectileSpeed * mods.projectileSpeedMult * (src.piercer ? 1.2 : 1.0);
+    const explosiveRadius = Math.max(src.artillery ? 22 : 0, mods.splash);
+    const piercing = src.piercer;
+    const breaksSteel = src.piercer || mods.breaksSteel;
+    const breaksBrickFast = cls.breaksBrickFast || src.piercer || src.artillery || mods.breaksBrickFast;
+    const color =
+      src.artillery || explosiveRadius > 0
+        ? '#fb923c'
+        : breaksSteel || mods.turret === 'rail'
+          ? '#38bdf8'
+          : src.overdrive
+            ? '#fde047'
+            : mods.frameTier >= 2
+              ? FRAME_SPECS[src.frame].accentHex
+              : src.fromPlayer
+                ? cls.accentHex
+                : FACTION_META[src.faction].color;
 
     const spawnBullet = (sideOffset: number, angleOffset = 0) => {
-      const ang = p.turretAngle + angleOffset;
-      const vx = Math.cos(ang) * speed;
-      const vy = Math.sin(ang) * speed;
-      const mx = p.x + dirX * 9 + perpX * sideOffset;
-      const my = p.y + dirY * 9 + perpY * sideOffset;
+      const ang = src.angle + angleOffset;
+      const mx = src.x + dirX * 9 + perpX * sideOffset;
+      const my = src.y + dirY * 9 + perpY * sideOffset;
       this.projectiles.push({
         id: this.nextEntityId++,
-        faction: 'blue',
-        fromPlayer: true,
+        faction: src.faction,
+        fromPlayer: src.fromPlayer,
+        byHuman: src.byHuman || undefined,
         x: mx,
         y: my,
-        vx,
-        vy,
-        radius:
-          piercing || explosiveRadius > 0 || p.tankClass === 'heavy' || p.evolutionTier >= 3
-            ? 2.2
-            : 1.7,
+        vx: Math.cos(ang) * speed,
+        vy: Math.sin(ang) * speed,
+        radius: piercing || explosiveRadius > 0 || src.heavyHull || mods.frameTier >= 3 ? 2.2 : 1.7,
         damage,
         piercing,
         breaksSteel,
         breaksBrickFast,
         explosiveRadius,
         life: (rangeTiles * TILE_SIZE) / speed,
-        color:
-          isArtillery || ammoLvl >= 2 || evo.explosiveRadius >= 15
-            ? '#fb923c'
-            : piercing || p.customization.barrel === 'rail'
-              ? '#38bdf8'
-              : isOverdrive
-                ? '#fde047'
-                : p.evolutionTier >= 2
-                  ? evo.accentHex
-                  : cls.accentHex,
+        color,
         trailX: mx,
         trailY: my,
+        tracer: mods.tracer || undefined,
+        thermite: mods.thermite || undefined,
       });
       this.spawnBurst(mx, my, 3, explosiveRadius > 0 ? '#fb923c' : '#fde68a', 16, 40, 0.12, 1.6);
     };
 
-    if (isArtillery) {
+    if (src.artillery) {
       spawnBullet(0, -0.1);
       spawnBullet(0, 0);
       spawnBullet(0, 0.1);
-    } else if (isOverdrive || cannonLvl >= 3 || evo.twinBarrel) {
+    } else if (src.overdrive || mods.twin) {
       spawnBullet(-2.4);
       spawnBullet(2.4);
     } else {
       spawnBullet(0);
     }
+    const recoil =
+      src.piercer || src.artillery || src.heavyHull || mods.splash > 0 || mods.damageBonus > 0 ? 2.8 : 2.0;
+    return { cooldown, recoil, heavy, mortar: false };
+  }
 
-    this.cameraTrauma = Math.min(
-      1,
-      this.cameraTrauma + (p.tankClass === 'heavy' || isArtillery ? 0.07 : 0.03),
-    );
-    this.emitAudio({
-      type: p.tankClass === 'heavy' || isPiercer || isArtillery || evo.damageBonus >= 2 ? 'shoot_heavy' : 'shoot',
+  /** Queues a mortar round on the map; flight time grows with distance. */
+  private launchMortar(
+    faction: Faction,
+    fromX: number,
+    fromY: number,
+    tx: number,
+    ty: number,
+    radius: number,
+    damage: number,
+    fromPlayer: boolean,
+    byHuman: boolean,
+    thermite: boolean,
+  ): void {
+    const cx = Math.max(TILE_SIZE, Math.min(this.gridCols * TILE_SIZE - TILE_SIZE, tx));
+    const cy = Math.max(TILE_SIZE, Math.min(this.gridRows * TILE_SIZE - TILE_SIZE, ty));
+    const flight = 0.55 + Math.hypot(cx - fromX, cy - fromY) / 420;
+    this.mortars.push({
+      id: this.nextEntityId++,
+      faction,
+      x: cx,
+      y: cy,
+      radius,
+      timer: flight,
+      maxTimer: flight,
+      fromPlayer: fromPlayer || undefined,
+      byHuman: byHuman || undefined,
+      damage,
+      thermite: thermite || undefined,
     });
   }
 
   private updatePois(dt: number): void {
     const cls = TANK_CLASSES[this.player.tankClass];
-    const evo = EVOLUTION_SPECS[this.player.evolutionId];
-    const radarCapMult = (1 + this.upgrades.radar * 0.25) * evo.captureRateMult;
+    const radarCapMult = 1 + this.playerMods.radarLevel * 0.25;
 
     for (const poi of this.pois) {
       poi.pulsePhase += dt * 3.0;
@@ -1787,7 +2048,8 @@ export class GameEngine {
         continue;
       }
 
-      const exposed = this.areAllHomePoisCapturedByRivals(f);
+      // The FFA arena has no POIs: its HQs stand open from the first second.
+      const exposed = this.mode === 'ffa' || this.areAllHomePoisCapturedByRivals(f);
       base.shielded = !exposed;
 
       const wasShielded = this.prevBaseShieldState[f];
@@ -1886,29 +2148,35 @@ export class GameEngine {
       let targetX: number | null = null;
       let targetY: number | null = null;
       let bestDist = range;
+      let turnRate = 8;
 
-      if (t.faction !== 'blue' && this.player.hp > 0) {
-        const dp = Math.hypot(this.player.x - t.x, this.player.y - t.y);
+      if (t.faction !== 'blue' && this.player.hp > 0 && this.player.respawnTimer <= 0) {
+        // A loud turbine carries further; the jammer slows the turret's lock.
+        const mods = this.playerMods;
+        const dp = Math.hypot(this.player.x - t.x, this.player.y - t.y) / (mods.loud ? 1.5 : 1);
         if (dp < bestDist && !this.hasSolidWallBetween(t.x, t.y, this.player.x, this.player.y)) {
           bestDist = dp;
           targetX = this.player.x;
           targetY = this.player.y;
+          if (mods.jammer) turnRate = 3.5;
         }
       }
 
       for (const u of this.units) {
         if (u.aiState === 'ko' || u.faction === t.faction) continue;
-        const du = Math.hypot(u.x - t.x, u.y - t.y);
+        const cm = u.crew ? this.crewMods(u.crew) : null;
+        const du = Math.hypot(u.x - t.x, u.y - t.y) / (cm?.loud ? 1.5 : 1);
         if (du < bestDist && !this.hasSolidWallBetween(t.x, t.y, u.x, u.y)) {
           bestDist = du;
           targetX = u.x;
           targetY = u.y;
+          turnRate = cm?.jammer ? 3.5 : 8;
         }
       }
 
       if (targetX !== null && targetY !== null) {
         const aimAngle = Math.atan2(targetY - t.y, targetX - t.x);
-        t.angle = lerpAngle(t.angle, aimAngle, Math.min(1, dt * 8));
+        t.angle = lerpAngle(t.angle, aimAngle, Math.min(1, dt * turnRate));
         t.targetX = targetX;
         t.targetY = targetY;
 
@@ -1951,7 +2219,8 @@ export class GameEngine {
       breaksSteel: false,
       breaksBrickFast: false,
       explosiveRadius: 0,
-      life: (7 * TILE_SIZE) / speed,
+      // The shell carries to whatever the turret locked onto, a loud tank included.
+      life: Math.max(7 * TILE_SIZE, Math.hypot(t.targetX - t.x, t.targetY - t.y) + TILE_SIZE) / speed,
       color,
       trailX: mx,
       trailY: my,
@@ -1979,7 +2248,7 @@ export class GameEngine {
       }
     }
 
-    const maxRevealTiles = Math.max(4.5, (10 + this.upgrades.radar * 1.5) * weatherMods.radarRangeMult);
+    const maxRevealTiles = Math.max(4.5, (10 + this.playerMods.radarLevel * 1.5) * weatherMods.radarRangeMult);
     const mapRadius = Math.min(this.sonarWave.radius / TILE_SIZE, maxRevealTiles);
     this.revealExploredCircle(this.sonarWave.x, this.sonarWave.y, mapRadius);
 
@@ -2011,16 +2280,46 @@ export class GameEngine {
     return { x: res.x, y: res.y };
   }
 
+  public crewMods(crew: HumanCrew): TankMods {
+    let mods = this.crewModsCache.get(crew.workshop);
+    if (!mods) {
+      mods = deriveMods(crew.workshop.loadout);
+      this.crewModsCache.set(crew.workshop, mods);
+    }
+    return mods;
+  }
+
+  /** True when a friendly tank carrying a command link is within reach of `u`. */
+  private isUnderCommandLink(u: UnitTank): boolean {
+    const reach = TILE_SIZE * COMMAND_LINK_RANGE_TILES;
+    const p = this.player;
+    if (
+      u.faction === 'blue' &&
+      this.playerMods.commandLink &&
+      p.hp > 0 &&
+      p.respawnTimer <= 0 &&
+      Math.hypot(p.x - u.x, p.y - u.y) <= reach
+    ) {
+      return true;
+    }
+    for (const other of this.units) {
+      if (!other.crew || other === u || other.faction !== u.faction || other.aiState === 'ko') continue;
+      if (!this.crewMods(other.crew).commandLink) continue;
+      if (Math.hypot(other.x - u.x, other.y - u.y) <= reach) return true;
+    }
+    return false;
+  }
+
   private findNearestHostileForUnit(
     u: UnitTank,
   ): { x: number; y: number; dist: number } | null {
     let best: { x: number; y: number; dist: number } | null = null;
     const scanRange = TILE_SIZE * 9.0;
 
-    // 1. Player (hostile to Red, Green, Violet)
-    if (u.faction !== 'blue' && this.player.hp > 0) {
+    // 1. Player (hostile to Red, Green, Violet); the jammer hides it until close.
+    if (u.faction !== 'blue' && this.player.hp > 0 && this.player.respawnTimer <= 0) {
       const dp = Math.hypot(this.player.x - u.x, this.player.y - u.y);
-      if (dp < scanRange) {
+      if (dp < scanRange * (this.playerMods.jammer ? 0.6 : 1)) {
         best = { x: this.player.x, y: this.player.y, dist: dp };
       }
     }
@@ -2029,7 +2328,8 @@ export class GameEngine {
     for (const other of this.units) {
       if (other.aiState === 'ko' || other.faction === u.faction) continue;
       const d = Math.hypot(other.x - u.x, other.y - u.y);
-      if (d < scanRange && (!best || d < best.dist)) {
+      const reach = other.crew && this.crewMods(other.crew).jammer ? scanRange * 0.6 : scanRange;
+      if (d < reach && (!best || d < best.dist)) {
         best = { x: other.x, y: other.y, dist: d };
       }
     }
@@ -2066,6 +2366,12 @@ export class GameEngine {
       u.sonarRevealTimer = Math.max(0, u.sonarRevealTimer - dt);
 
       if (u.aiState === 'ko') {
+        if (u.crew && u.koTimer <= 0) {
+          // The wreck is gone; the crew waits at its HQ for a new hull.
+          u.crew.respawnTimer -= dt;
+          if (u.crew.respawnTimer <= 0) this.respawnCrew(u, i);
+          continue;
+        }
         u.koTimer -= dt;
         u.hullAngle += u.koSpin * dt;
         u.x += u.vx * dt;
@@ -2085,7 +2391,7 @@ export class GameEngine {
             'square',
           );
         }
-        if (u.koTimer <= 0) {
+        if (u.koTimer <= 0 && !u.crew) {
           this.units.splice(i, 1);
         }
         continue;
@@ -2108,8 +2414,12 @@ export class GameEngine {
         continue;
       }
 
-      u.fireCooldown = Math.max(0, u.fireCooldown - dt);
+      // A command link nearby speeds the allied AI's reload by 10%.
+      const linked = !u.crew && this.isUnderCommandLink(u);
+      u.fireCooldown = Math.max(0, u.fireCooldown - dt * (linked ? 1.1 : 1));
       u.repathTimer -= dt;
+      // Spawn protection runs out whether or not the crew is at the controls.
+      if (u.crew) u.invulnTimer = Math.max(0, u.invulnTimer - dt);
 
       const human = this.humanInputs.get(u.id);
       if (human) {
@@ -2229,7 +2539,25 @@ export class GameEngine {
     u.dashCooldown = Math.max(0, u.dashCooldown - dt);
     u.dashTimer = Math.max(0, u.dashTimer - dt);
     u.sonarCooldown = Math.max(0, u.sonarCooldown - dt);
-    u.invulnTimer = Math.max(0, u.invulnTimer - dt);
+    if (!u.crew) u.invulnTimer = Math.max(0, u.invulnTimer - dt);
+
+    const crew = u.crew;
+    const mods = crew ? this.crewMods(crew) : null;
+    if (crew && mods) {
+      crew.lastDamageAge += dt;
+      crew.eraTimer = Math.max(0, crew.eraTimer - dt);
+      // The shield generator rebuilds one point after a quiet spell.
+      if (mods.autoShield > 0 && crew.shieldHp < mods.autoShield) {
+        crew.shieldRegenTimer += dt;
+        if (crew.shieldRegenTimer >= SHIELD_REGEN_SEC) {
+          crew.shieldRegenTimer = 0;
+          crew.shieldHp = Math.min(mods.autoShield, crew.shieldHp + 1);
+          this.spawnRing(u.x, u.y, '#2dd4bf', 14, 0.22);
+        }
+      } else {
+        crew.shieldRegenTimer = 0;
+      }
+    }
 
     if (hi.fireJustPressed) u.fireBuffer = 0.12;
     else u.fireBuffer = Math.max(0, u.fireBuffer - dt);
@@ -2239,10 +2567,20 @@ export class GameEngine {
     if (hi.sonarJustPressed && u.sonarCooldown <= 0) {
       u.sonarCooldown = u.sonarMaxCooldown;
       this.spawnRing(u.x, u.y, '#34d399', 20, 0.3);
+      const reach = TILE_SIZE * (10 + (mods ? mods.radarLevel * 2 : 0));
       for (const other of this.units) {
         if (other.faction === u.faction || other.aiState === 'ko') continue;
-        if (Math.hypot(other.x - u.x, other.y - u.y) <= TILE_SIZE * 10) {
+        if (Math.hypot(other.x - u.x, other.y - u.y) <= reach) {
           other.sonarRevealTimer = Math.max(other.sonarRevealTimer, 2.5);
+        }
+      }
+      // The repair module (or the Node frame) turns the pulse into a field repair.
+      if (mods?.repairAura) {
+        for (const ally of this.units) {
+          if (ally.faction !== u.faction || ally.aiState === 'ko' || ally.hp >= ally.maxHp) continue;
+          if (Math.hypot(ally.x - u.x, ally.y - u.y) > TILE_SIZE * 7.5) continue;
+          ally.hp = Math.min(ally.maxHp, ally.hp + 1);
+          this.spawnRing(ally.x, ally.y, '#34d399', 13, 0.25);
         }
       }
     }
@@ -2259,6 +2597,7 @@ export class GameEngine {
       u.dashBuffer = 0;
       u.dashCooldown = u.dashMaxCooldown;
       u.dashTimer = 0.17;
+      if (crew) crew.ramHits = [];
       if (moveLen > 0) {
         u.dashDirX = moveX;
         u.dashDirY = moveY;
@@ -2266,12 +2605,16 @@ export class GameEngine {
         u.dashDirX = Math.cos(u.hullAngle);
         u.dashDirY = Math.sin(u.hullAngle);
       }
-      this.emitAudio({ type: 'dash' });
+      if (u.id === this.focusedUnitId) this.emitAudio({ type: 'dash' });
     }
 
     if (u.dashTimer > 0) {
-      u.vx = u.dashDirX * u.speed * 2.4;
-      u.vy = u.dashDirY * u.speed * 2.4;
+      const dashSpeed = mods ? TANK_CLASSES[CREW_CLASS].dashSpeed * mods.speedFactor : u.speed * 2.4;
+      u.vx = u.dashDirX * dashSpeed;
+      u.vy = u.dashDirY * dashSpeed;
+      if (crew && mods?.dashRam) {
+        this.applyDashRam(u.x, u.y, u.radius, u.dashDirX, u.dashDirY, u.faction, crew.ramHits, false, true);
+      }
     } else {
       const accel = 13;
       u.vx += (moveX * u.speed - u.vx) * Math.min(1, accel * dt);
@@ -2306,6 +2649,34 @@ export class GameEngine {
 
     if ((u.fireBuffer > 0 || hi.fireHeld) && u.fireCooldown <= 0) {
       u.fireBuffer = 0;
+      if (crew && mods) {
+        const shot = this.fireLoadoutShot({
+          x: u.x,
+          y: u.y,
+          angle: u.turretAngle,
+          faction: u.faction,
+          fromPlayer: false,
+          byHuman: true,
+          cls: TANK_CLASSES[CREW_CLASS],
+          heavyHull: false,
+          mods,
+          frame: crew.workshop.loadout.frame,
+          overdrive: false,
+          piercer: false,
+          artillery: false,
+          aimActive: hi.aimActive,
+          aimX: hi.aimX,
+          aimY: hi.aimY,
+        });
+        u.fireCooldown = shot.cooldown;
+        u.recoil = shot.recoil;
+        if (u.id === this.focusedUnitId) {
+          this.emitAudio({ type: shot.heavy ? 'shoot_heavy' : 'shoot' });
+        } else if (Math.hypot(u.x - this.camX - VIEW_WIDTH / 2, u.y - this.camY - VIEW_HEIGHT / 2) < TILE_SIZE * 10) {
+          this.emitAudio({ type: 'shoot', weight: 0.48 });
+        }
+        return;
+      }
       const color = FACTION_META[u.faction].color;
       if (u.archetype === 'mortar') {
         this.mortars.push({
@@ -2331,14 +2702,29 @@ export class GameEngine {
     }
   }
 
-  /** Spawn an extra alliance tank for a cooperative human; returns its id. */
-  public addCoopTank(faction: Faction = 'blue'): number {
+  /**
+   * Spawns a human tank at a faction's HQ: the assault hull with factory
+   * parts and its own workshop, changed only through dock orders. Returns its id.
+   */
+  public addCoopTank(faction: Faction = 'blue', peerId = ''): number {
     const base = this.bases[faction];
     const u = this.createUnit(faction, base.spawnX, base.spawnY, 'vanguard', false);
-    u.hp = 5;
-    u.maxHp = 5;
-    u.speed = 30;
-    u.radius = 6.2;
+    u.crew = {
+      workshop: defaultWorkshop(),
+      dockSeq: 0,
+      shieldHp: 0,
+      shieldRegenTimer: 0,
+      lastDamageAge: 99,
+      eraTimer: 0,
+      meshToggle: false,
+      ramHits: [],
+      respawnTimer: 0,
+      peerId,
+    };
+    u.maxHp = 0;
+    this.refreshCrewLoadout(u);
+    u.hp = u.maxHp;
+    u.fireCooldown = 0;
     this.units.push(u);
     return u.id;
   }
@@ -2523,6 +2909,12 @@ export class GameEngine {
         continue;
       }
 
+      if (proj.thermite) {
+        const fc = Math.floor(proj.x / TILE_SIZE);
+        const fr = Math.floor(proj.y / TILE_SIZE);
+        if (this.getTile(fc, fr)?.type === TileType.Forest) this.igniteForestTile(fc, fr, proj.faction, proj.fromPlayer, proj.byHuman === true);
+      }
+
       // Explosive barrels
       let consumed = false;
       for (const barrel of this.barrels) {
@@ -2546,7 +2938,7 @@ export class GameEngine {
         if (t.destroyed || t.faction === proj.faction) continue;
         if (Math.hypot(proj.x - t.x, proj.y - t.y) <= t.radius + proj.radius) {
           const hitNormal = Math.atan2(-proj.vy, -proj.vx);
-          this.damageTurret(t, proj.damage, proj.fromPlayer, hitNormal);
+          this.damageTurret(t, proj.damage, proj.fromPlayer, hitNormal, proj.byHuman === true, proj.faction);
           if (proj.explosiveRadius > 0) {
             this.detonateAreaBlast(
               proj.x,
@@ -2556,6 +2948,7 @@ export class GameEngine {
               proj.fromPlayer,
               proj.faction,
               true,
+              proj.byHuman === true,
             );
           }
           if (!proj.piercing) {
@@ -2587,6 +2980,7 @@ export class GameEngine {
               proj.fromPlayer,
               proj.faction,
               true,
+              proj.byHuman === true,
             );
           }
           if (Math.hypot(proj.x - this.player.x, proj.y - this.player.y) < TILE_SIZE * 12) {
@@ -2622,6 +3016,7 @@ export class GameEngine {
               proj.fromPlayer,
               proj.faction,
               true,
+              proj.byHuman === true,
             );
           }
           if (proj.breaksSteel && !isOuterBorder) {
@@ -2651,7 +3046,7 @@ export class GameEngine {
               row >= b.row &&
               row <= b.row + 1
             ) {
-              this.damageBase(b, proj.damage, proj.fromPlayer, hitNormal);
+              this.damageBase(b, proj.damage, proj.fromPlayer, hitNormal, proj.faction);
               break;
             }
           }
@@ -2668,7 +3063,7 @@ export class GameEngine {
           this.player.radius + proj.radius
       ) {
         const hitNormal = Math.atan2(-proj.vy, -proj.vx);
-        this.damagePlayer(proj.damage, hitNormal);
+        this.damagePlayer(proj.damage, hitNormal, 'direct');
         this.projectiles.splice(i, 1);
         continue;
       }
@@ -2678,7 +3073,8 @@ export class GameEngine {
       for (const u of this.units) {
         if (u.aiState === 'ko' || u.faction === proj.faction) continue;
         if (Math.hypot(proj.x - u.x, proj.y - u.y) <= u.radius + proj.radius) {
-          this.damageUnit(u, proj.damage, proj.vx, proj.vy, proj.fromPlayer, proj.faction);
+          if (proj.tracer) u.sonarRevealTimer = Math.max(u.sonarRevealTimer, TRACER_REVEAL_SEC);
+          this.damageUnit(u, proj.damage, proj.vx, proj.vy, proj.fromPlayer, proj.faction, proj.byHuman === true);
           if (proj.explosiveRadius > 0) {
             this.detonateAreaBlast(
               proj.x,
@@ -2688,8 +3084,10 @@ export class GameEngine {
               proj.fromPlayer,
               proj.faction,
               true,
+              proj.byHuman === true,
             );
           }
+          if (proj.thermite) this.igniteForestAround(proj.x, proj.y, TILE_SIZE, proj.faction, proj.fromPlayer, proj.byHuman === true);
           if (!proj.piercing) {
             hitUnit = true;
             break;
@@ -2735,6 +3133,8 @@ export class GameEngine {
     amount: number,
     creditPlayer: boolean,
     hitNormal = 0,
+    byHuman = false,
+    attackerFaction?: Faction,
   ): void {
     if (t.destroyed) return;
     t.hp -= amount;
@@ -2765,6 +3165,9 @@ export class GameEngine {
         source: 'turret',
       });
 
+      if (byHuman && !creditPlayer && attackerFaction && attackerFaction !== t.faction) {
+        this.grantScrap(attackerFaction, 60);
+      }
       if (t.faction !== 'blue') {
         this.turretsDestroyedInSector++;
         if (creditPlayer) {
@@ -2789,6 +3192,7 @@ export class GameEngine {
     amount: number,
     creditPlayer: boolean,
     hitNormal = 0,
+    attackerFaction?: Faction,
   ): void {
     if (base.destroyed) return;
 
@@ -2852,11 +3256,15 @@ export class GameEngine {
 
       if (base.faction !== 'blue') {
         this.score += 1000;
-        this.scrap += 150;
         if (this.score > this.bestScore) this.bestScore = this.score;
         this.bannerText = `BAZA ${FACTION_META[base.faction].name.toUpperCase()} ZNISZCZONA!`;
         this.bannerTimer = 2.6;
-        this.spawnFloatingText(base.x, base.y - 14, this.texts.hqDestroyed, '#fde047');
+        const taker = creditPlayer || attackerFaction === 'blue' ? 'blue' : attackerFaction;
+        const trophy = this.takeHqTrophy(base, taker);
+        if (!trophy) {
+          this.grantScrap(taker ?? 'blue', 150);
+          this.spawnFloatingText(base.x, base.y - 14, this.texts.hqDestroyed, '#fde047');
+        }
         this.spawnRandomPowerUp(base.x, base.y);
       } else {
         this.spawnFloatingText(base.x, base.y - 14, this.texts.allyBaseDestroyed, '#ef4444');
@@ -2880,13 +3288,44 @@ export class GameEngine {
     }
   }
 
+  /**
+   * The first enemy HQ a side destroys in a district hands over its faction's
+   * frame blueprint (two on the FFA map). A blueprint already owned pays scrap.
+   * Returns true when a blueprint was taken.
+   */
+  private takeHqTrophy(base: FactionBase, taker: Faction | undefined): boolean {
+    if (!taker || taker === base.faction) return false;
+    const limit = this.mode === 'ffa' ? 2 : 1;
+    if (this.trophiesThisDistrict[taker] >= limit) return false;
+    const frame = frameForBlueprint(base.faction);
+    if (!frame) return false;
+    const owned = this.blueprints[taker];
+    if (owned.includes(base.faction)) return false;
+    this.blueprints[taker] = [...owned, base.faction];
+    this.trophiesThisDistrict[taker]++;
+    if (taker === this.viewerFaction()) {
+      this.bannerText = this.texts.blueprintBanner(frame);
+      this.bannerTimer = 3.0;
+    }
+    this.spawnFloatingText(base.x, base.y - 14, this.texts.hqBlueprint(frame), FRAME_SPECS[frame].accentHex);
+    return true;
+  }
+
+  /** The side this client watches: its own human tank's, or the Alliance in solo. */
+  private viewerFaction(): Faction {
+    if (this.focusedUnitId === null) return 'blue';
+    return this.units.find((u) => u.id === this.focusedUnitId)?.faction ?? 'blue';
+  }
+
   private updateMortars(dt: number): void {
     for (let i = this.mortars.length - 1; i >= 0; i--) {
       const m = this.mortars[i];
       m.timer -= dt;
       if (m.timer <= 0) {
-        this.detonateAreaBlast(m.x, m.y, m.radius, 1, false, m.faction, true);
         this.mortars.splice(i, 1);
+        const hitsBases = m.fromPlayer === true || m.byHuman === true;
+        this.detonateAreaBlast(m.x, m.y, m.radius, m.damage ?? 1, m.fromPlayer === true, m.faction, true, m.byHuman === true, hitsBases);
+        if (m.thermite) this.igniteForestAround(m.x, m.y, m.radius, m.faction, m.fromPlayer === true, m.byHuman === true);
       }
     }
   }
@@ -2930,6 +3369,8 @@ export class GameEngine {
     creditPlayer: boolean,
     attackerFaction: Faction,
     isArtillery = false,
+    byHuman = false,
+    hitsBases = false,
   ): void {
     this.spawnDecal(x, y, this.rand() * Math.PI * 2, 'scorch', 0.55, radius * 0.85);
     this.spawnBurst(x, y, 14, '#f97316', 20, 74, 0.32, 2.3);
@@ -2979,7 +3420,18 @@ export class GameEngine {
     for (const t of this.turrets) {
       if (t.destroyed || t.faction === attackerFaction) continue;
       if (Math.hypot(t.x - x, t.y - y) <= radius + t.radius) {
-        this.damageTurret(t, damage, creditPlayer, Math.atan2(t.y - y, t.x - x));
+        this.damageTurret(t, damage, creditPlayer, Math.atan2(t.y - y, t.x - x), byHuman, attackerFaction);
+      }
+    }
+
+    // The 120 mm drops its rounds on HQs too; AI mortars keep to tanks and walls.
+    if (hitsBases) {
+      for (const f of ALL_FACTIONS) {
+        const base = this.bases[f];
+        if (f === attackerFaction || base.destroyed) continue;
+        if (Math.hypot(base.x - x, base.y - y) <= radius + TILE_SIZE) {
+          this.damageBase(base, damage, creditPlayer, Math.atan2(base.y - y, base.x - x), attackerFaction);
+        }
       }
     }
 
@@ -2989,7 +3441,7 @@ export class GameEngine {
       if (dist <= radius + u.radius) {
         const nx = (u.x - x) / (dist || 1);
         const ny = (u.y - y) / (dist || 1);
-        this.damageUnit(u, damage, nx * 82, ny * 82, creditPlayer, attackerFaction);
+        this.damageUnit(u, damage, nx * 82, ny * 82, creditPlayer, attackerFaction, byHuman, 'splash');
       }
     }
 
@@ -2997,7 +3449,7 @@ export class GameEngine {
       attackerFaction !== 'blue' &&
       Math.hypot(this.player.x - x, this.player.y - y) <= radius + this.player.radius * 0.65
     ) {
-      this.damagePlayer(1, Math.atan2(this.player.y - y, this.player.x - x));
+      this.damagePlayer(1, Math.atan2(this.player.y - y, this.player.x - x), 'splash');
     }
   }
 
@@ -3008,8 +3460,15 @@ export class GameEngine {
     impulseVy: number,
     creditPlayer: boolean,
     creditFaction?: Faction,
+    byHuman = false,
+    kind: HitKind = 'direct',
   ): void {
     if (u.aiState === 'ko') return;
+    if (u.crew) {
+      if (u.invulnTimer > 0) return;
+      amount = this.absorbCrewHit(u, u.crew, amount, kind, Math.atan2(-impulseVy, -impulseVx));
+      if (amount <= 0) return;
+    }
     u.hp -= amount;
     u.hitFlashTimer = 0.065;
     if (u.faction !== 'blue') {
@@ -3036,6 +3495,10 @@ export class GameEngine {
       u.hasAttackToken = false;
       u.koTimer = 0.3;
       u.koSpin = (this.rand() < 0.5 ? -1 : 1) * (4.0 + this.rand() * 3.0);
+      if (u.crew) {
+        u.crew.respawnTimer = CREW_RESPAWN_SEC;
+        u.crew.shieldHp = 0;
+      }
       u.vx = knX;
       u.vy = knY;
       this.bases[u.faction].totalLosses += 1;
@@ -3099,6 +3562,13 @@ export class GameEngine {
           this.spawnRandomPowerUp(u.x, u.y);
         }
       }
+      const killer = creditPlayer ? 'blue' : byHuman ? creditFaction : undefined;
+      if (killer && killer !== u.faction) {
+        if (byHuman && !creditPlayer) {
+          this.grantScrap(killer, u.archetype === 'bruiser' || u.archetype === 'vanguard' ? 45 : 35);
+        }
+        this.maybeDropWreckPart(u);
+      }
 
       if (Math.hypot(u.x - this.player.x, u.y - this.player.y) < TILE_SIZE * 14) {
         this.emitAudio({ type: 'explosion', weight: creditPlayer || isLargeUnit ? 1 : 0.55 });
@@ -3116,11 +3586,31 @@ export class GameEngine {
     }
   }
 
-  public damagePlayer(amount: number, hitNormal = -Math.PI / 2): void {
+  public damagePlayer(amount: number, hitNormal = -Math.PI / 2, kind: HitKind = 'direct'): void {
     const p = this.player;
     if (this.pendingOutcome !== null) return;
     p.lastDamageAge = 0;
     p.shieldRegenTimer = 0;
+    const mods = this.playerMods;
+
+    // Reactive blocks shrug off one direct round per cooldown.
+    if (kind === 'direct' && mods.era && p.eraTimer <= 0) {
+      p.eraTimer = ERA_COOLDOWN_SEC;
+      this.armorShrug(p.x, p.y, hitNormal, this.texts.eraBlock);
+      return;
+    }
+    // Mesh skirts halve splash: single fragments are stopped every other hit.
+    if (kind === 'splash' && mods.mesh) {
+      if (amount <= 1) {
+        p.meshToggle = !p.meshToggle;
+        if (p.meshToggle) {
+          this.armorShrug(p.x, p.y, hitNormal, null);
+          return;
+        }
+      } else {
+        amount = Math.ceil(amount / 2);
+      }
+    }
 
     if (p.shieldHp > 0) {
       p.shieldHp = Math.max(0, p.shieldHp - amount);
@@ -3193,6 +3683,208 @@ export class GameEngine {
         this.beatTimer = 0.55;
         this.emitAudio({ type: 'gameover' });
       }
+    }
+  }
+
+  /** Sparks and a ping for a hit the armour absorbed; optional floating text. */
+  private armorShrug(x: number, y: number, hitNormal: number, text: string | null): void {
+    this.emitVfx({ kind: 'armor_sparks', x, y, normalAngle: hitNormal, count: 12 });
+    this.spawnBurst(x, y, 6, '#fbbf24', 16, 48, 0.2, 1.8);
+    if (text) this.spawnFloatingText(x, y - 10, text, '#fbbf24');
+    this.emitAudio({ type: 'steel_ping' });
+  }
+
+  /**
+   * Armour, mesh and shield of a human-driven tank. Returns the damage that
+   * still reaches its hull.
+   */
+  private absorbCrewHit(u: UnitTank, crew: HumanCrew, amount: number, kind: HitKind, hitNormal: number): number {
+    const mods = this.crewMods(crew);
+    crew.lastDamageAge = 0;
+    crew.shieldRegenTimer = 0;
+    if (kind === 'direct' && mods.era && crew.eraTimer <= 0) {
+      crew.eraTimer = ERA_COOLDOWN_SEC;
+      this.armorShrug(u.x, u.y, hitNormal, this.texts.eraBlock);
+      return 0;
+    }
+    if (kind === 'splash' && mods.mesh) {
+      if (amount <= 1) {
+        crew.meshToggle = !crew.meshToggle;
+        if (crew.meshToggle) {
+          this.armorShrug(u.x, u.y, hitNormal, null);
+          return 0;
+        }
+      } else {
+        amount = Math.ceil(amount / 2);
+      }
+    }
+    if (crew.shieldHp > 0) {
+      const soaked = Math.min(crew.shieldHp, amount);
+      crew.shieldHp -= soaked;
+      amount -= soaked;
+      this.spawnRing(u.x, u.y, '#34d399', 14, 0.22);
+      if (amount <= 0) {
+        this.emitVfx({ kind: 'armor_sparks', x: u.x, y: u.y, normalAngle: hitNormal, count: 9, shield: true });
+        return 0;
+      }
+    }
+    return amount;
+  }
+
+  /** A wreck sometimes leaves a part from its archetype's pool. */
+  private maybeDropWreckPart(u: UnitTank): void {
+    if (this.rand() >= WRECK_DROP_CHANCE) return;
+    const part = pickWreckPart(u.archetype, this.rand());
+    if (!part) return;
+    this.partDrops.push({
+      id: this.nextEntityId++,
+      part,
+      x: u.x,
+      y: u.y,
+      life: PART_DROP_LIFE_SEC,
+      bobPhase: this.rand() * Math.PI * 2,
+    });
+  }
+
+  /** Part drops bob, expire and go to whoever drives over them first. */
+  private updatePartDrops(dt: number): void {
+    const p = this.player;
+    const playerAlive = this.mode === 'solo' && p.hp > 0 && p.respawnTimer <= 0;
+    for (let i = this.partDrops.length - 1; i >= 0; i--) {
+      const d = this.partDrops[i];
+      d.life -= dt;
+      d.bobPhase += dt * 4;
+      if (d.life <= 0) {
+        this.partDrops.splice(i, 1);
+        continue;
+      }
+      if (playerAlive && Math.hypot(p.x - d.x, p.y - d.y) <= p.radius + 7) {
+        this.partDrops.splice(i, 1);
+        const result = this.storeFoundPart(this.workshop, d.part);
+        this.workshop = result.workshop;
+        if (result.scrap > 0) this.scrap += result.scrap;
+        this.announcePartFound(d.x, d.y, d.part, result.scrap);
+        continue;
+      }
+      for (const u of this.units) {
+        if (!u.crew || u.aiState === 'ko') continue;
+        if (Math.hypot(u.x - d.x, u.y - d.y) > u.radius + 7) continue;
+        this.partDrops.splice(i, 1);
+        const result = this.storeFoundPart(u.crew.workshop, d.part);
+        u.crew.workshop = result.workshop;
+        if (result.scrap > 0) this.grantScrap(u.faction, result.scrap);
+        this.announcePartFound(d.x, d.y, d.part, result.scrap);
+        break;
+      }
+    }
+  }
+
+  /** Puts a found part into storage, or scraps it when it is a duplicate or storage is full. */
+  private storeFoundPart(ws: Workshop, part: PartId): { workshop: Workshop; scrap: number } {
+    const owned = ws.storage.includes(part) || mountedParts(ws.loadout).includes(part);
+    if (owned || ws.storage.length >= STORAGE_SLOTS) {
+      return { workshop: ws, scrap: WRECK_PART_VALUE };
+    }
+    return { workshop: { ...ws, storage: [...ws.storage, part] }, scrap: 0 };
+  }
+
+  private announcePartFound(x: number, y: number, part: PartId, scrap: number): void {
+    const text = scrap > 0 ? this.texts.partFoundScrapped(scrap) : this.texts.partFound(part);
+    this.spawnFloatingText(x, y - 10, text, scrap > 0 ? '#fde047' : '#fbbf24');
+    this.spawnRing(x, y, '#fbbf24', 14, 0.24);
+    this.emitAudio({ type: 'pickup' });
+  }
+
+  /** Thermite sets every forest tile within `radius` alight. */
+  private igniteForestAround(x: number, y: number, radius: number, faction: Faction, byPlayer: boolean, byHuman = false): void {
+    const minCol = Math.max(0, Math.floor((x - radius) / TILE_SIZE));
+    const maxCol = Math.min(this.gridCols - 1, Math.floor((x + radius) / TILE_SIZE));
+    const minRow = Math.max(0, Math.floor((y - radius) / TILE_SIZE));
+    const maxRow = Math.min(this.gridRows - 1, Math.floor((y + radius) / TILE_SIZE));
+    for (let r = minRow; r <= maxRow; r++) {
+      for (let c = minCol; c <= maxCol; c++) {
+        const center = tileCenter(c, r);
+        if (Math.hypot(center.x - x, center.y - y) > radius + TILE_SIZE * 0.5) continue;
+        this.igniteForestTile(c, r, faction, byPlayer, byHuman);
+      }
+    }
+  }
+
+  private igniteForestTile(col: number, row: number, faction: Faction, byPlayer: boolean, byHuman = false): void {
+    const cell = this.getTile(col, row);
+    if (!cell || cell.type !== TileType.Forest) return;
+    if (this.burningTiles.some((b) => b.col === col && b.row === row)) return;
+    this.burningTiles.push({ col, row, timer: FOREST_BURN_SEC, tick: 0.5, faction, byPlayer, byHuman: byHuman || undefined });
+  }
+
+  /** Burning forest hurts whoever stands in it, then burns down to open ground. */
+  private updateBurningTiles(dt: number): void {
+    for (let i = this.burningTiles.length - 1; i >= 0; i--) {
+      const b = this.burningTiles[i];
+      b.timer -= dt;
+      b.tick -= dt;
+      const center = tileCenter(b.col, b.row);
+      if (this.rand() < dt * 10) {
+        this.spawnParticle(
+          center.x + (this.rand() - 0.5) * TILE_SIZE * 0.8,
+          center.y + (this.rand() - 0.5) * TILE_SIZE * 0.8,
+          (this.rand() - 0.5) * 6,
+          -10 - this.rand() * 12,
+          2,
+          0.4,
+          this.rand() < 0.5 ? '#f97316' : '#fde047',
+          3,
+          'square',
+        );
+      }
+      if (b.tick <= 0) {
+        b.tick = 1;
+        const reach = TILE_SIZE * 0.75;
+        for (const u of this.units) {
+          if (u.aiState === 'ko' || u.faction === b.faction) continue;
+          if (Math.hypot(u.x - center.x, u.y - center.y) <= reach) {
+            this.damageUnit(u, 1, 0, -1, b.byPlayer, b.faction, b.byHuman === true, 'fire');
+          }
+        }
+        const p = this.player;
+        if (b.faction !== 'blue' && p.hp > 0 && p.respawnTimer <= 0 && Math.hypot(p.x - center.x, p.y - center.y) <= reach) {
+          this.damagePlayer(1, -Math.PI / 2, 'fire');
+        }
+      }
+      if (b.timer <= 0) {
+        this.burningTiles.splice(i, 1);
+        const cell = this.getTile(b.col, b.row);
+        if (cell && cell.type === TileType.Forest) {
+          cell.type = TileType.Empty;
+          cell.hp = 0;
+          this.spawnDecal(center.x, center.y, this.rand() * Math.PI * 2, 'scorch', 0.5, 12);
+        }
+      }
+    }
+  }
+
+  /**
+   * The Charge frame's boost rams: every hostile tank the dash passes through
+   * loses DASH_RAM_DAMAGE armour, once per dash.
+   */
+  private applyDashRam(
+    x: number,
+    y: number,
+    radius: number,
+    dirX: number,
+    dirY: number,
+    faction: Faction,
+    hits: number[],
+    creditPlayer: boolean,
+    byHuman = false,
+  ): void {
+    for (const u of this.units) {
+      if (u.aiState === 'ko' || u.faction === faction || hits.includes(u.id)) continue;
+      if (Math.hypot(u.x - x, u.y - y) > radius + u.radius + 2) continue;
+      hits.push(u.id);
+      this.damageUnit(u, DASH_RAM_DAMAGE, dirX * 120, dirY * 120, creditPlayer, faction, byHuman, 'ram');
+      this.spawnFloatingText(u.x, u.y - 8, this.texts.dashRam, '#fb923c');
+      this.cameraTrauma = Math.min(1, this.cameraTrauma + 0.18);
     }
   }
 
