@@ -261,8 +261,10 @@ export class SharedFarm {
     setMaxDrones(this.farm, Math.max(this.farm.maxDrones, seated.length));
     for (const seatId of seated) {
       if (this.seatDroneIds.has(seatId)) continue;
-      // A new seat joins the running farm with its own drone and script.
-      const spawned = spawnFarmDrone(this.farm);
+      // A new seat joins the running farm with its own drone and script, starting on a
+      // disjoint tile so no two drones stack.
+      const index = seated.indexOf(seatId);
+      const spawned = spawnFarmDrone(this.farm, index % this.farm.worldSize, Math.floor(index / this.farm.worldSize));
       if (!spawned) continue;
       this.seatDroneIds.set(seatId, spawned.id);
       this.startRunner(seatId, this.sess.state.get().scripts[seatId] ?? CAMPAIGN_STARTER.code, spawned.id, seated);
@@ -313,7 +315,8 @@ export class SharedFarm {
         // The campaign farm's first drone belongs to the first seat.
         droneId = this.farm!.drone.id;
       } else {
-        const spawned = spawnFarmDrone(this.farm!);
+        // Seats start on disjoint tiles so no two drones stack at (0, 0).
+        const spawned = spawnFarmDrone(this.farm!, i % this.farm!.worldSize, Math.floor(i / this.farm!.worldSize));
         if (!spawned) return;
         droneId = spawned.id;
       }
