@@ -1,43 +1,63 @@
-import type { FarmActions, TitleSnapshot, TitleView } from './types.ts';
+import type { CampaignSummary, FarmActions, TitleSnapshot, TitleView } from './types.ts';
 import { el, on } from './dom.ts';
-import { FARM_IT_LOGO_URL, farmIcon, type FarmIconName } from './icons.ts';
+import { FARM_IT_LOGO_URL, farmIcon } from './icons.ts';
+import { CAMPAIGN_ISLAND_SIZES } from '../game/farmEngine.ts';
 
-type MenuPanel = 'guide' | 'settings' | 'campaign' | 'sandbox';
+type MenuPanel = 'guide' | 'settings' | 'new-campaign';
 
-const GUIDE: { icon: FarmIconName; title: string; text: string }[] = [
+const GUIDE: { title: string; text: string }[] = [
   {
-    icon: 'compass',
     title: 'Kamera i ruch',
-    text: 'Przeciągnij widok, by obrócić kamerę. Użyj kółka myszy lub gestu szczypania, by zmienić zbliżenie. Dronem poruszasz przyciskami na dole ekranu.',
+    text: 'Przeciągnij widok, by obrócić kamerę. Kółko myszy albo szczypanie przybliża. Dronem możesz też sterować przyciskami na dole ekranu.',
   },
   {
-    icon: 'code',
     title: 'Skrypty drona',
-    text: 'Otwórz edytor (E), wybierz szablon i kliknij Uruchom. Krok pozwala wykonać jedną akcję. Próba porównuje skrypty na kopiach farmy.',
+    text: 'Otwórz edytor (E), wybierz szablon i kliknij Uruchom. Krok wykonuje jedną akcję. Próba porównuje dwa skrypty na kopiach farmy.',
   },
   {
-    icon: 'sprout',
     title: 'Rozwój farmy',
-    text: 'Zacznij od siana i drewna. Otwórz Ulepszenia (U), by wydać plony na nowe uprawy, wodę i większe wyspy.',
+    text: 'Zacznij od siana i drewna. W Ulepszeniach (U) wydajesz plony na nowe uprawy, wodę i większe wyspy: od 3×3 aż do 30×30.',
   },
 ];
 
-interface Choice {
-  key: string;
-  icon: FarmIconName;
-  title: string;
-  detail: string;
-  primary: boolean;
-  run: () => void;
+function formatPlayTime(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 1) return 'niecała minuta';
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours} h ${minutes % 60} min`;
+}
+
+/** The island-size ladder: the campaign's sizes in order, the current one marked. */
+function ladder(campaign: CampaignSummary | null): HTMLOListElement {
+  const size = campaign?.worldSize ?? 3;
+  const list = el('ol', {
+    className: 'farm-menu__ladder',
+    attrs: {
+      'aria-label': campaign
+        ? `Postęp kampanii: wyspa ${size}×${size}, etap ${campaign.step} z ${campaign.total}`
+        : 'Kampania zaczyna się na wyspie 3×3',
+    },
+  }) as HTMLOListElement;
+  for (const step of CAMPAIGN_ISLAND_SIZES) {
+    const state = step < size ? 'done' : step === size ? 'here' : 'ahead';
+    const item = el('li', { attrs: { 'data-state': state, 'aria-hidden': 'true' } }, [
+      el('span', { className: 'farm-menu__ladder-island' }),
+      el('span', { className: 'farm-menu__ladder-size', text: String(step) }),
+    ]);
+    // A larger island reads as a larger mark: the side grows with the field.
+    item.style.setProperty('--island', String(0.42 + Math.sqrt(step / 30) * 0.58));
+    list.append(item);
+  }
+  return list;
 }
 
 export function createTitleOverlay(root: HTMLElement, actions: FarmActions): TitleView {
   let snapshot: TitleSnapshot | null = null;
   let panel: MenuPanel | null = null;
   let dialog: HTMLDialogElement | null = null;
-  let lastSessionKey = '';
+  let lastKey = '';
   let soundSwitch: HTMLButtonElement | null = null;
-  let soundIcon: HTMLImageElement | null = null;
   let soundToggle: HTMLSpanElement | null = null;
   let orbitSwitch: HTMLButtonElement | null = null;
   let orbitToggle: HTMLSpanElement | null = null;
@@ -58,82 +78,95 @@ export function createTitleOverlay(root: HTMLElement, actions: FarmActions): Tit
     text: 'Zaprogramuj drona w Pythonie i rozbuduj farmę na lewitującej wyspie.',
   });
   const nav = el('nav', { className: 'farm-menu__nav', attrs: { 'aria-label': 'Menu główne' } });
-  content.append(brand, intro, nav);
+  /** The voice room fills this with the archipelago; solo leaves it empty. */
+  const extra = el('div', { className: 'farm-menu__extra' });
+  content.append(brand, intro, nav, extra);
   frame.append(content);
   menu.append(frame);
   root.append(menu);
 
-  function chooseMode(mode: 'campaign' | 'sandbox') {
-    if (snapshot?.session) openPanel(mode);
-    else if (mode === 'campaign') actions.startCampaign();
-    else actions.startShowcase();
+  /** Enter and the primary button do the same thing: back into the game you are most likely after. */
+  function primaryAction(): void {
+    const session = snapshot?.session ?? null;
+    if (session) actions.resume();
+    else actions.startCampaign();
   }
 
-  function buildChoices() {
+  function buildNav(): void {
     const session = snapshot?.session ?? null;
-    const choices: Choice[] = [
-      ...(session ? [{
-        key: 'resume',
-        icon: 'play' as const,
-        title: 'Wznów farmę',
-        detail: `${session.mode === 'sandbox' ? 'Piaskownica' : 'Kampania'} · ${session.worldSize}×${session.worldSize}`,
-        primary: true,
-        run: () => actions.resume(),
-      }] : []),
-      {
-        key: 'campaign',
-        icon: 'sprout' as const,
-        title: 'Rozpocznij kampanię',
-        detail: 'Zacznij od pola 3×3 i jednego drona',
-        primary: !session,
-        run: () => chooseMode('campaign'),
-      },
-      {
-        key: 'sandbox',
-        icon: 'island' as const,
-        title: 'Piaskownica',
-        detail: 'Pole 10×10 z odblokowanymi uprawami',
-        primary: false,
-        run: () => chooseMode('sandbox'),
-      },
-    ];
+    const campaign = snapshot?.campaign ?? null;
+    const inSandbox = session?.mode === 'sandbox';
 
-    nav.replaceChildren();
-    for (const choice of choices) {
-      const button = el('button', {
-        type: 'button',
-        className: `farm-menu__choice${choice.primary ? ' farm-menu__choice--primary' : ''}`,
-        listeners: { click: choice.run },
-      });
-      const iconWrap = el('span', { className: 'farm-menu__choice-icon' }, [farmIcon(choice.icon, 29)]);
-      const copy = el('span', { className: 'farm-menu__choice-copy' }, [
-        el('strong', { text: choice.title }),
-        el('small', { text: choice.detail }),
-      ]);
-      button.append(iconWrap, copy, farmIcon('arrow', 17, 'farm-menu__arrow'));
-      nav.append(button);
+    const primaryTitle = inSandbox ? 'Wróć do piaskownicy' : campaign ? 'Graj dalej' : 'Zacznij kampanię';
+    const status = inSandbox
+      ? `Piaskownica ${session.worldSize}×${session.worldSize} jest otwarta w tej karcie`
+      : campaign
+        ? `Kampania na wyspie ${campaign.worldSize}×${campaign.worldSize}, ${formatPlayTime(campaign.elapsedSeconds)} gry`
+        : 'Start na polu 3×3 z jednym dronem';
+
+    const primary = el('button', {
+      type: 'button',
+      className: 'farm-menu__primary',
+      listeners: { click: primaryAction },
+    }, [
+      el('strong', { className: 'farm-menu__primary-title', text: primaryTitle }),
+      el('span', { className: 'farm-menu__primary-status', text: status }),
+    ]);
+    if (!inSandbox) {
+      primary.append(ladder(campaign));
+      const next = campaign ? campaign.next : 'Wyspa 5×5';
+      primary.append(el('span', {
+        className: 'farm-menu__primary-next',
+        text: next ? `Następny cel: ${next}` : 'Kampania ukończona, wyspa ma 30×30',
+      }));
     }
 
-    const utility = el('div', { className: 'farm-menu__utility' });
-    utility.append(
+    const secondary = el('div', { className: 'farm-menu__secondary' });
+    if (inSandbox) {
+      secondary.append(option(
+        campaign ? 'Graj dalej w kampanię' : 'Zacznij kampanię',
+        campaign ? `Wyspa ${campaign.worldSize}×${campaign.worldSize}` : 'Pole 3×3, jeden dron',
+        () => actions.startCampaign(),
+      ));
+    } else {
+      secondary.append(option('Piaskownica', 'Pole 10×10, wszystko odblokowane', () => actions.startShowcase()));
+    }
+    if (campaign) {
+      secondary.append(option('Nowa kampania', 'Od pola 3×3, zapis przepada', () => openPanel('new-campaign')));
+    }
+
+    const utility = el('div', { className: 'farm-menu__utility' }, [
       el('button', {
         attrs: { type: 'button', 'aria-haspopup': 'dialog' },
+        text: 'Jak grać',
         listeners: { click: () => openPanel('guide') },
-      }, [farmIcon('book', 20), ' Jak grać']),
+      }),
       el('button', {
         attrs: { type: 'button', 'aria-haspopup': 'dialog' },
+        text: 'Ustawienia',
         listeners: { click: () => openPanel('settings') },
-      }, [farmIcon('gear', 20), ' Ustawienia']),
-    );
-    nav.append(utility);
+      }),
+    ]);
+
+    nav.replaceChildren(primary, secondary, utility);
   }
 
-  function panelTitle(): string {
-    return panel === 'guide' ? 'Jak grać' : panel === 'settings' ? 'Ustawienia'
-      : panel === 'sandbox' ? 'Nowa piaskownica' : 'Nowa kampania';
+  function option(title: string, detail: string, run: () => void): HTMLButtonElement {
+    return el('button', {
+      type: 'button',
+      className: 'farm-menu__option',
+      listeners: { click: run },
+    }, [
+      el('span', { className: 'farm-menu__option-title', text: title }),
+      el('span', { className: 'farm-menu__option-detail', text: detail }),
+    ]);
   }
 
-  function closePanel() {
+  function panelTitle(next: MenuPanel): string {
+    return next === 'guide' ? 'Jak grać' : next === 'settings' ? 'Ustawienia' : 'Nowa kampania?';
+  }
+
+  function closePanel(): void {
     panel = null;
     dialog?.remove();
     dialog = null;
@@ -141,7 +174,17 @@ export function createTitleOverlay(root: HTMLElement, actions: FarmActions): Tit
     orbitSwitch = null;
   }
 
-  function openPanel(next: MenuPanel) {
+  function settingSwitch(label: string, enabled: boolean, toggle: () => void): { button: HTMLButtonElement; state: HTMLSpanElement } {
+    const state = el('span', { className: 'farm-menu__toggle', attrs: { 'aria-hidden': 'true' }, text: enabled ? 'Wł.' : 'Wył.' });
+    const button = el('button', {
+      type: 'button',
+      attrs: { role: 'switch', 'aria-checked': String(enabled) },
+      listeners: { click: toggle },
+    }, [el('span', { className: 'farm-menu__setting-label', text: label }), state]);
+    return { button, state };
+  }
+
+  function openPanel(next: MenuPanel): void {
     closePanel();
     panel = next;
 
@@ -150,55 +193,46 @@ export function createTitleOverlay(root: HTMLElement, actions: FarmActions): Tit
       attrs: { 'aria-labelledby': 'farm-menu-panel-title' },
       listeners: { close: closePanel },
     }) as HTMLDialogElement;
-    const header = el('header', { className: 'farm-menu__dialog-header' }, [
-      el('h2', { id: 'farm-menu-panel-title', text: panelTitle() }),
+    element.append(el('header', { className: 'farm-menu__dialog-header' }, [
+      el('h2', { id: 'farm-menu-panel-title', text: panelTitle(next) }),
       el('button', {
         type: 'button',
-        attrs: { 'aria-label': 'Zamknij panel' },
+        attrs: { 'aria-label': 'Zamknij' },
         listeners: { click: () => element.close() },
       }, [farmIcon('close', 20)]),
-    ]);
-    element.append(header);
+    ]));
 
     if (next === 'guide') {
       const list = el('ul', { className: 'farm-menu__guide' });
       for (const entry of GUIDE) {
-        list.append(el('li', {}, [
-          farmIcon(entry.icon, 22),
-          el('div', {}, [el('h3', { text: entry.title }), el('p', { text: entry.text })]),
-        ]));
+        list.append(el('li', {}, [el('h3', { text: entry.title }), el('p', { text: entry.text })]));
       }
       element.append(list);
     } else if (next === 'settings') {
-      const settings = el('div', { className: 'farm-menu__settings' });
-      soundIcon = farmIcon(snapshot?.muted ? 'muted' : 'speaker', 21);
-      soundToggle = el('span', { className: 'farm-menu__toggle', attrs: { 'aria-hidden': 'true' }, text: snapshot?.muted ? 'Wył.' : 'Wł.' });
-      soundSwitch = el('button', {
-        type: 'button',
-        attrs: { role: 'switch', 'aria-checked': String(!snapshot?.muted), 'aria-label': 'Dźwięk gry' },
-        listeners: { click: () => actions.toggleMute() },
-      }, [soundIcon, el('span', { className: 'farm-menu__setting-label', text: 'Dźwięk gry' }), soundToggle]);
-      orbitToggle = el('span', { className: 'farm-menu__toggle', attrs: { 'aria-hidden': 'true' }, text: snapshot?.titleOrbit ? 'Wł.' : 'Wył.' });
-      orbitSwitch = el('button', {
-        type: 'button',
-        attrs: { role: 'switch', 'aria-checked': String(Boolean(snapshot?.titleOrbit)), 'aria-label': 'Obrót wyspy w menu' },
-        listeners: { click: () => actions.toggleTitleOrbit() },
-      }, [farmIcon('compass', 21), el('span', { className: 'farm-menu__setting-label', text: 'Obrót wyspy w menu' }), orbitToggle]);
-      settings.append(soundSwitch, orbitSwitch);
-      element.append(settings);
+      const sound = settingSwitch('Dźwięk gry', !snapshot?.muted, () => actions.toggleMute());
+      const orbit = settingSwitch('Obrót wyspy w menu', Boolean(snapshot?.titleOrbit), () => actions.toggleTitleOrbit());
+      soundSwitch = sound.button;
+      soundToggle = sound.state;
+      orbitSwitch = orbit.button;
+      orbitToggle = orbit.state;
+      element.append(el('div', { className: 'farm-menu__settings' }, [sound.button, orbit.button]));
     } else {
-      const replace = el('div', { className: 'farm-menu__replace' }, [
-        el('p', { text: 'Nowa farma zastąpi bieżącą rozgrywkę w tej karcie.' }),
+      const campaign = snapshot?.campaign;
+      const size = campaign ? `${campaign.worldSize}×${campaign.worldSize}` : '';
+      element.append(el('div', { className: 'farm-menu__confirm' }, [
+        el('p', {
+          text: `Nowa kampania zaczyna od pola 3×3 z pustym magazynem. Zapisana wyspa ${size} i wszystkie jej ulepszenia przepadną.`,
+        }),
         el('div', {}, [
-          el('button', { type: 'button', text: 'Wróć', listeners: { click: () => element.close() } }),
+          el('button', { type: 'button', text: 'Zostaw zapis', listeners: { click: () => element.close() } }),
           el('button', {
             type: 'button',
-            text: 'Rozpocznij',
-            listeners: { click: () => { if (next === 'sandbox') actions.startShowcase(); else actions.startCampaign(); } },
+            className: 'farm-menu__danger',
+            text: 'Zacznij od nowa',
+            listeners: { click: () => { element.close(); actions.newCampaign(); } },
           }),
         ]),
-      ]);
-      element.append(replace);
+      ]));
     }
 
     dialog = element;
@@ -206,31 +240,34 @@ export function createTitleOverlay(root: HTMLElement, actions: FarmActions): Tit
     element.showModal();
   }
 
-  function handleShortcut(event: KeyboardEvent) {
+  function handleShortcut(event: KeyboardEvent): void {
     const focused = event.target as HTMLElement | null;
-    if (panel || event.defaultPrevented || event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
+    if (menu.hidden || panel || event.defaultPrevented || event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
       focused?.closest('button, a, input, select, textarea, [contenteditable]')) return;
-    if (event.key !== 'Enter' && event.key !== ' ') return;
+    if (event.key !== 'Enter') return;
     event.preventDefault();
-    if (snapshot?.session) actions.resume();
-    else actions.startCampaign();
+    primaryAction();
   }
 
   const offShortcut = on<KeyboardEvent>(window, 'keydown', handleShortcut);
-  buildChoices();
+  buildNav();
 
   return {
     root: menu,
+    extra,
     render(next: TitleSnapshot) {
       snapshot = next;
-      const key = next.session ? `${next.session.mode}:${next.session.worldSize}` : '';
-      if (key !== lastSessionKey) {
-        lastSessionKey = key;
-        buildChoices();
+      const campaign = next.campaign;
+      const key = [
+        next.session ? `${next.session.mode}:${next.session.worldSize}` : '-',
+        campaign ? `${campaign.worldSize}:${campaign.step}:${Math.floor(campaign.elapsedSeconds / 60)}` : '-',
+      ].join('|');
+      if (key !== lastKey) {
+        lastKey = key;
+        buildNav();
       }
-      if (panel === 'settings' && soundSwitch && soundIcon && soundToggle) {
+      if (panel === 'settings' && soundSwitch && soundToggle) {
         soundSwitch.setAttribute('aria-checked', String(!next.muted));
-        soundIcon.src = farmIcon(next.muted ? 'muted' : 'speaker', 21).src;
         soundToggle.textContent = next.muted ? 'Wył.' : 'Wł.';
       }
       if (panel === 'settings' && orbitSwitch && orbitToggle) {

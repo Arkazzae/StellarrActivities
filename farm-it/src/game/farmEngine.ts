@@ -276,10 +276,20 @@ export const UPGRADES: UpgradeNode[] = [
   },
 ];
 
-const CAMPAIGN_MILESTONES: UpgradeId[] = [
+export const CAMPAIGN_MILESTONES: readonly UpgradeId[] = [
   'expand_5', 'unlock_carrot', 'unlock_watering', 'expand_8', 'unlock_pumpkin', 'expand_10',
   'unlock_sunflower', 'expand_12', 'expand_15', 'unlock_cactus', 'expand_20', 'expand_30',
 ];
+
+/** The island sizes the campaign climbs through, in order. */
+export const CAMPAIGN_ISLAND_SIZES: readonly number[] = [3, 5, 8, 10, 12, 15, 20, 30];
+
+/** How far a campaign has come: milestones bought, of how many, and the next one's name. */
+export function campaignProgress(purchased: Readonly<Record<string, boolean>>): { step: number; total: number; next: string | null } {
+  const step = CAMPAIGN_MILESTONES.filter(id => purchased[id]).length;
+  const nextId = CAMPAIGN_MILESTONES.find(id => !purchased[id]);
+  return { step, total: CAMPAIGN_MILESTONES.length, next: UPGRADES.find(node => node.id === nextId)?.name ?? null };
+}
 
 export function getNextCampaignUpgrade(state: FarmState): UpgradeNode | undefined {
   const next = CAMPAIGN_MILESTONES.find(id => !state.purchasedUpgrades[id]);

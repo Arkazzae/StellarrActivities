@@ -17,7 +17,8 @@ import type { WateringBlock } from '../game/farmEngine.ts';
  * GameHud / TechTreeModal / DebugToolsPanel / PauseModal nie oddałby oryginału 1:1.
  */
 export interface FarmActions {
-  startCampaign(): void;
+  startCampaign(): void; // kontynuuje kampanię (w karcie, z zapisu albo nowe 3×3)
+  newCampaign(): void; // nowa kampania 3×3 zastępuje zapis (menu pyta wcześniej)
   startShowcase(): void;
   resume(): void;
   resetClassic3x3(): void;
@@ -138,8 +139,20 @@ export interface DebugSnapshot {
   droneHat: HatType; // podświetlenie aktywnego kapelusza
 }
 
+/** The campaign the menu offers to continue, live in this tab or saved. */
+export interface CampaignSummary {
+  worldSize: number;
+  /** Campaign milestones bought, of `total`. */
+  step: number;
+  total: number;
+  /** The next milestone's name, null once the campaign is complete. */
+  next: string | null;
+  elapsedSeconds: number;
+}
+
 export interface TitleSnapshot {
   session: { mode: FarmMode; worldSize: number } | null; // bieżąca rozgrywka w tej karcie
+  campaign: CampaignSummary | null;
   muted: boolean;
   titleOrbit: boolean;
 }
@@ -183,6 +196,8 @@ export interface CropPickerState {
 
 export interface TitleView {
   readonly root: HTMLElement;
+  /** A slot under the menu's actions; the voice room puts the archipelago there. */
+  readonly extra: HTMLElement;
   render(snapshot: TitleSnapshot): void;
   dispose(): void;
 }

@@ -5,6 +5,7 @@
 // old hudTick throttle sat.
 
 import {
+  campaignProgress,
   canAffordUpgrade,
   canHarvest,
   changeDroneHat,
@@ -60,6 +61,7 @@ import type {
 import type { FarmScene } from './render/farmScene.ts';
 import { farmIcon, RESOURCE_ICONS } from './ui/icons.ts';
 import type {
+  CampaignSummary,
   DebugView,
   EditorInsets,
   EditorSnapshot,
@@ -76,7 +78,6 @@ import type {
   TrialInputs,
 } from './ui/types.ts';
 import { SharedFarm } from './stellarr/room.ts';
-import type { FarmSnapshot } from './stellarr/codec.ts';
 import { type PersonalSave, type PersonalSettings, type Saves } from './stellarr/saves.ts';
 
 const HUD_SYNC_INTERVAL = 0.125;
@@ -192,7 +193,7 @@ export class GameController implements FarmActions {
   private pickupId = 0;
   private demoAccum = 0;
   private hudSyncAccum = 0;
-  private saveAccum = 0;
+  private lastAutosave = performance.now();
   private reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   private scene: FarmScene | null = null;
@@ -313,9 +314,10 @@ export class GameController implements FarmActions {
     if (this.scene) this.renderStats = this.scene.getRenderStats();
     this.syncHud();
     if (!this.voice) {
-      this.saveAccum += HUD_SYNC_INTERVAL;
-      if (this.saveAccum >= SAVE_INTERVAL && this.screenState === 'playing') {
-        this.saveAccum = 0;
+      // Wall-clock autosave: a slow frame rate must not stretch the interval.
+      const now = performance.now();
+      if (now - this.lastAutosave >= SAVE_INTERVAL * 1000 && this.screenState === 'playing') {
+        this.lastAutosave = now;
         void this.savePersonal();
       }
     }
@@ -390,7 +392,10 @@ export class GameController implements FarmActions {
   // ======================== SCREEN STATE ========================
 
   private applyScreenState(state: GameScreenState): void {
+    // Leaving play by any road (Esc, P, the pause button, the menu) writes the campaign down.
+    const leavingPlay = this.screenState === 'playing' && state !== 'playing';
     this.screenState = state;
+    if (leavingPlay) void this.savePersonal();
     document.body.dataset.state = state;
     this.scene?.setScreenState(state);
     if (state !== 'playing') this.clearPickups();
@@ -399,6 +404,7 @@ export class GameController implements FarmActions {
 
   // ======================== FARM ACTIONS ========================
 
+  /** Continue the campaign: the one live in this tab, else the saved one, else a fresh 3×3. */
   startCampaign(): void {
     farmAudio.unlock();
     this.blurActive();
@@ -407,9 +413,21 @@ export class GameController implements FarmActions {
       void this.room.command('start', null);
       return;
     }
+    if (this.mode === 'campaign') {
+      this.resume();
+      return;
+    }
     const saved = this.savedPersonal?.farm ? this.savedPersonal : null;
     const fresh = saved ? this.saves!.farmFrom(saved)! : createCampaignFarmState();
     this.beginFarm(fresh, 'campaign', saved?.code ?? CAMPAIGN_STARTER.code);
+  }
+
+  /** A fresh 3×3 campaign that replaces the saved one. The menu asks before it calls this. */
+  newCampaign(): void {
+    farmAudio.unlock();
+    this.blurActive();
+    this.beginFarm(createCampaignFarmState(), 'campaign', CAMPAIGN_STARTER.code);
+    void this.savePersonal();
   }
 
   startShowcase(): void {
@@ -449,14 +467,13 @@ export class GameController implements FarmActions {
 
   pause(): void {
     this.applyScreenState('paused');
-    void this.savePersonal();
   }
 
+  /** Sandbox debug: the starting 3×3 field, still a sandbox, so the saved campaign stays. */
   resetClassic3x3(): void {
     farmAudio.unlock();
     this.blurActive();
-    this.beginFarm(createCampaignFarmState(), 'campaign', CAMPAIGN_STARTER.code);
-    void this.savePersonal({ farm: null });
+    this.beginFarm(createCampaignFarmState(), 'sandbox', CAMPAIGN_STARTER.code, true);
   }
 
   goToTitle(): void {
@@ -896,6 +913,7 @@ export class GameController implements FarmActions {
 
     const title: TitleSnapshot = {
       session: this.mode ? { mode: this.mode, worldSize: farm.worldSize } : null,
+      campaign: this.campaignSummary(),
       muted: this.muted,
       titleOrbit: this.titleOrbit,
     };
@@ -919,6 +937,18 @@ export class GameController implements FarmActions {
       });
     }
     this.applyViewVisibility();
+  }
+
+  /** The campaign the menu offers to continue: the live one in this tab, else the saved one. */
+  private campaignSummary(): CampaignSummary | null {
+    if (this.mode === 'campaign') {
+      return { worldSize: this.farm.worldSize, elapsedSeconds: this.farm.elapsedSeconds, ...campaignProgress(this.farm.purchasedUpgrades) };
+    }
+    const saved = this.savedPersonal?.farm;
+    if (!saved) return null;
+    const purchased: Record<string, boolean> = {};
+    for (const id of saved.up) purchased[id] = true;
+    return { worldSize: saved.w, elapsedSeconds: saved.s.elapsed, ...campaignProgress(purchased) };
   }
 
   /** Persistent panels toggle per screen state, exactly where React mounted them conditionally. */
@@ -1026,12 +1056,11 @@ export class GameController implements FarmActions {
     this.syncHud();
   }
 
-  private async savePersonal(patch?: { farm?: FarmSnapshot | null }): Promise<void> {
+  private async savePersonal(): Promise<void> {
     if (!this.saves) return;
     // The shared room owns the farm; personal saves keep the campaign and the settings only.
-    const keepFarm = !this.voice && patch?.farm !== undefined ? patch.farm
-      : !this.voice && this.mode === 'campaign' ? this.saves.farmSave(this.farm)
-        : this.savedPersonal?.farm ?? null;
+    const keepFarm = !this.voice && this.mode === 'campaign' ? this.saves.farmSave(this.farm)
+      : this.savedPersonal?.farm ?? null;
     const save: PersonalSave = {
       version: 1,
       farm: keepFarm,
@@ -1043,6 +1072,8 @@ export class GameController implements FarmActions {
         followDrone: this.followDrone,
       },
     };
+    // The next continue, sandbox autosave or menu summary reads this copy, never the boot one.
+    this.savedPersonal = save;
     await this.saves.save(save);
   }
 

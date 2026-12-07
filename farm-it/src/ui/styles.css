@@ -239,102 +239,131 @@ main {
 
 .farm-menu__nav {
   display: grid;
-  gap: 9px;
-  max-width: 375px;
+  gap: 14px;
+  max-width: 400px;
 }
 
-.farm-menu__choice {
+/* The one thing to press: back into the campaign, with where it stands. */
+.farm-menu__primary {
   display: grid;
-  grid-template-columns: 39px minmax(0, 1fr) 20px;
-  gap: 11px;
-  align-items: center;
-  min-height: 65px;
-  padding: 9px 14px;
-  border: 1px solid #494438;
-  border-radius: 7px;
-  background: #23261c;
-  color: var(--menu-ink);
-  cursor: pointer;
-  text-align: left;
-  transition: background-color 140ms ease, border-color 140ms ease;
-}
-
-.farm-menu__choice:hover {
-  border-color: #9c8558;
-  background: #303427;
-}
-
-.farm-menu__choice--primary {
-  border-color: #f6d78e;
+  gap: 4px;
+  width: 100%;
+  padding: 16px 18px 15px;
+  border: 1px solid #f6d78e;
+  border-radius: 8px;
   background: #eabe66;
   color: #242014;
-  box-shadow: inset 0 1px #ffdfa7, 0 4px 15px #10120b55;
+  box-shadow: inset 0 1px #ffdfa7, 0 6px 20px #10120b66;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 140ms ease;
 }
 
-.farm-menu__choice--primary:hover {
-  border-color: #ffe3a2;
+.farm-menu__primary:hover {
   background: #f4cb7a;
 }
 
-.farm-menu__choice-icon {
+.farm-menu__primary-title {
+  font: 800 25px/1.08 var(--font-display);
+}
+
+.farm-menu__primary-status {
+  color: #4d3a1c;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.farm-menu__primary-next {
+  color: #2f2512;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* The island-size ladder: every size the campaign climbs through, the current one marked. */
+.farm-menu__ladder {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  margin: 10px 0 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.farm-menu__ladder li {
   display: grid;
-  width: 37px;
-  height: 37px;
-  place-items: center;
-  border: 1px solid #85734c52;
-  border-radius: 5px;
-  background: #141810;
-  color: var(--menu-gold);
+  flex: 1;
+  justify-items: center;
+  gap: 4px;
 }
 
-.farm-menu__choice--primary .farm-menu__choice-icon {
-  border-color: #94713875;
-  background: #7e5a2926;
-  color: inherit;
+.farm-menu__ladder-island {
+  width: calc(var(--island) * 26px);
+  aspect-ratio: 1;
+  border: 1.5px solid #8d6a2f;
+  border-radius: 3px;
 }
 
-.farm-menu__choice-copy {
+.farm-menu__ladder [data-state='done'] .farm-menu__ladder-island {
+  border-color: #6b4f22;
+  background: #6b4f22;
+}
+
+.farm-menu__ladder [data-state='here'] .farm-menu__ladder-island {
+  border-color: #1d180d;
+  background: #1d180d;
+  box-shadow: 0 0 0 3px #eabe66, 0 0 0 4.5px #1d180d;
+}
+
+.farm-menu__ladder-size {
+  color: #7a5e2c;
+  font: 600 11px/1 var(--font-mono);
+}
+
+.farm-menu__ladder [data-state='here'] .farm-menu__ladder-size {
+  color: #1d180d;
+  font-weight: 800;
+}
+
+.farm-menu__secondary {
   display: grid;
   gap: 2px;
 }
 
-.farm-menu__choice-copy strong {
-  font-family: var(--font-display);
-  font-size: 19px;
-  font-weight: 800;
-  line-height: 1.12;
+.farm-menu__option {
+  display: grid;
+  gap: 1px;
+  padding: 8px 2px;
+  border: 0;
+  background: none;
+  color: var(--menu-ink);
+  cursor: pointer;
+  text-align: left;
 }
 
-.farm-menu__choice-copy small {
+.farm-menu__option-title {
+  font: 750 17px/1.2 var(--font-display);
+}
+
+.farm-menu__option-detail {
   color: var(--menu-muted);
-  font-size: 11px;
-  line-height: 1.4;
+  font-size: 12.5px;
 }
 
-.farm-menu__choice--primary small {
-  color: #523a1d;
-}
-
-.farm-menu__arrow {
-  justify-self: end;
-  opacity: 0.75;
+.farm-menu__option:hover .farm-menu__option-title {
+  color: var(--menu-gold);
 }
 
 .farm-menu__utility {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 15px;
-  margin-top: 6px;
-  padding-top: 9px;
+  gap: 4px 18px;
+  padding-top: 10px;
   border-top: 1px solid #b9a26f42;
 }
 
 .farm-menu__utility button {
-  display: inline-flex;
-  min-height: 40px;
-  align-items: center;
-  gap: 8px;
-  padding: 0 5px;
+  min-height: 36px;
+  padding: 0 2px;
   border: 0;
   background: none;
   color: var(--menu-muted);
@@ -345,6 +374,15 @@ main {
 
 .farm-menu__utility button:hover {
   color: var(--menu-gold);
+}
+
+.farm-menu__extra:empty {
+  display: none;
+}
+
+.farm-menu__extra {
+  max-width: 400px;
+  margin-top: 22px;
 }
 
 .farm-menu button:focus-visible {
@@ -415,8 +453,7 @@ main {
 
 .farm-menu__guide li {
   display: grid;
-  grid-template-columns: 24px 1fr;
-  gap: 12px;
+  gap: 2px;
 }
 
 .farm-menu__guide img,
@@ -431,7 +468,7 @@ main {
 }
 
 .farm-menu__guide p,
-.farm-menu__replace p {
+.farm-menu__confirm p {
   margin-top: 3px;
   color: var(--menu-muted);
   font-size: 13px;
@@ -471,7 +508,7 @@ main {
   color: #242014;
 }
 
-.farm-menu__replace > div {
+.farm-menu__confirm > div {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -479,7 +516,7 @@ main {
   margin-top: 15px;
 }
 
-.farm-menu__replace button {
+.farm-menu__confirm button {
   min-height: 42px;
   padding: 8px 14px;
   border: 1px solid #494438;
@@ -491,9 +528,10 @@ main {
   cursor: pointer;
 }
 
-.farm-menu__replace button:last-child {
-  background: var(--menu-gold);
-  color: #242014;
+.farm-menu__confirm .farm-menu__danger {
+  border-color: #c4553c;
+  background: #b84a33;
+  color: #fff3e8;
 }
 
 @media (max-width: 859px) {
@@ -528,9 +566,12 @@ main {
     margin-bottom: 12px;
   }
 
-  .farm-menu__choice {
-    min-height: 57px;
-    padding-block: 6px;
+  .farm-menu__primary {
+    padding-block: 12px;
+  }
+
+  .farm-menu__ladder {
+    margin-block: 6px 4px;
   }
 }
 
@@ -541,7 +582,7 @@ main {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .farm-menu__choice {
+  .farm-menu__primary {
     transition: none;
   }
 }

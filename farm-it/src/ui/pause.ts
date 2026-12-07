@@ -3,8 +3,6 @@ import { el } from './dom.ts';
 import { farmIcon } from './icons.ts';
 
 export function createPausePanel(root: HTMLElement, actions: FarmActions): PauseView {
-  let lastSnapshot: PauseSnapshot | null = null;
-
   const overlay = el('div', {
     className: 'farm-pause-overlay',
     attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Pauza' },
@@ -31,22 +29,19 @@ export function createPausePanel(root: HTMLElement, actions: FarmActions): Pause
     type: 'button',
     className: 'farm-pause-resume',
     listeners: { click: () => actions.resume() },
-  }, [farmIcon('play', 20), 'Wznów Grę']);
+  }, [farmIcon('play', 20), 'Wznów grę']);
+  // Only the sandbox restarts from here: a new campaign replaces a save, so it lives in the menu
+  // behind its own question.
   const restartButton = el('button', {
     type: 'button',
     className: 'farm-pause-secondary-btn',
-    listeners: {
-      click: () => {
-        if ((lastSnapshot?.mode ?? 'campaign') === 'sandbox') actions.startShowcase();
-        else actions.startCampaign();
-      },
-    },
-  }, [farmIcon('reset', 16), 'Nowa Farma']);
+    listeners: { click: () => actions.startShowcase() },
+  }, [farmIcon('reset', 16), 'Nowa piaskownica']);
   const titleButton = el('button', {
     type: 'button',
     className: 'farm-pause-secondary-btn',
     listeners: { click: () => actions.goToTitle() },
-  }, [farmIcon('island', 20), 'Ekran Główny']);
+  }, [farmIcon('island', 20), 'Menu główne']);
 
   dialog.append(
     el('h2', { className: 'farm-pause-title', text: 'Pauza' }),
@@ -63,7 +58,7 @@ export function createPausePanel(root: HTMLElement, actions: FarmActions): Pause
   return {
     root: overlay,
     render(snapshot: PauseSnapshot) {
-      lastSnapshot = snapshot;
+      restartButton.hidden = snapshot.mode !== 'sandbox';
       harvestedValue.textContent = String(Math.round(snapshot.totalHarvested));
       gridSizeValue.textContent = `${snapshot.worldSize}×${snapshot.worldSize}`;
       const mins = Math.floor(snapshot.elapsedSeconds / 60);
