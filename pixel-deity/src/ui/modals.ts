@@ -1,6 +1,6 @@
 /**
- * The modal dialogs: world generation, the pause menu, the inspector, kingdom
- * technology and diplomacy. Each dialog is a wooden panel over a dimmed
+ * The modal dialogs: the pause menu, the inspector, kingdom technology and
+ * diplomacy. Each dialog is a wooden panel over a dimmed
  * overlay; the shell handles open/close, language relabeling and backdrop
  * clicks, the subclasses rebuild their body from live world state.
  */
@@ -8,12 +8,10 @@
 import { createHudSnapshot } from "../game/simulation.ts";
 import { declareWar, formOrJoinAlliance, leaveAlliance, makePeaceBetween, triggerCityRebellion } from "../game/diplomacy.ts";
 import { TECH_TREE } from "../game/tech.ts";
-import type { Building, Kingdom, Unit, WorldPreset, WorldState } from "../game/types.ts";
+import type { Building, Kingdom, Unit, WorldState } from "../game/types.ts";
 import { createRng } from "../game/worldGen.ts";
 import { clearChildren, el } from "./dom.ts";
 import { branchAccent, branchLabel, epochString, getLang, onLangChange, setLang, t, techString } from "./i18n.ts";
-
-const PRESETS: WorldPreset[] = ["random", "archipelago", "continent", "ring"];
 
 class Shell {
   readonly root: HTMLElement;
@@ -74,124 +72,6 @@ function row(label: string, value: Node | string): HTMLElement {
 
 function chip(text: string, className = ""): HTMLElement {
   return el("span", { class: `pd-chip ${className}`.trim() }, text);
-}
-
-// ------------------------------------------------------------- worldgen ---
-
-export class WorldGenModal {
-  readonly root: HTMLElement;
-  private readonly shell: Shell;
-  private preset: WorldPreset = "random";
-  private readonly seedInput: HTMLInputElement;
-  private readonly presetButtons: HTMLElement[] = [];
-  private readonly onGenerate: (preset: WorldPreset, seed: number, populate: boolean) => void;
-  private populateInput: HTMLInputElement;
-
-  constructor(
-    onGenerate: (preset: WorldPreset, seed: number, populate: boolean) => void,
-    onCancel: () => void,
-    initialPreset: WorldPreset = "random",
-    initialSeed = Math.floor(Math.random() * 899999) + 100000,
-  ) {
-    this.onGenerate = onGenerate;
-    this.preset = initialPreset;
-    this.shell = new Shell("worldgen.title", onCancel);
-    const body = this.shell.bodyNode;
-    const presetRow = el("div", { class: "pd-modal-presets pd-worldgen-presets", role: "group" });
-    for (const preset of PRESETS) {
-      const button = el(
-        "button",
-        {
-          type: "button",
-          class: "pd-wood-btn pd-preset-button pd-worldgen-preset",
-          dataset: { active: String(preset === this.preset) },
-          "aria-pressed": String(preset === this.preset),
-          onclick: () => {
-            this.preset = preset;
-            this.renderPresets();
-          },
-        },
-        el("span", { class: "pd-worldgen-preset-label" }, t(`preset.${preset}`)),
-        el("span", { class: "pd-worldgen-preset-desc" }, t(`preset.${preset}.desc`)),
-      );
-      this.presetButtons.push(button);
-      presetRow.append(button);
-    }
-    this.seedInput = el("input", {
-      type: "number",
-      class: "pd-seed-input",
-      min: 1,
-      value: String(initialSeed),
-    }) as HTMLInputElement;
-    this.populateInput = el("input", { type: "checkbox", checked: true }) as HTMLInputElement;
-    const populateLabel = el("span", { class: "pd-populate-label" }, t("worldgen.populate"));
-    const generateButton = el(
-      "button",
-      {
-        type: "button",
-        class: "pd-cta-gold",
-        onclick: () => {
-          const seed = Math.floor(Number(this.seedInput.value)) || 1;
-          this.onGenerate(this.preset, seed, this.populateInput.checked);
-          this.shell.hide();
-        },
-      },
-      t("worldgen.generate"),
-    );
-    const cancelButton = el(
-      "button",
-      { type: "button", class: "pd-wood-btn", onclick: () => this.shell.hide() },
-      t("worldgen.cancel"),
-    );
-    body.append(
-      el("span", { class: "pd-modal-section-label pd-worldgen-label" }, t("app.presetLabel")),
-      presetRow,
-      row(t("worldgen.seed"), this.seedInput),
-      el(
-        "label",
-        { class: "pd-populate-row" },
-        this.populateInput,
-        populateLabel,
-      ),
-      el("div", { class: "pd-modal-actions" }, generateButton, cancelButton),
-    );
-    this.root = this.shell.root;
-    this.renderPresets();
-    onLangChange(() => this.relabel(body));
-  }
-
-  private renderPresets(): void {
-    PRESETS.forEach((preset, i) => {
-      const button = this.presetButtons[i];
-      button.dataset.active = String(preset === this.preset);
-      button.setAttribute("aria-pressed", String(preset === this.preset));
-      const label = button.querySelector(".pd-worldgen-preset-label");
-      const desc = button.querySelector(".pd-worldgen-preset-desc");
-      if (label) label.textContent = t(`preset.${preset}`);
-      if (desc) desc.textContent = t(`preset.${preset}.desc`);
-    });
-  }
-
-  private relabel(body: HTMLElement): void {
-    const labels = body.querySelectorAll(".pd-worldgen-label");
-    if (labels[0]) labels[0].textContent = t("app.presetLabel");
-    const rowLabel = body.querySelector(".pd-modal-row .pd-modal-row-label");
-    if (rowLabel) rowLabel.textContent = t("worldgen.seed");
-    const populate = body.querySelector(".pd-populate-label");
-    if (populate) populate.textContent = t("worldgen.populate");
-    const buttons = body.querySelectorAll(".pd-modal-actions button");
-    if (buttons[0]) buttons[0].textContent = t("worldgen.generate");
-    if (buttons[1]) buttons[1].textContent = t("worldgen.cancel");
-    this.renderPresets();
-  }
-
-  open(): void {
-    this.shell.open();
-  }
-
-  get isOpen(): boolean {
-    return this.shell.isOpen;
-  }
 }
 
 // ---------------------------------------------------------------- pause ---

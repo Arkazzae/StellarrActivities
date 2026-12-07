@@ -14,11 +14,13 @@
  */
 
 import type { ActivityState, JsonValue } from "@stellarr/sdk";
-import type { BiomeType, FloraType, GlobalWeatherState, TileType, Unit, WorldState } from "../game/types.ts";
-import { WORLD_HEIGHT, WORLD_WIDTH } from "../game/types.ts";
+import type { BiomeType, FloraType, GlobalWeatherState, TerrainOptions, TileType, Unit, WorldState } from "../game/types.ts";
+import { DEFAULT_TERRAIN, WORLD_HEIGHT, WORLD_WIDTH } from "../game/types.ts";
 import { generateWorld } from "../game/worldGen.ts";
 
-const SAVE_VERSION = 1;
+/** v2 adds the map size, terrain options and wildlife flag; v1 records are the classic size. */
+const SAVE_VERSION = 2;
+const READABLE_VERSIONS = new Set([1, 2]);
 /** Raw JSON over this drops cosmetic unit fields before packing. */
 const COMPACT_THRESHOLD_BYTES = 120 * 1024;
 
@@ -165,7 +167,7 @@ function compactUnits(units: Unit[]): JsonValue {
  * the record would approach the host budget.
  */
 export function serializeWorld(world: WorldState): ActivityState {
-  const fresh = generateWorld(world.preset, world.seed, world.width, world.height);
+  const fresh = generateWorld(world.preset, world.seed, world.width, world.height, world.terrain ?? DEFAULT_TERRAIN);
   const count = world.width * world.height;
   const grid = new Uint8Array(count);
   const values: number[] = [];
@@ -187,6 +189,10 @@ export function serializeWorld(world: WorldState): ActivityState {
     v: SAVE_VERSION,
     seed: world.seed,
     preset: world.preset,
+    width: world.width,
+    height: world.height,
+    terrain: cloneJson(world.terrain ?? DEFAULT_TERRAIN),
+    wildlife: world.wildlife !== false,
     time: world.time,
     year: world.year,
     month: world.month,
@@ -240,7 +246,13 @@ export async function unpackSave(packed: PackedSave | ActivityState | null): Pro
  * shape. Returns false when the record does not match (version, seed, preset).
  */
 export function applyWorldSave(world: WorldState, save: ActivityState): boolean {
-  if (save.v !== SAVE_VERSION || save.seed !== world.seed || save.preset !== world.preset) {
+  if (
+    !READABLE_VERSIONS.has(save.v as number) ||
+    save.seed !== world.seed ||
+    save.preset !== world.preset ||
+    (save.width ?? WORLD_WIDTH) !== world.width ||
+    (save.height ?? WORLD_HEIGHT) !== world.height
+  ) {
     return false;
   }
   const count = world.width * world.height;
@@ -278,6 +290,7 @@ export function applyWorldSave(world: WorldState, save: ActivityState): boolean 
   world.totalDeaths = (save.totalDeaths as number) ?? world.totalDeaths;
   world.totalExplosions = (save.totalExplosions as number) ?? world.totalExplosions;
   world.weather = (save.weather as GlobalWeatherState | null) ?? undefined;
+  world.wildlife = save.wildlife !== false;
   const restoredUnits = (save.units as unknown as Unit[]) ?? world.units;
   // Compact saves drop unit names; the interface falls back to the id.
   world.units = restoredUnits.map((unit) => (unit.name ? unit : { ...unit, name: `Unit ${unit.id}` }));
@@ -293,6 +306,24 @@ export function applyWorldSave(world: WorldState, save: ActivityState): boolean 
 }
 
 /** A brand-new world for a seed and shape, used before any save is applied. */
-export function freshWorld(preset: WorldState["preset"], seed: number): WorldState {
-  return generateWorld(preset, seed, WORLD_WIDTH, WORLD_HEIGHT);
+export function freshWorld(
+  preset: WorldState["preset"],
+  seed: number,
+  width = WORLD_WIDTH,
+  height = WORLD_HEIGHT,
+  terrain: TerrainOptions = DEFAULT_TERRAIN,
+): WorldState {
+  return generateWorld(preset, seed, width, height, terrain);
+}
+
+/** The world a save record was made over (v1 records are the classic size), with the record applied; null if it does not fit. */
+export function restoreWorld(save: ActivityState): WorldState | null {
+  if (!READABLE_VERSIONS.has(save.v as number) || typeof save.seed !== "number" || typeof save.preset !== "string") {
+    return null;
+  }
+  const width = typeof save.width === "number" ? save.width : WORLD_WIDTH;
+  const height = typeof save.height === "number" ? save.height : WORLD_HEIGHT;
+  const terrain = { ...DEFAULT_TERRAIN, ...((save.terrain as Partial<TerrainOptions> | undefined) ?? {}) };
+  const world = freshWorld(save.preset as WorldState["preset"], save.seed, width, height, terrain);
+  return applyWorldSave(world, save) ? world : null;
 }

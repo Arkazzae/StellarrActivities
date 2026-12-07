@@ -60,6 +60,7 @@ import {
   stepPastureHusbandry,
 } from './society.ts';
 import { stepAllUnitsAiAndNavigation } from './ai.ts';
+import { ensureNavRegions } from './pathfinding.ts';
 import { claimCityTerritory, stepDynamicBorders } from './borders.ts';
 import {
   declareWar,
@@ -668,9 +669,21 @@ export function spawnChildUnit(
   return child;
 }
 
-export function seedStarterCivilizations(world: WorldState): void {
+export const STARTER_RACES: readonly RaceType[] = ['humans', 'elves', 'dwarves', 'orcs'];
+
+/**
+ * Found a starter village for each chosen race and, with wildlife on, scatter
+ * grazing sheep. Races keep the classic order, so the full set seeds exactly
+ * the world it always has.
+ */
+export function seedStarterCivilizations(
+  world: WorldState,
+  chosen: readonly RaceType[] = STARTER_RACES,
+  wildlife = true
+): void {
   const rng = createRng(world.seed + 5555);
-  const races: RaceType[] = ['humans', 'elves', 'dwarves', 'orcs'];
+  const races = STARTER_RACES.filter((race) => chosen.includes(race));
+  world.wildlife = wildlife;
   const chosenCenters: Array<{ x: number; y: number }> = [];
   const minSep = Math.max(20, Math.min(46, Math.floor(Math.min(world.width, world.height) * 0.28)));
 
@@ -884,6 +897,7 @@ export function seedStarterCivilizations(world: WorldState): void {
   }
 
   // Add a few sheep grazing across grasslands
+  if (!wildlife) return;
   for (let i = 0; i < 12; i++) {
     const sx = 12 + Math.floor(rng() * (world.width - 24));
     const sy = 12 + Math.floor(rng() * (world.height - 24));
@@ -1798,6 +1812,9 @@ export function stepWorld(
   rng: Rng,
   onSound?: (cue: SoundCue) => void
 ): void {
+  // Revalidate the landmass grid once per tick, before any system reads it,
+  // so terrain painted between ticks (or while paused) is seen at once.
+  ensureNavRegions(world);
   // Always decay screen flash, trauma, and shockwaves in real time
   if (world.screenFlash > 0) {
     world.screenFlash = Math.max(0, world.screenFlash - dt * 1.9);

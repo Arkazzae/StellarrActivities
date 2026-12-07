@@ -1,4 +1,5 @@
 import {
+  DEFAULT_TERRAIN,
   WORLD_HEIGHT,
   WORLD_WIDTH,
   type BiomeType,
@@ -6,6 +7,7 @@ import {
   type FloraType,
   type Particle,
   type TileData,
+  type TerrainOptions,
   type TileType,
   type WorldPreset,
   type WorldState,
@@ -175,28 +177,57 @@ export function recomputeWaterDepthArea(
   }
 }
 
+/** Elevation shift per sea level: a low sea raises the land, a high one drowns it. */
+const SEA_SHIFT = { low: 0.045, normal: 0, high: -0.05 } as const;
+/** Temperature shift per climate, applied to the temperature noise. */
+const CLIMATE_SHIFT = { cold: -0.18, temperate: 0, warm: 0.16 } as const;
+/** Tree density multiplier per vegetation setting. */
+const FOREST_SCALE = { sparse: 0.4, normal: 1, lush: 1.65 } as const;
+
+/**
+ * Generate a world. Shape and seed set the land; `terrain` shifts sea level,
+ * climate and forest density. Maps wider than the classic size keep their
+ * features at tile scale (more coastline, more groves, more islands) instead
+ * of magnifying the classic map; at or below the classic width, and with the
+ * default options, the world is exactly the one a seed has always produced.
+ */
+/** Hills carry snow in the far north, more widely in a cold climate and only at the cold pole in a warm one. */
+function hillsAreSnowy(ny: number, temp: number, terrain: TerrainOptions): boolean {
+  if (terrain.climate === 'cold') return ny < 0.24 || temp < 0.34;
+  if (terrain.climate === 'warm') return ny < 0.24 && temp < 0.5;
+  return ny < 0.24;
+}
+
 export function generateWorld(
   preset: WorldPreset = 'random',
   seed = 1337,
   width = WORLD_WIDTH,
-  height = WORLD_HEIGHT
+  height = WORLD_HEIGHT,
+  terrain: TerrainOptions = DEFAULT_TERRAIN
 ): WorldState {
   const rng = createRng(seed);
   const tiles: TileData[] = new Array(width * height);
   const cx = width * 0.5;
   const cy = height * 0.5;
+  // Feature scale: fine noise follows the width ratio, mid-scale noise its root.
+  const fs = Math.max(1, width / WORLD_WIDTH);
+  const ms = Math.sqrt(fs);
+  const seaShift = SEA_SHIFT[terrain.sea] ?? 0;
+  const tempShift = CLIMATE_SHIFT[terrain.climate] ?? 0;
+  const forestScale = FOREST_SCALE[terrain.forests] ?? 1;
 
   // Procedural tectonic landmasses for 'archipelago' (zero fixed predefined templates!)
   const archIslands: Array<{ x: number; y: number; rx: number; ry: number; rot: number }> = [];
   if (preset === 'archipelago') {
-    const count = 6 + Math.floor(rng() * 4);
+    const count = Math.round((6 + Math.floor(rng() * 4)) * fs);
+    const shrink = 1 / ms;
     for (let i = 0; i < count; i++) {
       const marginX = width * 0.14;
       const marginY = height * 0.16;
       const ix = marginX + rng() * (width - marginX * 2);
       const iy = marginY + rng() * (height - marginY * 2);
-      const rx = width * (0.1 + rng() * 0.12);
-      const ry = height * (0.11 + rng() * 0.14);
+      const rx = width * (0.1 + rng() * 0.12) * shrink;
+      const ry = height * (0.11 + rng() * 0.14) * shrink;
       archIslands.push({ x: ix, y: iy, rx, ry, rot: rng() * Math.PI });
     }
   }
@@ -225,23 +256,27 @@ export function generateWorld(
       const ny = y / height;
 
       // Domain warping produces natural bays, fjords, peninsulas, and organic straits
-      const warpX = (fbm2D(nx * warpScaleX + offsetX, ny * warpScaleY + offsetY, seed + 131, 3) - 0.5) * 0.24;
-      const warpY = (fbm2D(nx * warpScaleX + offsetX + 5.7, ny * warpScaleY + offsetY + 3.1, seed + 257, 3) - 0.5) * 0.24;
+      const warpX = (fbm2D(nx * warpScaleX * ms + offsetX, ny * warpScaleY * ms + offsetY, seed + 131, 3) - 0.5) * 0.24;
+      const warpY = (fbm2D(nx * warpScaleX * ms + offsetX + 5.7, ny * warpScaleY * ms + offsetY + 3.1, seed + 257, 3) - 0.5) * 0.24;
       const wx = nx + warpX;
       const wy = ny + warpY;
 
-      const baseNoise = fbm2D(wx * 5.2 + offsetX * 0.3, wy * 3.8 + offsetY * 0.3, seed, 4);
-      const detailNoise = fbm2D(nx * 14.5 + offsetX, ny * 10.5 + offsetY, seed + 701, 3);
-      const ridgeRaw = fbm2D(wx * 6.8 + 3.1, wy * 5.0 + 1.7, seed + 503, 3);
+      const baseNoise = fbm2D(wx * 5.2 * ms + offsetX * 0.3, wy * 3.8 * ms + offsetY * 0.3, seed, 4);
+      const detailNoise = fbm2D(nx * 14.5 * fs + offsetX, ny * 10.5 * fs + offsetY, seed + 701, 3);
+      const ridgeRaw = fbm2D(wx * 6.8 * ms + 3.1, wy * 5.0 * ms + 1.7, seed + 503, 3);
       const ridgeCrest = Math.pow(Math.max(0, 1 - Math.abs(ridgeRaw * 2 - 1)), 1.7);
-      const moisture = fbm2D(wx * 3.9 + 7.3, wy * 3.1 + 2.9, seed + 313, 3);
-      const temp = fbm2D(wx * 2.8 + 1.4, wy * 2.4 + 9.2, seed + 997, 3);
+      const moisture = fbm2D(wx * 3.9 * ms + 7.3, wy * 3.1 * ms + 2.9, seed + 313, 3);
+      const temp = fbm2D(wx * 2.8 + 1.4, wy * 2.4 + 9.2, seed + 997, 3) + tempShift;
+      // The polar snow line: a straight band in the classic climate (kept so classic
+      // seeds stay identical), a ragged one wherever a climate shift moves it into view.
+      const lat =
+        tempShift === 0 ? ny : ny + (fbm2D(nx * 9.0 * fs + 3.3, ny * 7.0 * fs + 8.1, seed + 433, 3) - 0.5) * 0.16;
 
       let elevation = 0;
       if (preset === 'random') {
         // Pure procedural world: warped macro continents + medium island clusters + alpine ridges
         const macro = fbm2D(wx * continentScaleX + offsetX, wy * continentScaleY + offsetY, seed + 41, 4);
-        const meso = fbm2D(wx * 4.9 + offsetX + 9.1, wy * 3.7 + offsetY + 4.3, seed + 193, 3);
+        const meso = fbm2D(wx * 4.9 * ms + offsetX + 9.1, wy * 3.7 * ms + offsetY + 4.3, seed + 193, 3);
         const centerDx = (nx - 0.5) * 1.9;
         const centerDy = (ny - 0.5) * 1.9;
         const radialSoft = Math.max(0, 1 - Math.pow(centerDx * centerDx + centerDy * centerDy, 1.35));
@@ -286,6 +321,9 @@ export function generateWorld(
         if (elevation > 0.56) {
           elevation += (ridgeCrest - 0.42) * 0.28;
         }
+      } else if (preset === 'blank') {
+        // An empty sea: a canvas for the player to raise land from
+        elevation = 0;
       } else {
         // Volcanic ring atoll (domain-warped)
         const dx = (wx - 0.5) / 0.43;
@@ -299,6 +337,8 @@ export function generateWorld(
           detailNoise * 0.12 -
           0.18;
       }
+
+      elevation += seaShift;
 
       // Soft ocean border margin around map perimeter
       const edgeDist = Math.min(x, y, width - 1 - x, height - 1 - y);
@@ -315,13 +355,13 @@ export function generateWorld(
       } else if (elevation < 0.422) {
         type = 'sand';
         biome = 'none';
-        const palmGrove = fbm2D(nx * 10.5 + 2.1, ny * 8.2 + 5.7, seed + 1607, 2);
+        const palmGrove = fbm2D(nx * 10.5 * fs + 2.1, ny * 8.2 * fs + 5.7, seed + 1607, 2);
         if (palmGrove > 0.62 && rng() < 0.042 && temp > 0.45) {
           flora = 'palm';
         }
       } else if (elevation < 0.685) {
         type = 'grass';
-        if ((ny < 0.21 && temp < 0.56) || temp < 0.26) {
+        if ((lat < 0.21 && temp < 0.56) || temp < 0.26) {
           biome = 'snow';
         } else if (temp > 0.64 && moisture < 0.46) {
           biome = 'savanna';
@@ -332,12 +372,12 @@ export function generateWorld(
         }
 
         // Organic woodland grove mask: clusters scenic forests while preserving wide sunlit meadows!
-        const groveNoise = fbm2D(nx * 7.8 + 4.3, ny * 6.0 + 1.9, seed + 1231, 3);
+        const groveNoise = fbm2D(nx * 7.8 * fs + 4.3, ny * 6.0 * fs + 1.9, seed + 1231, 3);
         const inGrove = groveNoise > (biome === 'jungle' ? 0.44 : biome === 'savanna' ? 0.57 : 0.49);
         const groveFactor = inGrove ? Math.min(1, 0.35 + (groveNoise - 0.44) * 2.8) : 0.12;
         const baseDensity =
           biome === 'jungle' ? 0.32 : biome === 'grassland' ? 0.24 : biome === 'snow' ? 0.19 : 0.15;
-        const treeChance = baseDensity * groveFactor;
+        const treeChance = baseDensity * groveFactor * forestScale;
 
         let adjacentTrees = 0;
         if (
@@ -359,7 +399,7 @@ export function generateWorld(
             }
           }
         }
-        const maxAdj = biome === 'jungle' ? 2 : 1;
+        const maxAdj = (biome === 'jungle' ? 2 : 1) + (terrain.forests === 'lush' ? 1 : 0);
 
         const r = rng();
         if (adjacentTrees < maxAdj && r < treeChance) {
@@ -371,7 +411,7 @@ export function generateWorld(
         }
       } else if (elevation < 0.77) {
         type = 'hills';
-        biome = ny < 0.24 ? 'snow' : 'grassland';
+        biome = hillsAreSnowy(lat, temp, terrain) ? 'snow' : 'grassland';
         if (rng() < 0.095) {
           flora = rng() < 0.34 ? 'gold_ore' : 'stone_ore';
         }
@@ -468,6 +508,8 @@ export function generateWorld(
     height,
     seed,
     preset,
+    terrain: { ...terrain },
+    wildlife: true,
     tiles,
     units: [],
     buildings: [],

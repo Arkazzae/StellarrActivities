@@ -1,80 +1,94 @@
 /**
- * The title screen: a wooden crest over the live world, the world-shape
- * selector and the create-world button. The renderer keeps the simulation
- * running behind this overlay, so the island drifts in beneath the title.
+ * The title screen: a wooden crest over the live world and the way in. A
+ * restored world can be continued; a new one is built in the world creator or
+ * started straight from the classic template. The renderer keeps the world
+ * drawing behind this overlay, so the island drifts in beneath the title.
  */
 
-import type { WorldPreset } from "../game/types.ts";
 import { el } from "./dom.ts";
-import { onLangChange, t } from "./i18n.ts";
+import { getLang, onLangChange, setLang, t } from "./i18n.ts";
 
-const PRESETS: WorldPreset[] = ["random", "archipelago", "continent", "ring"];
+export interface TitleActions {
+  onContinue: () => void;
+  onCreate: () => void;
+  onQuickStart: () => void;
+}
 
 export class TitleScreen {
   readonly root: HTMLElement;
   private readonly subtitle: HTMLElement;
-  private readonly presetButtons: HTMLElement[] = [];
-  private readonly startButton: HTMLElement;
-  private preset: WorldPreset = "random";
+  private readonly continueButton: HTMLButtonElement;
+  private readonly continueName: HTMLElement;
+  private readonly continueMeta: HTMLElement;
+  private readonly createButton: HTMLButtonElement;
+  private readonly quickButton: HTMLButtonElement;
+  private readonly langButton: HTMLButtonElement;
+  private resumeInfo: { year: number; kingdoms: number } | null = null;
 
-  private readonly onSelectPreset: (preset: WorldPreset) => void;
-  private readonly onStart: () => void;
-
-  constructor(
-    onSelectPreset: (preset: WorldPreset) => void,
-    onStart: () => void,
-  ) {
-    this.onSelectPreset = onSelectPreset;
-    this.onStart = onStart;
-    this.subtitle = el("span", { class: "pd-title-subtitle" }, t("app.subtitle"));
-    const presetRow = el("div", { class: "pd-title-presets", role: "group" });
-    for (const preset of PRESETS) {
-      const button = el(
-        "button",
-        {
-          type: "button",
-          class: "pd-wood-btn pd-preset-button",
-          dataset: { active: String(preset === this.preset) },
-          "aria-pressed": String(preset === this.preset),
-          onclick: () => {
-            this.preset = preset;
-            this.renderPresets();
-            this.onSelectPreset(preset);
-          },
-        },
-      );
-      this.presetButtons.push(button);
-      presetRow.append(button);
-    }
-    this.startButton = el(
+  constructor(actions: TitleActions) {
+    this.subtitle = el("span", { class: "pd-title-subtitle" });
+    this.continueName = el("span", { class: "pd-title-continue-name" });
+    this.continueMeta = el("span", { class: "pd-title-continue-meta" });
+    this.continueButton = el(
       "button",
-      { type: "button", class: "pd-cta-gold pd-title-start", onclick: () => this.onStart() },
+      { type: "button", class: "pd-cta-gold pd-title-action pd-title-continue", hidden: true, onclick: () => actions.onContinue() },
+      this.continueName,
+      this.continueMeta,
     );
+    this.createButton = el("button", {
+      type: "button",
+      class: "pd-cta-gold pd-title-action",
+      onclick: () => actions.onCreate(),
+    });
+    this.quickButton = el("button", {
+      type: "button",
+      class: "pd-wood-btn pd-title-action pd-title-secondary",
+      onclick: () => actions.onQuickStart(),
+    });
+    this.langButton = el("button", {
+      type: "button",
+      class: "pd-wood-btn pd-title-lang",
+      onclick: () => setLang(getLang() === "pl" ? "en" : "pl"),
+    });
 
     this.root = el(
       "div",
       { class: "pd-title" },
       el("div", { class: "pd-title-scrim" }),
-      el("main", { class: "pd-title-column" }, crest(), this.subtitle, presetRow, this.startButton),
+      el(
+        "main",
+        { class: "pd-title-column" },
+        crest(),
+        this.subtitle,
+        el("div", { class: "pd-title-actions" }, this.continueButton, this.createButton, this.quickButton),
+        this.langButton,
+      ),
     );
-    this.renderPresets();
     this.renderLabels();
     onLangChange(() => this.renderLabels());
   }
 
-  private renderPresets(): void {
-    PRESETS.forEach((preset, i) => {
-      const button = this.presetButtons[i];
-      button.dataset.active = String(preset === this.preset);
-      button.setAttribute("aria-pressed", String(preset === this.preset));
-      button.textContent = t(`preset.${preset}`);
-    });
+  /** Offer to continue a restored world, or hide the option with null. */
+  setResume(info: { year: number; kingdoms: number } | null): void {
+    this.resumeInfo = info;
+    this.continueButton.hidden = info === null;
+    // With a world to continue, creating a new one steps back to a wooden button.
+    this.createButton.className = info
+      ? "pd-wood-btn pd-title-action pd-title-secondary"
+      : "pd-cta-gold pd-title-action";
+    this.renderLabels();
   }
 
   private renderLabels(): void {
     this.subtitle.textContent = t("app.subtitle");
-    this.startButton.textContent = t("app.start");
-    this.renderPresets();
+    this.continueName.textContent = t("app.continue");
+    this.continueMeta.textContent = this.resumeInfo
+      ? t("app.continueMeta", { year: this.resumeInfo.year, kingdoms: this.resumeInfo.kingdoms })
+      : "";
+    this.createButton.textContent = t("app.start");
+    this.quickButton.textContent = t("app.quick");
+    this.langButton.textContent = getLang() === "pl" ? "English" : "Polski";
+    this.langButton.lang = getLang() === "pl" ? "en" : "pl";
   }
 }
 

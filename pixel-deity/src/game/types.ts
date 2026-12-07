@@ -6,7 +6,21 @@ export const TILE_PX = 4; // 4x4 crisp pixel-art sub-pixels per tile (960x624 te
 
 export type GameScreenState = 'title' | 'playing' | 'paused';
 
-export type WorldPreset = 'random' | 'archipelago' | 'continent' | 'ring';
+export type WorldPreset = 'random' | 'archipelago' | 'continent' | 'ring' | 'blank';
+
+/** How much of the map the sea covers, how warm it is and how wooded. */
+export type SeaLevel = 'low' | 'normal' | 'high';
+export type Climate = 'cold' | 'temperate' | 'warm';
+export type Vegetation = 'sparse' | 'normal' | 'lush';
+
+/** Generation options beyond shape and seed; the defaults reproduce the classic world. */
+export interface TerrainOptions {
+  sea: SeaLevel;
+  climate: Climate;
+  forests: Vegetation;
+}
+
+export const DEFAULT_TERRAIN: Readonly<TerrainOptions> = { sea: 'normal', climate: 'temperate', forests: 'normal' };
 
 export type WeatherType = 'clear' | 'rainy' | 'stormy';
 
@@ -655,6 +669,10 @@ export interface WorldState {
   height: number;
   seed: number;
   preset: WorldPreset;
+  /** Generation options the world was made with; absent means the defaults. */
+  terrain?: TerrainOptions;
+  /** False stops wild flocks and predators from appearing on their own. */
+  wildlife?: boolean;
   tiles: TileData[];
   units: Unit[];
   buildings: Building[];

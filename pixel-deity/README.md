@@ -20,7 +20,8 @@ The interface, powers, technologies and creature names ship in **English and Pol
 - **WASD / arrows** pan the camera, **Q/E** or the **wheel** zoom from the strategic atlas to the closeup diorama.
 - **1–6** switch power tabs; click or drag on the world to apply the active power.
 - **Space** pauses, **G** cycles the global weather; the **Inspect** power clicks units, buildings and kingdoms into a detail panel, which can also follow a unit around the map.
-- Technology, diplomacy, world generation and the pause menu live in the top bar.
+- New worlds come from the world creator: a template, or your own land shape, map size, sea level, climate, forests, starting races (or none) and wildlife, with a live map preview.
+- Technology, diplomacy, a new world and the pause menu live in the top bar.
 
 ## Run locally
 

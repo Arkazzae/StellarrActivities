@@ -461,7 +461,7 @@ export function stepWildlifeEcosystem(
     if (t && t.type === 'grass' && t.biome !== 'infernal' && t.biome !== 'corrupted' && t.fire <= 0) {
       spawnWildUnit('sheep', nx + 0.5, ny + 0.5);
     }
-  } else if (sheepCount < 4 && rng() < 0.05 * dt) {
+  } else if (world.wildlife !== false && sheepCount < 4 && rng() < 0.05 * dt) {
     // Repopulate a peaceful grassland meadow if flocks ever die out
     const rx = 6 + Math.floor(rng() * (world.width - 12));
     const ry = 6 + Math.floor(rng() * (world.height - 12));
@@ -472,7 +472,7 @@ export function stepWildlifeEcosystem(
   }
 
   // Predator balance: rare wild wolf appears only in deep wilderness when prey is plentiful
-  if (wolfCount < 2 && sheepCount >= 8 && rng() < 0.025 * dt) {
+  if (world.wildlife !== false && wolfCount < 2 && sheepCount >= 8 && rng() < 0.025 * dt) {
     const rx = 6 + Math.floor(rng() * (world.width - 12));
     const ry = 6 + Math.floor(rng() * (world.height - 12));
     const t = world.tiles[ry * world.width + rx];
