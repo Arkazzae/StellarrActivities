@@ -600,8 +600,14 @@ export function moveDrone(state: FarmState, dir: Direction, droneId = 0): boolea
   else if (dir === 'East') dx = 1;
   else if (dir === 'West') dx = -1;
 
-  d.x = ((d.x + dx) % s + s) % s;
-  d.y = ((d.y + dy) % s + s) % s;
+  const targetX = ((d.x + dx) % s + s) % s;
+  const targetY = ((d.y + dy) % s + s) % s;
+  // Two drones never share a tile: a move into an occupied tile is refused.
+  for (const other of state.drones) {
+    if (other.id !== d.id && other.x === targetX && other.y === targetY) return false;
+  }
+  d.x = targetX;
+  d.y = targetY;
   d.lastDirection = dir;
   consumePowerTick(state);
   emitEvent(state, { type: 'move', droneId: d.id, x: d.x, y: d.y });
