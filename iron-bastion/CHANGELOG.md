@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Multiplayer on the Stellarr room: voice launch enabled; lobby and match
+  record in room state, changed only through host-decided commands; the
+  lobby shows participants' names and any ready player can start.
+- Lockstep leader named in the match record, frames sent with redundancy and
+  range resends, tap counters instead of per-frame edges, snapshots stamped
+  with their own tick; a player who reloads rejoins from a snapshot, or
+  returns to the lobby when nobody is left to hand the match over.
+- Leader handover by compare-and-set on the record's epoch: a dropped, hidden,
+  reloaded or departing leader is replaced and everyone re-aligns on the new
+  leader's snapshot; a note over the world says when the link is catching up
+  or waiting for a new leader.
+
 ## 0.7.0
 
 - Class chosen in the menu before the game (persisted); the dock's class-swap

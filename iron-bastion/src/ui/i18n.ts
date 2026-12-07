@@ -270,9 +270,16 @@ export interface UiStrings {
       notReady: string;
       start: string;
       startDisabled: string;
+      startRefused: string;
+      lost: string;
       factionPick: string;
+      empty: string;
+      running: string;
+      runningNote: string;
     };
+    needsVoice: string;
   };
+  net: { syncing: string; leaderless: string };
   difficultyNames: Record<Difficulty, string>;
 }
 
@@ -299,11 +306,11 @@ const PL: UiStrings = {
       },
       coop: {
         name: "Co-op",
-        desc: "2–4 ludzi w czołgach sojuszu contra frakcje AI. Wymaga komnaty Stellarr.",
+        desc: "2–4 ludzi w czołgach sojuszu contra frakcje AI. Gracie w rozmowie głosowej Stellarr.",
       },
       ffa: {
         name: "PvP FFA",
-        desc: "Free-for-all do 4 frakcji na arenie 48×32. Wymaga komnaty Stellarr.",
+        desc: "Free-for-all do 4 frakcji na arenie 48×32. Gracie w rozmowie głosowej Stellarr.",
       },
     },
     gameSetup: {
@@ -327,9 +334,19 @@ const PL: UiStrings = {
       ready: "Gotowy",
       notReady: "Nie gotowy",
       start: "Rozpocznij match",
-      startDisabled: "Czekaj na gotowych graczy (min. 2)",
+      startDisabled: "Start rusza przy 2 gotowych graczach, w tym Tobie.",
+      startRefused: "Start nie przeszedł: ktoś wystartował pierwszy albo lobby się zmieniło.",
+      lost: "Ten mecz nie ma już kto prowadzić. Wracasz do lobby.",
       factionPick: "Frakcja",
+      empty: "Na razie tylko Ty. Inni z rozmowy wybierają ten sam tryb.",
+      running: "W grze: {0}",
+      runningNote: "Następny match ruszy, gdy ten się skończy.",
     },
+    needsVoice: "Co-op i FFA działają tylko w rozmowie głosowej Stellarr.",
+  },
+  net: {
+    syncing: "Doganiam świat meczu…",
+    leaderless: "Prowadzący mecz się rozłączył. Za chwilę przejmie go inny gracz.",
   },
   hud: {
     scrap: "Złom",
@@ -625,11 +642,11 @@ const EN: UiStrings = {
       },
       coop: {
         name: "Co-op",
-        desc: "Two to four humans in alliance tanks against the AI factions. Needs a Stellarr chamber.",
+        desc: "Two to four humans in alliance tanks against the AI factions. Played in a Stellarr voice call.",
       },
       ffa: {
         name: "PvP FFA",
-        desc: "Free-for-all of up to four factions on the 48×32 arena. Needs a Stellarr chamber.",
+        desc: "Free-for-all of up to four factions on the 48×32 arena. Played in a Stellarr voice call.",
       },
     },
     gameSetup: {
@@ -653,9 +670,19 @@ const EN: UiStrings = {
       ready: "Ready",
       notReady: "Not ready",
       start: "Start match",
-      startDisabled: "Wait for ready players (min. 2)",
+      startDisabled: "Starts with two ready players, you included.",
+      startRefused: "The start did not go through: someone started first or the lobby changed.",
+      lost: "Nobody is left to run that match. You are back in the lobby.",
       factionPick: "Faction",
+      empty: "Only you so far. Others in the call pick the same mode.",
+      running: "Playing: {0}",
+      runningNote: "The next match can start when this one ends.",
     },
+    needsVoice: "Co-op and FFA work only in a Stellarr voice call.",
+  },
+  net: {
+    syncing: "Catching up with the match…",
+    leaderless: "The player running the match dropped out. Another player takes over in a moment.",
   },
   hud: {
     scrap: "Scrap",

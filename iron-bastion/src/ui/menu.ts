@@ -1,8 +1,8 @@
 /**
  * The Iron Bastion menu, built from zero: a left stage with the lockup, the
  * three mode cards and the launch button, and a right rail carrying settings
- * (language, sound) and — inside a Stellarr chamber — the live match block
- * with the roster, ready states and the host's start. Drifting embers over
+ * (language, sound) and, in a Stellarr voice call, the live match block
+ * with the lobby, ready states and the start. Drifting embers over
  * the hangar art keep the city burning behind everything.
  */
 
@@ -16,7 +16,7 @@ import {
   type WeatherType,
 } from "../game/types.ts";
 import type { MatchMode } from "../game/types.ts";
-import type { LobbyPlayer } from "../net/transport.ts";
+import type { LobbyRow, LobbyView } from "../net/match.ts";
 import { ASSET_PATHS } from "../game/textures.ts";
 import { el } from "./dom.ts";
 import { titleLockupSvg } from "./icons.ts";
@@ -32,10 +32,15 @@ export interface MenuState {
   lang: Lang;
   netMode: MatchMode;
   inChamber: boolean;
-  roster: LobbyPlayer[];
-  selfId: string;
-  isHost: boolean;
+  roster: LobbyRow[];
+  running: LobbyView["running"];
   canStart: boolean;
+  /** A start is on its way to the room. */
+  starting: boolean;
+  /** The room refused the last start. */
+  startError: boolean;
+  /** The match this client came back to could not be resumed. */
+  matchLost: boolean;
   ready: boolean;
   faction: Faction | null;
 }
@@ -119,19 +124,21 @@ export class MenuScreen {
     const modeCards = el(
       "div",
       { class: "ib-menu-modes", role: "group", "aria-label": t.menu.modes.solo.name },
-      ...(["solo", "coop", "ffa"] as const).map((mode) =>
-        el(
+      ...(["solo", "coop", "ffa"] as const).map((mode) => {
+        const locked = mode !== "solo" && !s.inChamber;
+        return el(
           "button",
           {
             type: "button",
             class: `ib-menu-mode${s.netMode === mode ? " ib-menu-mode-on" : ""}`,
             "aria-pressed": s.netMode === mode,
+            disabled: locked,
             onclick: () => this.callbacks.onSelectMode(mode),
           },
           el("span", { class: "ib-menu-mode-name" }, t.menu.modes[mode].name),
-          el("span", { class: "ib-menu-mode-desc" }, t.menu.modes[mode].desc),
-        ),
-      ),
+          el("span", { class: "ib-menu-mode-desc" }, locked ? t.menu.needsVoice : t.menu.modes[mode].desc),
+        );
+      }),
     );
 
     const difficulty = el(
@@ -209,8 +216,10 @@ export class MenuScreen {
       weatherRow,
     );
 
+    // In a call with a network mode picked, the start lives in the match block.
+    const soloLaunch = s.netMode === "solo" || !s.inChamber;
     const actions: Node[] = [];
-    if (s.continueSector !== null) {
+    if (soloLaunch && s.continueSector !== null) {
       actions.push(
         el(
           "button",
@@ -224,18 +233,20 @@ export class MenuScreen {
         ),
       );
     }
-    actions.push(
-      el(
-        "button",
-        {
-          type: "button",
-          class: "ib-menu-start",
-          dataset: { start: "true" },
-          onclick: () => this.callbacks.onStart(),
-        },
-        t.menu.start,
-      ),
-    );
+    if (soloLaunch) {
+      actions.push(
+        el(
+          "button",
+          {
+            type: "button",
+            class: "ib-menu-start",
+            dataset: { start: "true" },
+            onclick: () => this.callbacks.onStart(),
+          },
+          t.menu.start,
+        ),
+      );
+    }
     if (s.bestScore > 0) {
       actions.push(
         el(
@@ -258,7 +269,8 @@ export class MenuScreen {
         lockup,
         el("p", { class: "ib-menu-tagline" }, t.menu.tagline),
         modeCards,
-        classRow,
+        // A network crew always drives the assault hull: the pick would change nothing there.
+        soloLaunch ? classRow : null,
         setup,
         el("div", { class: "ib-menu-actions" }, ...actions),
       ),
@@ -356,28 +368,29 @@ export class MenuScreen {
         "div",
         { class: "ib-menu-roster" },
         el("span", { class: "ib-menu-label" }, t.menu.match.roster),
+        ...(s.roster.length <= 1 && !s.running ? [el("p", { class: "ib-menu-match-note" }, t.menu.match.empty)] : []),
         ...s.roster.map((player) =>
           el(
             "div",
-            { class: "ib-menu-roster-row" },
+            { class: "ib-menu-roster-row", dataset: { peer: player.peerId } },
             el(
               "span",
               { class: "ib-menu-roster-name" },
-              player.peerId.slice(0, 12),
-              ...(player.peerId === s.selfId
-                ? [el("em", { class: "ib-menu-you" }, ` (${t.menu.match.you})`)]
-                : []),
+              player.name,
+              ...(player.self ? [el("em", { class: "ib-menu-you" }, ` (${t.menu.match.you})`)] : []),
             ),
-            el(
-              "span",
-              {
-                class: "ib-menu-roster-faction",
-                style: {
-                  color: player.faction ? FACTION_META[player.faction].color : "#64748b",
-                },
-              },
-              player.faction ? t.factions[player.faction] : "—",
-            ),
+            s.netMode === "ffa"
+              ? el(
+                  "span",
+                  {
+                    class: "ib-menu-roster-faction",
+                    style: {
+                      color: player.faction ? FACTION_META[player.faction].color : "#64748b",
+                    },
+                  },
+                  player.faction ? t.factions[player.faction] : "",
+                )
+              : null,
             el(
               "span",
               { class: player.ready ? "ib-menu-roster-ready" : "ib-menu-roster-waiting" },
@@ -399,22 +412,30 @@ export class MenuScreen {
           },
           s.ready ? t.menu.match.ready : t.menu.match.notReady,
         ),
-        ...(s.isHost
-          ? [
-              el(
-                "button",
-                {
-                  type: "button",
-                  class: "ib-menu-host-start",
-                  disabled: s.canStart ? null : true,
-                  title: s.canStart ? "" : t.menu.match.startDisabled,
-                  onclick: () => this.callbacks.onHostStart(),
-                },
-                t.menu.match.start,
-              ),
-            ]
-          : []),
+        el(
+          "button",
+          {
+            type: "button",
+            class: "ib-menu-host-start",
+            disabled: s.canStart && !s.starting ? null : true,
+            title: s.canStart ? "" : t.menu.match.startDisabled,
+            onclick: () => this.callbacks.onHostStart(),
+          },
+          t.menu.match.start,
+        ),
       ),
+      s.running
+        ? el(
+            "div",
+            { class: "ib-menu-match-note" },
+            el("p", null, fmt(t.menu.match.running, s.running.names.join(", "))),
+            el("p", null, t.menu.match.runningNote),
+          )
+        : !s.canStart
+          ? el("p", { class: "ib-menu-match-note" }, t.menu.match.startDisabled)
+          : null,
+      s.startError ? el("p", { class: "ib-menu-match-note ib-menu-match-error", role: "alert" }, t.menu.match.startRefused) : null,
+      s.matchLost ? el("p", { class: "ib-menu-match-note ib-menu-match-error", role: "alert" }, t.menu.match.lost) : null,
     );
 
     return el("div", { class: "ib-menu-rail" }, settings, match);

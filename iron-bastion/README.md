@@ -34,9 +34,9 @@ the dock fits parts to that hull.
 The title experience is a bespoke menu, not a port: a left stage with the
 lockup, three mode cards (Solo / Co-op / PvP FFA), the difficulty toggle and
 the launch button beside a right rail of **settings** — language (Polski /
-English), sound on/off and the control sheet — plus, inside a Stellarr
-chamber, a live match card with the roster, faction pick, ready states and
-the host's start. Settings persist in `localStorage` and win over the
+English), sound on/off and the control sheet — plus, in a Stellarr voice
+call, a live match card with the players' names, faction pick, ready states
+and the start. Settings persist in `localStorage` and win over the
 handshake locale on boot; the menu re-renders the moment anything moves.
 
 ## The parts dock
@@ -66,27 +66,49 @@ same modal and cost nothing.
 
 ## Multiplayer
 
-Inside a Stellarr chamber the title screen carries a lobby: **Solo** plays the
+In a Stellarr voice call the title screen carries a lobby: **Solo** plays the
 original run alone, **Co-op** puts two to four humans in alliance tanks against
 the AI factions of a district, and **PvP FFA** drops up to four humans into the
 symmetric 48×32 arena — one faction each, no garrison, last HQ standing wins.
+A personal launch is a room of one: the network modes stay locked there.
 
-- **Lockstep.** The host orders numbered 30 Hz input frames; every peer applies
-  the same frames to the same seed, so the four worlds stay identical. A peer
-  that sees a gap asks for the missing frame; when the host's two-second ring
-  runs dry or a player joins late, it ships a gzipped snapshot (run-encoded
-  tiles and fog, JSON actors) and the peer rebuilds from it.
+- **Room state and commands.** The lobby and the running match live in the
+  session's room state. They change only through commands (`ib-lobby`,
+  `ib-start`, `ib-lead`, `ib-leave`, `ib-end` in `src/net/rules.ts`) that every
+  client registers and the platform host decides one at a time, so a reload
+  or a late arrival reads the same lobby and the same match record. Any ready
+  player can press start; the first start the room takes wins.
+- **Lockstep.** The match record names a leader, the player who started it.
+  It steps the world at 30 Hz from everyone's controls and sends the numbered
+  frames, two ticks per message plus the two before them; every player applies
+  them in order to the same seed, so the worlds stay identical. A player who
+  still sees a gap asks for the range. One who is too far behind or reloads
+  gets a gzipped snapshot (run-encoded tiles and fog, JSON actors) taken on the
+  tick it is sent with. A match is played by the players named at its start:
+  nobody joins it halfway and nobody watches it yet. A player who comes back
+  to a match that nobody else can hand over lands in the lobby again.
+- **Controls on the wire.** Players send their newest controls straight to
+  the leader (`latest`, so a backed-up outbox keeps only the newest), with
+  fire, dash and sonar as running tap counters: no press is lost or doubled.
+  Controls older than 0.7 s count as hands off the keys.
+- **A new leader.** The lead changes only as a compare-and-set on the record's
+  epoch. When the leader drops out, a player with a whole world claims it
+  (lowest id first); a leader that reloads or hides its tab for 1.5 s hands it
+  back; one that returns to the menu leaves the match. The new leader's
+  snapshot re-aligns everyone before its frames count. If the leader was also
+  the platform host, the claim waits for the platform to pick a new host
+  (about ten seconds), and the players see a note over the world meanwhile.
 - **Human tanks.** Every human drives the assault hull with its own parts
-  workshop; the parts, not the lobby class, decide how it fights. Each side
-  shares one scrap purse. A knocked-out tank rolls out of its HQ again after
-  four seconds while that HQ stands. Scores travel per faction in the HUD;
-  the camera and HUD focus follow your own tank.
+  workshop; the parts decide how it fights. Each side shares one scrap purse.
+  A knocked-out tank rolls out of its HQ again after four seconds while that
+  HQ stands. Scores travel per faction in the HUD; the camera and HUD focus
+  follow your own tank.
 - **The dock in a match.** The world never pauses: your tank holds still in
-  the HQ ring while you fit it. Each dock action rides in your input frames
-  with a sequence number until a host frame applies it, so a purchase lands
-  on the same tick on every peer and is never paid twice. Paint comes from
-  the lobby, and pause, the ally doctrine and checkpoints stay solo-only.
-- **Standalone.** Without a host there is no transport at all and the lobby
+  the HQ ring while you fit it. Each dock action rides in your controls with
+  a sequence number until a frame applies it, so a purchase lands on the same
+  tick for every player and is never paid twice. Paint comes from the lobby,
+  and pause, the ally doctrine and checkpoints stay solo-only.
+- **Standalone.** Without a session there is no room at all and the lobby
   stays hidden — the solo path is byte-for-byte the original game.
 
 ## Controls

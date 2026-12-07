@@ -1115,6 +1115,45 @@ body {
   box-shadow: none;
   cursor: not-allowed;
 }
+.ib-menu-mode:disabled {
+  cursor: not-allowed;
+  background: rgba(16, 22, 34, 0.6);
+}
+.ib-menu-mode:disabled .ib-menu-mode-name {
+  color: var(--ib-muted);
+}
+.ib-menu-match-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--ib-muted);
+}
+.ib-menu-match-note p {
+  margin: 0;
+}
+.ib-menu-match-error {
+  color: #fca5a5;
+}
+
+/* What the link is doing while a match is not simply running: over the world, never over the HUD. */
+.ib-net-status {
+  position: absolute;
+  left: 50%;
+  top: 12px;
+  transform: translateX(-50%);
+  max-width: 80%;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ib-text);
+  background: rgba(13, 17, 24, 0.92);
+  border: 1px solid var(--ib-line);
+  border-radius: 2px;
+  pointer-events: none;
+}
+.ib-net-status[hidden] {
+  display: none;
+}
 
 .ib-card-score {
   font-family: var(--ib-mono);

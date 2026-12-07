@@ -6,7 +6,7 @@
   "version": "0.7.0",
   "icon": "icon.png",
   "devices": ["desktop", "tablet"],
-  "launchModes": ["personal"],
+  "launchModes": ["voice", "personal"],
   "authority": "host",
   "categories": ["games"]
 }

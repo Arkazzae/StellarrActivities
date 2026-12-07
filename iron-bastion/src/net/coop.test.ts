@@ -5,7 +5,7 @@ import { GameEngine, createEmptyInput } from "../game/engine.ts";
 import { TILE_SIZE, TileType, type DockOrder, type HumanInput } from "../game/types.ts";
 import { MatchNet, FRAME_DT } from "./match.ts";
 import { packSnapshot, unpackSnapshot } from "./snapshot.ts";
-import { FakeBus, type LockstepFrame, type MatchStart } from "./transport.ts";
+import { FakeHub, type LockstepFrame, type MatchStart } from "./transport.ts";
 
 function emptyHuman(overrides: Partial<HumanInput> = {}): HumanInput {
   return {
@@ -47,8 +47,8 @@ const START: MatchStart = {
   difficulty: "standard",
   weather: "clear",
   players: [
-    { peerId: "peer-a", faction: "blue", unitId: 0, paint: "desert", tankClass: "assault" },
-    { peerId: "peer-b", faction: "blue", unitId: 0, paint: "arctic", tankClass: "assault" },
+    { peerId: "peer-a", faction: "blue", paint: "desert", tankClass: "assault" },
+    { peerId: "peer-b", faction: "blue", paint: "arctic", tankClass: "assault" },
   ],
 };
 
@@ -57,8 +57,8 @@ test("a match builds the same world on every peer, whatever each engine did befo
     ...START,
     mode: "ffa",
     players: [
-      { peerId: "peer-a", faction: "red", unitId: 0, paint: "desert", tankClass: "assault" },
-      { peerId: "peer-b", faction: "green", unitId: 0, paint: "arctic", tankClass: "assault" },
+      { peerId: "peer-a", faction: "red", paint: "desert", tankClass: "assault" },
+      { peerId: "peer-b", faction: "green", paint: "arctic", tankClass: "assault" },
     ],
   };
   for (const start of [START, ffa]) {
@@ -162,23 +162,18 @@ test("a human crew's shell on an enemy turret pays its side 60", () => {
   assert.equal(engine.scrap, before + 60);
 });
 
-test("two peers on the same frames stay identical through dock orders, resends, refusals and pickups", () => {
-  const bus = new FakeBus();
-  const hostEngine = new GameEngine({ seed: 11 });
-  hostEngine.startNewGame("standard", 0, "assault");
-  for (let i = 0; i < 40; i++) hostEngine.step(FRAME_DT, createEmptyInput());
+test("two players over the room stay identical through dock orders, resends, refusals and pickups", async () => {
+  const hub = new FakeHub();
+  const leaderEngine = new GameEngine({ seed: 11 });
+  // Whatever ran here before is gone once the match builds.
+  leaderEngine.startNewGame("standard", 0, "assault");
+  for (let i = 0; i < 40; i++) leaderEngine.step(FRAME_DT, createEmptyInput());
   const guestEngine = new GameEngine({ seed: 12 });
-
-  const ids = hostEngine.buildMatch(START);
-  const start: MatchStart = {
-    ...START,
-    players: START.players.map((p, i) => ({ ...p, unitId: ids[i] })),
-  };
-  const [hostUnit, guestUnit] = ids;
   let tick = 0;
+  let ids: number[] = [];
 
-  // The host parks in its dock: a purchase, the same order resent, then a free swap back.
-  const hostOrder = (): DockOrder | undefined => {
+  // The leader parks in its dock: a purchase, the same order resent, then a free swap back.
+  const leaderOrder = (): DockOrder | undefined => {
     if (tick < 12) return { seq: 1, cmd: { kind: "mount", slot: "gun", part: "gun_40" } };
     if (tick < 30) return { seq: 2, cmd: { kind: "mount", slot: "gun", part: "gun_57" } };
     return undefined;
@@ -187,22 +182,37 @@ test("two peers on the same frames stay identical through dock orders, resends, 
   const guestOrder = (): DockOrder | undefined =>
     tick >= 70 && tick < 80 ? { seq: 1, cmd: { kind: "mount", slot: "gun", part: "gun_40" } } : undefined;
 
-  const applyTo = (engine: GameEngine) => (frame: LockstepFrame) => {
-    engine.applyFrameInputs(frame.inputs);
-    engine.step(frame.dt, createEmptyInput());
-  };
-  const hostNet = new MatchNet(bus.createPeer("peer-a"), {
-    ownFrame: () => ({ unitId: hostUnit, input: emptyHuman({ dock: hostOrder() }) }),
+  const callbacks = (engine: GameEngine, me: string, input: () => HumanInput) => ({
+    ownFrame: () => {
+      const index = START.players.findIndex((p) => p.peerId === me);
+      return { unitId: ids[index], input: input() };
+    },
     onLobby: () => {},
-    onStart: () => {},
-    onFrame: applyTo(hostEngine),
-    onSnapshot: () => {},
-    hostSnapshot: async () => "",
+    onBuild: (match: MatchStart) => {
+      const built = engine.buildMatch(match);
+      ids = built;
+      engine.focusedUnitId = built[match.players.findIndex((p) => p.peerId === me)];
+      engine.scrap = 400;
+      return built;
+    },
+    onFrame: (frame: LockstepFrame) => {
+      engine.applyFrameInputs(frame.inputs);
+      engine.step(frame.dt, createEmptyInput());
+    },
+    onSnapshot: async () => false,
+    snapshot: async () => "",
+    onStatus: () => {},
+    isOver: () => false,
+    onAbandon: () => {},
   });
-  const guestNet = new MatchNet(bus.createPeer("peer-b"), {
-    ownFrame: () => ({
-      unitId: guestUnit,
-      input: emptyHuman({
+  const leaderNet = new MatchNet(
+    hub.join("peer-a"),
+    callbacks(leaderEngine, "peer-a", () => emptyHuman({ dock: leaderOrder() })),
+  );
+  const guestNet = new MatchNet(
+    hub.join("peer-b"),
+    callbacks(guestEngine, "peer-b", () =>
+      emptyHuman({
         right: tick > 4 && tick < 60,
         fireJustPressed: tick === 20,
         aimActive: true,
@@ -210,42 +220,45 @@ test("two peers on the same frames stay identical through dock orders, resends, 
         aimY: 300,
         dock: guestOrder(),
       }),
-    }),
-    onLobby: () => {},
-    onStart: (s) => {
-      assert.deepEqual(guestEngine.buildMatch(s), ids);
-    },
-    onFrame: applyTo(guestEngine),
-    onSnapshot: () => {},
-    hostSnapshot: async () => "",
-  });
-  guestNet.join("coop", { faction: "blue", paint: "arctic", tankClass: "assault" });
-  hostEngine.focusedUnitId = hostUnit;
-  guestEngine.focusedUnitId = guestUnit;
-  hostEngine.scrap = 400;
-  hostNet.hostStart(start);
-  guestEngine.scrap = 400;
+    ),
+  );
+  hub.flush();
+  for (const [net, paint] of [[leaderNet, "desert"], [guestNet, "arctic"]] as const) {
+    net.setLobby({ mode: "coop", faction: null, paint, tankClass: "assault", ready: true });
+  }
+  hub.flush();
+  const started = leaderNet.start({ mode: "coop", seed: START.seed, difficulty: "standard", weather: "clear" });
+  hub.flush();
+  await started;
+  assert.equal(hub.state.ibMatch.coop?.leader, "peer-a");
+  const [leaderUnit, guestUnit] = ids;
 
-  for (tick = 0; tick < 120; tick++) {
+  for (tick = 0; tick < 140; tick++) {
     if (tick === 90) {
-      // A wreck part lands under the host tank on both peers alike.
-      for (const engine of [hostEngine, guestEngine]) {
-        const u = engine.units.find((x) => x.id === hostUnit)!;
+      // A wreck part lands under the leader's tank in both worlds alike.
+      for (const engine of [leaderEngine, guestEngine]) {
+        const u = engine.units.find((x) => x.id === leaderUnit)!;
         engine.partDrops.push({ id: 90001, part: "gun_twin37", x: u.x, y: u.y, life: 30, bobPhase: 0 });
       }
     }
     guestNet.pump(FRAME_DT);
-    hostNet.pump(FRAME_DT);
+    leaderNet.pump(FRAME_DT);
+    hub.flush();
   }
+  // The leader sends every second tick: a round or two more and the guest sits on its tick.
+  for (let i = 0; i < 3 && guestNet.currentTick !== leaderNet.currentTick; i++) {
+    leaderNet.pump(FRAME_DT);
+    hub.flush();
+  }
+  assert.equal(guestNet.currentTick, leaderNet.currentTick, "the guest is on the leader's tick");
+  assert.equal(worldState(guestEngine), worldState(leaderEngine), "the players never drifted");
 
-  assert.equal(worldState(guestEngine), worldState(hostEngine), "the peers never drifted");
-
-  const hostCrew = hostEngine.units.find((u) => u.id === hostUnit)!.crew!;
-  const guestCrew = hostEngine.units.find((u) => u.id === guestUnit)!.crew!;
-  assert.equal(hostCrew.dockSeq, 2);
-  assert.equal(hostCrew.workshop.loadout.gun, "gun_57", "the swap back from storage landed");
-  assert.deepEqual(hostCrew.workshop.storage, ["gun_40", "gun_twin37"]);
-  assert.equal(hostEngine.scrap, 400 - 120, "the resent purchase was paid once, the swap back was free");
+  const leaderCrew = leaderEngine.units.find((u) => u.id === leaderUnit)!.crew!;
+  const guestCrew = leaderEngine.units.find((u) => u.id === guestUnit)!.crew!;
+  assert.equal(leaderCrew.dockSeq, 2);
+  assert.equal(leaderCrew.workshop.loadout.gun, "gun_57", "the swap back from storage landed");
+  assert.deepEqual(leaderCrew.workshop.storage, ["gun_40", "gun_twin37"]);
+  assert.equal(leaderEngine.scrap, 400 - 120, "the resent purchase was paid once, the swap back was free");
   assert.equal(guestCrew.dockSeq, 1, "a refused order is still spent");
   assert.equal(guestCrew.workshop.loadout.gun, "gun_57", "nothing changes outside the dock");
 });
@@ -276,41 +289,6 @@ test("a v2 snapshot restores crews and purses, and both worlds step on as one", 
     }
   }
   assert.equal(worldState(fresh), worldState(engine));
-});
-
-test("the host keeps a peer's tap that lands between its ticks, once", () => {
-  const bus = new FakeBus();
-  const frames: LockstepFrame[] = [];
-  let guestTap = false;
-  const hostNet = new MatchNet(bus.createPeer("peer-a"), {
-    ownFrame: () => null,
-    onLobby: () => {},
-    onStart: () => {},
-    onFrame: (frame) => frames.push(frame),
-    onSnapshot: () => {},
-    hostSnapshot: async () => "",
-  });
-  const guestNet = new MatchNet(bus.createPeer("peer-b"), {
-    ownFrame: () => ({ unitId: 7, input: emptyHuman({ fireJustPressed: guestTap }) }),
-    onLobby: () => {},
-    onStart: () => {},
-    onFrame: () => {},
-    onSnapshot: () => {},
-    hostSnapshot: async () => "",
-  });
-  guestNet.join("coop", { faction: "blue", paint: "desert", tankClass: "assault" });
-  hostNet.hostStart({ ...START, players: [] });
-
-  // Two guest inputs between host ticks: the tap in the first must survive the second.
-  guestTap = true;
-  guestNet.pump(FRAME_DT);
-  guestTap = false;
-  guestNet.pump(FRAME_DT);
-  for (let i = 0; i < 3; i++) hostNet.pump(FRAME_DT);
-
-  assert.equal(frames.length, 3, "the host runs every frame it sends");
-  const taps = frames.map((f) => f.inputs.find((x) => x.unitId === 7)?.input.fireJustPressed ?? false);
-  assert.deepEqual(taps, [true, false, false]);
 });
 
 test("a loud turbine draws turret fire from ten tiles, and the shell carries that far", () => {

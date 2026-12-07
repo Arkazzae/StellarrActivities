@@ -14,7 +14,6 @@ import { createEmptyInput, GameEngine } from "./game/engine.ts";
 import { DISTRICTS } from "./game/maps.ts";
 import type { DockCommand } from "./game/parts.ts";
 import {
-  ALL_FACTIONS,
   DEFAULT_CUSTOMIZATION,
   TANK_CLASSES,
   TANK_EMBLEM_SPECS,
@@ -35,8 +34,8 @@ import {
   VIEW_WIDTH,
 } from "./game/types.ts";
 import { ArenaRenderer } from "./render/renderer.ts";
-import { MatchNet } from "./net/match.ts";
-import { sessionTransport, type LobbyPlayer, type LockstepFrame, type MatchStart, type Transport } from "./net/transport.ts";
+import { MatchNet, type NetStatus } from "./net/match.ts";
+import { sessionRoom, type LobbyEntry, type LockstepFrame, type MatchRecord, type NetMode } from "./net/transport.ts";
 import { packSnapshot, unpackSnapshot } from "./net/snapshot.ts";
 import type { ActivityState } from "@stellarr/sdk";
 
@@ -121,8 +120,11 @@ export class Game {
   private tankClass: TankClassId = "assault";
   private customization: TankCustomization = readStoredCustomization();
   private checkpoint: Checkpoint | null = null;
-  private transport: Transport | null = null;
   private matchNet: MatchNet | null = null;
+  /** Voice launches only: a personal launch is a room of one. */
+  private inChamber = false;
+  /** This person's id in the room. */
+  private selfId = "local";
 
   private netMode: MatchMode = "solo";
   private weatherSetting: WeatherType = "clear";
@@ -137,7 +139,12 @@ export class Game {
   /** What the open dock last showed, so a busy world redraws it only on a real change. */
   private dockSignature = "";
   private defeatShown = false;
-  private lobbyRoster: LobbyPlayer[] = [];
+  private netStatusEl!: HTMLElement;
+  /** The match this client came back to had nobody left to hand over its world. */
+  private matchLost = false;
+  /** A start command is on its way, or the last one was refused. */
+  private starting = false;
+  private startError = false;
   private lastPhase: GamePhase | null = null;
 
   private app!: HTMLElement;
@@ -180,21 +187,6 @@ export class Game {
 
     this.buildDom(root);
 
-    this.transport = session ? sessionTransport(session) : null;
-    if (this.transport) {
-      this.matchNet = new MatchNet(this.transport, {
-        ownFrame: () => this.ownFrame(),
-        onLobby: (players) => {
-          this.lobbyRoster = players;
-          this.menu?.refresh();
-        },
-        onStart: (start) => this.beginMatch(start),
-        onFrame: (frame) => this.applyFrame(frame),
-        onSnapshot: (blob) => void this.applySnapshotBlob(blob),
-        hostSnapshot: () => this.buildSnapshotBlob(),
-      });
-      this.matchNet.join(this.netMode, this.lobbyPrefs());
-    }
     this.menu = new MenuScreen(
       this.menuRoot,
       {
@@ -288,6 +280,39 @@ export class Game {
     window.addEventListener("resize", resize);
 
     document.body.dataset.state = "title";
+    // The room comes last: a match already under way builds its world at once.
+    const room = session ? sessionRoom(session) : null;
+    if (room?.voice) {
+      this.inChamber = true;
+      this.selfId = room.me;
+      this.matchNet = new MatchNet(room, {
+        ownFrame: () => this.ownFrame(),
+        onLobby: () => this.menu?.refresh(),
+        onBuild: (match) => this.beginMatch(match),
+        onFrame: (frame) => this.applyFrame(frame),
+        onSnapshot: (blob) => this.applySnapshotBlob(blob),
+        snapshot: () => this.buildSnapshotBlob(),
+        onStatus: (status) => this.showNetStatus(status),
+        isOver: () => {
+          const phase = this.engine.phase;
+          return phase === "sector_clear" || phase === "victory" || phase === "gameover";
+        },
+        onAbandon: () => {
+          this.matchLost = true;
+          this.handleReturnTitle();
+        },
+      });
+      // Back after a reload: the lobby place the room kept decides the mode.
+      const kept = this.matchNet.lobbyEntry();
+      if (kept && !this.matchNet.started) {
+        this.netMode = kept.mode;
+        this.ownFaction = kept.faction;
+      }
+      document.addEventListener("visibilitychange", () => {
+        this.matchNet?.setVisible(document.visibilityState === "visible");
+      });
+      this.menu.refresh();
+    }
     this.startLoop();
   }
 
@@ -314,6 +339,8 @@ export class Game {
     this.menuRoot = el("div", { class: "ib-menu-root" });
     this.hangarRoot = el("div", { class: "ib-hangar-root" });
     this.statusRoot = el("div", { class: "ib-status-root" });
+    this.netStatusEl = el("div", { class: "ib-net-status", role: "status", hidden: true });
+    this.canvasWrap.append(this.netStatusEl);
     this.app.append(this.hudRoot, this.stageEl, this.menuRoot, this.hangarRoot, this.statusRoot);
     root.append(this.app);
   }
@@ -428,7 +455,13 @@ export class Game {
     this.input.clearAllInputs();
   }
 
+  /** A solo run; in a call with a network mode picked the match block starts the game instead. */
+  private soloLaunchBlocked(): boolean {
+    return this.inChamber && this.netMode !== "solo";
+  }
+
   private handleStartGame(): void {
+    if (this.soloLaunchBlocked()) return;
     this.leaveNetMatch();
     this.clearAllInputs();
     this.setHangarOpen(false);
@@ -442,7 +475,7 @@ export class Game {
 
   private handleContinue(): void {
     const cp = this.checkpoint;
-    if (!cp) return;
+    if (!cp || this.soloLaunchBlocked()) return;
     this.leaveNetMatch();
     this.clearAllInputs();
     this.setHangarOpen(false);
@@ -669,7 +702,7 @@ export class Game {
   /** Drops this client out of a network match so the next game, solo or not, starts clean. */
   private leaveNetMatch(): void {
     if (!this.matchNet?.started && !this.matchBuilt) return;
-    this.matchNet?.end();
+    this.matchNet?.leave();
     this.matchBuilt = false;
     this.ownUnitId = null;
     this.engine.focusedUnitId = null;
@@ -679,8 +712,9 @@ export class Game {
     this.defeatShown = false;
   }
 
+  /** A match world is on screen: solo-only actions (pause, restart, checkpoints) stay off. */
   private isNetMatch(): boolean {
-    return !!this.matchNet?.started && this.ownUnitId !== null;
+    return !!this.matchNet?.started;
   }
 
   private ownUnit(): UnitTank | undefined {
@@ -702,12 +736,20 @@ export class Game {
     this.focusCanvas();
   }
 
-  private lobbyPrefs(): { faction: Faction | null; paint: TankCustomization["paint"]; tankClass: TankClassId } {
-    return { faction: this.ownFaction, paint: this.customization.paint, tankClass: this.tankClass };
+  /** The own lobby place for the chosen mode; solo holds none. */
+  private lobbyEntry(ready: boolean): LobbyEntry | null {
+    if (this.netMode === "solo") return null;
+    return {
+      mode: this.netMode,
+      faction: this.netMode === "ffa" ? this.ownFaction : null,
+      paint: this.customization.paint,
+      tankClass: this.tankClass,
+      ready,
+    };
   }
 
   private menuState(): MenuState {
-    const self = this.lobbyRoster.find((p) => p.peerId === this.matchNet?.selfId);
+    const lobby = this.matchNet?.lobbyView(this.netMode);
     return {
       difficulty: this.difficulty,
       weather: this.weatherSetting,
@@ -717,12 +759,14 @@ export class Game {
       muted: this.muted,
       lang: getLang(),
       netMode: this.netMode,
-      inChamber: this.transport !== null,
-      roster: this.lobbyRoster,
-      selfId: this.matchNet?.selfId ?? "local",
-      isHost: this.matchNet?.host ?? true,
-      canStart: this.lobbyRoster.length >= 2 && this.lobbyRoster.every((p) => p.ready),
-      ready: self?.ready ?? false,
+      inChamber: this.inChamber,
+      roster: lobby?.roster ?? [],
+      running: lobby?.running ?? null,
+      canStart: lobby?.canStart ?? false,
+      starting: this.starting,
+      startError: this.startError,
+      matchLost: this.matchLost,
+      ready: lobby?.ready ?? false,
       faction: this.ownFaction,
     };
   }
@@ -783,82 +827,70 @@ export class Game {
   }
 
   private handleSelectMode(mode: MatchMode): void {
+    this.matchLost = false;
+    if (mode !== "solo" && !this.inChamber) return;
     this.netMode = mode;
-    this.matchNet?.join(mode, this.lobbyPrefs());
+    this.startError = false;
+    this.matchNet?.setLobby(this.lobbyEntry(false));
     this.menu?.refresh();
   }
 
   private handleSetLobbyFaction(faction: Faction | null): void {
     this.ownFaction = faction;
-    this.matchNet?.setPrefs(this.lobbyPrefs());
+    this.matchNet?.setLobby(this.lobbyEntry(this.matchNet.lobbyEntry()?.ready ?? false));
     this.menu?.refresh();
   }
 
   private handleToggleLobbyReady(): void {
-    const ready = !(this.lobbyRoster.find((p) => p.peerId === this.matchNet?.selfId)?.ready ?? false);
-    this.matchNet?.setReady(ready);
+    this.matchLost = false;
+    const ready = !(this.matchNet?.lobbyEntry()?.ready ?? false);
+    this.matchNet?.setLobby(this.lobbyEntry(ready));
     this.menu?.refresh();
   }
 
+  /** Any ready player may start; the room takes the first start and builds everyone's world from it. */
   private handleHostStart(): void {
-    if (!this.matchNet?.host) return;
-    this.hostBeginMatch();
-  }
-
-  /** The host builds the shared world, assigns units and broadcasts start. */
-  private hostBeginMatch(): void {
     const net = this.matchNet;
-    if (!net) return;
-    const roster = [...net.roster].sort((a, b) => (a.peerId < b.peerId ? -1 : 1));
-    const taken: Faction[] = [];
-    const players = roster.map((p) => {
-      const faction: Faction = this.netMode === "ffa" ? (p.faction ?? this.freeFaction(taken)) : "blue";
-      if (!taken.includes(faction)) taken.push(faction);
-      return { peerId: p.peerId, faction, unitId: 0, paint: p.paint, tankClass: p.tankClass };
-    });
-    const start: MatchStart = {
-      mode: this.netMode,
-      seed: (Math.random() * 0x7fffffff) >>> 0,
-      difficulty: this.difficulty,
-      weather: this.weatherSetting,
-      players,
-    };
-    const ids = this.engine.buildMatch(start);
-    players.forEach((player, i) => {
-      player.unitId = ids[i];
-    });
-    this.matchBuilt = true;
-    net.hostStart(start);
+    if (!net || this.netMode === "solo" || this.starting) return;
+    this.starting = true;
+    this.startError = false;
+    this.menu?.refresh();
+    net
+      .start({
+        mode: this.netMode as NetMode,
+        seed: (Math.random() * 0x7fffffff) >>> 0,
+        difficulty: this.difficulty,
+        weather: this.weatherSetting,
+      })
+      .catch(() => {
+        // Someone else's start won, or the lobby changed under the click.
+        this.startError = !net.started;
+      })
+      .finally(() => {
+        this.starting = false;
+        this.menu?.refresh();
+      });
   }
 
-  private freeFaction(taken: Faction[]): Faction {
-    for (const f of ALL_FACTIONS) {
-      if (!taken.includes(f)) return f;
-    }
-    return "blue";
-  }
-
-  /** Every peer rebuilds the same world from the start assignments. */
-  private beginMatch(start: MatchStart): void {
-    if (!this.matchBuilt) {
-      // A peer builds the host's world from the start message alone.
-      const ids = this.engine.buildMatch(start);
-      if (ids.some((id, i) => id !== start.players[i]?.unitId)) {
-        console.warn("[iron-bastion] match build drifted from the host's unit ids");
-      }
-    }
+  /** Every player builds the same world from the room's record; returns the human tank ids. */
+  private beginMatch(match: MatchRecord): number[] {
+    this.clearAllInputs();
+    this.setHangarOpen(false);
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    const ids = this.engine.buildMatch(match);
     this.matchBuilt = true;
     this.dockQueue = [];
     this.dockSeq = 0;
     this.pendingTaps = { fire: false, dash: false, sonar: false };
-    this.netMode = start.mode;
-    for (const player of start.players) {
-      const u = this.engine.units.find((x) => x.id === player.unitId);
+    this.netMode = match.mode;
+    match.players.forEach((player, i) => {
+      const u = this.engine.units.find((x) => x.id === ids[i]);
       if (u) u.paint = player.paint;
-    }
-    const mine = start.players.find((p) => p.peerId === this.matchNet?.selfId);
-    this.ownUnitId = mine?.unitId ?? null;
-    this.ownFaction = mine?.faction ?? null;
+    });
+    // The room's id, not matchNet's: a reload builds from inside the MatchNet constructor.
+    const index = match.players.findIndex((p) => p.peerId === this.selfId);
+    this.ownUnitId = index >= 0 ? ids[index] : null;
+    this.ownFaction = index >= 0 ? match.players[index].faction : null;
     this.engine.focusedUnitId = this.ownUnitId;
     this.defeatShown = false;
     document.body.dataset.state = "playing";
@@ -866,6 +898,15 @@ export class Game {
     this.hudRoot.classList.remove("ib-hidden-hud");
     this.status.hide();
     this.focusCanvas();
+    return ids;
+  }
+
+  /** What the link is doing, over the world, while it is not simply running. */
+  private showNetStatus(status: NetStatus | null): void {
+    const text =
+      status === "syncing" ? T().net.syncing : status === "leaderless" ? T().net.leaderless : "";
+    this.netStatusEl.textContent = text;
+    this.netStatusEl.hidden = text === "";
   }
 
   /** Own control frame: view-space aim anchored on the own tank, not the camera. */
@@ -925,13 +966,20 @@ export class Game {
     this.engine.step(frame.dt, createEmptyInput());
   }
 
+  /** The capture happens inside packSnapshot before its first await: the tick it is sent with is its own. */
   private async buildSnapshotBlob(): Promise<string> {
     const packed = await packSnapshot(this.engine);
     return String(packed.blob ?? "");
   }
 
-  private async applySnapshotBlob(blob: string): Promise<void> {
-    await unpackSnapshot(this.engine, { blob } as ActivityState);
+  private async applySnapshotBlob(blob: string): Promise<boolean> {
+    const ok = await unpackSnapshot(this.engine, { blob } as ActivityState);
+    if (!ok) return false;
+    // Orders this client sent before a reload were spent in the world it just received.
+    const crew = this.ownUnit()?.crew;
+    if (crew) this.dockSeq = Math.max(this.dockSeq, crew.dockSeq);
+    this.hud.invalidate();
+    return true;
   }
 
   /** In multiplayer the HUD reads this client's own tank, not the idle player. */
