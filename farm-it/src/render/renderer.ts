@@ -133,10 +133,10 @@ export class FarmRenderer {
         textures: [...content.textures, ...modelTextures],
         statics: [],
         lights: [
-          { kind: 'directional', position: [0, 0, 0], range: 0, layer: 0, direction: [-22, -34, -18],
+          { kind: 'directional', layer: 0, direction: [-22, -34, -18],
             color: linear(0xffedd0), intensity: 1.58, castShadows: !engine.caps.isFallbackAdapter,
             shadow: { cascades: 3, distance: Math.max(34, size * 2.8) } },
-          { kind: 'directional', position: [0, 0, 0], range: 0, layer: 0, direction: [20, -14, 22],
+          { kind: 'directional', layer: 0, direction: [20, -14, 22],
             color: linear(0x8fcaff), intensity: 0.44 },
         ],
       }, {

@@ -9,12 +9,12 @@ importers:
   .:
     dependencies:
       zorzajs:
-        specifier: 0.4.0
-        version: 0.4.0
+        specifier: 0.5.2
+        version: 0.5.2
     devDependencies:
       '@stellarr/sdk':
-        specifier: 0.4.0
-        version: 0.4.0
+        specifier: 0.5.0
+        version: 0.5.0
       '@types/node':
         specifier: 26.6.11
         version: 26.6.11
@@ -134,8 +134,8 @@ packages:
   '@rolldown/pluginutils@1.1.1':
     resolution: {integrity: sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA==}
 
-  '@stellarr/sdk@0.4.0':
-    resolution: {integrity: sha512-X1nRrbFiBxm1I3lTJP/9vB8YCt5Z1fBBppSa885dI8LJEXu0JgFQjLJ2Iku1CacApEDvy7RD/d93sO023oj/rg==}
+  '@stellarr/sdk@0.5.0':
+    resolution: {integrity: sha512-9C0sh8DVj3a6P15kpHvLi4CdcLfU8W0eVHmGQfKDDgoc3aAcZ/2i16uaj3FAJQulmAdHuhq59M6maCCKKHzA9Q==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -440,8 +440,9 @@ packages:
       yaml:
         optional: true
 
-  zorzajs@0.4.0:
-    resolution: {integrity: sha512-/NIXua534NmtY2BBryZwiR70WtfSe5xJrSxn8Cx3nL9bkwpc6dYQGltzN4ecI+vcGozOPD3yB5thZzE88Nw2jg==}
+  zorzajs@0.5.2:
+    resolution: {integrity: sha512-K//vPz6faJwhiiKJOjdZSyPE90mPbcR+KZL2pMP30T9U1+DBwqGpMxA2tksfsqxTl3tGlI6/MRqv6zri2di4vw==}
+    hasBin: true
 
 snapshots:
 
@@ -499,7 +500,7 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.1': {}
 
-  '@stellarr/sdk@0.4.0': {}
+  '@stellarr/sdk@0.5.0': {}
 
   '@types/node@26.6.11':
     dependencies:
@@ -704,4 +705,4 @@ snapshots:
       fsevents: 2.3.3
       napi-windows-process-start-time: 0.1.0
 
-  zorzajs@0.4.0: {}
+  zorzajs@0.5.2: {}
