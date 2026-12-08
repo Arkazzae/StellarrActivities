@@ -119,7 +119,7 @@ export class Game {
       this.renderer = await WorldRenderer.create(host, this.world.width, this.world.height);
     } catch (error) {
       console.error("[pixel-deity] renderer failed to start", error);
-      const notice = el("div", { class: "pd-error" }, "Pixel Deity needs WebGPU. / Pixel Deity wymaga WebGPU.");
+      const notice = el("div", { class: "pd-error" }, "Pixel Deity needs WebGPU or WebGL 2. / Pixel Deity wymaga WebGPU lub WebGL 2.");
       host.appendChild(notice);
       return;
     }

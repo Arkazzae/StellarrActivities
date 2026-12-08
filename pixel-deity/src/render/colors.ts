@@ -21,7 +21,7 @@ export function hexRgb(hex: string): Rgb {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-/** sRGB channel in [0, 1] to linear light, matching the WebGPU sRGB format. */
+/** sRGB channel in [0, 1] to linear light, matching the engine's sRGB handling. */
 export function srgbToLinear(c: number): number {
   return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
 }

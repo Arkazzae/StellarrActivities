@@ -2,7 +2,7 @@
 
 ![Pixel Deity: a pixel-art island world with kingdoms, clouds and a volcano seen from strategic zoom](cover.webp)
 
-A pixel-art god sandbox for Stellarr, rendered on [Zorza.js](https://github.com/Arkazzae/zorza.js) WebGPU. Shape islands and biomes, seed civilizations of humans, elves, dwarves and orcs, and call down rain, lightning, tornadoes or the occasional tsar bomb while the world grows on its own.
+A pixel-art god sandbox for Stellarr, rendered on [Zorza.js](https://github.com/Arkazzae/zorza.js) (WebGPU, falling back to WebGL 2). Shape islands and biomes, seed civilizations of humans, elves, dwarves and orcs, and call down rain, lightning, tornadoes or the occasional tsar bomb while the world grows on its own.
 
 ## A world that keeps growing
 
