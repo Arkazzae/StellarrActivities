@@ -74,6 +74,8 @@ function localSession(initialState: ActivityState): Session {
     capabilities: ["progress", "host", "commands", "assignments"],
     now: () => Date.now(),
     close: () => Promise.resolve(),
+    // No host draws a dock around a standalone run: it stays hidden and holds do nothing.
+    shell: { dock: Object.assign(observable({ fullscreen: false, visible: false, held: false, height: 0 }), { hold: () => ({ release() {} }), peek() {} }) },
     connection: observable<"connected" | "reconnecting" | "closed">("connected"),
     locale: observable(navigator.language),
     device: observable(device),
