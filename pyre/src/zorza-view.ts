@@ -1,4 +1,5 @@
-// The chamber's WebGPU presentation, on Zorza's 2D renderer. The CPU Raster
+// The chamber's presentation on Zorza's 2D renderer (WebGPU, falling back to
+// WebGL 2). The CPU Raster
 // paints the frame into an RGBA buffer, Zorza uploads it as one live texture
 // and draws a single sprite with nearest sampling; the vector views (airflow,
 // velocity, gravity arrows) and the line tool's rubber band ride on top as
@@ -66,8 +67,9 @@ export class ZorzaView {
   }
 
   /**
-   * Open a Zorza 2D view on the canvas. Rejects when WebGPU is missing, so
-   * the caller can tell the player instead of running a second stack.
+   * Open a Zorza 2D view on the canvas. Rejects when neither WebGPU nor
+   * WebGL 2 can start — the error names both reasons — so the caller can tell
+   * the player instead of running a second stack.
    */
   static async create(canvas: HTMLCanvasElement, w: number, h: number): Promise<ZorzaView> {
     const engine = await createEngine2D(canvas, { onError: error => console.warn('Zorza:', error) });

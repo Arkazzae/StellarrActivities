@@ -92,14 +92,14 @@ function newWorld() {
   return new World(WORLD_WIDTH, WORLD_HEIGHT);
 }
 let world: World;
-// The chamber presents through the Zorza WebGPU engine. Without WebGPU there
-// is nothing to draw on: say so plainly and stop, instead of failing a frame
-// every sixteenth of a second.
+// The chamber presents through the Zorza engine, which starts WebGPU and falls
+// back to WebGL 2. Without either there is nothing to draw on: say so plainly
+// and stop, instead of failing a frame every sixteenth of a second.
 let renderer: ZorzaView;
 try {
   renderer = await ZorzaView.create(canvas, WORLD_WIDTH, WORLD_HEIGHT);
 } catch (error) {
-  console.error('Pyre: WebGPU could not start.', error);
+  console.error('Pyre: neither WebGPU nor WebGL 2 could start.', error);
   const fatal = document.createElement('div');
   fatal.className = 'gpu-fatal';
   const title = document.createElement('h1');

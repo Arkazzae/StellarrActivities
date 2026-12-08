@@ -24,9 +24,9 @@ Pick **Chamber → New chamber from a scene** to jump straight into one of 15 ex
 
 Launch Pyre solo or invite up to `8` people in a Stellarr voice channel. Share one lockstep chamber or connect neighbours in a ring of linked chambers where falling grains, flowing fluids, gases, heat and sparks cross chamber edges. Switches automatically between English and Polish in light or dark mode.
 
-## Rendered by Zorza.js in WebGPU
+## Rendered by Zorza.js in WebGPU (or WebGL 2)
 
-The chamber presents through [Zorza.js](https://github.com/Arkazzae/zorza.js), a zero-dependency WebGPU engine: every frame uploads as a live RGBA texture, while the airflow, velocity and gravity arrows and the line tool's rubber band draw as GPU scene lines. The stage's pointers ride `zorzajs/input` — its event queue, coalesced samples and touch gestures — so fast strokes keep their true path. The cellular simulation of the matter itself stays Pyre's own. This means Pyre needs a browser with **WebGPU** (a current Chrome, Edge or Firefox); without it Pyre shows a note instead of starting.
+The chamber presents through [Zorza.js](https://github.com/Arkazzae/zorza.js), a zero-dependency engine that starts WebGPU and falls back to WebGL 2 when WebGPU is missing: every frame uploads as a live RGBA texture, while the airflow, velocity and gravity arrows and the line tool's rubber band draw as GPU scene lines. The stage's pointers ride `zorzajs/input` — its event queue, coalesced samples and touch gestures — so fast strokes keep their true path. The cellular simulation of the matter itself stays Pyre's own. This means Pyre needs a browser with **WebGPU or WebGL 2** (a current Chrome, Edge or Firefox); without either Pyre shows a note instead of starting.
 
 ## Install in Stellarr
 
