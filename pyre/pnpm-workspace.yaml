@@ -1,0 +1,3 @@
+minimumReleaseAgeExclude:
+  - '@stellarr/sdk@0.6.3'
+  - 'zorzajs@0.6.0'
