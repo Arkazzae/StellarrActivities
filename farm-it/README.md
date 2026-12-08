@@ -2,7 +2,7 @@
 
 3D gra programistyczna o automatyzacji farmy. Drony sterujesz skryptami w stylu Pythona: zbierają siano z trawy, drewno z krzewów, marchew, dynie (połączone grządki zbierają się razem i więdnią w suszy), słoneczniki dają Moc, kaktusy rosną miarą. Za zasoby odblokowujesz technologie — tempo drona, nowe uprawy, orkę, kondensator wody, czapki i turbo — a pole rośnie od 3×3 aż do 30×30 na pływającej wyspie, której model zmienia się z rozmiarem farmy.
 
-Scena renderuje wyłącznie przez [Zorza.js](https://github.com/Arkazzae/zorza.js) na WebGPU: proceduralne uprawy, chmury i mgła z tych samych proceduralnych gęstości, gwiazdy ze geometrii, drony z animacjami obrotu, przechyłu i akrobacji. Interfejs jest w czystym JavaScript, a gra łączy się ze Stellarr SDK.
+Scena renderuje wyłącznie przez [Zorza.js](https://github.com/Arkazzae/zorza.js) (WebGPU, a przy jego braku WebGL 2): proceduralne uprawy, chmury i mgła z tych samych proceduralnych gęstości, gwiazdy ze geometrii, drony z animacjami obrotu, przechyłu i akrobacji. Interfejs jest w czystym JavaScript, a gra łączy się ze Stellarr SDK.
 
 ## Tryby
 
@@ -41,7 +41,7 @@ node --test farm-it/src/game/*.test.ts farm-it/src/stellarr/*.test.ts
 
 ## Renderer, czcionki i licencje
 
-- Renderer: Zorza.js 0.4.0 (WebGPU, zero zależności). Bez WebGPU gra pokazuje czytelny komunikat zamiast sceny.
+- Renderer: Zorza.js 0.6.0 (WebGPU, a przy jego braku WebGL 2, zero zależności). Bez żadnego z nich gra pokazuje czytelny komunikat zamiast sceny.
 - Geometria proceduralna (uprawy, wyspa, płot) buduje na własnym porcie podzbioru three.js r187 — bit-identycznym z oryginałem, strzeżonym testami regresyjnymi bez importu three. [Licencja portu geometrii](src/geometry/LICENSE-three.txt) (three.js MIT) · [earcut](src/geometry/earcut.ts) (mapbox/earcut v3.0.2 ISC).
 - Modele wysp i gruzu: 12 plików GLB, dekodowanych własnym minireaderem GLB (zero zależności).
 - Czcionki: Bricolage Grotesque, JetBrains Mono, Plus Jakarta Sans (variable, latin). [OFL Bricolage](src/assets/fonts/OFL-bricolagegrotesque.txt) · [OFL JetBrains Mono](src/assets/fonts/OFL-jetbrainsmono.txt) · [OFL Plus Jakarta Sans](src/assets/fonts/OFL-plusjakartasans.txt).

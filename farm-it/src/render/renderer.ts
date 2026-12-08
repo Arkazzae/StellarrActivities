@@ -1,4 +1,4 @@
-// Zorza's engine and scene lifecycle for the farm: the WebGPU engine, the procedural content for
+// Zorza's engine and scene lifecycle for the farm: the engine (WebGPU, falling back to WebGL 2), the procedural content for
 // one world size, the floating-island and debris models decoded from their GLB files, the lights,
 // the fog and the rebuild that swaps the whole scene when the farm grows. Every per-frame pose
 // write lives in FarmScene, which drives this renderer's scene through its instance handles.

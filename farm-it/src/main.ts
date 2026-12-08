@@ -1,9 +1,9 @@
-// Boot: connect the session, follow the instance's theme and audio, check WebGPU, build the
-// textures, the island models, the renderer, the scene and the panels, wire the controller, and
-// start the farm. Everything lives inside index.html's #workspace.
+// Boot: connect the session, follow the instance's theme and audio, build the
+// textures, the island models, the renderer (Zorza picks WebGPU or WebGL 2),
+// the scene and the panels, wire the controller, and start the farm. Everything
+// lives inside index.html's #workspace.
 
 import './ui/styles.css';
-import { checkSupport } from 'zorzajs';
 import { farmAudio } from './game/sound.ts';
 import { createCampaignFarmState } from './game/farmEngine.ts';
 import { CAMPAIGN_STARTER } from './game/presets.ts';
@@ -66,25 +66,27 @@ async function boot(): Promise<void> {
   });
   sess.media.volume.subscribe(volume => farmAudio.setVolume(volume));
 
-  // 3. WebGPU or a clear notice.
-  const support = await checkSupport({ powerPreference: 'high-performance' });
-  if (!support.supported) {
-    showNotice(support.message ? `Farm it! needs WebGPU. ${support.message}` : 'Farm it! needs WebGPU, which this browser does not offer.');
-    return;
-  }
-
-  // 4. Textures, island models and the renderer.
+  // 3. Textures, island models and the renderer. Zorza's default backend starts
+  // WebGPU and falls back to WebGL 2; a scene WebGL 2 cannot draw fails naming
+  // what it needs, and either way the notice carries the engine's reason.
   const textures = createProceduralTextures();
   await textures.ready;
   const canvas = document.createElement('canvas');
   mount.appendChild(canvas);
   const assets = new SpaceIslandAssets();
-  const renderer = await FarmRenderer.create(canvas, 3, textures.canvases, assets, error => {
+  const rendererFailed = (error: unknown) => {
     console.error('Farm It could not run the Zorza renderer.', error);
-    showNotice('Farm it! could not start its WebGPU renderer.');
-  });
+    showNotice(`Farm it! could not start its renderer. ${error instanceof Error && error.message ? error.message : 'This browser offers neither WebGPU nor WebGL 2.'}`);
+  };
+  let renderer: FarmRenderer;
+  try {
+    renderer = await FarmRenderer.create(canvas, 3, textures.canvases, assets, rendererFailed);
+  } catch (error) {
+    rendererFailed(error);
+    return;
+  }
 
-  // 5. Panels, wired through an actions bridge the controller fills in a moment later.
+  // 4. Panels, wired through an actions bridge the controller fills in a moment later.
   const box: { controller: GameController | null } = { controller: null };
   // The editor reports its geometry the moment it is created, before the controller exists.
   const pendingInsets: EditorInsets[] = [];
@@ -118,7 +120,7 @@ async function boot(): Promise<void> {
     archipelago: createArchipelagoPanel(workspace, actions),
   };
 
-  // 6. Controller, shared room and scene.
+  // 5. Controller, shared room and scene.
   const saves = new Saves(inStellarr() ? sess : null);
   const controller = new GameController({
     workspace,
@@ -137,7 +139,7 @@ async function boot(): Promise<void> {
   // It connects after the save, so orders paid in an earlier tab are known before any payout.
   if (voice) controller.connectArchipelago(sess);
 
-  // 7. The browser waits for a gesture before audio may start.
+  // 6. The browser waits for a gesture before audio may start.
   const unlock = (): void => {
     farmAudio.unlock();
     window.removeEventListener('pointerdown', unlock);

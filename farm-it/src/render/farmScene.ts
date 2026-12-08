@@ -3,7 +3,7 @@
 // debris and the effects ring buffers, and the per-frame sync from FarmState. The engine and the
 // scene content live in FarmRenderer; the game rules live in the game layer, which this scene only
 // reads. Every animation number is kept from the original three.js scene so the farm looks the
-// same on WebGPU.
+// same on either backend.
 
 import {
   applyOrbit,
