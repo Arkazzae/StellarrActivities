@@ -7,8 +7,10 @@ import type { Length, ModeId, Tempo } from "../game/types.ts";
 import type { Key } from "../lib/i18n.ts";
 import { useT } from "../lib/i18n.ts";
 import { play } from "../lib/sfx.ts";
+import { galleryAvailable } from "../stellarr/gallery.ts";
 import { Avatar, Icon, ModeArt } from "./common.tsx";
 import { useGame, usePrefs } from "./context.ts";
+import { GalleryModal } from "./Gallery.tsx";
 import { MenuStage } from "./MenuStage.tsx";
 import { CustomRulesModal, useCustomSummary } from "./CustomRules.tsx";
 
@@ -16,6 +18,7 @@ export function Lobby({ onModes, customOpen, onCustom }: { onModes: () => void; 
   const game = useGame();
   const t = useT();
   const { openMenu } = usePrefs();
+  const [gallery, setGallery] = useState(false);
   const { settings } = game.state;
   const players = game.lobbyPlayers();
   const connected = game.people.filter((p) => p.connected);
@@ -39,6 +42,9 @@ export function Lobby({ onModes, customOpen, onCustom }: { onModes: () => void; 
         <div className="brand"><img src="./artwork/icon-v2.png" alt="" /><span className="brand-name">Doodle <b>Drift</b></span></div>
         <div className="bar-end">
           <span className="channel-chip"><Icon name="mic" size={17} />{t("lobby.inChannel", { n: connected.length })}</span>
+          {galleryAvailable(game) ? (
+            <button type="button" className="icon-btn gallery-btn" onClick={() => setGallery(true)} aria-label={t("gallery.title")} title={t("gallery.title")}><Icon name="gallery" /></button>
+          ) : null}
           <button type="button" className="icon-btn" onClick={openMenu} aria-label={t("settings.title")}><Icon name="menu" /></button>
         </div>
       </header>
@@ -151,6 +157,7 @@ export function Lobby({ onModes, customOpen, onCustom }: { onModes: () => void; 
         </aside>
       </div>
       {customOpen && isHost ? <CustomRulesModal onClose={() => onCustom(false)} /> : null}
+      {gallery ? <GalleryModal onClose={() => setGallery(false)} /> : null}
     </section>
   );
 }

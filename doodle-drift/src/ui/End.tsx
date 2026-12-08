@@ -5,6 +5,7 @@ import type { Key } from "../lib/i18n.ts";
 import { useT } from "../lib/i18n.ts";
 import { pageKey } from "../net/protocol.ts";
 import { revealOrder } from "../net/reveal.ts";
+import { galleryFilesAvailable, saveMatch } from "../stellarr/gallery.ts";
 import { Avatar, Bitmap, Icon, stampUrl } from "./common.tsx";
 import { useGame, usePrefs } from "./context.ts";
 import { usePoints } from "./Reveal.tsx";
@@ -116,10 +117,26 @@ export function EndScreen() {
   const albums = useMemo(() => [...new Set(revealOrder(match.plan).map((s) => s.album))], [match.plan]);
   const pages = albums.reduce((sum, a) => sum + match.plan.albums[a].kinds.length, 0);
   const [gif, setGif] = useState<number | null>(null);
+  const [saving, setSaving] = useState<"idle" | "busy" | "done">("idle");
+  const [saveNote, setSaveNote] = useState("");
+  const canSave = game.isHost && galleryFilesAvailable(game);
   const points = usePoints();
   const score = match.plan.reveal === "score";
   const winner = score ? [...match.players].sort((a, b) => (points[b.id] ?? 0) - (points[a.id] ?? 0))[0] : null;
   const textOf = (album: number, page: number) => game.state.texts[pageKey({ album, page })];
+
+  const save = async () => {
+    setSaving("busy");
+    setSaveNote("");
+    try {
+      const { missing } = await saveMatch(game);
+      setSaving("done");
+      if (missing) setSaveNote(t("gallery.partial", { n: missing }));
+    } catch {
+      setSaving("idle");
+      setSaveNote(t("gallery.failed"));
+    }
+  };
 
   return (
     <section className="screen">
@@ -145,8 +162,15 @@ export function EndScreen() {
           )}
           <div className="end-actions">
             {game.isHost ? <button type="button" className="btn wide" onClick={() => void game.backToLobby()}><Icon name="repeat" />{t("end.again")}</button> : null}
-            <button type="button" className="ghost" onClick={() => setGif(albums[0])}><Icon name="gif" />{t("end.gif")}</button>
+            <button type="button" className="ghost gif-export" onClick={() => setGif(albums[0])}><Icon name="gif" />{t("end.gif")}</button>
+            {canSave ? (
+              <button type="button" className="ghost save-gallery" disabled={saving === "busy"} onClick={() => void save()}>
+                <Icon name={saving === "done" ? "check" : "gallery"} />
+                {saving === "busy" ? t("gallery.saving") : saving === "done" ? t("gallery.saved") : t("gallery.save")}
+              </button>
+            ) : null}
           </div>
+          {saveNote ? <p className="hint" style={{ fontSize: 13 }}>{saveNote}</p> : null}
         </section>
         <ul className="end-grid">
           {albums.map((a, i) => {

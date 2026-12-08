@@ -437,6 +437,17 @@ kbd { display: inline-grid; place-items: center; min-width: 26px; height: 26px; 
 .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px 0 4px; border: 0; border-radius: 999px; background: rgba(22, 42, 70, 0.07); color: var(--ink); font: 700 13px var(--display); }
 .chip[aria-pressed="true"] { background: var(--ink); color: var(--paper-bright); }
 
+/* Album gallery */
+.gallery-grid { list-style: none; margin: 0; padding: 4px; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; align-content: start; overflow-y: auto; max-height: 58vh; }
+.gallery-grid .album-card { padding: 10px 10px 12px; gap: 6px; }
+.gallery-card-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 700; color: var(--ink-soft); }
+.gallery-fallback { width: 68%; color: var(--ink-soft); display: grid; place-items: center; }
+.gallery-fallback svg { width: 100%; height: auto; display: block; }
+.gallery-view { display: flex; flex-direction: column; gap: 14px; }
+.gallery-stage { aspect-ratio: 4 / 3; background: #fffdf8; border-radius: 6px; overflow: hidden; display: grid; place-items: center; box-shadow: 0 10px 24px rgba(22, 42, 70, 0.25); padding: 10px; }
+.gallery-text { font: 750 26px/1.3 var(--display); text-align: center; color: var(--ink); padding: 16px; margin: 0; }
+.gallery-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
 .banner { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 40; padding: 8px 16px; border-radius: 999px; background: var(--ink); border: 1px solid var(--line-strong); font: 700 13px var(--display); }
 
 /* ── Smaller frames ──────────────────────────────────────────── */

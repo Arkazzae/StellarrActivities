@@ -8,5 +8,5 @@
   "cover": "artwork/activity-bg-v2.webp",
   "launchModes": ["voice", "personal"],
   "authority": "host",
-  "permissions": ["display.wakeLock"]
+  "permissions": ["display.wakeLock", "storage.shared"]
 }

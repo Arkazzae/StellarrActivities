@@ -41,6 +41,7 @@ const PATHS: Record<string, ReactNode> = {
   star: <path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z" />,
   newLine: <><circle cx="7" cy="17" r="2" fill="currentColor" /><path d="M13 7h6M16 4v6" /></>,
   stars: <><path d="M5 18L11 7l8 9" /><circle cx="5" cy="18" r="2" fill="currentColor" /><circle cx="11" cy="7" r="2" fill="currentColor" /><circle cx="19" cy="16" r="2" fill="currentColor" /></>,
+  gallery: <><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="2" /><path d="M3.5 17.5l4.5-4.5 4 4 3-3 5.5 5.5" /></>,
 };
 
 export function Icon({ name, size = 20, label, style }: { name: keyof typeof PATHS | string; size?: number; label?: string; style?: React.CSSProperties }) {

@@ -279,7 +279,7 @@ try {
   await shot(host, `${mode}-end.png`);
   await assertInView(host, "end");
   if (process.env.GIF) {
-    await host.app.locator(".end-actions .ghost").click();
+    await host.app.locator(".end-actions .gif-export").click();
     await host.app.locator(".modal").waitFor();
     await new Promise((r) => setTimeout(r, 1500));
     await shot(host, `${mode}-gif.png`);
@@ -290,6 +290,38 @@ try {
     const file = join(reports, `${mode}.gif`);
     await download.saveAs(file);
     log(`gif downloaded: ${download.suggestedFilename()}`);
+  }
+  // Gallery: the host saves the match, the list shows it, the viewer opens it
+  // and the host deletes the album it just saved (newest first).
+  const saveBtn = host.app.locator(".end-actions .save-gallery");
+  if (await saveBtn.count()) {
+    await saveBtn.click();
+    await host.app.locator(".end-actions .save-gallery", { hasText: /Saved|Zapisano/ }).waitFor({ timeout: 60_000 });
+    await shot(host, `${mode}-gallery-saved.png`);
+    log("album saved to the gallery");
+    await host.app.locator(".end-actions .btn").first().click();
+    await host.app.locator(".lobby").waitFor();
+    await host.app.locator(".gallery-btn").click();
+    await host.app.locator(".modal .gallery-grid").waitFor({ timeout: 20_000 });
+    const cards = host.app.locator(".gallery-grid .album-card");
+    const before = await cards.count();
+    if (before < 1) throw new Error("the gallery shows no saved album");
+    await shot(host, `${mode}-gallery.png`);
+    await cards.first().click();
+    await host.app.locator(".gallery-view").waitFor();
+    await new Promise((r) => setTimeout(r, 1200));
+    await shot(host, `${mode}-gallery-view.png`);
+    await host.app.locator(".gallery-del").click();
+    await host.app.locator(".gallery-del-confirm").click();
+    await host.app.locator(".gallery-view").waitFor({ state: "detached", timeout: 20_000 });
+    await host.app.locator(".modal .gallery-grid").waitFor({ timeout: 20_000 });
+    const deadline = Date.now() + 10_000;
+    while ((await host.app.locator(".gallery-grid .album-card").count()) >= before && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    if ((await host.app.locator(".gallery-grid .album-card").count()) >= before) throw new Error("deleting did not remove the album");
+    log("album deleted from the gallery");
+    await host.app.locator(".modal .close").first().click();
   }
   if (errors.length) throw new Error(`console errors:\n${errors.join("\n")}`);
   log("ok");
