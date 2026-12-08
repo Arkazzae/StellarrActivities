@@ -1,5 +1,5 @@
 /**
- * The arena renderer: a Zorza WebGPU world pass plus a transparent 2D overlay
+ * The arena renderer: a Zorza world pass (WebGPU, falling back to WebGL 2) plus a transparent 2D overlay
  * for the vector flourishes, driven by one frame loop.
  *
  * Camera shake and the pooled VFX particles live here exactly where they
@@ -21,7 +21,7 @@ import { OverlayRenderer } from "./overlay.ts";
 import { ZorzaWorld } from "./world.ts";
 
 export interface RendererCanvases {
-  /** The WebGPU world canvas. */
+  /** The world canvas, on whichever Zorza backend started. */
   world: HTMLCanvasElement;
   /** The transparent overlay stacked above it. */
   overlay: HTMLCanvasElement;

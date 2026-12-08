@@ -2,7 +2,7 @@
 
 A four-faction tank war over a 16px city — fog of war, living weather, POI
 capture and a parts dock at your HQ. Ported from the original React +
-canvas build onto the Stellarr WebGPU 2D renderer (Zorza) with a vanilla DOM
+canvas build onto the Stellarr 2D renderer (Zorza — WebGPU, falling back to WebGL 2) with a vanilla DOM
 interface, bundled fonts and bilingual EN/PL text.
 
 ## The game
@@ -127,7 +127,7 @@ A personal launch is a room of one: the network modes stay locked there.
 
 - **Rendering.** The world — terrain, walls, canopies, fog of war, bases,
   turrets, props, tanks, projectiles and every particle — rides a Zorza 2D
-  (WebGPU) scene as textured quads and lines. A transparent 2D canvas stacked
+  scene (WebGPU, falling back to WebGL 2) as textured quads and lines. A transparent 2D canvas stacked
   above it carries the vector flourishes the scene cannot rasterise: capture
   arcs, dashed dock rims, auras, telegraphs, floating battle text, weather,
   threat indicators, the compass, the minimap and the reticle. Camera shake
