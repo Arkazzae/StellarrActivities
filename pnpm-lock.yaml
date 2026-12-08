@@ -186,16 +186,16 @@ importers:
   .:
     devDependencies:
       '@stellarr/sdk':
-        specifier: 0.5.0
-        version: 0.5.0
+        specifier: 0.6.3
+        version: 0.6.3
 
 packages:
 
-  '@stellarr/sdk@0.5.0':
-    resolution: {integrity: sha512-9C0sh8DVj3a6P15kpHvLi4CdcLfU8W0eVHmGQfKDDgoc3aAcZ/2i16uaj3FAJQulmAdHuhq59M6maCCKKHzA9Q==}
+  '@stellarr/sdk@0.6.3':
+    resolution: {integrity: sha512-9KiAFp1yO5bK6+NduQrpu0KhdYkPsgUmJkpM2dVw1iQreOkhj8zJP+w2W00w3k9WaFUrOPx1FsR0ZX2SpfCTDQ==}
     engines: {node: '>=22'}
     hasBin: true
 
 snapshots:
 
-  '@stellarr/sdk@0.5.0': {}
+  '@stellarr/sdk@0.6.3': {}
