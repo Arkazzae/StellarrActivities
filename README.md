@@ -128,7 +128,7 @@ A phosphor-green CRT typing game built with bitmap `IBM VGA` and `IBM BIOS` font
 
 ---
 
-## [Iron Bastion](iron-bastion/): Four-faction 16px tank war (in repository)
+## [Iron Bastion](iron-bastion/): Four-faction 16px tank war
 
 [![Iron Bastion live battlefield](iron-bastion/cover.webp)](iron-bastion/)
 
@@ -156,7 +156,9 @@ A pixel-art god sandbox rendered on [Zorza.js](https://github.com/Arkazzae/zorza
 
 ---
 
-## [Farm it!](farm-it/)
+## [Farm it!](farm-it/): Program drones to run a floating farm
+
+[![Farm it! drone tracing a glowing path over a floating island farm](farm-it/public/cover.webp)](farm-it/)
 
 A 3D programming game about automating a farm with code-driven drones. Write Python-style scripts that move, harvest, till, plant and water across a floating island that grows from 3×3 to 30×30, unlock technologies with your harvest, and compare your code against a reference script in a timed trial.
 
@@ -164,15 +166,17 @@ A 3D programming game about automating a farm with code-driven drones. Write Pyt
 - **Campaign and showcase:** one drone and a starter script on a 3×3 field, or a stocked 10×10 megafarm with debug tools; the campaign saves to your Stellarr account and continues in either launch mode.
 - **An archipelago in a voice channel:** everyone farms their own island on their own campaign, the other players' islands float nearby and can be visited live, and shared orders pay every contributor back with half more once the channel fills them together.
 
+**[See the full Farm it! tour →](farm-it/)**
+
 ---
 
 ## Add an activity to Stellarr
 
 1. Open **Cockpit → Activities** on your Stellarr instance and paste `https://github.com/Arkazzae/StellarrActivities`.
-2. Pick one of the eight published activities (`SyncTube`, `Whiteboard`, `Arcade Chess`, `Doodle Drift`, `Gif Me a Break`, `Pyre`, `Iron Bastion` or `Pixel Deity`), review its version, download size and permissions, and select **Install and enable**.
-3. Start a shared session from a voice channel. For solo play, open **Add a server and more → Solo activities** in the left rail for **Whiteboard**, **Arcade Chess**, **Doodle Drift** or **Pyre**.
+2. Pick a published activity (`SyncTube`, `Whiteboard`, `Arcade Chess`, `Doodle Drift` or `Gif Me a Break`), review its version, download size and permissions, and select **Install and enable**.
+3. Start a shared session from a voice channel. For solo play, open **Add a server and more → Solo activities** in the left rail for **Whiteboard**, **Arcade Chess** or **Doodle Drift**.
 
-**Kings Reigns** (`kings-reigns/`) and **Terminal Breach** (`terminal-breach/activity/`) are currently available directly from this repository for local preview with `@stellarr/sdk`.
+**Pyre**, **Iron Bastion**, **Pixel Deity** and **Farm it!** are listed in `catalog.json` and appear in Cockpit once their first release is tagged. **Kings Reigns** (`kings-reigns/`) and **Terminal Breach** (`terminal-breach/activity/`) are not in the catalog yet and run directly from this repository for local preview with `@stellarr/sdk`.
 
 Each published activity updates and uninstalls independently in your library.
 
