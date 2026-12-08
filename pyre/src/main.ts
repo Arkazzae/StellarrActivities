@@ -807,7 +807,7 @@ element('card-more').onclick = () => { cardOpen = !cardOpen; renderCard(); };
 function toggleFavoriteMaterial() {
   favorites = toggleFavorite(favorites, material);
   try { localStorage.setItem('osyp.favorites', JSON.stringify(favorites)); } catch { /* no storage */ }
-  void saveFavoritesToAccount();
+  saveAccount();
   renderPanel();
 }
 element('card-fav').onclick = toggleFavoriteMaterial;
@@ -819,34 +819,75 @@ for (const t of document.querySelectorAll<HTMLButtonElement>('[data-ptab]')) {
     renderPanel();
   };
 }
-// Inside Stellarr the favourites also go to the account (64 KiB of progress
-// is plenty for a list of ids); a conflict reloads and merges.
+// Inside Stellarr the favourites and the settings also go to the person's
+// account (session.progress), so they follow into every chamber and every
+// device; the browser copy stays as the offline fallback. A conflict reloads
+// and re-sends my values; favourites merge instead of replacing.
 let progressRevision = 0;
-async function saveFavoritesToAccount() {
+let accountTimer: ReturnType<typeof setTimeout> | null = null;
+
+function accountDoc() {
+  return { favorites, unit: temperatureUnit(), decor: decorShow.checked, recent };
+}
+
+/** Coalesces quick changes (material picks, star toggles) into one save. */
+function saveAccount() {
+  if (accountTimer) clearTimeout(accountTimer);
+  accountTimer = setTimeout(() => { accountTimer = null; void saveAccountNow(); }, 800);
+}
+
+async function saveAccountNow() {
   const progress = stellarr?.progress;
   if (!progress) return;
+  const doc = accountDoc();
   try {
-    progressRevision = await progress.save({ favorites }, progressRevision);
+    progressRevision = await progress.save(doc, progressRevision);
   } catch {
     try {
       const fresh = await progress.load();
       progressRevision = fresh.revision;
-      progressRevision = await progress.save({ ...(fresh.data ?? {}), favorites }, progressRevision);
+      progressRevision = await progress.save({ ...(fresh.data ?? {}), ...doc }, progressRevision);
     } catch { /* offline or no account: the browser copy stays */ }
   }
 }
-async function loadFavoritesFromAccount() {
+
+async function loadAccount() {
   const progress = stellarr?.progress;
   if (!progress) return;
   try {
     const saved = await progress.load();
     progressRevision = saved.revision;
-    const list = Array.isArray(saved.data?.favorites) ? (saved.data!.favorites as number[]).filter(m => materials[m]) as Material[] : [];
+    const data = saved.data ?? {};
+    // Favourites: the account's list wins, the browser's adds what it alone knows.
+    const list = Array.isArray(data.favorites) ? (data.favorites as number[]).filter(m => materials[m]) as Material[] : [];
     const merged = [...list, ...favorites.filter(m => !list.includes(m))];
     // Assign first: the save reads the list when it starts, and must send the
     // merge, not the browser-only copy it would overwrite the account with.
     favorites = merged;
-    if (merged.length !== list.length) void saveFavoritesToAccount();
+    let remat = merged.length !== list.length;
+    // Settings: the account's values win when they are valid.
+    const unit = data.unit;
+    if ((unit === 'C' || unit === 'K' || unit === 'F') && unit !== temperatureUnit()) {
+      setTemperatureUnit(unit);
+      try { localStorage.setItem('osyp.unit', unit); } catch { /* no storage */ }
+      settingsPanel.sync();
+      chooseView(view);
+      readProbe();
+    }
+    if (typeof data.decor === 'boolean') {
+      decorShow.checked = data.decor;
+      setDecor(data.decor);
+      try { localStorage.setItem('osyp.decor', data.decor ? 'shown' : 'hidden'); } catch { /* no storage */ }
+    }
+    // Recent materials: a non-empty account list wins; the browser's copy stays otherwise.
+    if (Array.isArray(data.recent)) {
+      const account = (data.recent as Material[]).filter(m => materials[m]);
+      if (account.length) {
+        recent = account;
+        try { localStorage.setItem('osyp.recent', JSON.stringify(recent)); } catch { /* no storage */ }
+      }
+    }
+    if (remat) saveAccount();
     renderPanel();
   } catch { /* the browser copy stays */ }
 }
@@ -857,6 +898,7 @@ function chooseMaterial(next: Material, keepOrder = false) {
   if (!keepOrder) {
     recent = pushRecent(recent, next);
     try { localStorage.setItem('osyp.recent', JSON.stringify(recent)); } catch { /* private mode */ }
+    saveAccount();
   }
   if (!query) family = familyOf(next).index;
   if (tool !== 'draw' && tool !== 'line' && tool !== 'fill' && tool !== 'rect') chooseTool('draw');
@@ -1137,6 +1179,7 @@ const settingsPanel = initSettingsPanel(element('settings'), {
   setUnit: unit => {
     setTemperatureUnit(unit);
     try { localStorage.setItem('osyp.unit', unit); } catch { /* no storage */ }
+    saveAccount();
     // Everything that prints a temperature follows the new unit.
     chooseView(view);
     renderPanel();
@@ -1922,6 +1965,7 @@ function setDecor(v: boolean) {
 decorShow.onchange = () => {
   setDecor(decorShow.checked);
   try { localStorage.setItem('osyp.decor', decorShow.checked ? 'shown' : 'hidden'); } catch { /* no storage */ }
+  saveAccount();
   dirty = true;
 };
 element('decor-clear').onclick = () => {
@@ -3097,6 +3141,6 @@ joinStellarr(INITIAL_ROOM as never).then(joined => {
   });
   joined.device.subscribe(device => { document.documentElement.dataset.device = device; });
   lang.set(joined.locale.get());
-  void loadFavoritesFromAccount();
+  void loadAccount();
   joinRoom(joined);
 });
