@@ -1,0 +1,11 @@
+{
+  "protocol": 1,
+  "id": "folio",
+  "name": "Folio",
+  "description": "Pages you write together in a voice channel, and private ones of your own: headings, lists, to-dos, toggles, code, images and files, saved on the server and kept in step as people type.",
+  "version": "0.1.0",
+  "icon": "assets/icon.png",
+  "cover": "assets/cover.png",
+  "permissions": ["storage.shared"],
+  "launchModes": ["voice", "personal"]
+}
