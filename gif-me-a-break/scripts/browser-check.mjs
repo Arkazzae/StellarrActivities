@@ -91,6 +91,16 @@ async function until(who, check, what) {
   throw new Error(`${who.name}: ${what}`);
 }
 
+/** The simulator tools keep the offline GIF modes under Devices since the 0.6 dev tools. */
+const GIF_MODE_LABELS = { on: "On", declined: "Off for you", unavailable: "Off on instance" };
+
+async function setGifMode(page, mode) {
+  const pill = page.getByRole("button", { name: "Stellarr tools" });
+  if ((await pill.getAttribute("aria-expanded")) !== "true") await pill.click();
+  await page.getByRole("button", { name: /^Devices/ }).click();
+  await page.getByRole("group", { name: "GIFs", exact: true }).getByRole("button", { name: GIF_MODE_LABELS[mode], exact: true }).click();
+}
+
 /**
  * The host ends the match early with the header button and its confirmation, sees the final
  * screen, and takes everyone back to the lobby. Guests don't get the button.
@@ -177,17 +187,17 @@ async function simulatorRun(browser) {
     if (await bob.app.getByRole("button", { name: bob.l.start }).count()) throw new Error("a guest sees the start button");
 
     step("GIFs off for one player: that player is told");
-    await cyd.page.getByLabel("GIFs").selectOption("declined");
+    await setGifMode(cyd.page, "declined");
     await until(cyd, () => cyd.app.getByText(cyd.l.declined).isVisible(), "no note about GIFs being off");
     await shot(cyd, "lobby-gifs-declined");
-    await cyd.page.getByLabel("GIFs").selectOption("on");
+    await setGifMode(cyd.page, "on");
     await until(cyd, async () => !(await cyd.app.locator(".gif-note").count()), "the note stays after GIFs are back");
 
     step("GIFs off on the instance: the host can't start");
-    await ala.page.getByLabel("GIFs").selectOption("unavailable");
+    await setGifMode(ala.page, "unavailable");
     await until(ala, () => ala.app.getByRole("button", { name: ala.l.noGifs }).isDisabled(), "the host can still start without GIFs");
     await shot(ala, "lobby-gifs-unavailable");
-    await ala.page.getByLabel("GIFs").selectOption("on");
+    await setGifMode(ala.page, "on");
     await until(ala, () => ala.app.getByRole("button", { name: ala.l.start }).isEnabled(), "the start button stays off");
 
     step("host picks 5 rounds, 30 s and Zakaz słów, then starts");
