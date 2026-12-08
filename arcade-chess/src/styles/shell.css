@@ -372,6 +372,8 @@
 .elo-results { list-style: none; margin: 0; padding: 0; border-radius: 12px; background: var(--panel); overflow: hidden; }
 .elo-result { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) 96px; align-items: center; gap: 14px; padding: 11px 16px; }
 .elo-result + .elo-result { border-top: 1px solid #1f1e1b; }
+.club-games .elo-result { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) 96px auto; }
+.elo-result__review { flex: none; padding: 8px 14px; font-size: 13px; }
 .elo-result__side { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .elo-result__side:first-child { justify-content: flex-end; text-align: right; }
 .elo-result__side strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); font-weight: 600; }
@@ -522,6 +524,7 @@
   .elo-table__who strong { font-size: 14px; }
   .elo-table__who .portrait { display: none; }
   .elo-result { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 10px; padding: 11px 12px; }
+  .club-games .elo-result { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; }
   .elo-result__at { display: none; }
   .elo-me__value strong { font-size: 44px; }
   .mp-open .side-king { display: none; }

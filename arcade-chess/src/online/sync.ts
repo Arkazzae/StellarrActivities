@@ -18,6 +18,7 @@ import { t } from "@/i18n";
 import type { ClockState } from "@/engine/clock";
 import type { Move, PieceColor } from "@/engine/types";
 import { isVoiceRoom, session } from "@/stellarr/sdk";
+import { clubAvailable, publishGame } from "@/stellarr/club";
 import { COMMANDS, decide, INITIAL_STATE, isUnlimitedTc, timeLeft, type ColorChoice, type Match, type SharedState, type Table } from "./protocol";
 
 interface OnlineState {
@@ -52,6 +53,8 @@ let sentPly = -1;
 const flagSent = new Set<string>();
 /** Games and tables already announced in a toast, so each is announced once. */
 const announced = new Set<string>();
+/** Match ids whose record and board entries this tab has already written. */
+const published = new Set<string>();
 /** Whether the room's state has been seen once (tables open before then are not announced). */
 let seeded = false;
 
@@ -210,6 +213,27 @@ function settleRating(shared: SharedState): void {
   });
 }
 
+/**
+ * The host keeps every finished game on the instance: its record for the shared
+ * history and both players on the Elo board, while the table still holds the
+ * moves. A write that does not land is retried with the next room state.
+ */
+function persistClub(shared: SharedState): void {
+  const { host, me } = useOnlineStore.getState();
+  if (host !== me || !clubAvailable()) return;
+  const storage = session().storage;
+  if (!storage) return;
+  const at = session().now();
+  for (const table of shared.tables) {
+    const match = table.match;
+    if (!match?.result || !match.ratingChange || published.has(match.id)) continue;
+    published.add(match.id);
+    publishGame(storage, match, shared.profiles, at).catch(() => {
+      published.delete(match.id);
+    });
+  }
+}
+
 /** Mirror a new room state into the game shown, pulling players into their game. */
 function reconcile(shared: SharedState): void {
   const me = useOnlineStore.getState().me;
@@ -312,6 +336,7 @@ export function startOnline(): void {
     useOnlineStore.setState({ shared });
     reconcile(shared);
     settleRating(shared);
+    persistClub(shared);
   });
   useGameStore.subscribe((state, previous) => {
     if (state.fen !== previous.fen) sendOwnMove();

@@ -307,8 +307,8 @@ async function simulatorRun(browser) {
     await cyd.page.screenshot({ path: join(reports, "stats.png") });
     step("The ladder ranks the session by Stellarr Elo: Bob won a game, Ala drew one, Cyd lost one");
     await cyd.app.locator(".sidebar__nav").getByRole("button", { name: "Ladder", exact: true }).click();
-    await cyd.app.locator(".elo-table").waitFor();
-    const ranking = async () => (await cyd.app.locator(".elo-table tbody tr").allInnerTexts()).map((row) => row.replace(/\s+/g, " "));
+    await cyd.app.locator("#session-ranking .elo-table").waitFor();
+    const ranking = async () => (await cyd.app.locator("#session-ranking .elo-table tbody tr").allInnerTexts()).map((row) => row.replace(/\s+/g, " "));
     const rankDeadline = Date.now() + 10_000;
     let rows = await ranking();
     // The simulator names everyone "Player …": Bob is first on 1216 after a draw and a win, Cyd ("you") last on 1184.
@@ -317,7 +317,7 @@ async function simulatorRun(browser) {
       await new Promise((r) => setTimeout(r, 200));
       rows = await ranking();
     }
-    if ((await cyd.app.locator(".elo-result").count()) !== 2) throw new Error("The session's results are missing a game.");
+    if ((await cyd.app.locator("#session-results .elo-result").count()) !== 2) throw new Error("The session's results are missing a game.");
     if (!/1184/.test(await cyd.app.locator(".elo-me__value").innerText())) throw new Error("Cyd's own Elo card did not move.");
     if (!/Stellarr Elo 1216/.test(await bob.app.locator(".sidebar__me").innerText())) throw new Error("Bob's sidebar does not show his Elo.");
     await cyd.page.screenshot({ path: join(reports, "ladder-players.png") });
@@ -331,10 +331,20 @@ async function simulatorRun(browser) {
     await bob.page.reload();
     await bob.app.locator(".stats").waitFor({ timeout: 20_000 });
     await bob.app.locator(".sidebar__nav").getByRole("button", { name: "Ladder", exact: true }).click();
-    await bob.app.locator(".elo-table tr.is-me").waitFor();
-    const bobRow = (await bob.app.locator(".elo-table tr.is-me").innerText()).replace(/\s+/g, " ");
+    await bob.app.locator("#session-ranking .elo-table tr.is-me").waitFor();
+    const bobRow = (await bob.app.locator("#session-ranking .elo-table tr.is-me").innerText()).replace(/\s+/g, " ");
     if (!/ you 1216 \+16 2 1–1–0/.test(bobRow)) throw new Error(`Bob's rating did not survive a reload: ${bobRow}`);
     if (!/Stellarr Elo 1216/.test(await bob.app.locator(".sidebar__me").innerText())) throw new Error("Bob's sidebar lost his Elo after a reload.");
+
+    step("The instance keeps the session: a lasting ranking and the shared game history");
+    await cyd.app.getByRole("tab", { name: "Players" }).click();
+    await cyd.app.locator("#instance-ranking .elo-table tbody tr").first().waitFor({ timeout: 15_000 });
+    const instance = (await cyd.app.locator("#instance-ranking .elo-table tbody tr").allInnerTexts()).map((row) => row.replace(/\s+/g, " "));
+    if (instance.length !== 3) throw new Error(`The instance ranking should hold the three players, got ${instance.length}: ${JSON.stringify(instance)}`);
+    // The host wrote the board when the games ended: Bob 1216, Ala 1200 from the draw, Cyd 1184.
+    if (!/ 1216 /.test(instance[0]) || !/ 1200 /.test(instance[1]) || !/ 1184 /.test(instance[2])) throw new Error(`The instance ranking is off: ${JSON.stringify(instance)}`);
+    if ((await cyd.app.locator("#shared-history .elo-result").count()) !== 2) throw new Error("The shared history is missing a game.");
+    await cyd.page.screenshot({ path: join(reports, "instance.png") });
 
     if (await cyd.app.locator(".sidebar__nav").getByRole("button", { name: "Chaos Chess", exact: true }).count()) {
       step("Cyd plays Chaos Chess: after four moves the draft stops the game");
@@ -370,14 +380,14 @@ async function simulatorRun(browser) {
       let overflow = await sideways();
       if (overflow > 1) throw new Error(`The phone layout scrolls sideways by ${overflow}px.`);
       await dee.app.locator(".sidebar__nav").getByRole("button", { name: /^(Ladder|Drabinka)$/ }).click();
-      await dee.app.locator(".elo-table").waitFor();
+      await dee.app.locator("#session-ranking .elo-table").waitFor();
       await dee.page.screenshot({ path: join(reports, "phone-ladder.png"), fullPage: true });
       overflow = await sideways();
       if (overflow > 1) throw new Error(`The phone ladder scrolls sideways by ${overflow}px.`);
       // Dee has played nothing, yet her card reached the room as soon as she arrived.
       await cyd.app.getByRole("tab", { name: "Players" }).click();
       const cardDeadline = Date.now() + 10_000;
-      while ((await cyd.app.locator('.elo-table tbody tr[data-card="room"]').count()) < 4) {
+      while ((await cyd.app.locator('#session-ranking .elo-table tbody tr[data-card="room"]').count()) < 4) {
         if (Date.now() > cardDeadline) throw new Error("A newcomer's card never reached the room.");
         await new Promise((r) => setTimeout(r, 200));
       }

@@ -67,6 +67,8 @@ interface HistoryState {
   add: (record: Omit<GameRecord, "id" | "at"> & { at?: number }) => void;
   /** Show a recorded game on the board, finished, with the review open. */
   openReview: (id: string) => void;
+  /** Show any record on the board the same way — also the games the instance keeps. */
+  openRecord: (record: GameRecord) => void;
 }
 
 /** Whether a game can be replayed for analysis: Chaos effects change the board between moves, so its moves alone do not replay. */
@@ -86,6 +88,9 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
   openReview: (id) => {
     const record = get().games.find((game) => game.id === id);
     if (!record || !canReview(record)) return;
+    get().openRecord(record);
+  },
+  openRecord: (record) => {
     const chess = new Chess(record.startFen);
     const capturedPieces: Record<PieceColor, PieceType[]> = { w: [], b: [] };
     let lastMove: { from: Square; to: Square } | null = null;

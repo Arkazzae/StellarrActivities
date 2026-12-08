@@ -1,10 +1,12 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BotPortrait, PersonAvatar } from "@/components/BotPortrait";
 import { getCharacter, OPPONENTS, type OpponentId } from "@/ai/bots";
 import { hasBeaten, useStatsStore, type Rating } from "@/state/stats";
+import { useHistoryStore } from "@/state/history";
 import { useUiStore } from "@/state/ui";
 import { openRoom, useOnlineStore } from "@/online/sync";
 import { START_ELO, type Profile, type ResultEntry } from "@/online/protocol";
+import { clubAvailable, listElo, listGames, toRecord, type ClubEntry, type ClubGame } from "@/stellarr/club";
 import { formatLocale, useTranslation } from "@/i18n";
 import { session } from "@/stellarr/sdk";
 
@@ -110,6 +112,32 @@ function ResultRow({ entry, me, now }: { entry: ResultEntry; me: string; now: nu
   );
 }
 
+/** A game the instance keeps, with what it did to both ratings and the way back onto the board. */
+function ClubResult({ game, me, now }: { game: ClubGame; me: string; now: number }) {
+  const { t } = useTranslation();
+  const score = game.result.winner === null ? "½–½" : game.result.winner === "w" ? "1–0" : "0–1";
+  const side = (color: "w" | "b") => {
+    const person = color === "w" ? game.white : game.black;
+    return (
+      <span className={`elo-result__side${game.result.winner === color ? " is-winner" : ""}${person.id === me ? " is-me" : ""}`}>
+        <strong>{person.name}</strong>
+        <Change n={game.change[color]} />
+      </span>
+    );
+  };
+  return (
+    <li className="elo-result">
+      {side("w")}
+      <span className="elo-result__score"><b>{score}</b><small>{t(`reason.${game.result.reason}`)}</small></span>
+      {side("b")}
+      <time className="elo-result__at">{ago(game.at, now)}</time>
+      <button type="button" className="btn elo-result__review" onClick={() => useHistoryStore.getState().openRecord(toRecord(game, me))}>
+        {t("panel.review")}
+      </button>
+    </li>
+  );
+}
+
 /** The player's own rating card: their Stellarr Elo, its best, the record and the last games. */
 function MyRating({ rating, name, avatar }: { rating: Rating; name: string; avatar: string | null }) {
   const { t } = useTranslation();
@@ -189,12 +217,37 @@ function PlayersTab() {
 
   const myRank = rows.findIndex((row) => row.id === me) + 1;
 
+  // What the instance keeps: the Elo board and the shared game history, re-read when a game finishes.
+  const clubReady = clubAvailable();
+  // The results list is capped, so its newest id — not its length — tells when a game finished.
+  const newestResult = shared.results[0]?.id ?? "";
+  const [clubElo, setClubElo] = useState<ClubEntry[] | null>(null);
+  const [clubGames, setClubGames] = useState<ClubGame[] | null>(null);
+  useEffect(() => {
+    if (!clubReady) return;
+    let cancelled = false;
+    const storage = session().storage!;
+    void Promise.all([listElo(storage), listGames(storage)])
+      .then(([elo, games]) => { if (!cancelled) { setClubElo(elo); setClubGames(games); } })
+      .catch(() => { if (!cancelled) { setClubElo([]); setClubGames([]); } });
+    return () => { cancelled = true; };
+  }, [clubReady, newestResult]);
+
+  const clubRows = useMemo<Row[]>(() => (clubElo ?? []).map((entry) => ({
+    id: entry.id,
+    card: { name: entry.name, avatar: entry.avatar, elo: entry.elo, peak: entry.peak, games: entry.games, w: entry.w, d: entry.d, l: entry.l, at: entry.at },
+    here: true,
+    last: null,
+    playing: false,
+    known: true,
+  })), [clubElo]);
+
   return (
     <div className="elo-page">
       <div className="elo-page__main">
         {available ? (
           <>
-            <section aria-labelledby="elo-ranking">
+            <section id="session-ranking" aria-labelledby="elo-ranking">
               <div className="elo-page__title">
                 <h2 id="elo-ranking">{t("ladder.ranking", { count: rows.length })}</h2>
                 {myRank > 0 && rows.length > 1 && <span>{t("ladder.yourPlace", { place: myRank, total: rows.length })}</span>}
@@ -202,7 +255,7 @@ function PlayersTab() {
               <div className="elo-table__wrap"><Ranking rows={rows} me={me} /></div>
               {rows.length < 2 && <p className="mp-empty">{t("ladder.aloneHere")}</p>}
             </section>
-            <section aria-labelledby="elo-results">
+            <section id="session-results" aria-labelledby="elo-results">
               <div className="elo-page__title">
                 <h2 id="elo-results">{t("ladder.results")}</h2>
               </div>
@@ -215,6 +268,27 @@ function PlayersTab() {
                   </div>
                 )}
             </section>
+            {clubReady && clubElo !== null && clubGames !== null && (
+              <>
+                <section id="instance-ranking" aria-labelledby="elo-instance">
+                  <div className="elo-page__title">
+                    <h2 id="elo-instance">{t("ladder.instanceRanking")}</h2>
+                    <span>{t("ladder.instanceNote")}</span>
+                  </div>
+                  {clubElo.length
+                    ? <div className="elo-table__wrap"><Ranking rows={clubRows} me={me} /></div>
+                    : <p className="mp-empty">{t("ladder.noInstance")}</p>}
+                </section>
+                <section id="shared-history" className="club-games" aria-labelledby="elo-history">
+                  <div className="elo-page__title">
+                    <h2 id="elo-history">{t("ladder.history")}</h2>
+                  </div>
+                  {clubGames.length
+                    ? <ul className="elo-results">{clubGames.map((game) => <ClubResult key={game.key} game={game} me={me} now={now} />)}</ul>
+                    : <p className="mp-empty">{t("ladder.noHistory")}</p>}
+                </section>
+              </>
+            )}
           </>
         ) : (
           <section className="elo-empty elo-empty--alone">
