@@ -24,7 +24,8 @@ import { browse, describe, families, familyOf, materialsCount, mosaic, paletteSi
 import { framed, joinStellarr, type StellarrSession } from './stellarr.ts';
 import { describeLoadError, initScenePicker, sceneName as sceneTitle } from './scene-picker.ts';
 import { AUTOSAVE_ID, isQuotaError, newId, openSaveStore, peopleText, sinceSaved, type SaveKind, type SaveRecord, type SaveStore } from './saves.ts';
-import { initLibrary } from './library.ts';
+import { initLibrary, type InstanceLibrary } from './library.ts';
+import { instanceAvailable, instanceBytes, instanceName, listInstance, removeInstance, saveToInstance } from './instance.ts';
 import { toast } from './toast.ts';
 import { setWakeLock } from './wake-lock.ts';
 import { s, applyDom } from './i18n.ts';
@@ -1349,6 +1350,29 @@ const library = initLibrary(element<HTMLDialogElement>('library'), {
     regionSize(region);
     if (tool !== 'select' && !toolInfo(tool).brush) chooseTool('draw');
     startPaste(region);
+  },
+  instance: (): InstanceLibrary | null => {
+    const r = stellarr;
+    if (!r || !instanceAvailable(r)) return null;
+    return {
+      async save() {
+        session.flush();
+        // In worker mode the live chamber is the host's; encodeWorld runs there.
+        const data = link ? await link.encode() : await deflate(packWorld(world));
+        const name = instanceName(chamberTitle(), r.context.me.name);
+        await saveToInstance(r, data, name);
+        inLibrary = true;
+        return name;
+      },
+      list: () => listInstance(r),
+      async open(save) {
+        const bytes = await instanceBytes(r, save.id);
+        await openSnapshot(bytes, { file: save.name, bytes: new Uint8Array() });
+        inLibrary = true;
+      },
+      async remove(save) { await removeInstance(r, save.id); },
+      canRemove: save => save.author === r.context.me.id || hostId === r.context.me.id,
+    };
   },
 });
 let autosaving = false;

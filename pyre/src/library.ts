@@ -1,11 +1,29 @@
 // "Biblioteka": named chambers saved in this browser, with rename, export,
 // delete (undoable from the notice) and open. The chamber logic (packing,
-// thumbnails, loading) stays in main.ts behind the hooks.
+// thumbnails, loading) stays in main.ts behind the hooks. The "Instancja" tab
+// lists the chambers the whole instance keeps on shared storage, when the
+// session grants it; those rows open and delete through the same hooks.
 import { arrange, isQuotaError, metaLine, sizeText, type SaveMeta, type SaveRecord, type SaveStore, type SortOrder } from './saves.ts';
 import { describeLoadError } from './scene-picker.ts';
 import { icon } from './icons.ts';
+import { lang } from './lang.ts';
+import { type InstanceSave } from './instance.ts';
 import { toast } from './toast.ts';
 import { s } from './i18n.ts';
+
+/** The instance library, when this session may use it. */
+export interface InstanceLibrary {
+  /** Save the current chamber there; resolves with its label. */
+  save(): Promise<string>;
+  /** Everything the instance keeps, newest first. */
+  list(): Promise<InstanceSave[]>;
+  /** Replace the chamber with one of them (undoable). */
+  open(save: InstanceSave): Promise<void>;
+  /** Delete one; its author may, and so may the host. */
+  remove(save: InstanceSave): Promise<void>;
+  /** Whether this person may delete that save. */
+  canRemove(save: InstanceSave): boolean;
+}
 
 export interface LibraryHooks {
   store(): SaveStore | null;
@@ -20,8 +38,10 @@ export interface LibraryHooks {
   phone(): boolean;
   /** Put a stamp on the cursor. */
   useStamp(record: SaveRecord): Promise<void>;
+  /** The instance library, or null when this session cannot use it. */
+  instance(): InstanceLibrary | null;
 }
-export type LibraryTab = 'saves' | 'stamps';
+export type LibraryTab = 'saves' | 'stamps' | 'instance';
 
 export function initLibrary(dialog: HTMLDialogElement, hooks: LibraryHooks) {
   const $ = <T extends HTMLElement>(selector: string) => dialog.querySelector<T>(selector)!;
@@ -35,6 +55,9 @@ export function initLibrary(dialog: HTMLDialogElement, hooks: LibraryHooks) {
   const storeNote = $<HTMLSpanElement>('.lib-store');
   const search = $<HTMLInputElement>('.lib-search input');
   const sort = $<HTMLSelectElement>('.lib-sort');
+  const instanceTab = $<HTMLButtonElement>('[data-lib-tab="instance"]');
+  const instanceBox = $<HTMLDivElement>('.lib-instance');
+  const instanceList = $<HTMLDivElement>('.lib-instance-list');
   const files = document.createElement('input');
   files.type = 'file';
   files.accept = '.osyp';
@@ -42,6 +65,7 @@ export function initLibrary(dialog: HTMLDialogElement, hooks: LibraryHooks) {
   dialog.append(files);
   const urls: string[] = [];
   let records: SaveMeta[] = [];
+  let instanceSaves: InstanceSave[] = [];
   let renaming = '';
 
   function showAlert(text: string) {
@@ -54,6 +78,16 @@ export function initLibrary(dialog: HTMLDialogElement, hooks: LibraryHooks) {
     if (!store) return;
     records = await store.list('save');
     stamps = await store.list('stamp');
+    const instance = hooks.instance();
+    instanceTab.hidden = !instance;
+    if (instance) {
+      try {
+        instanceSaves = await instance.list();
+      } catch (error) {
+        instanceSaves = [];
+        showAlert(s.library.instanceListFailed((error as Error).message));
+      }
+    } else instanceSaves = [];
     const bytes = [...records, ...stamps].reduce((sum, r) => sum + r.bytes, 0);
     storeNote.classList.toggle('warn', !store.durable);
     storeNote.textContent = store.durable
@@ -67,15 +101,21 @@ export function initLibrary(dialog: HTMLDialogElement, hooks: LibraryHooks) {
     for (const t of tabs) {
       const on = t.dataset.libTab === tab;
       t.setAttribute('aria-selected', String(on));
-      t.querySelector('.mono')!.textContent = String(t.dataset.libTab === 'saves' ? records.length : stamps.length);
+      t.querySelector('.mono')!.textContent = String(t.dataset.libTab === 'saves' ? records.length : t.dataset.libTab === 'stamps' ? stamps.length : instanceSaves.length);
     }
     dialog.classList.toggle('stamps-tab', tab === 'stamps');
+    dialog.classList.toggle('instance-tab', tab === 'instance');
     if (tab === 'stamps') {
       renderStamps();
-      list.hidden = empty.hidden = true;
+      list.hidden = empty.hidden = instanceBox.hidden = true;
       return;
     }
-    stampsBox.hidden = true;
+    if (tab === 'instance') {
+      renderInstance();
+      list.hidden = empty.hidden = stampsBox.hidden = true;
+      return;
+    }
+    stampsBox.hidden = instanceBox.hidden = true;
     const shown = arrange(records, search.value, sort.value as SortOrder);
     empty.hidden = records.length > 0;
     list.hidden = records.length === 0;
@@ -219,6 +259,98 @@ export function initLibrary(dialog: HTMLDialogElement, hooks: LibraryHooks) {
     stampsBox.querySelector<HTMLElement>('.lib-stamps-empty')!.hidden = stamps.length > 0;
   }
 
+  function instanceDate(at: number) {
+    return new Intl.DateTimeFormat(lang.get() === 'pl' ? 'pl-PL' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(at));
+  }
+
+  function renderInstance() {
+    instanceBox.hidden = false;
+    if (!instanceSaves.length) {
+      const none = document.createElement('p');
+      none.className = 'lib-none';
+      none.textContent = s.library.instanceEmpty;
+      instanceList.replaceChildren(none);
+      return;
+    }
+    instanceList.replaceChildren(...instanceSaves.map(instanceRow));
+  }
+
+  function instanceRow(save: InstanceSave) {
+    const item = document.createElement('div');
+    item.className = 'lib-row';
+    item.setAttribute('role', 'listitem');
+    item.dataset.id = save.id;
+    const text = document.createElement('div');
+    text.className = 'lib-text';
+    const name = document.createElement('b');
+    name.textContent = save.name;
+    const line = document.createElement('small');
+    line.textContent = `${instanceDate(save.at)} · ${sizeText(save.bytes)}`;
+    text.append(name, line);
+    const actions = document.createElement('div');
+    actions.className = 'lib-actions';
+    if (hooks.instance()?.canRemove(save)) {
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'icon-button lib-remove';
+      remove.setAttribute('aria-label', s.library.remove);
+      remove.title = s.library.remove;
+      remove.innerHTML = icon('clear', 16);
+      remove.onclick = () => void removeInstanceSave(save);
+      actions.append(remove);
+    }
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'lib-open';
+    open.textContent = s.library.open;
+    open.onclick = () => void openInstanceSave(save);
+    item.append(text, actions, open);
+    item.ondblclick = e => { if (!(e.target as HTMLElement).closest('button')) void openInstanceSave(save); };
+    // On the phone a tap on the row opens it (the Otwórz button is folded away).
+    item.onclick = e => {
+      if (hooks.phone() && !(e.target as HTMLElement).closest('button')) void openInstanceSave(save);
+    };
+    return item;
+  }
+
+  async function openInstanceSave(save: InstanceSave) {
+    const instance = hooks.instance();
+    if (!instance) return;
+    try {
+      await instance.open(save);
+      dialog.close();
+    } catch (error) {
+      showAlert(s.library.instanceOpenFailed(save.name, describeLoadError(error)));
+    }
+  }
+
+  async function removeInstanceSave(save: InstanceSave) {
+    const instance = hooks.instance();
+    if (!instance) return;
+    const ok = await hooks.confirm(s.library.instanceConfirmRemove(save.name), s.library.instanceGoneNote, s.library.remove);
+    if (!ok) return;
+    try {
+      await instance.remove(save);
+      await refresh();
+      toast(s.library.instanceRemoved(save.name), { timeout: 5000 });
+    } catch (error) {
+      showAlert(s.library.instanceRemoveFailed((error as Error).message));
+    }
+  }
+
+  async function saveInstanceNow() {
+    alert.hidden = true;
+    const instance = hooks.instance();
+    if (!instance) return;
+    try {
+      const name = await instance.save();
+      await refresh();
+      toast(s.library.instanceSaved(name), { icon: 'disk', timeout: 5000 });
+    } catch (error) {
+      showAlert(s.library.instanceSaveFailed((error as Error).message));
+    }
+  }
+
   function startRename(id: string) {
     renaming = id;
     render();
@@ -277,6 +409,7 @@ export function initLibrary(dialog: HTMLDialogElement, hooks: LibraryHooks) {
   }
 
   for (const b of dialog.querySelectorAll<HTMLButtonElement>('[data-lib=save]')) b.onclick = () => void saveNow();
+  for (const b of dialog.querySelectorAll<HTMLButtonElement>('[data-lib=save-instance]')) b.onclick = () => void saveInstanceNow();
   for (const b of dialog.querySelectorAll<HTMLButtonElement>('[data-lib=import]')) b.onclick = () => files.click();
   for (const b of dialog.querySelectorAll<HTMLButtonElement>('[data-lib=close]')) b.onclick = () => dialog.close();
   files.onchange = async () => {

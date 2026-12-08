@@ -421,6 +421,10 @@ dialog .danger:hover{background:#2a1c1a}
 .lib-tabs span{font-size:11px;color:var(--faint)}
 .library.stamps-tab .lib-sort,.library.stamps-tab [data-lib=save],.library.stamps-tab .lib-foot{display:none}
 .lib-stamps{flex:1;min-height:0;overflow-y:auto;padding:14px 22px}
+.lib-instance{flex:1;min-height:0;overflow-y:auto;padding:14px 22px;display:flex;flex-direction:column;gap:10px}
+.lib-instance-head{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.lib-instance-note{margin:0;flex:1;min-width:220px;font-size:12.5px;color:var(--muted)}
+.library.instance-tab .lib-search,.library.instance-tab .lib-sort,.library.instance-tab [data-lib=save],.library.instance-tab .lib-foot{display:none}
 .lib-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
 .lib-stamp{position:relative}
 .lib-stamp-use{width:100%;height:auto;flex-direction:column;align-items:stretch;gap:6px;padding:8px;border-radius:10px;border:1px solid #26272a;background:var(--bar);text-align:left;white-space:normal}

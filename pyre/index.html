@@ -246,7 +246,7 @@
   <div class="lib-head">
     <h2 id="library-title" data-tr-en="Library">Biblioteka</h2>
     <div class="segmented lib-tabs" role="tablist" aria-label="Rodzaj zapisów" data-tr-aria-en="Save type">
-      <button type="button" role="tab" data-lib-tab="saves"><span data-tr-en="Chambers">Komory</span> <span class="mono">0</span></button><button type="button" role="tab" data-lib-tab="stamps"><span data-tr-en="Stamps">Stemple</span> <span class="mono">0</span></button>
+      <button type="button" role="tab" data-lib-tab="saves"><span data-tr-en="Chambers">Komory</span> <span class="mono">0</span></button><button type="button" role="tab" data-lib-tab="stamps"><span data-tr-en="Stamps">Stemple</span> <span class="mono">0</span></button><button type="button" role="tab" data-lib-tab="instance" hidden><span data-tr-en="Instance">Instancja</span> <span class="mono">0</span></button>
     </div>
     <span class="lib-store"></span>
     <button type="button" class="icon-button lib-phone" data-lib="import" aria-label="Importuj plik .osyp" data-tr-aria-en="Import a .osyp file"><i data-icon="open"></i></button>
@@ -264,6 +264,13 @@
     <div class="lib-grid"></div>
     <p class="lib-stamps-empty" hidden data-tr-en="No stamps yet.">Nie masz jeszcze stempli.</p>
     <p class="lib-stamps-hint" data-tr-en="A click pastes the stamp at the cursor (like Ctrl+V). New stamp: select an area (S) and press Ctrl+Shift+C.">Klik wkleja stempel na kursorze (jak Ctrl+V). Nowy stempel: zaznacz fragment (S) i naciśnij Ctrl+Shift+C.</p>
+  </div>
+  <div class="lib-instance" hidden>
+    <div class="lib-instance-head">
+      <p class="lib-instance-note" data-tr-en="Chambers saved here open for everyone on this instance. Your own saves you can delete.">Komory zapisane tutaj otworzy każdy na tej instancji. Własne możesz usuwać.</p>
+      <button type="button" class="primary" data-lib="save-instance"><span data-tr-en="Save the chamber to the instance">Zapisz komorę na instancji</span></button>
+    </div>
+    <div class="lib-instance-list" role="list"></div>
   </div>
   <div class="lib-empty" hidden>
     <i data-icon="folder" data-size="26"></i>
