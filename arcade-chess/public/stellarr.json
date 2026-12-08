@@ -7,5 +7,6 @@
   "icon": "icon.png",
   "cover": "cover.webp",
   "launchModes": ["voice", "personal"],
-  "authority": "host"
+  "authority": "host",
+  "permissions": ["display.wakeLock"]
 }

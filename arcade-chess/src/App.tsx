@@ -12,6 +12,8 @@ import { useGameLifecycle } from "@/hooks/useGameLifecycle";
 import { useChaosBotDraft } from "@/hooks/useChaosBotDraft";
 import { useBoardTheme } from "@/board-style";
 import { CHAOS_ENABLED } from "@/features";
+import { setWakeLock } from "@/lib/wake-lock";
+import { session } from "@/stellarr/sdk";
 import { preloadSounds, resumeAudio, setSoundsEnabled, setVolume } from "@/sounds";
 import { Sidebar } from "@/components/shell/Sidebar";
 import { Toast } from "@/components/shell/Toast";
@@ -36,6 +38,8 @@ export function App() {
   const roomGame = useGameStore((s) => s.online !== null);
   const sound = useSettingsStore((s) => s.sound);
   const volume = useSettingsStore((s) => s.volume);
+  const playing = useGameStore((s) => s.phase === "playing");
+  const mayWake = session().capabilities.includes("display.wakeLock");
   // Re-render the whole shell when the language changes.
   const { t, locale } = useTranslation();
   useEffect(() => {
@@ -51,6 +55,11 @@ export function App() {
   useEffect(() => setSoundsEnabled(sound), [sound]);
   useEffect(() => setVolume(volume), [volume]);
   useEffect(() => void preloadSounds(), []);
+  // A game runs for minutes on phones: keep the screen awake while one is on the board.
+  useEffect(() => {
+    setWakeLock(playing && mayWake);
+    return () => setWakeLock(false);
+  }, [playing, mayWake]);
 
   const mainRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
