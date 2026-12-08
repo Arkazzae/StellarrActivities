@@ -28,8 +28,8 @@ importers:
         specifier: 1.65.1
         version: 1.65.1
       '@stellarr/sdk':
-        specifier: 0.5.0
-        version: 0.5.0
+        specifier: 0.6.3
+        version: 0.6.3
       '@types/node':
         specifier: 26.6.11
         version: 26.6.11
@@ -163,8 +163,8 @@ packages:
   '@rolldown/pluginutils@1.1.1':
     resolution: {integrity: sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA==}
 
-  '@stellarr/sdk@0.5.0':
-    resolution: {integrity: sha512-9C0sh8DVj3a6P15kpHvLi4CdcLfU8W0eVHmGQfKDDgoc3aAcZ/2i16uaj3FAJQulmAdHuhq59M6maCCKKHzA9Q==}
+  '@stellarr/sdk@0.6.3':
+    resolution: {integrity: sha512-9KiAFp1yO5bK6+NduQrpu0KhdYkPsgUmJkpM2dVw1iQreOkhj8zJP+w2W00w3k9WaFUrOPx1FsR0ZX2SpfCTDQ==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -595,7 +595,7 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.1': {}
 
-  '@stellarr/sdk@0.5.0': {}
+  '@stellarr/sdk@0.6.3': {}
 
   '@tabler/icons-react@3.53.0(react@19.3.1)':
     dependencies:
