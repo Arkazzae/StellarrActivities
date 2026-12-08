@@ -101,7 +101,8 @@ export class App {
 
   defaultScope() {
     if (this.view.kind === "page") return this.view.scope;
-    return this.scopes.channel ? "channel" : "mine";
+    // Elsewhere a new page goes where the home page's switch points.
+    return this.scopes[this.homeScope] ? this.homeScope : Object.keys(this.scopes)[0];
   }
 
   toast(text, { action, run } = {}) {
