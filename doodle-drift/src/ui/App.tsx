@@ -3,6 +3,7 @@ import type { Game } from "../net/game.ts";
 import { pageKey } from "../net/protocol.ts";
 import { LangContext, langFromLocale, useT } from "../lib/i18n.ts";
 import { setLevels, unlockAudio, play } from "../lib/sfx.ts";
+import { setWakeLock } from "../lib/wake-lock.ts";
 import { Icon } from "./common.tsx";
 import { GameContext, PrefsContext, useGame, usePrefs } from "./context.ts";
 import type { Prefs } from "./context.ts";
@@ -68,6 +69,13 @@ function Screens() {
   const [custom, setCustom] = useState(false);
   useTick(500);
   const { phase, match, round } = game.state;
+
+  // Drawing matches run for minutes on phones: keep the screen awake while one is live.
+  const wake = game.session.capabilities.includes("display.wakeLock") && (phase === "play" || phase === "reveal");
+  useEffect(() => {
+    setWakeLock(wake);
+    return () => setWakeLock(false);
+  }, [wake]);
 
   if (game.connection === "closed") return <div className="center-msg">{t("app.closed")}</div>;
 
