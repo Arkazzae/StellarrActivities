@@ -343,6 +343,12 @@ export class WorldRenderer implements PassHost {
     return this.lineCursor++;
   }
 
+  lineSlots(count: number): number {
+    const first = this.lineCursor;
+    this.lineCursor += count;
+    return first;
+  }
+
   // ---------------------------------------------------------- internals ---
 
   private syncDirty(world: WorldState): void {

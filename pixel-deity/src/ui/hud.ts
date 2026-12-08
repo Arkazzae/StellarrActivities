@@ -1,12 +1,14 @@
 /**
- * The top status bar: a wooden plaque with the world's living statistics, the
- * speed cluster, the weather chip and the interface buttons. Values refresh
- * from the throttled HUD snapshot; labels follow the language.
+ * The top of the play screen: the year, people and kingdoms with the time
+ * speeds on the left, the latest chronicle line beside them, the row of icon
+ * buttons on the right (diplomacy, technology, weather, view toggles, sound,
+ * menu) and the map zoom control above the bottom-right corner. Values
+ * refresh from the throttled HUD snapshot; labels follow the language.
  */
 
 import type { HudSnapshot } from "../game/types.ts";
-import { el, iconNode, iconSvg } from "./dom.ts";
-import { onLangChange, t } from "./i18n.ts";
+import { el, iconNode } from "./dom.ts";
+import { formatNumber, onLangChange, t } from "./i18n.ts";
 
 export interface HudState {
   speed: number;
@@ -14,6 +16,8 @@ export interface HudState {
   showClouds: boolean;
   showEmotes: boolean;
   muted: boolean;
+  /** Zoom relative to the whole-world view, e.g. "1.0×". */
+  zoomLabel: string;
 }
 
 export interface HudHandlers {
@@ -25,15 +29,19 @@ export interface HudHandlers {
   onCycleWeather(): void;
   onOpenDiplomacy(): void;
   onOpenTech(): void;
-  onOpenWorldGen(): void;
   onOpenPause(): void;
+  onZoom(direction: 1 | -1): void;
 }
 
 const SPEEDS = [0, 1, 2, 5];
 
-interface StatRef {
+type StatKey = "hud.year" | "hud.population" | "hud.kingdoms";
+const STATS: StatKey[] = ["hud.year", "hud.population", "hud.kingdoms"];
+
+/** A corner button: its icon, its label key and, for toggles, its state. */
+interface CornerButton {
+  node: HTMLButtonElement;
   key: string;
-  value: HTMLElement;
 }
 
 export class TopHud {
@@ -45,147 +53,80 @@ export class TopHud {
     showClouds: true,
     showEmotes: true,
     muted: false,
+    zoomLabel: "1.0×",
   };
-  private stats: StatRef[] = [];
-  private labelNodes: Array<{ node: HTMLElement; key: string }> = [];
-  private speedButtons: HTMLElement[] = [];
-  private toggleButtons: Record<string, HTMLElement> = {};
-  private weatherIcon: HTMLElement;
-  private weatherLabel: HTMLElement;
-  private weatherSub: HTMLElement;
-  private weatherButton: HTMLElement;
-  private eventRow: HTMLElement;
-  private eventYear: HTMLElement;
-  private eventText: HTMLElement;
-
+  private readonly statLabels = new Map<StatKey, HTMLElement>();
+  private readonly statValues = new Map<StatKey, HTMLElement>();
+  private readonly speedGroup: HTMLElement;
+  private readonly speedButtons: HTMLButtonElement[] = [];
+  private readonly corner = new Map<string, CornerButton>();
+  private readonly ticker: HTMLElement;
+  private readonly tickerYear: HTMLElement;
+  private readonly tickerText: HTMLElement;
+  private readonly zoom: HTMLElement;
+  private readonly zoomValue: HTMLElement;
+  private readonly zoomOut: HTMLButtonElement;
+  private readonly zoomIn: HTMLButtonElement;
   private readonly handlers: HudHandlers;
 
   constructor(handlers: HudHandlers) {
     this.handlers = handlers;
-    const plaque = el("div", { class: "pd-wood-panel pd-hud-plaque" });
-    const stat = (key: string): HTMLElement => {
-      const column = el("div", { class: "pd-stat" });
-      const label = el("span", { class: "pd-stat-label" }, t(key));
-      this.labelNodes.push({ node: label, key });
-      const value = el("span", { class: "pd-stat-value" }, "–");
-      column.append(label, value);
-      this.stats.push({ key, value });
-      return column;
-    };
-    plaque.append(
-      stat("hud.year"),
-      stat("hud.month"),
-      stat("hud.population"),
-      stat("hud.kingdoms"),
-      stat("hud.creatures"),
-      stat("hud.buildings"),
-      stat("hud.deaths"),
-      stat("hud.explosions"),
-    );
 
-    const speedBox = el("div", { class: "pd-wood-panel pd-hud-speed", role: "group" });
+    const stats = el("div", { class: "pd-panel pd-px pd-hud-stats" });
+    for (const key of STATS) {
+      const label = el("span", { class: "pd-stat-label" }, t(key));
+      const value = el("span", { class: "pd-stat-value pd-num" }, "–");
+      this.statLabels.set(key, label);
+      this.statValues.set(key, value);
+      stats.append(el("div", { class: "pd-stat" }, label, value));
+    }
+    this.speedGroup = el("div", { class: "pd-hud-speed", role: "group", "aria-label": t("hud.speedGroup") });
     for (const speed of SPEEDS) {
       const button = el(
         "button",
-        {
-          type: "button",
-          class: "pd-wood-btn pd-speed-button",
-          title: speed === 0 ? t("speed.pause") : t("speed.value", { value: speed }),
-          "aria-label": speed === 0 ? t("speed.pause") : t("speed.value", { value: speed }),
-          onclick: () => this.handlers.onSpeed(speed),
-        },
-        speed === 0 ? "❚❚" : `${speed}×`,
+        { type: "button", class: "pd-well-btn pd-speed-button", onclick: () => this.handlers.onSpeed(speed) },
+        speed === 0 ? iconNode("ui_pause", 32) : `${speed}×`,
       );
       this.speedButtons.push(button);
-      speedBox.append(button);
+      this.speedGroup.append(button);
     }
+    stats.append(el("span", { class: "pd-divider", "aria-hidden": "true" }), this.speedGroup);
 
-    this.eventRow = el("div", { class: "pd-hud-event", hidden: true });
-    this.eventYear = el("span", { class: "pd-hud-event-year" });
-    this.eventText = el("span", { class: "pd-hud-event-text" });
-    this.eventRow.append(this.eventYear, this.eventText);
+    this.tickerYear = el("span", { class: "pd-hud-ticker-year" });
+    this.tickerText = el("span", { class: "pd-hud-ticker-text" });
+    this.ticker = el("div", { class: "pd-panel pd-px pd-hud-ticker", hidden: true }, this.tickerYear, this.tickerText);
 
-    const left = el(
-      "div",
-      { class: "pd-hud-left" },
-      el("div", { class: "pd-hud-row" }, plaque, speedBox),
-      this.eventRow,
-    );
-
-    this.weatherButton = el("button", {
-      type: "button",
-      class: "pd-wood-btn pd-weather-chip",
-      title: t("hud.weather"),
-      onclick: () => this.handlers.onCycleWeather(),
-    });
-    this.weatherIcon = el("span", { class: "pd-icon" });
-    const weatherText = el("span", { class: "pd-weather-text" });
-    this.weatherLabel = el("span", { class: "pd-weather-label" }, t("weather.clear"));
-    this.weatherSub = el("span", { class: "pd-weather-sub" });
-    weatherText.append(this.weatherLabel, this.weatherSub);
-    this.weatherButton.append(this.weatherIcon, weatherText);
-
-    const toggle = (key: string, icon: string, handler: () => void): HTMLElement => {
-      const button = el("button", {
-        type: "button",
-        class: "pd-wood-btn pd-icon-button",
-        title: t(key),
-        "aria-label": t(key),
-        "aria-pressed": "true",
-        onclick: handler,
-      });
-      button.append(iconNode(icon, 18));
-      this.toggleButtons[key] = button;
-      this.labelNodes.push({ node: button, key });
-      return button;
+    const cornerRow = el("div", { class: "pd-hud-corner" });
+    const add = (id: string, icon: string, key: string, onclick: () => void): void => {
+      const node = el("button", { type: "button", class: "pd-btn pd-px pd-icon-button", onclick }, iconNode(icon, 32));
+      this.corner.set(id, { node, key });
+      cornerRow.append(node);
     };
-    const toggles = el(
+    add("diplomacy", "ui_crown", "hud.diplomacy", () => this.handlers.onOpenDiplomacy());
+    add("tech", "ui_flask", "hud.techKey", () => this.handlers.onOpenTech());
+    add("weather", "ui_sun", "hud.weather", () => this.handlers.onCycleWeather());
+    add("borders", "ui_border", "toggle.bordersKey", () => this.handlers.onToggleBorders());
+    add("clouds", "ui_clouds", "toggle.clouds", () => this.handlers.onToggleClouds());
+    add("emotes", "ui_emotes", "toggle.emotes", () => this.handlers.onToggleEmotes());
+    add("sound", "ui_sound", "toggle.mute", () => this.handlers.onToggleMute());
+    add("menu", "ui_menu", "hud.menuKey", () => this.handlers.onOpenPause());
+
+    this.zoomOut = el("button", { type: "button", class: "pd-well-btn pd-zoom-button", onclick: () => this.handlers.onZoom(-1) }, "−");
+    this.zoomIn = el("button", { type: "button", class: "pd-well-btn pd-zoom-button", onclick: () => this.handlers.onZoom(1) }, "+");
+    this.zoomValue = el("span", { class: "pd-zoom-value pd-num" });
+    this.zoom = el("div", { class: "pd-panel pd-px pd-zoom", role: "group" }, this.zoomOut, this.zoomValue, this.zoomIn);
+
+    this.root = el(
       "div",
-      { class: "pd-hud-toggles" },
-      toggle("toggle.borders", "ui_border", () => this.handlers.onToggleBorders()),
-      toggle("toggle.clouds", "rain_cloud", () => this.handlers.onToggleClouds()),
-      toggle("toggle.emotes", "inspect", () => this.handlers.onToggleEmotes()),
-      toggle("toggle.mute", "ui_sound", () => this.handlers.onToggleMute()),
+      { class: "pd-hud-layer" },
+      el("div", { class: "pd-hud" }, stats, this.ticker, cornerRow),
+      this.zoom,
     );
-
-    const textButton = (key: string, handler: () => void): HTMLElement => {
-      const button = el("button", {
-        type: "button",
-        class: "pd-wood-btn pd-text-button",
-        onclick: handler,
-      });
-      button.append(document.createTextNode(t(key)));
-      this.labelNodes.push({ node: button, key });
-      return button;
-    };
-
-    const right = el(
-      "div",
-      { class: "pd-hud-right" },
-      this.weatherButton,
-      toggles,
-      textButton("hud.diplomacy", () => this.handlers.onOpenDiplomacy()),
-      textButton("hud.tech", () => this.handlers.onOpenTech()),
-      textButton("hud.newWorld", () => this.handlers.onOpenWorldGen()),
-      textButton("hud.menu", () => this.handlers.onOpenPause()),
-    );
-
-    this.root = el("div", { class: "pd-hud" }, left, right);
+    this.relabel();
     this.applyState();
     onLangChange(() => {
-      for (const { node, key } of this.labelNodes) {
-        if (node instanceof HTMLButtonElement && node.classList.contains("pd-text-button")) {
-          node.textContent = t(key);
-        } else if (node.classList.contains("pd-stat-label")) {
-          node.textContent = t(key);
-        } else if (node.classList.contains("pd-wood-btn")) {
-          node.title = t(key);
-          node.setAttribute("aria-label", t(key));
-        }
-      }
-      this.weatherLabel.textContent = this.hud
-        ? t(`weather.${this.hud.weather.state}`)
-        : t("weather.clear");
+      this.relabel();
+      this.applyState();
       this.renderValues();
     });
   }
@@ -197,59 +138,91 @@ export class TopHud {
     this.renderValues();
   }
 
+  private relabel(): void {
+    for (const [key, label] of this.statLabels) label.textContent = t(key);
+    this.speedGroup.setAttribute("aria-label", t("hud.speedGroup"));
+    SPEEDS.forEach((speed, i) => {
+      const label = speed === 0 ? t("speed.pauseKey") : t("speed.value", { value: speed });
+      this.speedButtons[i].title = label;
+      this.speedButtons[i].setAttribute("aria-label", label);
+    });
+    for (const { node, key } of this.corner.values()) {
+      node.title = t(key);
+      node.setAttribute("aria-label", t(key));
+    }
+    this.zoom.setAttribute("aria-label", t("hud.zoom"));
+    this.zoomOut.setAttribute("aria-label", t("hud.zoomOut"));
+    this.zoomOut.title = t("hud.zoomOut");
+    this.zoomIn.setAttribute("aria-label", t("hud.zoomIn"));
+    this.zoomIn.title = t("hud.zoomIn");
+  }
+
   private renderValues(): void {
     const hud = this.hud;
     if (!hud) return;
-    for (const stat of this.stats) {
-      let value: number;
-      switch (stat.key) {
-        case "hud.year": value = hud.year; break;
-        case "hud.month": value = hud.month; break;
-        case "hud.population": value = hud.population; break;
-        case "hud.kingdoms": value = hud.kingdomCount; break;
-        case "hud.creatures": value = hud.creatureCount; break;
-        case "hud.buildings": value = hud.buildingCount; break;
-        case "hud.deaths": value = hud.totalDeaths; break;
-        default: value = hud.totalExplosions; break;
-      }
-      const text = String(value);
-      if (stat.value.textContent !== text) stat.value.textContent = text;
+    const values: Record<StatKey, number> = {
+      "hud.year": hud.year,
+      "hud.population": hud.population,
+      "hud.kingdoms": hud.kingdomCount,
+    };
+    for (const [key, node] of this.statValues) {
+      const text = formatNumber(values[key]);
+      if (node.textContent !== text) node.textContent = text;
     }
-    this.weatherLabel.textContent = t(`weather.${hud.weather.state}`);
-    this.weatherIcon.innerHTML = iconSvg(weatherIconFor(hud.weather.state), 18);
-    this.weatherSub.textContent = `${t("weather.crop")} ${hud.weather.cropGrowthPct}% · ${t("weather.sea")} ${hud.weather.seaTravelPct}%`;
-    this.weatherButton.title = `${t(`weather.${hud.weather.state}.desc`)} [G]`;
+
+    const weather = this.corner.get("weather")!.node;
+    const icon = weatherIconFor(hud.weather.state);
+    if (weather.dataset.icon !== icon) {
+      weather.dataset.icon = icon;
+      weather.replaceChildren(iconNode(icon, 32));
+    }
+    const weatherLabel = t("hud.weatherDetail", {
+      state: t(`weather.${hud.weather.state}`),
+      crop: hud.weather.cropGrowthPct,
+      sea: hud.weather.seaTravelPct,
+    });
+    weather.title = `${weatherLabel}\n${t(`weather.${hud.weather.state}.desc`)}`;
+    weather.setAttribute("aria-label", weatherLabel);
+
     const event = hud.latestEvent;
-    this.eventRow.hidden = !event;
+    this.ticker.hidden = !event;
     if (event) {
-      this.eventYear.textContent = `${t("hud.eventYear")} ${event.year}`;
-      this.eventText.textContent = event.text;
+      this.tickerYear.textContent = `${t("hud.eventYear")} ${event.year}`;
+      this.tickerText.textContent = event.text;
+      this.ticker.title = event.text;
     }
   }
 
   private applyState(): void {
-    for (let i = 0; i < SPEEDS.length; i++) {
-      this.speedButtons[i].dataset.active = String(this.state.speed === SPEEDS[i]);
-    }
-    const map: Record<string, boolean> = {
-      "toggle.borders": this.state.showBorders,
-      "toggle.clouds": this.state.showClouds,
-      "toggle.emotes": this.state.showEmotes,
+    SPEEDS.forEach((speed, i) => {
+      const on = this.state.speed === speed;
+      this.speedButtons[i].dataset.active = String(on);
+      this.speedButtons[i].setAttribute("aria-pressed", String(on));
+    });
+    const toggles: Record<string, boolean> = {
+      borders: this.state.showBorders,
+      clouds: this.state.showClouds,
+      emotes: this.state.showEmotes,
+      sound: !this.state.muted,
     };
-    for (const [key, on] of Object.entries(map)) {
-      const button = this.toggleButtons[key];
-      button.dataset.active = String(on);
-      button.setAttribute("aria-pressed", String(on));
+    for (const [id, on] of Object.entries(toggles)) {
+      const node = this.corner.get(id)!.node;
+      node.dataset.active = String(on);
+      node.setAttribute("aria-pressed", String(on));
     }
-    const mute = this.toggleButtons["toggle.mute"];
-    if (mute) {
-      mute.dataset.active = String(!this.state.muted);
-      const label = this.state.muted ? t("toggle.unmute") : t("toggle.mute");
-      mute.title = label;
-      mute.setAttribute("aria-label", label);
+    const sound = this.corner.get("sound")!;
+    sound.key = this.state.muted ? "toggle.unmute" : "toggle.mute";
+    sound.node.title = t(sound.key);
+    sound.node.setAttribute("aria-label", t(sound.key));
+    const soundIcon = this.state.muted ? "ui_sound_off" : "ui_sound";
+    if (sound.node.dataset.icon !== soundIcon) {
+      sound.node.dataset.icon = soundIcon;
+      sound.node.replaceChildren(iconNode(soundIcon, 32));
     }
+    if (this.zoomValue.textContent !== this.state.zoomLabel) this.zoomValue.textContent = this.state.zoomLabel;
   }
 }
+
 function weatherIconFor(state: string): string {
   return state === "rainy" ? "rain_cloud" : state === "stormy" ? "lightning" : "ui_sun";
 }

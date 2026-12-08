@@ -266,7 +266,7 @@ export class LineLane {
 /** A closed ring approximated by a polyline, used for shockwaves and wakes. */
 export function strokeRing(
   lane: LineLane,
-  index: number,
+  reserve: (count: number) => number,
   cx: number,
   cy: number,
   rx: number,
@@ -276,6 +276,7 @@ export function strokeRing(
   color: LinearRgba,
   layer: number,
 ): void {
+  let index = reserve(segments);
   let previousX = cx + rx;
   let previousY = cy;
   for (let i = 1; i <= segments; i++) {

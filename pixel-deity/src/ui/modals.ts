@@ -1,48 +1,98 @@
 /**
- * The modal dialogs: the pause menu, the inspector, kingdom technology and
- * diplomacy. Each dialog is a wooden panel over a dimmed
- * overlay; the shell handles open/close, language relabeling and backdrop
- * clicks, the subclasses rebuild their body from live world state.
+ * The dialogs and the inspector card: the pause menu, kingdom technology and
+ * diplomacy sit on a cocoa panel over a dimmed map; the inspector is a card
+ * docked to the right edge that leaves the map playable. The world creator is
+ * a screen of its own (creator.ts). The shell handles open/close, language
+ * relabeling and backdrop clicks; the subclasses rebuild their body from live
+ * world state.
  */
 
 import { createHudSnapshot } from "../game/simulation.ts";
-import { declareWar, formOrJoinAlliance, leaveAlliance, makePeaceBetween, triggerCityRebellion } from "../game/diplomacy.ts";
+import {
+  declareWar,
+  formOrJoinAlliance,
+  leaveAlliance,
+  makePeaceBetween,
+  makePeaceForWar,
+  triggerCityRebellion,
+  type DiplomacyHooks,
+} from "../game/diplomacy.ts";
 import { TECH_TREE } from "../game/tech.ts";
-import type { Building, Kingdom, Unit, WorldState } from "../game/types.ts";
-import { createRng } from "../game/worldGen.ts";
-import { clearChildren, el } from "./dom.ts";
-import { branchAccent, branchLabel, epochString, getLang, onLangChange, setLang, t, techString } from "./i18n.ts";
+import type { Building, HudSnapshot, Kingdom, Unit, WorldState } from "../game/types.ts";
+import type { Rng } from "../game/worldGen.ts";
+import { clearChildren, el, iconNode } from "./dom.ts";
+import {
+  branchAccent,
+  branchLabel,
+  epochString,
+  factorLabel,
+  formatNumber,
+  getLang,
+  onLangChange,
+  setLang,
+  t,
+  techString,
+} from "./i18n.ts";
+
+interface ShellOptions {
+  /** sm: pause card, md: the default, lg: technology and diplomacy. */
+  size?: "sm" | "md" | "lg";
+  /** Pause closes through its own buttons and Esc, not a corner cross. */
+  closable?: boolean;
+}
 
 class Shell {
   readonly root: HTMLElement;
+  readonly panel: HTMLElement;
+  readonly header: HTMLElement;
+  readonly titleBlock: HTMLElement;
   private readonly body: HTMLElement;
   private readonly titleNode: HTMLElement;
-  private readonly closeNode: HTMLElement;
+  private readonly closeNode: HTMLElement | null;
+  private readonly titleKey: string;
 
-  constructor(titleKey: string, onClose: () => void) {
+  constructor(titleKey: string, onClose: () => void, options: ShellOptions = {}) {
+    this.titleKey = titleKey;
     this.titleNode = el("h2", { class: "pd-modal-title" }, t(titleKey));
-    this.closeNode = el(
-      "button",
-      { type: "button", class: "pd-wood-btn pd-modal-close", "aria-label": t("inspector.close"), onclick: () => onClose() },
-      "✕",
-    );
+    this.titleBlock = el("div", { class: "pd-modal-title-block" }, this.titleNode);
+    this.closeNode =
+      options.closable === false
+        ? null
+        : el(
+            "button",
+            {
+              type: "button",
+              class: "pd-btn pd-px pd-icon-button pd-modal-close",
+              "aria-label": t("inspector.closeKey"),
+              title: t("inspector.closeKey"),
+              onclick: () => onClose(),
+            },
+            iconNode("ui_close", 32),
+          );
+    this.header = el("header", { class: "pd-modal-header" }, this.titleBlock, this.closeNode);
     this.body = el("div", { class: "pd-modal-body" });
-    this.root = el(
-      "div",
-      { class: "pd-modal-overlay", hidden: true },
-      el("div", { class: "pd-wood-panel pd-modal" }, el("header", { class: "pd-modal-header" }, this.titleNode, this.closeNode), this.body),
+    this.panel = el(
+      "section",
+      { class: "pd-panel pd-rivets pd-modal", role: "dialog", "aria-modal": "true", dataset: { size: options.size ?? "md" } },
+      this.header,
+      this.body,
     );
+    this.root = el("div", { class: "pd-modal-overlay", hidden: true }, this.panel);
     this.root.addEventListener("mousedown", (event) => {
       if (event.target === this.root) onClose();
     });
-    this.titleKey = titleKey;
-    onLangChange(() => {
-      this.titleNode.textContent = t(this.titleKey);
-      this.closeNode.setAttribute("aria-label", t("inspector.close"));
-    });
+    this.relabel();
+    onLangChange(() => this.relabel());
   }
 
-  private readonly titleKey: string;
+  private relabel(): void {
+    this.titleNode.textContent = t(this.titleKey);
+    this.panel.setAttribute("aria-label", t(this.titleKey));
+    if (this.closeNode) {
+      this.closeNode.setAttribute("aria-label", t("inspector.closeKey"));
+      this.closeNode.title = t("inspector.closeKey");
+    }
+  }
 
   get bodyNode(): HTMLElement {
     return this.body;
@@ -61,76 +111,143 @@ class Shell {
   }
 }
 
-function row(label: string, value: Node | string): HTMLElement {
-  return el(
-    "div",
-    { class: "pd-modal-row" },
-    el("span", { class: "pd-modal-row-label" }, label),
-    typeof value === "string" ? document.createTextNode(value) : value,
-  );
-}
-
 function chip(text: string, className = ""): HTMLElement {
   return el("span", { class: `pd-chip ${className}`.trim() }, text);
 }
 
+function swatch(color: string, size: "sm" | "lg" = "sm"): HTMLElement {
+  return el("span", { class: `pd-swatch pd-swatch-${size}`, style: `--swatch: ${color}`, "aria-hidden": "true" });
+}
+
+/** A segmented bar: ten cells (or `cells`), red-orange at or under 30%. */
+function meter(label: string, fraction: number, cells = 10): HTMLElement {
+  const pct = Math.max(0, Math.min(1, fraction));
+  const filled = Math.round(pct * cells);
+  const tone = pct <= 0.3 ? "low" : "ok";
+  return el(
+    "div",
+    {
+      class: "pd-meter",
+      role: "meter",
+      "aria-label": label,
+      "aria-valuemin": "0",
+      "aria-valuemax": "100",
+      "aria-valuenow": String(Math.round(pct * 100)),
+      style: `--cells: ${cells}`,
+    },
+    ...Array.from({ length: cells }, (_, i) => el("span", { dataset: { on: i < filled ? tone : "off" } })),
+  );
+}
+
+/** Wraps each run of digits so it renders in the reading face: Pixelify's 2 and 5 misread. */
+function withFigures(text: string): Array<string | HTMLElement> {
+  return text.split(/(\d+)/).filter(Boolean).map((part) => (/^\d+$/.test(part) ? el("span", { class: "pd-fig" }, part) : part));
+}
+
+function signed(value: number): string {
+  const rounded = Math.round(value);
+  return rounded > 0 ? `+${rounded}` : rounded < 0 ? `−${-rounded}` : "0";
+}
+
 // ---------------------------------------------------------------- pause ---
+
+const PAUSE_STATS = [
+  "hud.year",
+  "hud.month",
+  "hud.population",
+  "hud.kingdoms",
+  "hud.creatures",
+  "hud.buildings",
+  "hud.deaths",
+  "hud.explosions",
+] as const;
 
 export class PauseModal {
   readonly root: HTMLElement;
   private readonly shell: Shell;
-  private readonly langButtons: HTMLElement[] = [];
+  private readonly stats: HTMLElement;
+  private readonly resumeButton: HTMLElement;
+  private readonly newWorldButton: HTMLElement;
+  private readonly titleButton: HTMLElement;
   private readonly langLabel: HTMLElement;
-  private readonly onResume: () => void;
-  private readonly onNewWorld: () => void;
+  private readonly langGroup: HTMLElement;
+  private readonly langButtons: HTMLButtonElement[] = [];
+  private world: WorldState | null = null;
 
-  constructor(onResume: () => void, onNewWorld: () => void) {
-    this.onResume = onResume;
-    this.onNewWorld = onNewWorld;
-    this.shell = new Shell("pause.title", onResume);
-    const body = this.shell.bodyNode;
-    this.langLabel = el("span", { class: "pd-modal-section-label" }, t("pause.lang"));
-    const langRow = el("div", { class: "pd-modal-lang", role: "group", "aria-label": t("pause.lang") });
+  constructor(onResume: () => void, onNewWorld: () => void, onTitle: () => void) {
+    this.shell = new Shell("pause.title", onResume, { size: "sm", closable: false });
+    this.stats = el("dl", { class: "pd-well pd-pause-stats" });
+    this.resumeButton = el("button", { type: "button", class: "pd-cta-gold pd-px pd-pause-resume", onclick: () => onResume() });
+    this.newWorldButton = el("button", { type: "button", class: "pd-btn pd-px pd-pause-action", onclick: () => onNewWorld() });
+    this.titleButton = el("button", { type: "button", class: "pd-btn pd-px pd-pause-action", onclick: () => onTitle() });
+    this.langLabel = el("span", { class: "pd-pause-lang-label" });
+    this.langGroup = el("div", { class: "pd-pause-lang-buttons", role: "group" });
     for (const lang of ["pl", "en"] as const) {
-      const button = el("button", {
-        type: "button",
-        class: "pd-wood-btn pd-preset-button",
-        dataset: { active: String(getLang() === lang) },
-        onclick: () => {
-          setLang(lang);
-          this.renderLang();
-        },
-      });
+      const button = el(
+        "button",
+        { type: "button", class: "pd-well-btn pd-lang-button", onclick: () => setLang(lang) },
+        lang.toUpperCase(),
+      );
+      button.dataset.lang = lang;
       this.langButtons.push(button);
-      langRow.append(button);
+      this.langGroup.append(button);
     }
-    body.append(
-      el("button", { type: "button", class: "pd-cta-gold pd-modal-wide", onclick: () => this.onResume() }, t("pause.resume")),
-      el("button", { type: "button", class: "pd-wood-btn pd-modal-wide", onclick: () => this.onNewWorld() }, t("pause.newWorld")),
-      this.langLabel,
-      langRow,
+    this.shell.bodyNode.append(
+      this.stats,
+      el("div", { class: "pd-pause-actions" }, this.resumeButton, this.newWorldButton, this.titleButton),
+      el("div", { class: "pd-pause-lang" }, this.langLabel, this.langGroup),
     );
     this.root = this.shell.root;
-    this.renderLang();
-    onLangChange(() => this.renderLang());
+    this.render();
+    onLangChange(() => this.render());
   }
 
-  private renderLang(): void {
-    const langs = ["pl", "en"] as const;
-    langs.forEach((lang, i) => {
-      const button = this.langButtons[i];
-      button.dataset.active = String(getLang() === lang);
-      button.textContent = lang === "pl" ? "Polski" : "English";
-    });
+  private render(): void {
+    this.resumeButton.textContent = t("pause.resume");
+    this.newWorldButton.textContent = t("pause.newWorld");
+    this.titleButton.textContent = t("pause.toTitle");
     this.langLabel.textContent = t("pause.lang");
-    const buttons = this.shell.bodyNode.querySelectorAll(".pd-modal-wide");
-    if (buttons[0]) buttons[0].textContent = t("pause.resume");
-    if (buttons[1]) buttons[1].textContent = t("pause.newWorld");
+    this.langGroup.setAttribute("aria-label", t("pause.lang"));
+    for (const button of this.langButtons) {
+      const on = button.dataset.lang === getLang();
+      button.dataset.active = String(on);
+      button.setAttribute("aria-pressed", String(on));
+    }
+    clearChildren(this.stats);
+    const world = this.world;
+    this.stats.hidden = !world;
+    if (!world) return;
+    const hud = createHudSnapshot(world, null);
+    const values: Record<(typeof PAUSE_STATS)[number], number> = {
+      "hud.year": hud.year,
+      "hud.month": hud.month,
+      "hud.population": hud.population,
+      "hud.kingdoms": hud.kingdomCount,
+      "hud.creatures": hud.creatureCount,
+      "hud.buildings": hud.buildingCount,
+      "hud.deaths": hud.totalDeaths,
+      "hud.explosions": hud.totalExplosions,
+    };
+    for (const key of PAUSE_STATS) {
+      this.stats.append(
+        el(
+          "div",
+          { class: "pd-pause-stat" },
+          el("dt", { class: "pd-stat-label" }, t(key)),
+          el("dd", { class: "pd-stat-value pd-num", dataset: { tone: key === "hud.explosions" ? "bad" : key === "hud.year" ? "gold" : "" } }, formatNumber(values[key])),
+        ),
+      );
+    }
   }
 
-  open(): void {
-    this.renderLang();
+  open(world?: WorldState): void {
+    this.world = world ?? this.world;
+    this.render();
     this.shell.open();
+  }
+
+  hide(): void {
+    this.shell.hide();
   }
 
   get isOpen(): boolean {
@@ -150,138 +267,148 @@ export interface InspectorFollow {
   onToggle(): void;
 }
 
+/** The card for the inspected creature, building or kingdom, docked right. */
 export class InspectorModal {
   readonly root: HTMLElement;
-  private readonly shell: Shell;
   private readonly follow: InspectorFollow | undefined;
+  private readonly portrait: HTMLElement;
+  private readonly nameNode: HTMLElement;
+  private readonly subNode: HTMLElement;
+  private readonly closeNode: HTMLButtonElement;
+  private readonly body: HTMLElement;
   private world: WorldState | null = null;
   private target: InspectTarget | null = null;
+  /** A rebuild between pointer down and up would swallow the click. */
+  private pointerDown = false;
 
   constructor(onClose: () => void, follow?: InspectorFollow) {
     this.follow = follow;
-    this.shell = new Shell("inspector.title", onClose);
-    this.root = this.shell.root;
+    this.portrait = el("span", { class: "pd-well pd-inspector-portrait", "aria-hidden": "true" });
+    this.nameNode = el("h2", { class: "pd-inspector-name" });
+    this.subNode = el("p", { class: "pd-inspector-sub" });
+    this.closeNode = el(
+      "button",
+      { type: "button", class: "pd-inspector-close", onclick: () => onClose() },
+      iconNode("ui_close", 32),
+    );
+    this.body = el("div", { class: "pd-inspector-body" });
+    this.root = el(
+      "aside",
+      { class: "pd-panel pd-px pd-inspector", hidden: true },
+      el(
+        "div",
+        { class: "pd-inspector-head" },
+        this.portrait,
+        el("div", { class: "pd-inspector-title" }, this.nameNode, this.subNode),
+        this.closeNode,
+      ),
+      this.body,
+    );
+    this.root.addEventListener("pointerdown", () => (this.pointerDown = true));
+    window.addEventListener("pointerup", () => {
+      if (!this.pointerDown) return;
+      this.pointerDown = false;
+      queueMicrotask(() => this.render());
+    });
     onLangChange(() => this.render());
   }
 
   update(world: WorldState, target: InspectTarget | null): void {
     this.world = world;
     this.target = target;
-    this.render();
-    if (target && !this.shell.isOpen) this.shell.open();
-    if (!target) this.shell.hide();
+    if (!this.pointerDown) this.render();
+    this.root.hidden = !target;
   }
 
   get isOpen(): boolean {
-    return this.shell.isOpen;
+    return !this.root.hidden;
+  }
+
+  private head(icon: string, name: string, sub: string): void {
+    if (this.portrait.dataset.icon !== icon) {
+      this.portrait.dataset.icon = icon;
+      this.portrait.replaceChildren(iconNode(icon, 48));
+    }
+    this.nameNode.textContent = name;
+    this.subNode.textContent = sub;
+    this.root.setAttribute("aria-label", t("inspector.title"));
+    this.closeNode.setAttribute("aria-label", t("inspector.closeKey"));
+    this.closeNode.title = t("inspector.closeKey");
   }
 
   private render(): void {
-    const body = this.shell.bodyNode;
-    clearChildren(body);
     const { world, target } = this;
+    clearChildren(this.body);
     if (!world || !target) return;
+    const meters = el("div", { class: "pd-inspector-meters" });
+    const addMeter = (label: string, fraction: number, value?: string): void => {
+      meters.append(el("div", { class: "pd-meter-row", dataset: { valued: String(value !== undefined) } },
+        el("span", { class: "pd-meter-label" }, label), meter(label, fraction),
+        value !== undefined ? el("span", { class: "pd-meter-value pd-num" }, value) : null));
+    };
+    const facts: HTMLElement[] = [];
+    const fact = (label: string, value: string): void => {
+      facts.push(el("div", { class: "pd-fact" }, el("dt", {}, label), el("dd", { class: "pd-num" }, value)));
+    };
+
     if (target.kind === "unit") {
       const u = target.unit;
       const kingdom = u.kingdomId ? world.kingdoms.find((k) => k.id === u.kingdomId) : null;
-      const hpPct = Math.max(0, Math.min(1, u.hp / Math.max(1, u.maxHp)));
-      const rows: HTMLElement[] = [
-        row(t("inspector.name"), u.name),
-        row(t("inspector.type"), t(`creature.${u.kind}`)),
-        row(t("inspector.role"), t(`creature.${u.role}`)),
-        row(
-          t("inspector.hp"),
-          el("span", { class: "pd-hp-bar" }, el("span", { class: "pd-hp-fill", style: `width: ${Math.round(hpPct * 100)}%` })),
-        ),
-        row(t("inspector.age"), String(Math.floor(u.age))),
-        row(
-          t("inspector.kingdom"),
-          kingdom
-            ? el("span", { class: "pd-kingdom-tag" },
-                el("span", { class: "pd-color-dot", style: `background: ${kingdom.borderColor}` }),
-                kingdom.name)
-            : t("misc.wild"),
-        ),
-      ];
+      const kindName = t(`creature.${u.kind}`);
+      // Animals carry their kind as their name; do not print it twice.
+      const sub = [kindName, t(`creature.${u.role}`), kingdom?.name ?? t("misc.wild")].filter((part, i) => i > 0 || part !== u.name);
+      this.head(`spawn_${u.kind}`, u.name, sub.join(" · "));
+      addMeter(t("inspector.hp"), u.hp / Math.max(1, u.maxHp));
+      addMeter(t("inspector.satiety"), (u.satiety ?? 100) / 100);
+      addMeter(t("inspector.energy"), (u.energy ?? 100) / 100);
+      addMeter(t("inspector.mood"), (u.mood ?? 100) / 100);
+      addMeter(t("inspector.social"), (u.social ?? 100) / 100);
+      fact(t("inspector.age"), formatNumber(Math.floor(u.age)));
+      fact(t("inspector.kills"), formatNumber(u.kills));
+      if (u.carryType && (u.carryAmount ?? 0) > 0) fact(t("inspector.carry"), `${t(`res.${u.carryType}`)} +${u.carryAmount}`);
+      this.body.append(meters, el("dl", { class: "pd-facts" }, ...facts));
       if (u.traits.length > 0) {
-        rows.push(
-          row(
-            t("inspector.traits"),
-            el("span", { class: "pd-chips" }, ...u.traits.map((trait) => chip(t(`creature.${trait}`)))),
-          ),
-        );
-      }
-      const stats: Array<[string, number, string]> = [
-        [t("inspector.satiety"), u.satiety ?? 100, "#4ade80"],
-        [t("inspector.energy"), u.energy ?? 100, "#38bdf8"],
-        [t("inspector.mood"), u.mood ?? 100, "#fde047"],
-        [t("inspector.social"), u.social ?? 100, "#f472b6"],
-      ];
-      for (const [label, value, color] of stats) {
-        rows.push(
-          row(
-            label,
-            el(
-              "span",
-              { class: "pd-hp-bar" },
-              el("span", { class: "pd-hp-fill", style: `width: ${Math.round(value)}%; background: ${color}` }),
-            ),
-          ),
-        );
-      }
-      rows.push(row(t("inspector.kills"), String(u.kills)));
-      if (u.carryType && (u.carryAmount ?? 0) > 0) {
-        rows.push(row(t("inspector.carry"), `${t(`res.${u.carryType}`)} +${u.carryAmount}`));
+        this.body.append(el("div", { class: "pd-chips" }, ...u.traits.map((trait) => chip(t(`creature.${trait}`)))));
       }
       if (this.follow) {
-        rows.push(
+        const following = this.follow.isFollowing();
+        this.body.append(
           el(
-            "div",
-            { class: "pd-modal-actions" },
-            el(
-              "button",
-              {
-                type: "button",
-                class: "pd-wood-btn",
-                onclick: () => this.follow?.onToggle(),
-              },
-              t(this.follow.isFollowing() ? "inspector.unfollow" : "inspector.follow"),
-            ),
+            "button",
+            {
+              type: "button",
+              class: "pd-btn pd-px pd-inspector-follow",
+              "aria-pressed": String(following),
+              dataset: { active: String(following) },
+              onclick: () => this.follow?.onToggle(),
+            },
+            t(following ? "inspector.unfollow" : "inspector.follow"),
           ),
         );
       }
-      body.append(...rows);
     } else if (target.kind === "building") {
       const b = target.building;
       const kingdom = world.kingdoms.find((k) => k.id === b.kingdomId);
-      body.append(
-        row(t("inspector.type"), t(`building.${b.kind}`)),
-        row(t("diplo.race"), t(`creature.${b.race}`)),
-        row(t("inspector.kingdom"), kingdom?.name ?? t("misc.none")),
-        row(t("inspector.hp"), `${Math.ceil(b.hp)} / ${b.maxHp}`),
-        row(t("inspector.level"), String(b.level)),
-      );
+      this.head("found_city", t(`building.${b.kind}`), [t(`creature.${b.race}`), kingdom?.name ?? t("misc.none")].join(" · "));
+      addMeter(t("inspector.hp"), b.hp / Math.max(1, b.maxHp), `${Math.ceil(b.hp)}/${b.maxHp}`);
+      fact(t("inspector.level"), formatNumber(b.level));
+      this.body.append(meters, el("dl", { class: "pd-facts" }, ...facts));
     } else {
       const k = target.kingdom;
       const epoch = epochString(k.era ?? 1);
-      const wars = k.wars.length;
-      body.append(
-        row(t("inspector.name"), k.name),
-        row(t("diplo.race"), t(`creature.${k.race}`)),
-        row(t("tech.era"), `${epoch.roman} · ${epoch.name}`),
-        row(t("inspector.population"), String(k.population)),
-        row(
-          t("inspector.type"),
-          el(
-            "span",
-            { class: "pd-chips" },
-            chip(`${k.wood ?? 0} ${t("res.wood")}`),
-            chip(`${k.stone ?? 0} ${t("res.stone")}`),
-            chip(`${k.food ?? 0} ${t("res.food")}`),
-            chip(`${k.gold ?? 0} ${t("res.gold")}`),
-          ),
+      this.head("civilizations", k.name, [t(`creature.${k.race}`), `${epoch.roman} · ${epoch.name}`].join(" · "));
+      fact(t("inspector.population"), formatNumber(k.population));
+      fact(t("diplo.wars"), formatNumber(k.wars.length));
+      this.body.append(
+        el("dl", { class: "pd-facts" }, ...facts),
+        el(
+          "div",
+          { class: "pd-chips" },
+          chip(`${formatNumber(k.wood ?? 0)} ${t("res.wood")}`),
+          chip(`${formatNumber(k.stone ?? 0)} ${t("res.stone")}`),
+          chip(`${formatNumber(k.food ?? 0)} ${t("res.food")}`),
+          chip(`${formatNumber(k.gold ?? 0)} ${t("res.gold")}`),
         ),
-        row(t("diplo.wars"), String(wars)),
       );
     }
   }
@@ -296,7 +423,7 @@ export class TechModal {
   private selectedId: number | null = null;
 
   constructor(onClose: () => void) {
-    this.shell = new Shell("tech.title", onClose);
+    this.shell = new Shell("tech.title", onClose, { size: "lg" });
     this.root = this.shell.root;
     onLangChange(() => this.render());
   }
@@ -322,27 +449,33 @@ export class TechModal {
     const body = this.shell.bodyNode;
     clearChildren(body);
     const world = this.world;
-    if (!world || world.kingdoms.length === 0) return;
+    if (!world || world.kingdoms.length === 0) {
+      body.append(el("p", { class: "pd-empty" }, t("diplo.noKingdoms")));
+      return;
+    }
     const kingdom = world.kingdoms.find((k) => k.id === this.selectedId) ?? world.kingdoms[0];
     if (!kingdom) return;
     const entry = createHudSnapshot(world, null).kingdomsTech.find((k) => k.id === kingdom.id);
 
-    const list = el("div", { class: "pd-tech-list" });
+    const list = el("div", { class: "pd-tech-list", role: "tablist", "aria-label": t("diplo.kingdom") });
     for (const k of world.kingdoms) {
+      const on = k.id === kingdom.id;
       list.append(
         el(
           "button",
           {
             type: "button",
-            class: "pd-wood-btn pd-tech-kingdom",
-            dataset: { active: String(k.id === kingdom.id) },
+            class: "pd-well-btn pd-tech-kingdom",
+            role: "tab",
+            "aria-selected": String(on),
+            dataset: { active: String(on) },
             onclick: () => {
               this.selectedId = k.id;
               this.render();
             },
           },
-          el("span", { class: "pd-color-dot", style: `background: ${k.borderColor}` }),
-          el("span", {}, k.name),
+          swatch(k.borderColor),
+          el("span", { class: "pd-tech-kingdom-name" }, k.name),
           el("span", { class: "pd-tech-era" }, epochString(k.era ?? 1).roman),
         ),
       );
@@ -352,29 +485,22 @@ export class TechModal {
     const details = el("div", { class: "pd-tech-details" });
     details.append(
       el("div", { class: "pd-tech-epoch" }, `${epoch.roman} · ${epoch.name}`),
-      el("div", { class: "pd-tech-epoch-desc" }, epoch.description),
+      el("p", { class: "pd-tech-epoch-desc" }, epoch.description),
     );
     const active = entry?.activeTech ? techString(entry.activeTech) : null;
     if (active) {
-      const pct = Math.max(
-        0,
-        Math.min(1, (entry?.researchProgress ?? 0) / Math.max(1, entry?.researchCost ?? 1)),
-      );
+      const pct = Math.max(0, Math.min(1, (entry?.researchProgress ?? 0) / Math.max(1, entry?.researchCost ?? 1)));
       details.append(
         el("div", { class: "pd-tech-active-label" }, `${t("tech.researching")}: ${active.name}`),
-        el("div", { class: "pd-progress" }, el("div", { class: "pd-progress-fill", style: `width: ${Math.round(pct * 100)}%` })),
+        meter(`${t("tech.researching")}: ${active.name}`, pct, 20),
       );
     }
     const researched = entry?.researchedTechs ?? [];
-    details.append(
-      el("div", { class: "pd-chips pd-tech-chips" },
-        ...researched.map((id) => chip(techString(id).name, "pd-chip-done"))),
-    );
     for (const branch of ["economy", "architecture", "warfare"] as const) {
       const techs = TECH_TREE.filter((tech) => tech.branch === branch);
       if (techs.length === 0) continue;
-      details.append(el("div", { class: "pd-tech-branch", style: `--accent: ${branchAccent(branch)}` }, branchLabel(branch)));
-      const rowBox = el("div", { class: "pd-tech-row" });
+      details.append(el("h3", { class: "pd-section-label pd-tech-branch", style: `--accent: ${branchAccent(branch)}` }, branchLabel(branch)));
+      const rowBox = el("div", { class: "pd-chips pd-tech-row" });
       for (const tech of techs) {
         const done = researched.includes(tech.id);
         const isActive = kingdom.activeTech === tech.id;
@@ -413,131 +539,388 @@ export class TechModal {
 
 // ------------------------------------------------------------ diplomacy ---
 
+/** What the diplomacy dialog needs from the game: shared hooks and its rng. */
+export interface DiplomacyContext {
+  hooks(): DiplomacyHooks;
+  rng(): Rng;
+  /** Called after any action so the HUD and chronicle refresh at once. */
+  changed(): void;
+  /** Close the dialog and centre the map on a tile. */
+  showTile(tx: number, ty: number): void;
+  /** Close the dialog and arm the found-a-city power. */
+  foundCity(): void;
+}
+
+type DiplomacyView = HudSnapshot["diplomacy"];
+type KingdomView = DiplomacyView["kingdoms"][number];
+type ViewId = "kingdoms" | "pacts" | "chronicle";
+const VIEWS: ViewId[] = ["kingdoms", "pacts", "chronicle"];
+
+function opinionTone(opinion: number): string {
+  return opinion >= 10 ? "good" : opinion <= -10 ? "bad" : "";
+}
+
 export class DiplomacyModal {
   readonly root: HTMLElement;
   private readonly shell: Shell;
+  private readonly context: DiplomacyContext;
+  private readonly meta: HTMLElement;
+  private readonly viewTabs = new Map<ViewId, HTMLButtonElement>();
+  private readonly content: HTMLElement;
   private world: WorldState | null = null;
-  private selectA: HTMLSelectElement;
-  private selectB: HTMLSelectElement;
+  private snapshot: DiplomacyView | null = null;
+  private view: ViewId = "kingdoms";
+  private selectedId: number | null = null;
+  private renderedKey = "";
+  /** A rebuild between pointer down and up would swallow the click. */
+  private pointerDown = false;
 
-  constructor(onClose: () => void) {
-    this.shell = new Shell("diplo.title", onClose);
-    const body = this.shell.bodyNode;
-    this.selectA = el("select", { class: "pd-select" }) as HTMLSelectElement;
-    this.selectB = el("select", { class: "pd-select" }) as HTMLSelectElement;
-    const actions = el(
-      "div",
-      { class: "pd-modal-actions pd-diplo-actions" },
-      el("button", { type: "button", class: "pd-wood-btn", dataset: { action: "war" }, onclick: () => this.act("war") }, t("diplo.declareWar")),
-      el("button", { type: "button", class: "pd-wood-btn", dataset: { action: "peace" }, onclick: () => this.act("peace") }, t("diplo.makePeace")),
-      el("button", { type: "button", class: "pd-wood-btn", dataset: { action: "alliance" }, onclick: () => this.act("alliance") }, t("diplo.formAlliance")),
-      el("button", { type: "button", class: "pd-wood-btn", dataset: { action: "leave" }, onclick: () => this.act("leave") }, t("diplo.leave")),
-    );
-    body.append(
-      el("div", { class: "pd-diplo-pair" }, this.selectA, el("span", { class: "pd-diplo-vs" }, "→"), this.selectB),
-      actions,
-      el("div", { class: "pd-diplo-summary" }),
-    );
+  constructor(onClose: () => void, context: DiplomacyContext) {
+    this.context = context;
+    this.shell = new Shell("diplo.heading", onClose, { size: "lg" });
+    this.meta = el("p", { class: "pd-modal-meta pd-num" });
+    this.shell.titleBlock.append(this.meta);
+    const tabs = el("div", { class: "pd-view-tabs", role: "tablist" });
+    for (const view of VIEWS) {
+      const button = el("button", {
+        type: "button",
+        class: "pd-btn pd-px pd-view-tab",
+        role: "tab",
+        onclick: () => {
+          this.view = view;
+          this.render(true);
+        },
+      });
+      this.viewTabs.set(view, button);
+      tabs.append(button);
+    }
+    this.shell.titleBlock.after(tabs);
+    this.content = el("div", { class: "pd-diplo-content" });
+    this.shell.bodyNode.append(this.content);
     this.root = this.shell.root;
-    onLangChange(() => this.render());
+    this.root.addEventListener("pointerdown", () => (this.pointerDown = true));
+    window.addEventListener("pointerup", () => {
+      if (!this.pointerDown) return;
+      this.pointerDown = false;
+      queueMicrotask(() => this.render());
+    });
+    onLangChange(() => this.render(true));
   }
 
-  update(world: WorldState): void {
+  update(world: WorldState, view: DiplomacyView): void {
     this.world = world;
+    this.snapshot = view;
     this.render();
   }
 
   open(): void {
     this.shell.open();
-    this.render();
+    this.render(true);
   }
 
   get isOpen(): boolean {
     return this.shell.isOpen;
   }
 
-  private kingdomOf(select: HTMLSelectElement): Kingdom | null {
-    const world = this.world;
-    if (!world) return null;
-    return world.kingdoms.find((k) => k.id === Number(select.value)) ?? null;
+  private kingdom(id: number): Kingdom | null {
+    return this.world?.kingdoms.find((k) => k.id === id) ?? null;
   }
 
-  private act(action: "war" | "peace" | "alliance" | "leave"): void {
-    const world = this.world;
-    const a = this.kingdomOf(this.selectA);
-    const b = this.kingdomOf(this.selectB);
-    if (!world || !a) return;
-    const rng = createRng((Date.now() % 2147483647) >>> 0);
-    if (action === "war" && b && a.id !== b.id) declareWar(world, a, b, "conquest", rng);
-    if (action === "peace" && b && a.id !== b.id) makePeaceBetween(world, a, b);
-    if (action === "alliance" && b && a.id !== b.id) formOrJoinAlliance(world, a, b, rng);
-    if (action === "leave") leaveAlliance(world, a);
-    this.render();
+  private act(run: (world: WorldState) => unknown): void {
+    if (!this.world) return;
+    run(this.world);
+    this.context.changed();
+    this.render(true);
   }
 
-  private render(): void {
-    const world = this.world;
-    if (!world) return;
-    const fill = (select: HTMLSelectElement): void => {
-      const previous = select.value;
-      clearChildren(select);
-      for (const k of world.kingdoms) {
-        select.append(el("option", { value: String(k.id) }, k.name));
-      }
-      if (previous && world.kingdoms.some((k) => String(k.id) === previous)) select.value = previous;
-      else if (world.kingdoms[0]) select.value = String(world.kingdoms[0].id);
-    };
-    fill(this.selectA);
-    fill(this.selectB);
-    if (world.kingdoms[1]) this.selectB.value = String(world.kingdoms[1].id);
+  private button(label: string, onclick: () => void, tone: "" | "danger" = ""): HTMLElement {
+    return el("button", { type: "button", class: `pd-btn pd-px pd-small-button${tone ? ` pd-btn-${tone}` : ""}`, onclick }, label);
+  }
 
-    const summary = this.shell.bodyNode.querySelector(".pd-diplo-summary");
-    if (summary instanceof HTMLElement) {
-      clearChildren(summary);
-      const wars = world.activeWars ?? [];
-      const alliances = world.alliances ?? [];
-      const name = (id: number): string => world.kingdoms.find((k) => k.id === id)?.name ?? "?";
-      for (const war of wars) {
-        summary.append(
-          el("div", { class: "pd-diplo-line pd-diplo-war" },
-            chip(`${war.name} · ${t("diplo.war")} ${war.startedYear}`)),
-        );
-      }
-      for (const alliance of alliances) {
-        summary.append(
-          el("div", { class: "pd-diplo-line pd-diplo-alliance" },
-            chip(`${alliance.name}: ${alliance.memberIds.map(name).join(", ")}`)),
-        );
-      }
-      if (wars.length === 0 && alliances.length === 0) {
-        summary.append(el("div", { class: "pd-diplo-line" }, t("misc.none")));
-      }
-      const subject = this.kingdomOf(this.selectA);
-      const cities = (world.cities ?? []).filter((c) => subject && c.kingdomId === subject.id);
-      if (cities.length > 0) {
-        summary.append(el("span", { class: "pd-modal-section-label pd-diplo-cities-label" }, t("diplo.cities")));
-        for (const city of cities) {
-          summary.append(
-            el(
-              "div",
-              { class: "pd-diplo-city-row" },
-              el("span", { class: "pd-diplo-city-name" }, `${city.name} (${city.population})`),
-              el(
-                "button",
-                {
-                  type: "button",
-                  class: "pd-wood-btn pd-diplo-rebel",
-                  onclick: () => {
-                    triggerCityRebellion(world, city, createRng((Date.now() % 2147483647) >>> 0));
-                    this.render();
-                  },
-                },
-                t("diplo.rebel"),
-              ),
-            ),
-          );
-        }
-      }
+  private render(force = false): void {
+    const view = this.snapshot;
+    if (!view || !this.shell.isOpen) return;
+    if (this.pointerDown && !force) return;
+    if (!view.kingdoms.some((k) => k.id === this.selectedId)) {
+      this.selectedId = view.kingdoms.find((k) => k.population > 0)?.id ?? view.kingdoms[0]?.id ?? null;
     }
+    const key = JSON.stringify([this.view, this.selectedId, view, getLang()]);
+    if (!force && key === this.renderedKey) return;
+    this.renderedKey = key;
+
+    this.meta.textContent = t("diplo.meta", {
+      kingdoms: view.kingdoms.length,
+      alliances: view.alliances.length,
+      wars: view.activeWars.length,
+    });
+    const pacts = view.alliances.length + view.activeWars.length;
+    for (const [id, button] of this.viewTabs) {
+      const on = id === this.view;
+      button.replaceChildren(...withFigures(id === "pacts" && pacts > 0 ? `${t("diplo.view.pacts")} (${pacts})` : t(`diplo.view.${id}`)));
+      button.dataset.active = String(on);
+      button.setAttribute("aria-selected", String(on));
+    }
+
+    clearChildren(this.content);
+    if (this.view === "chronicle") {
+      this.content.append(this.chronicle(view));
+      return;
+    }
+    if (this.view === "pacts") {
+      this.content.append(el("div", { class: "pd-diplo-columns" }, this.warsBlock(view), this.alliancesBlock(view)));
+      return;
+    }
+    const subject = view.kingdoms.find((k) => k.id === this.selectedId) ?? null;
+    if (!subject) {
+      this.content.append(el("p", { class: "pd-empty" }, t("diplo.noKingdoms")));
+      return;
+    }
+    this.content.append(
+      this.kingdomTabs(view),
+      this.subjectCard(subject),
+      el("div", { class: "pd-diplo-columns" }, this.citiesBlock(subject), this.relationsBlock(subject, view)),
+    );
+  }
+
+  private kingdomTabs(view: DiplomacyView): HTMLElement {
+    const row = el("div", { class: "pd-diplo-kingdoms", role: "tablist", "aria-label": t("diplo.kingdom") });
+    for (const k of view.kingdoms) {
+      const on = k.id === this.selectedId;
+      row.append(
+        el(
+          "button",
+          {
+            type: "button",
+            class: "pd-well-btn pd-diplo-kingdom",
+            role: "tab",
+            "aria-selected": String(on),
+            dataset: { active: String(on) },
+            onclick: () => {
+              this.selectedId = k.id;
+              this.render(true);
+            },
+          },
+          swatch(k.color),
+          el("span", { class: "pd-diplo-kingdom-name" }, k.name),
+          el("span", { class: "pd-diplo-kingdom-era" }, epochString(k.era).roman),
+        ),
+      );
+    }
+    return row;
+  }
+
+  private subjectCard(k: KingdomView): HTMLElement {
+    const epoch = epochString(k.era);
+    const stats = el(
+      "p",
+      { class: "pd-diplo-subject-stats pd-num" },
+      t("diplo.subjectLine", {
+        population: formatNumber(k.population),
+        army: formatNumber(k.armyCount),
+        exhaustion: Math.round(k.warExhaustion),
+      }),
+    );
+    if (k.allianceId !== null && k.allianceName) {
+      stats.append(
+        " · ",
+        el("span", { class: "pd-tone-good" }, t("diplo.inAlliance", { name: k.allianceName })),
+        " ",
+        this.button(t("diplo.leave"), () =>
+          this.act((world) => {
+            const kingdom = this.kingdom(k.id);
+            if (kingdom) leaveAlliance(world, kingdom, this.context.hooks());
+          }),
+        ),
+      );
+    }
+    return el(
+      "div",
+      { class: "pd-well pd-diplo-subject" },
+      swatch(k.color, "lg"),
+      el(
+        "div",
+        { class: "pd-diplo-subject-info" },
+        el(
+          "div",
+          { class: "pd-diplo-subject-head" },
+          el("span", { class: "pd-diplo-subject-name" }, k.name),
+          el("span", { class: "pd-diplo-subject-sub" },
+            [t(`creature.${k.race}`), t(`diplo.trait.${k.diplomacyTrait}`), epoch.name].join(" · ")),
+        ),
+        stats,
+      ),
+      el(
+        "button",
+        { type: "button", class: "pd-btn pd-px pd-diplo-found", title: t("diplo.foundCityHint"), onclick: () => this.context.foundCity() },
+        t("diplo.foundCity"),
+      ),
+    );
+  }
+
+  private block(title: string, hint: string, ...children: Node[]): HTMLElement {
+    return el(
+      "section",
+      { class: "pd-diplo-block" },
+      el("div", { class: "pd-diplo-block-head" }, el("h3", { class: "pd-section-label" }, ...withFigures(title)), hint ? el("span", { class: "pd-hint" }, hint) : null),
+      ...children,
+    );
+  }
+
+  private citiesBlock(k: KingdomView): HTMLElement {
+    const cards = k.cities.map((city) => {
+      const loyalty = Math.round(city.loyalty);
+      return el(
+        "div",
+        { class: "pd-well pd-diplo-card" },
+        el(
+          "div",
+          { class: "pd-diplo-card-head" },
+          el(
+            "div",
+            { class: "pd-diplo-card-title" },
+            el("span", { class: "pd-diplo-card-name" }, city.name),
+            city.isCapital ? el("span", { class: "pd-diplo-capital" }, t("diplo.capital")) : null,
+            el("span", { class: "pd-diplo-card-sub pd-num" }, t("diplo.residents", { value: formatNumber(city.population) })),
+          ),
+          this.button(t("diplo.show"), () => this.context.showTile(city.tx, city.ty)),
+          city.isCapital
+            ? null
+            : this.button(t("diplo.rebel"), () =>
+                this.act((world) => {
+                  const live = (world.cities ?? []).find((c) => c.id === city.id);
+                  if (live) triggerCityRebellion(world, live, this.context.rng(), this.context.hooks());
+                }),
+              "danger"),
+        ),
+        el(
+          "div",
+          { class: "pd-diplo-loyalty" },
+          meter(t("diplo.loyalty", { value: loyalty }), loyalty / 100, 20),
+          el("span", { class: "pd-diplo-loyalty-value pd-num", dataset: { low: String(loyalty < 30) } }, `${loyalty}%`),
+        ),
+      );
+    });
+    return this.block(
+      t("diplo.citiesHead", { count: k.cities.length }),
+      t("diplo.rebelHint"),
+      ...(cards.length ? cards : [el("p", { class: "pd-empty" }, t("misc.none"))]),
+    );
+  }
+
+  private relationsBlock(k: KingdomView, view: DiplomacyView): HTMLElement {
+    const alive = new Set(view.kingdoms.map((other) => other.id));
+    const relations = k.relations.filter((rel) => alive.has(rel.otherId));
+    const cards = relations.map((rel) => {
+      const status = rel.status === "truce"
+        ? t("diplo.status.truce", { year: rel.truceUntilYear })
+        : t(`diplo.status.${rel.status}`);
+      const pair = (run: (world: WorldState, a: Kingdom, b: Kingdom) => unknown) => () =>
+        this.act((world) => {
+          const a = this.kingdom(k.id);
+          const b = this.kingdom(rel.otherId);
+          if (a && b) run(world, a, b);
+        });
+      const buttons: HTMLElement[] = [];
+      if (rel.status === "war") {
+        buttons.push(this.button(t("diplo.makePeace"), pair((world, a, b) => makePeaceBetween(world, a, b, this.context.hooks()))));
+      } else {
+        if (rel.status !== "allied") {
+          buttons.push(this.button(t("diplo.formAlliance"),
+            pair((world, a, b) => formOrJoinAlliance(world, a, b, this.context.rng(), this.context.hooks()))));
+        }
+        buttons.push(this.button(t("diplo.declareWar"),
+          pair((world, a, b) => declareWar(world, a, b, "conquest", this.context.rng(), this.context.hooks())), "danger"));
+      }
+      const factors = el("p", { class: "pd-diplo-factors" });
+      rel.factors.forEach((f, i) => {
+        if (i > 0) factors.append(" · ");
+        factors.append(`${factorLabel(f.label)} `, el("span", { class: `pd-num pd-tone-${f.delta >= 0 ? "good" : "bad"}` }, signed(f.delta)));
+      });
+      const statusTone = rel.status === "war" ? "bad" : rel.status === "allied" ? "good" : "";
+      return el(
+        "div",
+        { class: "pd-well pd-diplo-card" },
+        el(
+          "div",
+          { class: "pd-diplo-card-head" },
+          swatch(rel.otherColor),
+          el("span", { class: "pd-diplo-card-name" }, rel.otherName),
+          el("span", { class: "pd-diplo-card-sub" }, `${t(`creature.${rel.otherRace}`)} · `,
+            el("span", { class: statusTone ? `pd-tone-${statusTone}` : "" }, status)),
+          el("span", { class: `pd-diplo-opinion pd-num${opinionTone(rel.opinion) ? ` pd-tone-${opinionTone(rel.opinion)}` : ""}` }, signed(rel.opinion)),
+        ),
+        // Actions keep one place on every card, whatever the name length.
+        el("div", { class: "pd-diplo-card-foot" }, rel.factors.length ? factors : el("span", {}), el("div", { class: "pd-diplo-card-actions" }, ...buttons)),
+      );
+    });
+    return this.block(
+      t("diplo.relationsHead", { count: relations.length }),
+      t("diplo.opinionHint"),
+      ...(cards.length ? cards : [el("p", { class: "pd-empty" }, t("diplo.noRelations"))]),
+    );
+  }
+
+  private warsBlock(view: DiplomacyView): HTMLElement {
+    const name = (id: number): string => view.kingdoms.find((k) => k.id === id)?.name ?? "?";
+    const cards = view.activeWars.map((war) =>
+      el(
+        "div",
+        { class: "pd-well pd-diplo-card" },
+        el(
+          "div",
+          { class: "pd-diplo-card-head" },
+          el("span", { class: "pd-diplo-card-name" }, war.name),
+          el("span", { class: "pd-diplo-card-sub" }, el("span", { class: "pd-tone-bad" }, t(`diplo.warKind.${war.kind}`)), ` · ${war.startedYear}`),
+        ),
+        el(
+          "div",
+          { class: "pd-diplo-card-foot" },
+          el(
+            "p",
+            { class: "pd-diplo-factors" },
+            `${t("diplo.versus", { attackers: war.attackers.map(name).join(", "), defenders: war.defenders.map(name).join(", ") })} · ` +
+              t("diplo.losses", { attackers: war.attackerCasualties, defenders: war.defenderCasualties }),
+          ),
+          el("div", { class: "pd-diplo-card-actions" },
+            this.button(t("diplo.makePeace"), () => this.act((world) => makePeaceForWar(world, war.id, this.context.hooks())))),
+        ),
+      ),
+    );
+    return this.block(t("diplo.wars"), "", ...(cards.length ? cards : [el("p", { class: "pd-empty" }, t("misc.none"))]));
+  }
+
+  private alliancesBlock(view: DiplomacyView): HTMLElement {
+    const name = (id: number): string => view.kingdoms.find((k) => k.id === id)?.name ?? "?";
+    const cards = view.alliances.map((alliance) =>
+      el(
+        "div",
+        { class: "pd-well pd-diplo-card" },
+        el(
+          "div",
+          { class: "pd-diplo-card-head" },
+          swatch(alliance.color),
+          el("span", { class: "pd-diplo-card-name" }, alliance.name),
+          el("span", { class: "pd-diplo-card-sub pd-num" }, String(alliance.foundedYear)),
+        ),
+        el("p", { class: "pd-diplo-factors" }, alliance.memberIds.map(name).join(", ")),
+      ),
+    );
+    return this.block(t("diplo.allies"), "", ...(cards.length ? cards : [el("p", { class: "pd-empty" }, t("misc.none"))]));
+  }
+
+  private chronicle(view: DiplomacyView): HTMLElement {
+    if (view.recentEvents.length === 0) return el("p", { class: "pd-empty" }, t("diplo.noEvents"));
+    return el(
+      "ol",
+      { class: "pd-well pd-chronicle" },
+      ...view.recentEvents.map((event) =>
+        el(
+          "li",
+          { class: "pd-chronicle-row", dataset: { kind: event.kind } },
+          el("span", { class: "pd-chronicle-year pd-num" }, `${t("hud.eventYear")} ${event.year}`),
+          el("span", { class: "pd-chronicle-text" }, event.text),
+        ),
+      ),
+    );
   }
 }

@@ -17,11 +17,13 @@ The interface, powers, technologies and creature names ship in **English and Pol
 
 ## Controls
 
-- **WASD / arrows** pan the camera, **Q/E** or the **wheel** zoom from the strategic atlas to the closeup diorama.
-- **1–6** switch power tabs; click or drag on the world to apply the active power.
-- **Space** pauses, **G** cycles the global weather; the **Inspect** power clicks units, buildings and kingdoms into a detail panel, which can also follow a unit around the map.
+- On the title screen **Enter** or **Space** continues the saved world, or opens the world creator when there is none. **Quick start** plays a classic world and asks twice before it replaces a save.
 - New worlds come from the world creator: a template, or your own land shape, map size, sea level, climate, forests, starting races (or none) and wildlife, with a live map preview.
-- Technology, diplomacy, a new world and the pause menu live in the top bar.
+- **WASD / arrows** pan the camera; **Q/E**, **+/−** or the **wheel** zoom from the strategic atlas to the closeup diorama; **0** fits the whole world.
+- **1–6** switch power tabs and arm the tab's first power. Click to apply the active power once; terrain and other continuous powers keep painting while you hold and drag.
+- **Space** toggles time, **G** cycles the global weather, **T** opens technology, **B** toggles kingdom borders, **M** mutes sound.
+- **Esc** or **P** closes the topmost panel (diplomacy, technology, inspector) and otherwise opens the pause menu, which shows the year and population, starts a new world and can return to the title screen. **Esc** also leaves the world creator.
+- The **Inspect** power clicks units, buildings and kingdoms into a detail panel, which can also follow a unit around the map. Diplomacy and technology also open from the top bar.
 
 ## Run locally
 

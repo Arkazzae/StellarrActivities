@@ -15,7 +15,7 @@ export function unitSprite(
   const vHash = Math.abs(Math.imul(variant | 0, 2654435761) >>> 0);
 
   if (kind === 'dragon') {
-    // Epic 28x20 3-frame animated WorldBox Crimson Dragon with bone-ridge wing highlights, molten core & fiery tail tip
+    // 28x20 3-frame crimson dragon with bone-ridge wing highlights, molten core & fiery tail tip
     const f = ((animFrame % 3) + 3) % 3;
     const pal = {
       o: '#1a0505',

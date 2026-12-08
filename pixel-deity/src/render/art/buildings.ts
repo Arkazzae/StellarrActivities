@@ -472,7 +472,7 @@ export function buildingSprite(
       );
     }
 
-    // Humans: Iconic WorldBox medieval stone castle keep with twin crenellated towers, blue roof & portcullis gate
+    // Humans: stone castle keep with twin crenellated towers, blue roof & portcullis gate
     return defineSprite(
       `bld_hall_humans_v3_${bannerColor}_${wave}_e${clampedEra}`,
       [

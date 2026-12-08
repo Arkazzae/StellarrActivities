@@ -137,7 +137,7 @@ function drawProjectiles(host: PassHost): void {
     if (p.kind !== "arrow") {
       const rx = 0.45 + p.progress * 0.85;
       const ry = 0.24 + p.progress * 0.42;
-      drawDef(host, host.lanes.centered, `projshadow:${p.id}`, glowDiscSprite(),
+      drawDef(host, host.lanes.flat, `projshadow:${p.id}`, glowDiscSprite(),
         p.targetX - rx, p.targetY - ry, rx * 2, ry * 2,
         host.tint("#0f0a08", 0.36), groundLayer(p.targetY));
     }
@@ -147,13 +147,14 @@ function drawProjectiles(host: PassHost): void {
       const thick = Math.max(1.5 / view.zoom, 0.12);
       const w = len * 1.375;
       const h = thick * 2.5;
+      // Centre-pivoted so the shaft turns about its middle: pass the centre.
       drawDef(host, host.lanes.centered, `arrow:${p.id}`, arrowSprite(),
-        p.x - w * 0.5, p.y - alt - h * 0.5, w, h, host.tint(WHITE, 1), LAYER.projectiles, angle);
+        p.x, p.y - alt, w, h, host.tint(WHITE, 1), LAYER.projectiles, angle);
     } else {
       const def = projectileSprite(p.kind, view.flameFrame);
       if (!def) continue;
       const { width, height } = defSize(def);
-      drawDef(host, host.lanes.centered, `proj:${p.id}`, def,
+      drawDef(host, host.lanes.flat, `proj:${p.id}`, def,
         p.x - width * ENTITY_SCALE * 0.5, p.y - alt - height * ENTITY_SCALE * 0.5,
         width * ENTITY_SCALE, height * ENTITY_SCALE, host.tint(WHITE, 1), LAYER.projectiles);
     }
@@ -169,7 +170,7 @@ function drawParticles(host: PassHost): void {
     if (!p.active) continue;
     const alpha = Math.min(1, p.life / p.maxLife);
     const sz = Math.max(1.5 / view.zoom, p.size / 10);
-    quad(host, host.lanes.centered, `part:${i}`, p.x - sz * 0.5, p.y - p.z * 0.22 - sz * 0.5,
+    quad(host, host.lanes.flat, `part:${i}`, p.x - sz * 0.5, p.y - p.z * 0.22 - sz * 0.5,
       sz, sz, host.tint(p.color, alpha), LAYER.particles);
   }
 }
@@ -178,8 +179,8 @@ function drawParticles(host: PassHost): void {
 
 function drawShockwaves(host: PassHost): void {
   for (const sw of host.world.shockwaves) {
-    strokeRing(host.lanes.lines, host.lineSlot(), sw.x, sw.y,
-      sw.radius, sw.radius, 16, Math.max(0.05, sw.lineWidth / 10),
+    strokeRing(host.lanes.lines, (n) => host.lineSlots(n), sw.x, sw.y,
+      sw.radius, sw.radius, Math.min(48, Math.max(16, Math.ceil(sw.radius * 3))), Math.max(0.05, sw.lineWidth / 10),
       host.tint(sw.color, Math.max(0, sw.alpha)), LAYER.shockwaves);
   }
 }
@@ -258,7 +259,7 @@ function drawAtmosphere(host: PassHost): void {
       const cx = vp.tx + 0.5;
       const cy = vp.ty - 1.05;
       const glowPulse = 0.24 + Math.sin(view.time * 4.5 + i) * 0.08;
-      drawDef(host, host.lanes.centered, `volcglow:${i}`, glowDiscSprite(),
+      drawDef(host, host.lanes.flat, `volcglow:${i}`, glowDiscSprite(),
         cx - 1.25, cy - 1.25, 2.5, 2.5, host.tint("#ff6e1c", glowPulse), layer);
       for (let p = 0; p < 4; p++) {
         const ph = (view.time * 0.65 + i * 0.4 + p * 0.25) % 1;
@@ -430,10 +431,10 @@ function drawClouds(host: PassHost): void {
     const { width, height } = defSize(def);
     const cw = c.radius * 2.25;
     const ch = cw * (height / Math.max(1, width));
-    drawDef(host, host.lanes.centered, `cloudshadow:${c.id}`, glowDiscSprite(),
+    drawDef(host, host.lanes.flat, `cloudshadow:${c.id}`, glowDiscSprite(),
       c.x + 0.65 - cw * 0.4, c.y + ch * 0.72 - ch * 0.26, cw * 0.8, ch * 0.52,
       host.tint("#0c1830", (0.12 + intensity * 0.1) * fade), layer);
-    drawDef(host, host.lanes.centered, `cloud:${c.id}`, def,
+    drawDef(host, host.lanes.flat, `cloud:${c.id}`, def,
       c.x - cw * 0.5, c.y - ch * 0.5, cw, ch,
       host.tint(WHITE, (effectiveKind === "normal" ? 0.8 : 0.92) * fade), layer);
   }

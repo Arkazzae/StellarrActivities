@@ -19,6 +19,10 @@ interface Plaque {
   root: HTMLDivElement;
   box: HTMLDivElement;
   name: HTMLSpanElement;
+  /** The name part, in the pixel face. */
+  label: HTMLSpanElement;
+  /** The population count, in the reading face: pixel digits misread. */
+  count: HTMLSpanElement;
   war: SVGElement;
   alliance: HTMLDivElement | null;
   siege: HTMLDivElement;
@@ -34,6 +38,12 @@ interface Plaque {
   lastWar: boolean;
   lastSiege: number;
   lastInvader: string;
+}
+
+function setPlaqueText(plaque: Plaque, label: string, population: number): void {
+  plaque.label.textContent = `${label} `;
+  plaque.count.textContent = `(${population})`;
+  plaque.lastText = `${label}|${population}`;
 }
 
 function svgRect(x: number, y: number, w: number, h: number, fill: string): SVGRectElement {
@@ -144,10 +154,9 @@ export class LabelLayer {
       this.live.add(`k:${k.id}`);
       this.position(plaque, anchor, bannerAlpha, fontSize, view);
       const eraDef = EPOCHS[k.era ?? 1] ?? EPOCHS[1];
-      const text = `${k.name} [${eraDef.roman}] (${k.population})`;
-      if (plaque.lastText !== text) {
-        plaque.name.textContent = text;
-        plaque.lastText = text;
+      const text = `${k.name} [${eraDef.roman}]`;
+      if (plaque.lastText !== `${text}|${k.population}`) {
+        setPlaqueText(plaque, text, k.population);
       }
       if (plaque.lastColor !== k.borderColor) {
         plaque.box.style.borderColor = k.borderColor;
@@ -189,10 +198,8 @@ export class LabelLayer {
       this.live.add(`c:${city.id}`);
       this.position(plaque, anchor, bannerAlpha, Math.max(10, Math.round(fontSize * 0.82)), view);
       const unrest = city.loyalty < 45;
-      const text = `${city.name} (${city.population})`;
-      if (plaque.lastText !== text) {
-        plaque.name.textContent = text;
-        plaque.lastText = text;
+      if (plaque.lastText !== `${city.name}|${city.population}`) {
+        setPlaqueText(plaque, city.name, city.population);
       }
       const borderColor = unrest ? "#f97316" : k.borderColor;
       if (plaque.lastColor !== borderColor) {
@@ -259,7 +266,7 @@ export class LabelLayer {
     plaque.lastSiege = bucket;
   }
 
-  private newPlaqueShell(key: string, className: string): { root: HTMLDivElement; box: HTMLDivElement; name: HTMLSpanElement } {
+  private newPlaqueShell(key: string, className: string): Pick<Plaque, "root" | "box" | "name" | "label" | "count"> {
     const root = document.createElement("div");
     root.className = `pd-plaque ${className}`;
     root.dataset.key = key;
@@ -267,9 +274,13 @@ export class LabelLayer {
     box.className = "pd-plaque-box";
     const name = document.createElement("span");
     name.className = "pd-plaque-name";
+    const label = document.createElement("span");
+    const count = document.createElement("span");
+    count.className = "pd-plaque-count";
+    name.append(label, count);
     root.appendChild(box);
     this.root.appendChild(root);
-    return { root, box, name };
+    return { root, box, name, label, count };
   }
 
   private newSiege(): { siege: HTMLDivElement; fill: HTMLDivElement } {
@@ -286,7 +297,7 @@ export class LabelLayer {
     const key = `k:${id}`;
     const existing = this.plaques.get(key);
     if (existing) return existing;
-    const { root, box, name } = this.newPlaqueShell(key, "pd-plaque-kingdom");
+    const { root, box, name, label, count } = this.newPlaqueShell(key, "pd-plaque-kingdom");
     const crest = kingdomCrest();
     const war = warMarker();
     war.style.display = "none";
@@ -297,7 +308,7 @@ export class LabelLayer {
     const { siege, fill } = this.newSiege();
     root.appendChild(siege);
     const plaque: Plaque = {
-      root, box, name, war, alliance, siege, siegeFill: fill,
+      root, box, name, label, count, war, alliance, siege, siegeFill: fill,
       crestBase: crest.base, crestAccents: crest.accents, unrest: null, unrestBody: null,
       lastText: "", lastColor: "", lastAccent: "", lastAlliance: "", lastWar: false,
       lastSiege: -1, lastInvader: "",
@@ -310,7 +321,7 @@ export class LabelLayer {
     const key = `c:${id}`;
     const existing = this.plaques.get(key);
     if (existing) return existing;
-    const { root, box, name } = this.newPlaqueShell(key, "pd-plaque-city");
+    const { root, box, name, label, count } = this.newPlaqueShell(key, "pd-plaque-city");
     const pip = roofPip();
     const unrest = unrestMarker();
     unrest.svg.style.display = "none";
@@ -318,7 +329,7 @@ export class LabelLayer {
     const { siege, fill } = this.newSiege();
     root.appendChild(siege);
     const plaque: Plaque = {
-      root, box, name, war: unrest.svg, alliance: null, siege, siegeFill: fill,
+      root, box, name, label, count, war: unrest.svg, alliance: null, siege, siegeFill: fill,
       crestBase: pip.base, crestAccents: [], unrest: unrest.svg, unrestBody: unrest.body,
       lastText: "", lastColor: "", lastAccent: "", lastAlliance: "", lastWar: false,
       lastSiege: -1, lastInvader: "",

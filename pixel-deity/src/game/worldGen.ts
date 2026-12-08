@@ -120,7 +120,7 @@ export function createParticlePool(capacity = 1200): Particle[] {
 }
 
 /**
- * Recomputes authentic WorldBox concentric water depth bands (shallow -> close -> deep)
+ * Recomputes concentric water depth bands (shallow -> close -> deep)
  * around land tiles within a bounding rectangle.
  */
 export function recomputeWaterDepthArea(
@@ -486,7 +486,7 @@ export function generateWorld(
 
   recomputeWaterDepthArea(tiles, width, height);
 
-  // Ambient fluffy WorldBox clouds scaled to map size
+  // Ambient clouds scaled to map size
   const cloudCount = Math.max(7, Math.round((width * height) / 3400));
   const clouds: Cloud[] = [];
   for (let i = 0; i < cloudCount; i++) {

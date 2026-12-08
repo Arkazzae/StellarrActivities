@@ -93,4 +93,6 @@ export interface PassHost {
   kingdomEra(kingdomId: number): number;
   /** Next free line-segment index in this frame's shared stream. */
   lineSlot(): number;
+  /** Reserve `count` consecutive line slots; returns the first index. */
+  lineSlots(count: number): number;
 }

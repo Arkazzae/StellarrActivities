@@ -38,10 +38,13 @@ import {
   slashArcSprite,
 } from "../art/fx.ts";
 import { unitSpriteFacing } from "../art/units.ts";
-import { defSize, flippedSprite } from "../atlas.ts";
+import { defSize, flippedSprite, type AtlasRegion } from "../atlas.ts";
 import type { PassHost } from "../context.ts";
 import { LAYER, entityLayer, groundLayer, strokeRing } from "../lanes.ts";
 import { ENTITY_SCALE, FLORA_SCALE, WHITE, drawDef, quad } from "./common.ts";
+
+/** Share of a swimmer's sprite above the waterline (the original clipped 38%). */
+const SWIM_KEEP = 0.62;
 
 /**
  * Place an attachment around a unit's feet. `px`/`py` are offsets in unit
@@ -49,6 +52,12 @@ import { ENTITY_SCALE, FLORA_SCALE, WHITE, drawDef, quad } from "./common.ts";
  * the facing mirror, other rotations inside it — the old canvas transform
  * order, resolved into one placement.
  */
+/** The top `keep` share of an atlas region: what shows above a waterline. */
+function cropTop(r: AtlasRegion, keep: number): AtlasRegion {
+  const height = Math.max(1, Math.round(r.region.height * keep));
+  return { texture: r.texture, region: { x: r.region.x, y: r.region.y, width: r.region.width, height } };
+}
+
 function unitPlacement(
   ux: number,
   uy: number,
@@ -58,7 +67,11 @@ function unitPlacement(
   lunge: number,
   px: number,
   py: number,
+  width: number,
 ): { x: number; y: number; angle: number } {
+  // A left-facing unit mirrors its attachments: the quad's left edge sits
+  // where the right edge would be on a right-facing unit.
+  if (facing < 0) px += width;
   if (koAngle !== 0) {
     const c = Math.cos(koAngle);
     const s = Math.sin(koAngle);
@@ -147,13 +160,13 @@ function drawBuildings(host: PassHost): void {
         alpha = (b.kind === "campfire" || b.kind === "armory" ? 0.24 : 0.12) * view.closeupAlpha;
         radius = b.kind === "hall" ? 1.45 : 1.1;
       }
-      drawDef(host, host.lanes.centered, `bldglow:${b.id}`, glowDiscSprite(),
+      drawDef(host, host.lanes.flat, `bldglow:${b.id}`, glowDiscSprite(),
         b.tx + 0.5 - radius, b.ty + 0.5 - radius, radius * 2, radius * 2,
         host.tint(color, alpha), groundLayer(sortY));
     }
 
     if (b.kind !== "port") {
-      drawDef(host, host.lanes.centered, `bldshadow:${b.id}`, glowDiscSprite(),
+      drawDef(host, host.lanes.flat, `bldshadow:${b.id}`, glowDiscSprite(),
         b.tx + 0.5 - bw * 0.44, b.ty + 0.57, bw * 0.88, 0.56,
         host.tint("#0c100c", 0.32), groundLayer(sortY));
     }
@@ -182,7 +195,7 @@ function drawFires(host: PassHost): void {
       if (world.tiles[ty * world.width + tx].fire <= 0) continue;
       const sortY = getFireSortY(ty);
       if (view.closeupAlpha > 0.1) {
-        drawDef(host, host.lanes.centered, `fireglow:${ty * world.width + tx}`, glowDiscSprite(),
+        drawDef(host, host.lanes.flat, `fireglow:${ty * world.width + tx}`, glowDiscSprite(),
           tx + 0.5 - 0.9, ty + 0.6 - 0.9, 1.8, 1.8,
           host.tint("#fb923c", 0.22 * view.closeupAlpha), groundLayer(sortY));
       }
@@ -215,7 +228,7 @@ function drawBoats(host: PassHost): void {
     const layer = entityLayer(sortY, DEPTH_TIE_ORDER.boat);
 
     if (view.lod !== "strategic") {
-      strokeRing(host.lanes.lines, host.lineSlot(), boat.x, boat.y + 0.12,
+      strokeRing(host.lanes.lines, (n) => host.lineSlots(n), boat.x, boat.y + 0.12,
         bw * 0.55, 0.28, 12, Math.max(1 / view.zoom, 0.08),
         host.tint("#d8f6ff", 0.5), groundLayer(sortY));
     }
@@ -258,11 +271,11 @@ function drawCaravans(host: PassHost): void {
     const layer = entityLayer(sortY, DEPTH_TIE_ORDER.caravan);
     const banner = host.kingdomColor(car.kingdomId) || "#facc15";
 
-    quad(host, host.lanes.centered, `carshadow:${car.id}`, car.x - 0.62, car.y - 0.14,
+    quad(host, host.lanes.flat, `carshadow:${car.id}`, car.x - 0.62, car.y - 0.14,
       1.24, 0.44, host.tint("#0a0e0a", 0.3), groundLayer(sortY));
 
     const left = car.x - (car.facing > 0 ? 6 : 7) * cp;
-    drawDef(host, host.lanes.flat, `carwheels:${car.id}`, wheels, left, car.y - 3 * cp, 13 * cp, 4 * cp,
+    drawDef(host, host.lanes.flat, `carwheels:${car.id}`, car.facing > 0 ? wheels : flippedSprite(wheels), left, car.y - 3 * cp, 13 * cp, 4 * cp,
       host.tint(WHITE, 1), layer);
     drawDef(host, host.lanes.flat, `carbody:${car.id}`, car.facing > 0 ? body : flippedSprite(body), left, car.y - 10 * cp - bounce,
       13 * cp, 10 * cp, host.tint(WHITE, 1), entityLayer(sortY, DEPTH_TIE_ORDER.caravan, 1));
@@ -280,7 +293,7 @@ function drawTornadoes(host: PassHost): void {
     if (tor.x < view.minTx - 4 || tor.x > view.maxTx + 4 || tor.y < view.minTy - 4 || tor.y > view.maxTy + 6) continue;
     const sortY = getTornadoSortY(tor.y);
     const layer = entityLayer(sortY, DEPTH_TIE_ORDER.tornado);
-    quad(host, host.lanes.centered, `torshadow:${tor.id}`, tor.x - 1.4, tor.y + 0.2 - 0.55,
+    quad(host, host.lanes.flat, `torshadow:${tor.id}`, tor.x - 1.4, tor.y + 0.2 - 0.55,
       2.8, 1.1, host.tint("#1e293b", 0.28), groundLayer(sortY));
     for (let band = 0; band < 9; band++) {
       const wobble = Math.sin(tor.angle * 1.4 + band * 0.75) * (0.14 + band * 0.1);
@@ -362,9 +375,9 @@ function drawUnits(host: PassHost): void {
       const r1 = uw * (0.42 + ripplePhase * 0.45);
       const r2 = uw * (0.28 + ((ripplePhase + 0.5) % 1) * 0.38);
       const ringWidth = Math.max(1 / view.zoom, 0.09);
-      strokeRing(host.lanes.lines, host.lineSlot(), ux, uy + 0.02, r1, r1 * 0.42, 12, ringWidth,
+      strokeRing(host.lanes.lines, (n) => host.lineSlots(n), ux, uy + 0.02, r1, r1 * 0.42, 12, ringWidth,
         host.tint("#e0f2fe", (1 - ripplePhase) * 0.72 * shadowAlpha), groundLayer(uy));
-      strokeRing(host.lanes.lines, host.lineSlot(), ux, uy + 0.02, r2, r2 * 0.42, 12, ringWidth,
+      strokeRing(host.lanes.lines, (n) => host.lineSlots(n), ux, uy + 0.02, r2, r2 * 0.42, 12, ringWidth,
         host.tint("#bae6fd", (1 - ((ripplePhase + 0.5) % 1)) * 0.55 * shadowAlpha), groundLayer(uy));
     } else {
       const shrink = 1 - hopNorm * 0.09;
@@ -384,13 +397,16 @@ function drawUnits(host: PassHost): void {
       }
     }
 
-    // The unit itself, feet-anchored.
-    const feetY = isSwimming ? uy + uh * 0.38 + swimBob : uy - hop;
-    host.lanes.units.draw(`unit:${u.id}`, region, {
+    // The unit itself, feet-anchored. A swimmer shows only what rides above
+    // the waterline: the atlas region is cropped instead of clipped.
+    const bodyRegion = isSwimming ? cropTop(region, SWIM_KEEP) : region;
+    const bodyH = uh * (bodyRegion.region.height / region.region.height);
+    const feetY = isSwimming ? uy + swimBob : uy - hop;
+    host.lanes.units.draw(`unit:${u.id}`, bodyRegion, {
       x: ux + (koAngle === 0 ? u.facing * lunge : 0),
       y: feetY,
       width: uw,
-      height: uh,
+      height: bodyH,
       angle: koAngle !== 0 ? koAngle : u.facing * theta,
       tint: whiteTint,
       layer: entityLayer(getUnitSortY(u.y), DEPTH_TIE_ORDER.unit),
@@ -398,17 +414,19 @@ function drawUnits(host: PassHost): void {
 
     if (unitAlpha < 0.05) continue;
     const unitLayer = entityLayer(getUnitSortY(u.y), DEPTH_TIE_ORDER.unit);
-    const place = (px: number, py: number) =>
-      unitPlacement(ux, uy, u.facing, koAngle, theta, lunge, px, py);
+    const place = (px: number, py: number, width: number) =>
+      unitPlacement(ux, uy, u.facing, koAngle, theta, lunge, px, py, width);
+    const mirror = (sprite: ReturnType<typeof flippedSprite>) => (u.facing > 0 ? sprite : flippedSprite(sprite));
 
     // Hit flash silhouette.
     if (u.hitFlash > 0) {
-      const flash = host.bank.flashRegionFor(def);
-      if (flash) {
-        const py = isSwimming ? -uh * 0.62 + swimBob : -uh - hop;
-        const p = place(-uw * 0.5, py);
+      const fullFlash = host.bank.flashRegionFor(def);
+      if (fullFlash) {
+        const flash = isSwimming ? cropTop(fullFlash, SWIM_KEEP) : fullFlash;
+        const py = isSwimming ? -bodyH + swimBob : -uh - hop;
+        const p = place(-uw * 0.5, py, uw);
         host.lanes.unitFx.draw(`unitflash:${u.id}`, flash, {
-          x: p.x, y: p.y, width: uw, height: uh, angle: p.angle,
+          x: p.x, y: p.y, width: uw, height: bodyH, angle: p.angle,
           tint: host.tint(WHITE, unitAlpha * Math.min(0.88, u.hitFlash * 6.2)),
           layer: unitLayer + 1,
         });
@@ -420,13 +438,13 @@ function drawUnits(host: PassHost): void {
       if (u.carryType && (u.carryAmount ?? 0) > 0) {
         const bp = Math.max(1.2 / view.zoom, scale);
         const bundle = carryBundleSprite(u.carryType);
-        const p = place(uw * 0.18, -uh * 0.56 - hop);
-        drawDef(host, host.lanes.unitFx, `ubundle:${u.id}`, u.facing > 0 ? bundle : flippedSprite(bundle),
+        const p = place(uw * 0.18, -uh * 0.56 - hop, 5 * bp);
+        drawDef(host, host.lanes.unitFx, `ubundle:${u.id}`, mirror(bundle),
           p.x, p.y, 5 * bp, 4 * bp, whiteTint, unitLayer + 2, p.angle);
       } else if (isWorking && workCycle > 0.35 && view.closeupAlpha > 0.05) {
         // Tool-swing spark.
         const tp = Math.max(1.2 / view.zoom, scale);
-        const p = place(uw * 0.42, -uh * 0.62 - hop);
+        const p = place(uw * 0.42, -uh * 0.62 - hop, tp * 1.4);
         quad(host, host.lanes.unitFx, `uspark:${u.id}`, p.x, p.y, tp * 1.4, tp * 1.4,
           host.tint("#f8fafc", unitAlpha), unitLayer + 2);
       }
@@ -438,13 +456,13 @@ function drawUnits(host: PassHost): void {
       if ((wTier > 0 || aTier > 0) && view.closeupAlpha > 0.1) {
         const gp = Math.max(1 / view.zoom, scale * 0.85);
         if (aTier >= 1) {
-          const p = place(-uw * 0.33, -uh * 0.56 - hop);
-          drawDef(host, host.lanes.unitFx, `upauldron:${u.id}`, pauldronGlintSprite(aTier),
+          const p = place(-uw * 0.33, -uh * 0.56 - hop, gp * 1.9);
+          drawDef(host, host.lanes.unitFx, `upauldron:${u.id}`, mirror(pauldronGlintSprite(aTier)),
             p.x, p.y, gp * 1.9, gp * 1.8, whiteTint, unitLayer + 2, p.angle);
         }
         if (wTier >= 1 && armed) {
-          const p = place(uw * 0.28, -uh * 0.72 - hop);
-          drawDef(host, host.lanes.unitFx, `ublade:${u.id}`, bladeGlintSprite(wTier),
+          const p = place(uw * 0.28, -uh * 0.72 - hop, gp * 1.4);
+          drawDef(host, host.lanes.unitFx, `ublade:${u.id}`, mirror(bladeGlintSprite(wTier)),
             p.x, p.y, gp * 1.4, gp * 2.8, whiteTint, unitLayer + 2, p.angle);
         }
       }
@@ -453,8 +471,8 @@ function drawUnits(host: PassHost): void {
       if (meleeSwingT > 0.15 && view.closeupAlpha > 0.05) {
         const sPx = Math.max(1.5 / view.zoom, scale * 1.15);
         const arc = slashArcSprite(u.kind === "wolf" || u.kind === "bear", u.kind === "demon");
-        const p = place(uw * 0.38, -uh * 0.58 - hop);
-        drawDef(host, host.lanes.unitFx, `uarc:${u.id}`, arc, p.x, p.y, sPx * 4, sPx * 5,
+        const p = place(uw * 0.38, -uh * 0.58 - hop, sPx * 4);
+        drawDef(host, host.lanes.unitFx, `uarc:${u.id}`, mirror(arc), p.x, p.y, sPx * 4, sPx * 5,
           whiteTint, unitLayer + 2, p.angle);
       }
 
@@ -465,7 +483,7 @@ function drawUnits(host: PassHost): void {
           const ph = (view.time * 1.75 + u.id * 0.47 + e * 0.333) % 1;
           const ex = (e - 1) * uw * 0.34 + Math.sin(view.time * 5 + e * 2.1) * ep;
           const ey = -uh * 0.25 - ph * uh * 0.95 - hop;
-          const p = place(ex - ep * 0.5, ey - ep * 0.5);
+          const p = place(ex - ep * 0.5, ey - ep * 0.5, ep);
           quad(host, host.lanes.unitFx, `uember:${u.id}:${e}`, p.x, p.y, ep, ep,
             host.tint(e === 1 ? "#fef08a" : "#f97316", unitAlpha), unitLayer + 2);
         }
@@ -476,7 +494,7 @@ function drawUnits(host: PassHost): void {
           const ph = (view.time * 1.4 + u.id * 0.31 + s * 0.333) % 1;
           const sx = (s - 1) * uw * 0.36 + Math.sin(view.time * 4 + s * 2) * spPx;
           const sy = -uh * 0.25 - ph * uh * 1.05 - hop;
-          const p = place(sx - spPx * 0.5, sy - spPx * 0.5);
+          const p = place(sx - spPx * 0.5, sy - spPx * 0.5, spPx);
           quad(host, host.lanes.unitFx, `ubless:${u.id}:${s}`, p.x, p.y, spPx, spPx,
             host.tint(s === 1 ? WHITE : "#fef08a", unitAlpha), unitLayer + 2);
         }
@@ -484,7 +502,7 @@ function drawUnits(host: PassHost): void {
       if (u.traits.includes("immortal")) {
         const ip = Math.max(1.4 / view.zoom, 0.1);
         const pulse = 0.55 + Math.sin(view.time * 4.5 + u.id) * 0.35;
-        const p = place(-ip * 1.5, -uh - hop - ip * 1.8);
+        const p = place(-ip * 1.5, -uh - hop - ip * 1.8, ip * 3);
         quad(host, host.lanes.unitFx, `uimmortal:${u.id}`, p.x, p.y, ip * 3, ip * 0.9,
           host.tint("#7dd3fc", pulse * unitAlpha), unitLayer + 2);
       }
@@ -492,17 +510,15 @@ function drawUnits(host: PassHost): void {
         const mp = Math.max(1.5 / view.zoom, 0.11);
         const blink = Math.floor(view.time * 6 + u.id) & 1;
         const madTint = host.tint(blink === 0 ? "#ef4444" : "#fca5a5", unitAlpha);
-        let p = place(-uw * 0.28, -uh - hop - mp * 2.1);
+        let p = place(-uw * 0.28, -uh - hop - mp * 2.1, mp);
         quad(host, host.lanes.unitFx, `umad:${u.id}:a`, p.x, p.y, mp, mp, madTint, unitLayer + 2);
-        p = place(uw * 0.18, -uh - hop - mp * 2.6);
+        p = place(uw * 0.18, -uh - hop - mp * 2.6, mp);
         quad(host, host.lanes.unitFx, `umad:${u.id}:b`, p.x, p.y, mp, mp, madTint, unitLayer + 2);
       }
     }
 
-    // Swimming waterline: submerged tint + foam crest stand in for the old clip.
+    // Swimming waterline: a foam crest where the cropped body meets the water.
     if (isSwimming) {
-      quad(host, host.lanes.flat, `uswim:${u.id}`, ux - uw * 0.5, uy, uw, uh * 0.42,
-        host.tint("#5aa7d8", 0.55 * shadowAlpha), unitLayer + 3);
       const foamH = Math.max(1.2 / view.zoom, scale * 0.9);
       quad(host, host.lanes.flat, `ufoam:${u.id}`, ux - uw * 0.44, uy - foamH * 0.5, uw * 0.88, foamH,
         host.tint("#e0f2fe", 0.85 * shadowAlpha), unitLayer + 3);
@@ -540,7 +556,7 @@ function drawDragons(host: PassHost): void {
     const airY = u.y - 1.65 + bob;
 
     // Ground shadow far below the soaring body.
-    drawDef(host, host.lanes.centered, `dragonshadow:${u.id}`, glowDiscSprite(),
+    drawDef(host, host.lanes.flat, `dragonshadow:${u.id}`, glowDiscSprite(),
       dx + 0.85 - dw * 0.36, u.y + 1.45 - dh * 0.22, dw * 0.72, dh * 0.44,
       host.tint("#0a0f14", 0.26), groundLayer(u.y));
 
@@ -569,12 +585,12 @@ function drawDragons(host: PassHost): void {
     }
 
     // The dragon itself.
-    drawDef(host, host.lanes.centered, `dragon:${u.id}`, def, dx - dw * 0.5, airY - dh * 0.5,
+    drawDef(host, host.lanes.flat, `dragon:${u.id}`, def, dx - dw * 0.5, airY - dh * 0.5,
       dw, dh, host.tint(WHITE, 1), LAYER.dragons);
     if (u.hitFlash > 0) {
       const flash = host.bank.flashRegionFor(def);
       if (flash) {
-        host.lanes.centered.draw(`dragonflash:${u.id}`, flash, {
+        host.lanes.flat.draw(`dragonflash:${u.id}`, flash, {
           x: dx - dw * 0.5, y: airY - dh * 0.5, width: dw, height: dh,
           tint: host.tint(WHITE, Math.min(0.85, u.hitFlash * 6)),
           layer: LAYER.dragons,

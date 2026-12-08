@@ -52,7 +52,7 @@ export function floraSprite(kind: string, variant = 0): SpriteDef | null {
         t: '#573117',
       };
       if (v === 0) {
-        // Lush full WorldBox oak tree (12x14 -> exact tent/terrain pixel grid)
+        // Full oak tree (12x14, on the tent/terrain pixel grid)
         return defineSprite(
           'flora_oak_v3_0',
           [
@@ -129,7 +129,7 @@ export function floraSprite(kind: string, variant = 0): SpriteDef | null {
         t: '#4d2b15',
       };
       if (v === 0) {
-        // Classic tall 4-tier WorldBox spruce pine (11x16)
+        // Tall 4-tier spruce pine (11x16)
         return defineSprite(
           'flora_pine_v3_0',
           [
@@ -555,7 +555,7 @@ export function floraSprite(kind: string, variant = 0): SpriteDef | null {
       );
 
     case 'volcano':
-      // Iconic 24x18 WorldBox pixel-art volcano matching exact terrain & building pixel resolution!
+      // 24x18 volcano on the terrain and building pixel grid
       return defineSprite(
         'flora_volcano_v3',
         [

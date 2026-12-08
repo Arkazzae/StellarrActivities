@@ -203,16 +203,16 @@ export class WorldCreator {
       { class: "pd-creator-seed" },
       this.text("label", "pd-creator-line-label", () => t("creator.seed"), { for: seedId }),
       this.seedInput,
-      this.text("button", "pd-wood-btn pd-creator-reroll", () => t("creator.reroll"), {
+      this.text("button", "pd-btn pd-px pd-creator-reroll", () => t("creator.reroll"), {
         type: "button",
         onclick: () => this.update({ seed: randomSeed() }),
       }),
     );
-    this.createButton = this.text("button", "pd-cta-gold pd-creator-create", () => t("creator.create"), {
+    this.createButton = this.text("button", "pd-cta-gold pd-px pd-creator-create", () => t("creator.create"), {
       type: "button",
       onclick: () => this.create(),
     }) as HTMLButtonElement;
-    const backButton = this.text("button", "pd-wood-btn pd-creator-back", () => t("creator.back"), {
+    const backButton = this.text("button", "pd-btn pd-px pd-creator-back", () => t("creator.back"), {
       type: "button",
       onclick: () => this.onBack(),
     });
@@ -220,7 +220,7 @@ export class WorldCreator {
       "div",
       { class: "pd-creator-preview" },
       this.text("span", "pd-creator-section-label", () => t("creator.preview")),
-      el("div", { class: "pd-wood-inset pd-creator-map" }, this.canvas),
+      el("div", { class: "pd-well pd-creator-map" }, this.canvas),
       this.stats,
       seedRow,
       el("div", { class: "pd-creator-actions" }, backButton, this.createButton),
@@ -229,7 +229,7 @@ export class WorldCreator {
     const heading = this.text("h2", "pd-creator-title", () => t("creator.title"), { id: "pd-creator-title" });
     this.frame = el(
       "div",
-      { class: "pd-wood-panel pd-creator-frame", tabindex: "-1" },
+      { class: "pd-panel pd-rivets pd-creator-frame", tabindex: "-1" },
       el("header", { class: "pd-creator-header" }, heading),
       el("div", { class: "pd-creator-body" }, settings, previewPane),
     );
@@ -282,7 +282,7 @@ export class WorldCreator {
   ): HTMLButtonElement {
     const node = el(
       "button",
-      { type: "button", class: `pd-wood-btn pd-creator-choice ${className}`.trim(), onclick: onPick },
+      { type: "button", class: `pd-well-btn pd-px pd-creator-choice ${className}`.trim(), onclick: onPick },
       ...children,
     ) as HTMLButtonElement;
     this.choices.push({ node, active });

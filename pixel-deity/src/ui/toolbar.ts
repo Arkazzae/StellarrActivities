@@ -1,15 +1,15 @@
 /**
- * The bottom toolbar: the active-power info line with brush sizes, the
- * protruding wooden category tabs and the grid of power badges. Rebuilds only
- * the parts that changed — the grid on tab switches, the info line on power or
- * brush changes.
+ * The bottom power bar, one width on every tab: the active power's name and
+ * description with the brush sizes, the six category tabs sharing the width,
+ * and the slots of the open tab, left-aligned so a power keeps its place.
+ * Rebuilds only the parts that changed — the slots on tab or power changes,
+ * the info line on power or brush changes.
  */
 
-import { BRUSH_SIZES, POWER_MAP, POWERS } from "../game/powers.ts";
-import { TABS } from "../game/powers.ts";
+import { BRUSH_SIZES, POWER_MAP, POWERS, TABS } from "../game/powers.ts";
 import type { BrushSize, PowerId, TabId } from "../game/types.ts";
 import { clearChildren, el, iconNode } from "./dom.ts";
-import { onLangChange, t, tabAccent, tabHotkey } from "./i18n.ts";
+import { onLangChange, t, tabHotkey } from "./i18n.ts";
 
 export class Toolbar {
   readonly root: HTMLElement;
@@ -33,10 +33,10 @@ export class Toolbar {
     this.onSelectTab = onSelectTab;
     this.onSelectPower = onSelectPower;
     this.onSelectBrush = onSelectBrush;
-    this.infoBox = el("div", { class: "pd-wood-inset pd-toolbar-info" });
+    this.infoBox = el("div", { class: "pd-panel pd-px pd-toolbar-info" });
     this.tabsRow = el("div", { class: "pd-toolbar-tabs", role: "tablist" });
-    this.grid = el("div", { class: "pd-toolbar-grid" });
-    this.root = el("div", { class: "pd-toolbar" }, this.infoBox, this.tabsRow, this.grid);
+    this.grid = el("div", { class: "pd-panel pd-rivets pd-toolbar-grid", role: "tabpanel" });
+    this.root = el("div", { class: "pd-toolbar" }, this.infoBox, el("div", { class: "pd-toolbar-deck" }, this.tabsRow, this.grid));
     this.renderTabs();
     this.renderGrid();
     this.renderInfo();
@@ -49,37 +49,40 @@ export class Toolbar {
   }
 
   update(activeTab: TabId, activePower: PowerId, brushSize: BrushSize): void {
-    if (activeTab !== this.activeTab) {
-      this.activeTab = activeTab;
-      this.renderTabs();
-      this.renderGrid();
-    }
+    const tabChanged = activeTab !== this.activeTab;
+    const powerChanged = activePower !== this.activePower;
+    this.activeTab = activeTab;
     this.activePower = activePower;
     this.brushSize = brushSize;
+    if (tabChanged) this.renderTabs();
+    // The slots carry the selection highlight, so a new power redraws them too.
+    if (tabChanged || powerChanged) this.renderGrid();
     this.renderInfo();
   }
 
   private renderTabs(): void {
     clearChildren(this.tabsRow);
     for (const tab of TABS) {
-      const button = el(
-        "button",
-        {
-          type: "button",
-          class: "pd-tab",
-          role: "tab",
-          "aria-selected": String(tab.id === this.activeTab),
-          dataset: { active: String(tab.id === this.activeTab) },
-          style: `--accent: ${tabAccent(tab.id)}`,
-          title: t(`tab.${tab.id}`),
-          onclick: () => this.onSelectTab(tab.id as TabId),
-        },
-        iconNode(tab.id, 18),
-        el("span", { class: "pd-tab-label" }, t(`tab.${tab.id}`)),
-        el("kbd", { class: "pd-tab-key" }, tabHotkey(tab.id)),
+      const active = tab.id === this.activeTab;
+      const label = t(`tab.${tab.id}`);
+      this.tabsRow.append(
+        el(
+          "button",
+          {
+            type: "button",
+            class: "pd-tab",
+            role: "tab",
+            "aria-selected": String(active),
+            dataset: { active: String(active) },
+            title: `${label} (${tabHotkey(tab.id)})`,
+            onclick: () => this.onSelectTab(tab.id as TabId),
+          },
+          iconNode(tab.id, 32),
+          el("span", { class: "pd-tab-label" }, label),
+        ),
       );
-      this.tabsRow.append(button);
     }
+    this.grid.setAttribute("aria-label", t(`tab.${this.activeTab}`));
   }
 
   private renderGrid(): void {
@@ -87,19 +90,22 @@ export class Toolbar {
     for (const power of POWERS) {
       if (power.tab !== this.activeTab) continue;
       const active = power.id === this.activePower;
-      const button = el(
-        "button",
-        {
-          type: "button",
-          class: "pd-power-button pd-wood-btn",
-          dataset: { active: String(active) },
-          "aria-pressed": String(active),
-          title: `${t(`power.${power.id}`)} — ${t(`power.desc.${power.id}`)}`,
-          onclick: () => this.onSelectPower(power.id as PowerId),
-        },
-        iconNode(power.id, 26),
+      const name = t(`power.${power.id}`);
+      this.grid.append(
+        el(
+          "button",
+          {
+            type: "button",
+            class: "pd-slot",
+            dataset: { active: String(active), long: String(name.length >= 10) },
+            "aria-pressed": String(active),
+            title: `${name} — ${t(`power.desc.${power.id}`)}`,
+            onclick: () => this.onSelectPower(power.id as PowerId),
+          },
+          iconNode(power.id, 32),
+          el("span", { class: "pd-slot-label" }, name),
+        ),
       );
-      this.grid.append(button);
     }
   }
 
@@ -109,30 +115,33 @@ export class Toolbar {
     if (key === this.renderedInfo) return;
     this.renderedInfo = key;
     clearChildren(this.infoBox);
+    const desc = t(`power.desc.${this.activePower}`);
     this.infoBox.append(
       el("span", { class: "pd-toolbar-power-name" }, t(`power.${this.activePower}`)),
-      el("span", { class: "pd-toolbar-sep", "aria-hidden": "true" }, "·"),
-      el("span", { class: "pd-toolbar-power-desc" }, t(`power.desc.${this.activePower}`)),
+      el("span", { class: "pd-toolbar-power-desc", title: desc }, desc),
     );
     if (def?.usesBrush) {
       this.infoBox.append(
-        el("span", { class: "pd-toolbar-sep", "aria-hidden": "true" }, "·"),
+        el("span", { class: "pd-divider", "aria-hidden": "true" }),
         el(
           "div",
           { class: "pd-toolbar-brush", role: "group", "aria-label": t("toolbar.brush") },
-          ...BRUSH_SIZES.map((brush) =>
-            el(
+          ...BRUSH_SIZES.map((brush) => {
+            const on = brush.size === this.brushSize;
+            return el(
               "button",
               {
                 type: "button",
-                class: `pd-wood-btn pd-brush-button${brush.size === this.brushSize ? " pd-brush-active" : ""}`,
-                "aria-pressed": String(brush.size === this.brushSize),
+                class: "pd-well-btn pd-brush-button",
+                dataset: { active: String(on) },
+                "aria-pressed": String(on),
+                "aria-label": `${t("toolbar.brush")} ${brush.label}`,
                 title: `${t("toolbar.brush")} ${brush.size}`,
                 onclick: () => this.onSelectBrush(brush.size),
               },
               brush.label,
-            ),
-          ),
+            );
+          }),
         ),
       );
     }

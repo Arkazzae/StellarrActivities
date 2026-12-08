@@ -14,9 +14,9 @@
  */
 
 import type { ActivityState, JsonValue } from "@stellarr/sdk";
-import type { BiomeType, FloraType, GlobalWeatherState, TerrainOptions, TileType, Unit, WorldState } from "../game/types.ts";
+import type { BiomeType, FloraType, GlobalWeatherState, LineageRecord, TerrainOptions, TileType, Unit, WorldState } from "../game/types.ts";
 import { DEFAULT_TERRAIN, WORLD_HEIGHT, WORLD_WIDTH } from "../game/types.ts";
-import { generateWorld } from "../game/worldGen.ts";
+import { generateWorld, isWalkableLand } from "../game/worldGen.ts";
 
 /** v2 adds the map size, terrain options and wildlife flag; v1 records are the classic size. */
 const SAVE_VERSION = 2;
@@ -116,8 +116,8 @@ function cloneJson<T>(value: T): JsonValue {
   return JSON.parse(JSON.stringify(value)) as JsonValue;
 }
 
-/** Units trimmed of cosmetic fields when the record runs long. */
-function compactUnits(units: Unit[]): JsonValue {
+/** Units trimmed of cosmetic fields when the record runs long (exported for tests). */
+export function compactUnits(units: Unit[]): JsonValue {
   return cloneJson(
     units.map((unit) => ({
       id: unit.id,
@@ -209,11 +209,100 @@ export function serializeWorld(world: WorldState): ActivityState {
     cities: cloneJson(world.cities ?? []),
     alliances: cloneJson(world.alliances ?? []),
     wars: cloneJson(world.activeWars ?? []),
+    // Optional since the first release; older saves load without them.
+    nextId: world.nextId,
+    boats: cloneJson(world.boats.map(({ path: _path, ...boat }) => boat)),
+    caravans: cloneJson((world.caravans ?? []).map(({ path: _path, ...caravan }) => caravan)),
+    events: cloneJson(world.events.slice(0, 24)),
+    genealogy: livingLineage(world),
   };
+  // Over budget, the family records go first, then cosmetic unit fields.
+  if (JSON.stringify(inner).length > COMPACT_THRESHOLD_BYTES) {
+    delete inner.genealogy;
+  }
   if (JSON.stringify(inner).length > COMPACT_THRESHOLD_BYTES) {
     inner.units = compactUnits(world.units);
   }
   return inner as unknown as ActivityState;
+}
+
+/**
+ * The lineage records the simulation still reads: living units and their
+ * parents and grandparents (the inbreeding check walks two generations up).
+ * Dead ancestors keep their links but drop their genes.
+ */
+function livingLineage(world: WorldState): JsonValue {
+  const all = world.genealogy ?? {};
+  const keep = new Map<number, LineageRecord>();
+  const visit = (id: number | undefined, depth: number): void => {
+    if (id === undefined || depth > 2) return;
+    const record = all[id];
+    if (!record) return;
+    if (!keep.has(id)) keep.set(id, record.alive ? record : { ...record, genes: [] });
+    visit(record.motherId, depth + 1);
+    visit(record.fatherId, depth + 1);
+  };
+  for (const unit of world.units) visit(unit.id, 0);
+  return cloneJson(Object.fromEntries(keep));
+}
+
+/** The next free entity id: the saved counter, never below any id in use. */
+function restoredNextId(world: WorldState, saved: unknown): number {
+  let next = typeof saved === "number" && Number.isFinite(saved) ? saved : 0;
+  const lists: { id: number }[][] = [
+    world.units, world.buildings, world.kingdoms, world.boats,
+    world.cities ?? [], world.caravans ?? [], world.alliances ?? [], world.activeWars ?? [],
+    world.events, world.clouds, world.tornados, world.projectiles,
+  ];
+  for (const list of lists) {
+    for (const item of list) {
+      if (typeof item?.id === "number" && item.id >= next) next = item.id + 1;
+    }
+  }
+  for (const key of Object.keys(world.genealogy ?? {})) {
+    const id = Number(key);
+    if (id >= next) next = id + 1;
+  }
+  return Math.max(next, world.nextId);
+}
+
+/**
+ * Units saved aboard a boat the save does not carry (older records) would
+ * wait for it forever: set them down on the nearest walkable shore.
+ */
+function landStrandedSailors(world: WorldState): void {
+  const boats = new Set(world.boats.map((boat) => boat.id));
+  for (const unit of world.units) {
+    if (unit.boardingBoatId != null && !boats.has(unit.boardingBoatId)) unit.boardingBoatId = null;
+    if (!unit.onBoat || (unit.boatId != null && boats.has(unit.boatId))) continue;
+    unit.onBoat = false;
+    unit.boatId = null;
+    const shore = nearestLand(world, Math.floor(unit.x), Math.floor(unit.y));
+    if (shore) {
+      unit.x = shore.x + 0.5;
+      unit.y = shore.y + 0.5;
+    }
+    unit.vx = 0;
+    unit.vy = 0;
+    unit.targetX = unit.x;
+    unit.targetY = unit.y;
+  }
+}
+
+function nearestLand(world: WorldState, cx: number, cy: number): { x: number; y: number } | null {
+  const maxRadius = Math.max(world.width, world.height);
+  for (let r = 0; r <= maxRadius; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const x = cx + dx;
+        const y = cy + dy;
+        if (x < 1 || y < 1 || x >= world.width - 1 || y >= world.height - 1) continue;
+        if (isWalkableLand(world.tiles[y * world.width + x].type)) return { x, y };
+      }
+    }
+  }
+  return null;
 }
 
 /** The packed record the host stores: one gzipped base64 blob. */
@@ -299,6 +388,16 @@ export function applyWorldSave(world: WorldState, save: ActivityState): boolean 
   world.cities = (save.cities as unknown as WorldState["cities"]) ?? world.cities;
   world.alliances = (save.alliances as unknown as WorldState["alliances"]) ?? world.alliances;
   world.activeWars = (save.wars as unknown as WorldState["activeWars"]) ?? world.activeWars;
+  // Boats, caravans, the chronicle, lineage and the id counter arrived after
+  // the first release; a record without them keeps the fresh world's values.
+  if (Array.isArray(save.boats)) world.boats = save.boats as unknown as WorldState["boats"];
+  if (Array.isArray(save.caravans)) world.caravans = save.caravans as unknown as WorldState["caravans"];
+  if (Array.isArray(save.events)) world.events = save.events as unknown as WorldState["events"];
+  if (save.genealogy && typeof save.genealogy === "object") {
+    world.genealogy = save.genealogy as unknown as WorldState["genealogy"];
+  }
+  world.nextId = restoredNextId(world, save.nextId);
+  landStrandedSailors(world);
   world.terrainDirty = true;
   world.floraDirty = true;
   world.bordersDirty = true;

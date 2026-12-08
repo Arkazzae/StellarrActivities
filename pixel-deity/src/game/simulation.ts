@@ -754,7 +754,7 @@ export function seedStarterCivilizations(
       } else {
         initKingdomTech(k, ['gathering', 'bronze_working']);
       }
-      // Pre-build 2 starter cottages & hall/tent so world looks instantly rich like WorldBox!
+      // Pre-build 2 starter cottages & hall/tent so a new world looks settled at once
       const offsets = [
         { dx: 2, dy: 0, kind: (k.era && k.era >= 2 ? 'house' : 'tent') as BuildingKind },
         { dx: -2, dy: 1, kind: 'tent' as BuildingKind },
@@ -1704,7 +1704,7 @@ export function applyPower(
           break;
         case 'lava':
           if (isWaterTile(tile.type)) {
-            // Iconic WorldBox lava + water = stone & steam!
+            // Lava + water = stone & steam
             tile.type = 'hills';
             tile.flora = 'none';
             spawnParticle(world, x, y, (rng() - 0.5) * 5, -9, '#e2e8f0', 2.5, 0.7);
