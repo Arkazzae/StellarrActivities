@@ -70,8 +70,8 @@ export function createTitleOverlay(root: HTMLElement, actions: FarmActions): Tit
   const brand = el('h1', { className: 'farm-menu__brand' });
   const logo = document.createElement('img');
   logo.src = FARM_IT_LOGO_URL;
-  logo.width = 1200;
-  logo.height = 400;
+  logo.width = 1536;
+  logo.height = 512;
   logo.setAttribute('fetchpriority', 'high');
   logo.alt = 'Farm it!';
   brand.append(logo);

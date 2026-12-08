@@ -7,6 +7,7 @@
 - Kontynuacja kampanii czyta najnowszy zapis, wyjście z gry (Esc, P, menu) zapisuje postęp, autozapis liczy czas rzeczywisty, a reset 3×3 w narzędziach piaskownicy nie kasuje już kampanii.
 - Kamera i dok zajmują miejsce edytora tylko wtedy, gdy edytor jest otwarty; cel kampanii w lewym górnym rogu znów ma tło.
 - Drony znów mogą stać na jednym polu (blokada była potrzebna tylko starej wspólnej farmie).
+- Nowa grafika: okładka 16:9 z wyspą, dronem i archipelagiem w tle, kwadratowa ikona z samą farmą i kiełkiem (wcześniej manifest pokazywał baner logo 1200×400) oraz logo z odstępem w „Farm it!” i dronem zamiast kropki nad „i”.
 
 ## 0.1.0
 
