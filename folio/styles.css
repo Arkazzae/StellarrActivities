@@ -838,6 +838,12 @@ pre.text {
   font-weight: 650;
   color: var(--ink-3);
 }
+.home-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; margin: 26px 0 10px; }
+.home-row .home-label { margin: 0; }
+.where { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius); background: var(--hover); }
+.where-option { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.where-option:hover { color: var(--ink); }
+.where-option[aria-checked="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(30, 24, 14, 0.1), 0 0 0 1px var(--line); }
 .templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
 .template {
   display: flex;

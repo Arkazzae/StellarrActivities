@@ -49,9 +49,9 @@ h1{margin:0 0 26px;font:800 56px/1.1 A;color:#24211c;letter-spacing:-.02em}
 mark{background:none;color:#2a6a55;text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:2px}
 </style>
 <div class="side"><div class="brand"><span class="mark">F</span>Folio</div>
-<div class="label">KANAŁ</div>
-<div class="row on"><span class="dot"></span>Plan wyjazdu</div><div class="row"><span class="dot"></span>Notatki ze spotkania</div><div class="row"><span class="dot"></span>Pomysły</div>
-<div class="label">PRYWATNE</div><div class="row"><span class="dot"></span>Szkice</div></div>
+<div class="label">WSPÓLNE</div>
+<div class="row on"><span class="dot"></span>Plan wyjazdu</div><div class="row"><span class="dot"></span>Notatki ze spotkania</div>
+<div class="label">PRYWATNE</div><div class="row"><span class="dot"></span>Pomysły</div><div class="row"><span class="dot"></span>Lista lektur</div><div class="row"><span class="dot"></span>Szkice</div></div>
 <div class="page"><h1>Plan wyjazdu</h1>
 <p class="p">Ustalamy trasę na <mark>sobotę</mark>, każdy dopisuje swoje.<span class="caret"></span></p>
 <div class="todo"><span class="box on"></span><span class="done">Rezerwacja noclegu</span></div>

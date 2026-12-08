@@ -1,6 +1,6 @@
 # Folio
 
-Folio gives a Stellarr voice channel a set of pages that everyone writes in together, plus private pages that stay in your own account. Several people can type on the same page at once. Everything is stored on your Stellarr server, and the activity is plain browser code with no dependencies.
+Folio is for documents and notes built from blocks. Open it solo to write private pages that stay in your own account, or in a voice channel to also write shared pages with everyone there, several people typing on the same page at once. Everything is stored on your Stellarr server, and the activity is plain browser code with no dependencies.
 
 ## Pages built from blocks
 
@@ -17,11 +17,13 @@ Every line is a block that can become something else: text, three heading sizes,
 - **Format** with `Ctrl/Cmd` plus a key: `B` bold, `I` italic, `U` underline, `E` code, `Shift+S` strikethrough, `K` link.
 - **Undo** with `Ctrl/Cmd+Z`. It takes back your own edits and keeps what others wrote in the meantime.
 
-## Writing together
+## Private and shared pages
 
-Pages under **Channel** belong to the voice channel. Everyone in the channel can open and edit them, and they are still there the next time the channel opens Folio. When two people type in the same paragraph, Folio keeps both edits. Avatars in the top bar, and beside the block someone is editing, show who is on a page and where.
+Pages under **Private** are stored in your own account. Nobody else sees them. They are there when you open Folio as a solo activity and in every channel.
 
-Pages under **Private** are stored in your own account. Nobody else sees them. They are there in every channel, and when you open Folio as a solo activity. To put a copy of a page in the other section, images and files included, use **Copy to private** or **Copy to the channel** in the page's menu.
+In a voice channel Folio adds **Shared** pages, which belong to that channel. Everyone in the channel can open and edit them, and they are still there the next time the channel opens Folio. When two people type in the same paragraph, Folio keeps both edits. Avatars in the top bar, and beside the block someone is editing, show who is on a page and where. The switch above the templates on the home page picks where a new page goes.
+
+To put a copy of a page in the other section, images and files included, use **Copy to private** or **Copy to shared** in the page's menu.
 
 ## Finding and organising pages
 
@@ -38,7 +40,7 @@ Folio follows Stellarr's light or dark theme and its language (English or Polish
 
 - A page holds about 64 KB of text and formatting. Folio warns when a page is nearly full. When it does, move part of the page to a sub-page.
 - Images and files can be up to 16 MB each.
-- A channel holds up to about 1,000 pages.
+- A channel holds up to about 1,000 shared pages.
 - Links can't open from inside the activity. Clicking one shows its address so you can copy it.
 - Deleting a page leaves its images and files on the server. To remove them, open **Trash** and use **Look for unused files**. It removes the files you uploaded that no page shows anymore.
 

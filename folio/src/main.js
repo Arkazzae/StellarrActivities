@@ -21,7 +21,7 @@ export const boot = async (connect, root) => {
   setLocale(session.locale?.get?.() ?? session.context.locale);
   applyTheme(session.theme?.get?.());
   session.theme?.subscribe?.(applyTheme);
-  screen(root, t("Otwieram notatki…"), "", true);
+  screen(root, t("Otwieram dokumenty…"), "", true);
 
   const capabilities = new Set(session.capabilities ?? []);
   if (!capabilities.has("storage.shared") && !capabilities.has("storage")) {
@@ -41,7 +41,7 @@ export const boot = async (connect, root) => {
   }
   if (capabilities.has("storage.mine")) scopes.mine = new Scope("mine", session.storage.mine, { watch, onChange });
   if (!Object.keys(scopes).length) {
-    screen(root, t("Tu nie ma miejsca na notatki"), t("Prywatne strony wymagają nowszego Stellarr. Otwórz Folio na kanale głosowym, by pisać strony kanału."));
+    screen(root, t("Tu nie ma miejsca na dokumenty"), t("Prywatne strony wymagają nowszego Stellarr. Na kanale głosowym możesz pisać strony wspólne z innymi."));
     return null;
   }
 

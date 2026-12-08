@@ -29,6 +29,8 @@ export class App {
     this.view = { kind: "home" };
     this.editor = null;
     this.expanded = new Set(prefs.get().open ?? []);
+    /** Where the home page's templates put a new page, when there is a choice. */
+    this.homeScope = scopes.channel ? "channel" : "mine";
     this.readOnly = new Set();
     this.searchIndex = new Map();
     this.build();
@@ -48,7 +50,7 @@ export class App {
       icon("clock", { size: 17 }), h("span", {}, t("Ostatnie")));
     this.trashButton = h("button", { type: "button", class: "side-row", onclick: () => this.showTrash() },
       icon("trash", { size: 17 }), h("span", {}, t("Kosz")));
-    const place = this.scopes.channel ? t("Notatki kanału") : t("Twoje notatki");
+    const place = t("Dokumenty i notatki");
     this.sidebar = h("aside", { class: "sidebar", "aria-label": t("Nawigacja") },
       h("div", { class: "brand" },
         h("span", { class: "brand-mark", "aria-hidden": "true" }, h("span", {}, "F")),
@@ -133,15 +135,15 @@ export class App {
     for (const name of ["channel", "mine"]) {
       const scope = this.scopes[name];
       if (!scope) continue;
-      const label = name === "channel" ? t("Kanał") : t("Prywatne");
-      const add = h("button", { type: "button", class: "icon-button is-small", "aria-label": name === "channel" ? t("Nowa strona w kanale") : t("Nowa prywatna strona"), title: t("Nowa strona") }, icon("plus", { size: 16 }));
+      const label = name === "channel" ? t("Wspólne") : t("Prywatne");
+      const add = h("button", { type: "button", class: "icon-button is-small", "aria-label": name === "channel" ? t("Nowa wspólna strona") : t("Nowa prywatna strona"), title: t("Nowa strona") }, icon("plus", { size: 16 }));
       add.addEventListener("click", () => void this.newPage(name));
       const list = h("div", { class: "tree-list", role: "tree", "aria-label": label });
       const roots = scope.children(null);
       for (const page of roots) list.append(this.treeItem(scope, page, 0, name === "channel" ? viewing : new Map()));
       if (!roots.length) {
         list.append(h("button", { type: "button", class: "tree-empty", onclick: () => void this.newPage(name) },
-          scope.loaded ? (name === "channel" ? t("Dodaj pierwszą stronę kanału") : t("Dodaj stronę tylko dla siebie")) : t("Wczytywanie…")));
+          scope.loaded ? (name === "channel" ? t("Dodaj pierwszą wspólną stronę") : t("Dodaj stronę tylko dla siebie")) : t("Wczytywanie…")));
       }
       sections.push(h("section", { class: "tree-section", "data-scope": name },
         h("header", { class: "tree-head" }, icon(name === "channel" ? "voice" : "lock", { size: 14 }), h("span", {}, label), add), list));
@@ -359,7 +361,7 @@ export class App {
     const scope = this.scopes[this.view.scope];
     const chain = [];
     for (let at = this.view.id, guard = 0; at && guard < 20; at = scope.meta(at)?.parent, guard += 1) chain.unshift(at);
-    const parts = [h("span", { class: "crumb is-place" }, icon(this.view.scope === "channel" ? "voice" : "lock", { size: 14 }), this.view.scope === "channel" ? t("Kanał") : t("Prywatne"))];
+    const parts = [h("span", { class: "crumb is-place" }, icon(this.view.scope === "channel" ? "voice" : "lock", { size: 14 }), this.view.scope === "channel" ? t("Wspólne") : t("Prywatne"))];
     chain.forEach((id, index) => {
       const meta = scope.meta(id);
       const last = index === chain.length - 1;
@@ -513,7 +515,7 @@ export class App {
     if (writable) items.push({ label: t("Nowa podstrona"), icon: "plus", run: () => void this.newPage(scopeName, { parent: id }) });
     if (this.scopes[other] && !this.readOnly.has(other)) {
       items.push({
-        label: other === "channel" ? t("Kopiuj do kanału") : t("Kopiuj do prywatnych"),
+        label: other === "channel" ? t("Kopiuj do wspólnych") : t("Kopiuj do prywatnych"),
         detail: other === "channel" ? t("zobaczą ją wszyscy w kanale") : t("tylko dla ciebie"),
         icon: other === "channel" ? "share" : "lock",
         run: () => void this.copyPage(scopeName, id, other),
@@ -604,7 +606,7 @@ export class App {
     });
     try {
       const created = await to.create({ title: meta.title, icon: meta.icon, blocks });
-      this.toast(toName === "channel" ? t("Skopiowano do kanału.") : t("Skopiowano do prywatnych."), { action: t("Otwórz"), run: () => this.open(toName, created) });
+      this.toast(toName === "channel" ? t("Skopiowano do wspólnych.") : t("Skopiowano do prywatnych."), { action: t("Otwórz"), run: () => this.open(toName, created) });
       this.renderSidebar();
     } catch (error) {
       this.storageError(toName, error?.code);
@@ -625,7 +627,8 @@ export class App {
       for (const page of scope.pages()) if (!scope.inTrash(page.id)) recent.push({ scope: name, ...page });
     }
     recent.sort((x, y) => (y.updatedAt || 0) - (x.updatedAt || 0));
-    const primary = this.scopes.channel ? "channel" : "mine";
+    const both = Boolean(this.scopes.channel && this.scopes.mine);
+    const primary = this.scopes[this.homeScope] ? this.homeScope : Object.keys(this.scopes)[0];
     const startButtons = templates().map((template) => {
       const button = h("button", { type: "button", class: "template" }, pageIcon(template.icon, { size: 22 }), h("span", {}, template.title));
       button.addEventListener("click", () => void this.newPage(primary, { template, focusTitle: false }));
@@ -635,8 +638,19 @@ export class App {
     blank.addEventListener("click", () => void this.newPage(primary));
     const loading = Object.values(this.scopes).some((scope) => !scope.loaded);
     const intro = this.scopes.channel
-      ? t("Strony w „Kanale” widzi i zmienia każdy na tym kanale. „Prywatne” są tylko twoje.")
-      : t("Tu piszesz tylko dla siebie. Strony kanału pojawią się, gdy otworzysz Folio na kanale głosowym.");
+      ? t("„Wspólne” strony piszecie razem ze wszystkimi na tym kanale. „Prywatne” widzisz tylko ty, na każdym kanale i solo.")
+      : t("Twoje dokumenty i notatki widzisz tylko ty, solo i na każdym kanale. Na kanale głosowym dochodzą strony wspólne z innymi.");
+    // With both places open, the templates ask where the new page goes.
+    const where = both ? h("div", { class: "where", role: "radiogroup", "aria-label": t("Gdzie utworzyć stronę") },
+      ...["channel", "mine"].map((name) => {
+        const option = h("button", { type: "button", class: "where-option", role: "radio", "aria-checked": String(name === primary) },
+          icon(name === "channel" ? "voice" : "lock", { size: 14 }), name === "channel" ? t("Wspólne") : t("Prywatne"));
+        option.addEventListener("click", () => {
+          this.homeScope = name;
+          this.showHome();
+        });
+        return option;
+      })) : null;
     const list = h("div", { class: "recent" });
     for (const page of recent.slice(0, 12)) {
       const button = h("button", { type: "button", class: "recent-item" },
@@ -647,9 +661,9 @@ export class App {
       list.append(button);
     }
     this.content.replaceChildren(h("section", { class: "home" },
-      h("h1", { class: "home-title" }, this.scopes.channel ? t("Notatki kanału") : t("Twoje notatki")),
+      h("h1", { class: "home-title" }, t("Dokumenty i notatki")),
       h("p", { class: "home-intro" }, intro),
-      h("h2", { class: "home-label" }, t("Zacznij od")),
+      h("div", { class: "home-row" }, h("h2", { class: "home-label" }, t("Zacznij od")), where),
       h("div", { class: "templates" }, blank, ...startButtons),
       recent.length ? h("h2", { class: "home-label" }, t("Ostatnio zmieniane")) : null,
       recent.length ? list : h("p", { class: "home-empty" }, loading ? t("Wczytywanie stron…") : t("Jeszcze nie ma tu stron."))));
@@ -692,7 +706,7 @@ export class App {
       const cleanup = h("button", { type: "button", class: "button is-quiet" }, t("Szukaj nieużywanych plików"));
       cleanup.addEventListener("click", () => void this.cleanFiles(name, cleanup));
       sections.push(h("section", { class: "trash-section" },
-        h("h2", { class: "home-label" }, icon(name === "channel" ? "voice" : "lock", { size: 14 }), name === "channel" ? t("Kanał") : t("Prywatne")),
+        h("h2", { class: "home-label" }, icon(name === "channel" ? "voice" : "lock", { size: 14 }), name === "channel" ? t("Wspólne") : t("Prywatne")),
         rows.length ? h("div", { class: "trash-list" }, ...rows) : h("p", { class: "home-empty" }, t("Kosz jest pusty.")),
         writable && Object.hasOwn(scope.files, "list") ? h("div", { class: "row-start" }, cleanup) : null));
     }
