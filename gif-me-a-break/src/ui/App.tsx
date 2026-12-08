@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Game } from "../net/game.ts";
+import { setWakeLock } from "../lib/wake-lock.ts";
 import { Caption } from "./Caption.tsx";
 import { Final } from "./Final.tsx";
 import { Lobby } from "./Lobby.tsx";
@@ -60,6 +61,13 @@ function Toast({ game }: { game: Game }) {
 export function App({ game }: { game: Game }) {
   useSyncExternalStore(game.subscribe, game.getVersion);
   const s = game.state;
+  // A GIF round runs for minutes on phones: keep the screen awake while one is live.
+  const wake = game.session.capabilities.includes("display.wakeLock")
+    && (s.phase === "topic" || s.phase === "search" || s.phase === "reveal" || s.phase === "vote" || s.phase === "results");
+  useEffect(() => {
+    setWakeLock(wake);
+    return () => setWakeLock(false);
+  }, [wake]);
   let screen: ReactNode;
   switch (s.phase) {
     case "topic":
