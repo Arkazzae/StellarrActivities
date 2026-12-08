@@ -1,7 +1,8 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { revealMs, RESULTS_MS, TOPIC_MS, VOTE_MS } from "../game/rules.ts";
 import { MAX_PLAYERS, MIN_PLAYERS, MODES, PACKS, ROUND_OPTIONS, SEARCH_OPTIONS, type PackId } from "../game/types.ts";
-import { count } from "../i18n/index.ts";
+import { count, type Key } from "../i18n/index.ts";
+import { listRanking, rankingAvailable, type RankingRow } from "../stellarr/ranking.ts";
 import { Avatar, Backdrop, Cat, Header, useGame } from "./parts.tsx";
 
 const STEPS = [
@@ -9,6 +10,60 @@ const STEPS = [
   { title: "step2Title", text: "step2Text" },
   { title: "step3Title", text: "step3Text" },
 ] as const;
+
+/** The instance ranking: the host's best single-match scores of everyone who ever played here. */
+function Ranking() {
+  const game = useGame();
+  const { t, lang } = game;
+  const [rows, setRows] = useState<RankingRow[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const storage = game.session.storage;
+    if (!storage) return;
+    let cancelled = false;
+    const load = async (retry: boolean) => {
+      try {
+        const list = await listRanking(storage);
+        if (cancelled) return;
+        setRows(list);
+        // The host saves when the match ends; a lobby opened in that same moment can beat the saves.
+        if (list.length === 0 && retry) setTimeout(() => { if (!cancelled) void load(false); }, 1_200);
+      } catch {
+        if (!cancelled) setFailed(true);
+      }
+    };
+    void load(true);
+    const again = () => { void load(false); };
+    window.addEventListener("focus", again);
+    return () => { cancelled = true; window.removeEventListener("focus", again); };
+  }, [game]);
+  if (failed || rows === null) return null;
+  const dateFmt = new Intl.DateTimeFormat(lang === "pl" ? "pl-PL" : "en-GB", { day: "numeric", month: "short" });
+  return (
+    <section className="lobby-ranking" aria-labelledby="ranking-head">
+      <h2 id="ranking-head" className="display">{t("rankingTitle")}</h2>
+      {rows.length === 0 ? (
+        <p className="muted small">{t("rankingEmpty")}</p>
+      ) : (
+        <ol>
+          {rows.map((row) => {
+            const mode = MODES.some((m) => m.id === row.mode) ? row.mode : "";
+            return (
+              <li key={row.id}>
+                <span className="muted rank-n">{row.rank}.</span>
+                <Avatar who={{ id: row.id, name: row.name, avatar: row.avatar }} size={28} />
+                <strong>{row.name}</strong>
+                {mode ? <span className="muted tiny">{t(`mode.${mode}` as Key)}</span> : null}
+                <span className="muted tiny ranking-when">{dateFmt.format(row.at)}</span>
+                <span className="display ranking-score">{row.score} <span className="muted small">{t("pts")}</span></span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
+  );
+}
 
 export function Lobby() {
   const game = useGame();
@@ -56,6 +111,7 @@ export function Lobby() {
             ))}
           </ol>
           <p className="muted small lobby-note">{t("lobbyNote", { min: MIN_PLAYERS, max: MAX_PLAYERS })}</p>
+          {rankingAvailable(game) ? <Ranking /> : null}
         </section>
 
         <section className="lobby-players" aria-labelledby="gracze">

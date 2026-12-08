@@ -10,5 +10,5 @@
   "launchModes": ["voice"],
   "authority": "host",
   "seats": 8,
-  "permissions": ["media.gifs", "display.wakeLock"]
+  "permissions": ["media.gifs", "display.wakeLock", "storage.shared"]
 }

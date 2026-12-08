@@ -257,6 +257,9 @@ async function simulatorRun(browser) {
     await bob.app.getByRole("button", { name: bob.l.lobby }).click();
     await cyd.app.getByText(cyd.l.players).waitFor({ timeout: 10_000 });
     step("back in the lobby with the new host");
+    // The host kept everyone's best score on the instance board when the match ended.
+    await bob.app.locator(".lobby-ranking li").first().waitFor({ timeout: 15_000 });
+    await shot(bob, "lobby-ranking");
 
     // ---------------------------------------------------------------- Director
     step("Director: Bob, Cyd and Dee");

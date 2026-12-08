@@ -27,6 +27,7 @@ import { pick, rng, shortId, shuffle } from "../game/random.ts";
 import { MAX_PLAYERS, type Assignment, type GameState, type GifRef, type Player, type Settings } from "../game/types.ts";
 import type { ActivityState, GifErrorCode, GifImage, GifPage, JsonValue, Participant, Session } from "../stellarr/types.ts";
 import { isErrorCode, langOf, translate, type Key, type Lang } from "../i18n/index.ts";
+import { rankingAvailable, saveScores } from "../stellarr/ranking.ts";
 
 export const STICKERS = ["haha", "10na10", "nieee", "pff", "brawo"] as const;
 export type StickerKind = (typeof STICKERS)[number];
@@ -70,6 +71,7 @@ export class Game {
   private listeners = new Set<() => void>();
   private nudged = "";
   private offered = "";
+  private ranked = "";
   private probedAt = 0;
   private stickerSeq = 0;
   private images = new Map<string, Promise<GifImage>>();
@@ -263,6 +265,14 @@ export class Game {
         void this.session.commands
           .submit("advance", { match: s.match.id, round: s.round, phase: s.phase }, { id: `adv-${key}` })
           .catch(() => { if (this.nudged === key) this.nudged = ""; });
+      }
+    }
+    // The match is over: the host keeps everyone's best score on the instance board, once per match.
+    if (this.isHost && s.match && s.phase === "final" && rankingAvailable(this)) {
+      const key = `rank-${s.match.id}`;
+      if (this.ranked !== key) {
+        this.ranked = key;
+        saveScores(this).catch(() => this.say(this.t("rankingFailed")));
       }
     }
     const cut = Date.now() - STICKER_LIFE_MS;
