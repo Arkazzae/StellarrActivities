@@ -26,6 +26,7 @@ import { describeLoadError, initScenePicker, sceneName as sceneTitle } from './s
 import { AUTOSAVE_ID, isQuotaError, newId, openSaveStore, peopleText, sinceSaved, type SaveKind, type SaveRecord, type SaveStore } from './saves.ts';
 import { initLibrary } from './library.ts';
 import { toast } from './toast.ts';
+import { setWakeLock } from './wake-lock.ts';
 import { s, applyDom } from './i18n.ts';
 import { lang } from './lang.ts';
 
@@ -291,6 +292,8 @@ let view: View = 'matter';
 type Origin = { scene: Scene } | { file: string, bytes: Uint8Array };
 let origin: Origin = { scene: 'section' };
 let paused = false;
+// Whether the host granted display.wakeLock; while the matter moves the screen stays on.
+let wakeAllowed = false;
 let dirty = true;
 let accumulator = 0;
 let radius = 5;
@@ -881,6 +884,7 @@ function setPaused(value: boolean) {
 }
 function showPaused(value: boolean, by = '') {
   paused = value;
+  setWakeLock(wakeAllowed && !value);
   accumulator = 0;
   const play = element('play');
   play.querySelector('i')!.innerHTML = icon(paused ? 'play' : 'pause', 16);
@@ -3082,6 +3086,8 @@ lang.subscribe(() => {
 joinStellarr(INITIAL_ROOM as never).then(joined => {
   stellarr = joined;
   if (!joined) return;
+  wakeAllowed = joined.capabilities.includes('display.wakeLock');
+  setWakeLock(wakeAllowed && !paused);
   document.documentElement.dataset.stellarr = joined.context.launchMode;
   joined.locale.subscribe(code => lang.set(code));
   joined.theme.subscribe(({ mode, colors }) => {

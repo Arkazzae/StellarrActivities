@@ -9,5 +9,6 @@
   "launchModes": ["voice", "personal"],
   "authority": "host",
   "seats": 8,
+  "permissions": ["display.wakeLock"],
   "categories": ["games"]
 }
