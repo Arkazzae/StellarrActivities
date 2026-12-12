@@ -128,6 +128,20 @@ A phosphor-green CRT typing game built with bitmap `IBM VGA` and `IBM BIOS` font
 
 ---
 
+## [Slipstream](slipstream/) · Orbital car football
+
+[![Slipstream arena with a blue rally car and a panelled match ball](slipstream/public/cover.webp)](slipstream/)
+
+Face a friend in a five-minute **1v1** in a voice channel. Both drivers pick a car and confirm they are ready. The host resolves collisions and goals. In a tie, the next goal wins.
+
+- **Three cars** with custom paint, boost trails and goal effects.
+- **Solo play** with three bot difficulties, timed challenges, free play and aerial drills.
+- **Keyboard, controller or touch** with individual sound settings and a garage saved to your Stellarr account.
+
+**[Controls and local multiplayer setup →](slipstream/)**
+
+---
+
 ## [Iron Bastion](iron-bastion/): Four-faction 16px tank war
 
 [![Iron Bastion live battlefield](iron-bastion/cover.webp)](iron-bastion/)
@@ -176,7 +190,7 @@ A 3D programming game about automating a farm with code-driven drones. Write Pyt
 2. Pick a published activity (`SyncTube`, `Whiteboard`, `Arcade Chess`, `Doodle Drift` or `Gif Me a Break`), review its version, download size and permissions, and select **Install and enable**.
 3. Start a shared session from a voice channel. For solo play, open **Add a server and more → Solo activities** in the left rail for **Whiteboard**, **Arcade Chess** or **Doodle Drift**.
 
-**Pyre**, **Iron Bastion**, **Pixel Deity** and **Farm it!** are listed in `catalog.json` and appear in Cockpit once their first release is tagged. **Kings Reigns** (`kings-reigns/`) and **Terminal Breach** (`terminal-breach/activity/`) are not in the catalog yet and run directly from this repository for local preview with `@stellarr/sdk`.
+**Pyre**, **Iron Bastion**, **Pixel Deity**, **Farm it!** and **Slipstream** are listed in `catalog.json` and appear in Cockpit once their first release is tagged. **Kings Reigns** (`kings-reigns/`) and **Terminal Breach** (`terminal-breach/activity/`) are not in the catalog yet and run directly from this repository for local preview with `@stellarr/sdk`.
 
 Each published activity updates and uninstalls independently in your library.
 
