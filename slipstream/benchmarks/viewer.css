@@ -1,0 +1,379 @@
+@import '@fontsource/barlow/latin-900-italic.css';
+@import '@fontsource/barlow/latin-600.css';
+@import '@fontsource/barlow/latin-ext-600.css';
+@import '@fontsource/barlow-condensed/latin-700.css';
+@import '@fontsource/barlow-condensed/latin-ext-700.css';
+* {
+  box-sizing: border-box;
+}
+:root {
+  --blue: #57e7ff;
+  --orange: #ffab52;
+  --line: #253651;
+  background: #080e1d;
+  color: #eef6ff;
+  font:
+    600 16px Barlow,
+    sans-serif;
+  color-scheme: dark;
+  font-variant-numeric: tabular-nums;
+}
+body {
+  margin: auto;
+  max-width: 1750px;
+  padding: 0 clamp(14px, 3vw, 60px);
+}
+header,
+header div,
+.brand,
+nav,
+#playback,
+#speeds,
+#controls,
+#peaks,
+#metrics {
+  display: flex;
+  align-items: center;
+}
+header,
+#controls {
+  justify-content: space-between;
+}
+header {
+  padding: clamp(18px, 3.8vh, 42px) 0;
+}
+.brand {
+  font:
+    italic 900 21px Barlow,
+    sans-serif;
+  gap: 8px;
+  letter-spacing: -0.7px;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1 {
+  color: #b6c8e3;
+  border-left: 1px solid #495569;
+  padding-left: 22px;
+  margin-left: 22px;
+  font:
+    600 19px Barlow,
+    sans-serif;
+}
+small {
+  color: #96aac7;
+  letter-spacing: 1.75px;
+  font-size: 12px;
+}
+strong {
+  color: var(--blue);
+  font-size: 14px;
+  padding-left: 8px;
+}
+nav {
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 18px;
+}
+button {
+  border: 0;
+  border-radius: 4px;
+  padding: 9px 16px;
+  color: #c5d5ec;
+  cursor: pointer;
+  background: #16253c;
+  font: inherit;
+  white-space: nowrap;
+  transition: background 0.12s;
+}
+button:hover {
+  background: #29405b;
+  color: white;
+}
+button[aria-pressed='true'],
+#play {
+  background: var(--blue);
+  color: #041623;
+}
+button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 3px;
+}
+#views {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  height: clamp(305px, min(42vh, 31vw), 590px);
+  position: relative;
+  overflow: hidden;
+  border-radius: 8px 8px 0 0;
+}
+canvas {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+}
+article {
+  padding: 20px 24px;
+  position: relative;
+  background: linear-gradient(to bottom, #031125cc, transparent 28%, transparent 73%, #041022ee);
+  border-top: 3px solid currentColor;
+}
+article + article {
+  box-shadow: inset 1px 0 #5f81ae59;
+}
+.v7,
+article:nth-of-type(2) {
+  color: var(--orange);
+}
+.v8,
+article:nth-of-type(3) {
+  color: var(--blue);
+}
+h2 {
+  font:
+    700 29px/1 'Barlow Condensed',
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+article span {
+  color: #dae4f6;
+  display: block;
+  font-size: 14px;
+  margin-top: 3px;
+}
+output {
+  position: absolute;
+  bottom: 15px;
+  left: 24px;
+  right: 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 22px;
+}
+output span {
+  font-size: 15px;
+}
+#playback {
+  background: #101f36;
+  gap: 8px;
+  border-radius: 0 0 8px 8px;
+  padding: 15px;
+}
+#playback svg {
+  width: 23px;
+  fill: currentColor;
+  display: block;
+}
+#playback button {
+  padding: 7px;
+  min-width: 37px;
+}
+#frame {
+  min-width: 60px;
+  flex: 1;
+  margin: 0 18px;
+  cursor: pointer;
+  accent-color: var(--blue);
+}
+time {
+  margin-left: 7px;
+  width: 135px;
+  text-align: center;
+  white-space: nowrap;
+}
+#speeds,
+#metrics {
+  gap: 4px;
+}
+#speeds button {
+  font-size: 18px;
+  background: transparent;
+}
+#speeds button[aria-pressed='true'] {
+  background: #27435d;
+  color: var(--blue);
+}
+#measurements {
+  margin-top: 24px;
+}
+#metrics button {
+  font-size: 14px;
+  padding: 8px 14px;
+}
+h3 {
+  font-size: 20px;
+}
+#plot {
+  cursor: crosshair;
+  position: relative;
+  height: clamp(65px, 12vh, 130px);
+  border-bottom: 1px solid #344964;
+  margin: 15px 0;
+  background:
+    linear-gradient(to right, #1a2a3e 1px, transparent 1px) 0 0 / 10% 100%,
+    linear-gradient(#1a2a3e 1px, transparent 1px) 0 0 / 100% 50%;
+}
+#plot svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+#plot path {
+  vector-effect: non-scaling-stroke;
+  fill: none;
+  stroke-width: 2.5;
+  stroke: currentColor;
+  stroke-linejoin: round;
+}
+#plot i {
+  position: absolute;
+  top: 0;
+  bottom: -4px;
+  width: 1px;
+  background: white;
+}
+#plot i:after {
+  content: '';
+  position: absolute;
+  left: -4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: white;
+}
+#peaks {
+  gap: 22px;
+  flex-wrap: wrap;
+  font-size: 16px;
+}
+#peaks button {
+  padding: 6px 12px;
+  font-size: 15px;
+}
+#peaks span {
+  color: #afc2dd;
+}
+footer {
+  font-size: 14px;
+  color: #9eb0ca;
+  padding: 24px 0;
+  line-height: 1.55;
+}
+@media (max-width: 1130px) {
+  nav button {
+    font-size: 15px;
+    padding: 8px 10px;
+  }
+  article {
+    padding: 15px;
+  }
+  output {
+    font-size: 19px;
+    left: 15px;
+    right: 15px;
+  }
+  output span {
+    font-size: 14px;
+  }
+}
+@media (max-width: 760px) {
+  header {
+    padding: 13px 0;
+  }
+  h1 {
+    display: none;
+  }
+  .brand {
+    font-size: 17px;
+  }
+  small,
+  strong {
+    letter-spacing: 0.4px;
+    font-size: 11px;
+  }
+  nav {
+    gap: 4px;
+    padding-bottom: 10px;
+  }
+  nav button {
+    font-size: 13px;
+    padding: 7px;
+  }
+  #views {
+    grid-template-columns: 1fr;
+    grid-template-rows: repeat(3, 1fr);
+    height: clamp(415px, 56svh, 700px);
+  }
+  article {
+    border-top: 1px solid var(--line);
+    border-left: 2px solid currentColor;
+    background: linear-gradient(90deg, #041124ca, transparent 33%);
+    padding: 10px;
+  }
+  article span,
+  output span {
+    font-size: 11px;
+  }
+  h2 {
+    font-size: 18px;
+  }
+  output {
+    left: 10px;
+    bottom: 9px;
+    font-size: 16px;
+    flex-direction: column;
+    gap: 0;
+  }
+  #playback {
+    flex-wrap: wrap;
+    gap: 3px;
+    padding: 9px 6px;
+  }
+  #playback button {
+    padding: 4px;
+    min-width: 26px;
+  }
+  #frame {
+    order: -1;
+    flex-basis: 100%;
+    margin: 4px 5px 8px;
+  }
+  time {
+    flex: 1;
+    margin: 0;
+    font-size: 12px;
+    width: auto;
+  }
+  #speeds {
+    gap: 0;
+  }
+  #speeds button {
+    font-size: 15px;
+  }
+  #controls {
+    align-items: start;
+    gap: 12px;
+    flex-direction: column;
+  }
+  #metrics button {
+    font-size: 13px;
+    padding: 7px;
+  }
+  #peaks {
+    gap: 10px 15px;
+    font-size: 14px;
+  }
+  #peaks span {
+    width: 100%;
+  }
+  footer {
+    font-size: 13px;
+  }
+}

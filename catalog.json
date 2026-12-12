@@ -85,5 +85,8 @@
   },
   "farm-it": {
     "build": "dist"
+  },
+  "slipstream": {
+    "build": "dist"
   }
 }

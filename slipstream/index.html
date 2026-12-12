@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <meta name="theme-color" content="#07102a" />
+    <title>Slipstream • Orbital 07</title>
+    <link rel="icon" href="./icon.png" />
+  </head>
+  <body>
+    <canvas id="game" aria-label="Slipstream. Mecz piłki samochodowej na arenie orbitalnej"></canvas>
+    <section id="hub" aria-label="Menu główne">
+      <div id="showcase" aria-label="Obróć auto przeciągnięciem"></div>
+      <header class="mast">
+        <button id="wordmark" aria-label="Menu główne"><img src="./icon.png" alt="" /><span>SLIPSTREAM</span></button>
+        <div class="tools">
+          <button id="rank" aria-label="Kariera">
+            <span class="rank-medal"></span
+            ><span class="rank-bar"
+              ><strong></strong><span><i></i></span
+            ></span>
+          </button>
+          <button id="volume" aria-label="Dźwięk"></button>
+          <button id="fullscreen" aria-label="Pełny ekran"></button>
+        </div>
+      </header>
+      <div id="panel"></div>
+      <div id="plaque">
+        <button id="show-car" aria-label="Wyposażenie w garażu"><strong></strong><span></span></button>
+        <div class="rotation">
+          <button id="rotateL" aria-label="Obróć auto w lewo"></button>
+          <span>OBRÓĆ</span>
+          <button id="rotateR" aria-label="Obróć auto w prawo"></button>
+        </div>
+      </div>
+      <footer class="hub-footer">
+        <button id="instructions">Sterowanie</button>
+        <span id="controls-tip"></span>
+        <span class="location"></span>
+      </footer>
+    </section>
+    <div id="overlay" hidden>
+      <div id="race-count" aria-live="polite"></div>
+      <div class="brand"><img src="./icon.png" alt="" />SLIPSTREAM</div>
+      <div class="scoreboard" aria-label="Wynik">
+        <div class="score cyan">
+          <svg viewBox="0 0 42 38">
+            <path d="M1 4h26l12 9-9-1 6 6-9-1-8 15-6-4 9-14H9l-3-4h18l-3-2H4zm5 13h12l-3 4H9z" />
+          </svg>
+          <b id="blue">0</b>
+        </div>
+        <time id="clock">5:00</time>
+        <div class="score orange">
+          <b id="orange">0</b>
+          <svg viewBox="0 0 42 38">
+            <path
+              fill-rule="evenodd"
+              d="M1 2l13 6 7-5 7 5 13-6-6 15 3 2-17 17L4 19l3-2zm7 10 5 9 6 3-2-6zm26 0-5 9-6 3 2-6zM17 28l4 4 4-4z"
+            />
+          </svg>
+        </div>
+        <span id="mode"></span>
+        <div id="shot-clock"><i></i></div>
+      </div>
+      <div class="actions">
+        <button title="Dźwięk (M)" aria-label="Dźwięk" id="sound">
+          <svg viewBox="0 0 24 24">
+            <path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor" />
+            <path
+              id="waves"
+              d="M16 8q4 4 0 8m3-11q7 7 0 14"
+              stroke="currentColor"
+              stroke-width="2"
+              fill="none"
+            />
+          </svg>
+        </button>
+        <button title="Pauza (Esc)" aria-label="Pauza" id="pause">
+          <svg viewBox="0 0 24 24"><path d="M6 4h4.5v16H6zm8 0h4.5v16H14z" /></svg>
+        </button>
+      </div>
+      <div id="tag">VIPER</div>
+      <div id="direction">➤</div>
+      <div id="callout"></div>
+      <div class="camera">
+        <button id="cam" title="Zmień kamerę (C)">
+          <svg viewBox="0 0 28 28">
+            <path d="M14 1v6m0 14v6M1 14h6m14 0h6" stroke="currentColor" stroke-width="2" />
+            <circle cx="14" cy="14" r="10.5" stroke="currentColor" stroke-width="2" fill="none" />
+            <circle cx="14" cy="14" r="4.3" /></svg
+          ><span>KAMERA PIŁKI</span><kbd>C</kbd>
+        </button>
+        <button id="guide"><kbd>H</kbd> Sterowanie</button>
+      </div>
+      <div class="dial">
+        <svg viewBox="0 0 180 180" class="meter">
+          <defs>
+            <linearGradient id="fuel">
+              <stop stop-color="#177bff" />
+              <stop offset=".94" stop-color="#48f5ff" />
+            </linearGradient>
+            <radialGradient id="plate">
+              <stop stop-color="#081837" stop-opacity=".87" />
+              <stop offset=".82" stop-color="#031537" stop-opacity=".78" />
+              <stop offset="1" stop-color="#004e94" stop-opacity=".92" />
+            </radialGradient>
+          </defs>
+          <circle cx="90" cy="90" r="73" fill="url(#plate)" stroke="#d7f4ff77" stroke-width="1" />
+          <g transform="rotate(135 90 90)" fill="none">
+            <circle
+              r="80"
+              cx="90"
+              cy="90"
+              pathLength="120"
+              stroke-dasharray="90 120"
+              stroke="#001329cc"
+              stroke-width="12"
+            />
+            <circle
+              r="80"
+              cx="90"
+              cy="90"
+              pathLength="120"
+              stroke-dasharray="90 120"
+              stroke="url(#fuel)"
+              stroke-width="8"
+              id="fuelArc"
+            />
+            <circle
+              r="80"
+              cx="90"
+              cy="90"
+              pathLength="120"
+              stroke-dasharray=".46 4.54 .46 4.54 .46 4.54 .46 4.54 .46 4.54 .46 4.54 .46 4.54 .46 4.54 .46 4.54 .46 4.54 .46 4.54 .46 4.54 .46 4.54 .46 4.54 .46 4.54 .46 4.54 .46 4.54 .46 34.54"
+              stroke="#021e48"
+              stroke-width="10"
+              id="ticks"
+            />
+            <circle
+              r="65"
+              cx="90"
+              cy="90"
+              pathLength="120"
+              stroke-dasharray=".3 1.7"
+              stroke="#bfeeff99"
+              stroke-width="4"
+            />
+          </g>
+        </svg>
+        <div class="fuel"><b id="boost">33</b><span>BOOST</span></div>
+        <svg class="bolt" viewBox="0 0 32 32"><path d="M18 1L4 19h10l-2 12 16-20h-10l4-10z" /></svg>
+      </div>
+      <div id="replay">
+        <strong>POWTÓRKA</strong><button id="skip">Pomiń <kbd>Spacja</kbd></button>
+      </div>
+      <div class="pad-tips">
+        <kbd>RT</kbd> Gaz <kbd>A</kbd> Skok <kbd>X</kbd> Drift <kbd>B</kbd> Boost <kbd>Y</kbd> Kamera
+      </div>
+      <div id="tips">
+        <div><kbd>WASD</kbd> Jazda</div>
+        <div><kbd>Spacja</kbd> Skok</div>
+        <div><kbd>Shift</kbd> Drift</div>
+        <div><kbd>LPM</kbd> Boost</div>
+      </div>
+      <div class="touch">
+        <div>
+          <button data-code="KeyA">◀</button><button data-code="KeyD">▶</button
+          ><button data-code="ShiftLeft">Drift</button>
+        </div>
+        <div>
+          <button data-code="Space">Skok</button><button data-code="KeyB">Boost</button
+          ><button data-code="KeyS">▼</button><button data-code="KeyW">▲</button>
+        </div>
+      </div>
+    </div>
+    <dialog id="menu">
+      <div class="micro">SLIPSTREAM &nbsp; / &nbsp; ORBITAL 07</div>
+      <h1 id="title">Pauza</h1>
+      <div id="scoreline"></div>
+      <div class="commands">
+        <span>Jazda i skręt</span><b>W A S D &nbsp; / &nbsp; ↑ ← ↓ →</b> <span>Skok i drugi skok</span
+        ><b>Spacja &nbsp; / &nbsp; PPM</b> <span>Przewrót</span><b>Drugi skok + kierunek</b>
+        <span>Dopalacz</span><b>LPM &nbsp; / &nbsp; B</b> <span>Drift</span><b>Shift</b>
+        <span>W locie nos w górę / w dół</span><b>S &nbsp; / &nbsp; W</b> <span>Obrót w locie</span
+        ><b>Q &nbsp; / &nbsp; E</b> <span>Kamera piłki / widok wstecz</span><b>C &nbsp; / &nbsp; R</b>
+        <span class="training">Prowadzenie / podanie / lob</span><b class="training">1 / 2 / 3</b>
+        <span class="training">Ustaw piłkę od nowa</span><b class="training">T</b> <span>Dźwięk / pauza</span
+        ><b>M &nbsp; / &nbsp; Esc</b>
+      </div>
+      <button id="resume">Wznów</button>
+      <div class="choices"><button id="again">Nowy mecz</button><button id="practice">Trening</button></div>
+      <button id="leave">Menu główne</button>
+    </dialog>
+    <div id="load"><img id="key-art" src="./cover.webp" alt="" /><img src="./icon.png" alt="" /><strong>SLIPSTREAM</strong><small>ORBITAL 07</small></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

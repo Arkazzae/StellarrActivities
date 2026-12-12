@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="icon" type="image/svg+xml" href="/mark.svg">
+  <title>Slipstream • Porównanie fizyki</title>
+  <style>/*STYLE*/</style>
+</head>
+<body>
+  <header>
+    <div><span class="brand"><svg viewBox="0 0 60 44" width="31" aria-hidden="true"><path fill="#48dcff" d="M14 3h44l-7 9H18l15 7H16L2 12z"/><path fill="white" d="M46 41H1l8-10h32L15 21h23l19 8z"/></svg>SLIPSTREAM</span><h1>Porównanie fizyki</h1></div>
+    <small>SYMULACJA <strong>120 Hz</strong></small>
+  </header>
+  <main>
+    <nav aria-label="Manewry"></nav>
+    <section id="views" aria-label="Trzy zsynchronizowane ujęcia">
+      <canvas id="scene"></canvas>
+      <article><h2>RocketSim</h2><span>Wzorzec</span><output></output></article>
+      <article><h2>Slipstream 7</h2><span>Poprzednia wersja</span><output></output></article>
+      <article><h2>Slipstream 8</h2><span>Aktualna wersja</span><output></output></article>
+    </section>
+    <section id="playback" aria-label="Sterowanie odtwarzaniem">
+      <button id="play" type="button" aria-label="Pauza" title="Spacja"><svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
+      <button id="prev" title="Poprzedni krok (←)" aria-label="Poprzedni krok"><svg viewBox="0 0 24 24"><path d="M5 5h2v14H5zM19 5 8 12l11 7z"/></svg></button>
+      <button id="next" title="Następny krok (→)" aria-label="Następny krok"><svg viewBox="0 0 24 24"><path d="M17 5h2v14h-2zM5 5l11 7-11 7z"/></svg></button>
+      <time></time>
+      <input id="frame" aria-label="Krok symulacji" type="range" min="1" value="1">
+      <div id="speeds"><button data-rate="0.125">⅛×</button><button data-rate="0.25" aria-pressed="true">¼×</button><button data-rate="0.5">½×</button><button data-rate="1">1×</button></div>
+    </section>
+    <section id="measurements">
+      <div id="controls">
+        <h3>Odchylenie od RocketSim</h3>
+        <div id="metrics"><button data-key="d" aria-pressed="true">Pozycja auta</button><button data-key="a">Kąt auta</button><button data-key="s">Prędkość auta</button></div>
+      </div>
+      <div id="plot"><svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path class="v7"/><path class="v8"/></svg><i></i></div>
+      <div id="peaks"><span>Maksimum w całej próbie</span><button class="v7"></button><button class="v8"></button></div>
+    </section>
+    <footer>
+      <p>Identyczne sterowanie i skala we wszystkich trzech ujęciach. Kliknij wartość maksymalną, żeby przejść do tego kroku. Strzałki przesuwają czas o jeden krok, a spacja zatrzymuje i wznawia ruch.</p>
+      <p>Odniesienie to zapis z RocketSim c2baacb z wymiarami auta, piłki i łuku Slipstream. Wszystkie ujęcia korzystają z tych samych modeli 3D.</p>
+    </footer>
+  </main>
+  <script type="module" src="./viewer.js"></script>
+</body>
+</html>
