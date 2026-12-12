@@ -187,10 +187,10 @@ A 3D programming game about automating a farm with code-driven drones. Write Pyt
 ## Add an activity to Stellarr
 
 1. Open **Cockpit → Activities** on your Stellarr instance and paste `https://github.com/Arkazzae/StellarrActivities`.
-2. Pick a published activity (`SyncTube`, `Whiteboard`, `Arcade Chess`, `Doodle Drift` or `Gif Me a Break`), review its version, download size and permissions, and select **Install and enable**.
-3. Start a shared session from a voice channel. For solo play, open **Add a server and more → Solo activities** in the left rail for **Whiteboard**, **Arcade Chess** or **Doodle Drift**.
+2. Pick a published activity (`SyncTube`, `Whiteboard`, `Arcade Chess`, `Doodle Drift`, `Gif Me a Break` or `Slipstream`), review its version, download size and permissions, and select **Install and enable**.
+3. Start a shared session from a voice channel. For solo play, open **Add a server and more → Solo activities** in the left rail for **Whiteboard**, **Arcade Chess**, **Doodle Drift** or **Slipstream**.
 
-**Pyre**, **Iron Bastion**, **Pixel Deity**, **Farm it!** and **Slipstream** are listed in `catalog.json` and appear in Cockpit once their first release is tagged. **Kings Reigns** (`kings-reigns/`) and **Terminal Breach** (`terminal-breach/activity/`) are not in the catalog yet and run directly from this repository for local preview with `@stellarr/sdk`.
+**Pyre**, **Iron Bastion**, **Pixel Deity** and **Farm it!** are listed in `catalog.json` and appear in Cockpit once their first release is tagged. **Kings Reigns** (`kings-reigns/`) and **Terminal Breach** (`terminal-breach/activity/`) are not in the catalog yet and run directly from this repository for local preview with `@stellarr/sdk`.
 
 Each published activity updates and uninstalls independently in your library.
 
