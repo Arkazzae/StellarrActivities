@@ -38,7 +38,8 @@ export const en: Strings = {
     sypkie: 'Powders', ciecze: 'Liquids', stale: 'Solids', gazy: 'Gases & fire',
     elektrycznosc: 'Electricity', glina: 'Clay & minerals', woda: 'Water & sorbents',
     przemiany: 'Phase changes', rosliny: 'Plants', metale: 'Metals & optics',
-    hutnictwo: 'Smeltery', komponenty: 'Components & fields',
+    hutnictwo: 'Smeltery', komponenty: 'Components & fields', wybuchy: 'Explosives',
+    promienie: 'Rays', jadro: 'Nuclear',
   },
   views: {
     matter: 'Matter', heat: 'Temperature', pressure: 'Pressure', flow: 'Flow',

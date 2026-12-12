@@ -20,7 +20,8 @@ const GROUP_KEYS: Record<string, string> = {
   'Sypkie': 'sypkie', 'Ciecze': 'ciecze', 'Stałe': 'stale', 'Gazy i ogień': 'gazy',
   'Elektryczność': 'elektrycznosc', 'Glina i minerały': 'glina', 'Woda i sorbenty': 'woda',
   'Przemiany fazowe': 'przemiany', 'Rośliny': 'rosliny', 'Metale i optyka': 'metale',
-  'Hutnictwo': 'hutnictwo', 'Komponenty i pola': 'komponenty',
+  'Hutnictwo': 'hutnictwo', 'Komponenty i pola': 'komponenty', 'Wybuchy': 'wybuchy',
+  'Promienie': 'promienie', 'Jądro': 'jadro',
 };
 
 export const families: Family[] = paletteGroups.map(([name, items], index) => ({

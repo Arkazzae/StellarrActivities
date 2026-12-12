@@ -38,7 +38,8 @@ export const pl = {
     sypkie: 'Sypkie', ciecze: 'Ciecze', stale: 'Stałe', gazy: 'Gazy i ogień',
     elektrycznosc: 'Elektryczność', glina: 'Glina i minerały', woda: 'Woda i sorbenty',
     przemiany: 'Przemiany fazowe', rosliny: 'Rośliny', metale: 'Metale i optyka',
-    hutnictwo: 'Hutnictwo', komponenty: 'Komponenty i pola',
+    hutnictwo: 'Hutnictwo', komponenty: 'Komponenty i pola', wybuchy: 'Wybuchy',
+    promienie: 'Promienie', jadro: 'Jądro',
   },
   views: {
     matter: 'Materia', heat: 'Temperatura', pressure: 'Ciśnienie', flow: 'Przepływ',

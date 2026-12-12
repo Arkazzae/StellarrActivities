@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { M } from '../src/materials.ts';
+import { lang } from '../src/lang.ts';
 import { families, familyOf, materialsCount, mosaic, paletteSize, plain, pushRecent, search, startTemperature, swatch } from '../src/palette.ts';
 
 test('search ignores case and Polish accents', () => {
@@ -20,6 +21,20 @@ test('every paintable material sits in exactly one family', () => {
   assert.equal(all.length, paletteSize);
   assert.equal(new Set(all).size, all.length);
   assert.equal(familyOf(M.lava).name, 'Ciecze');
+});
+
+test('every family has a name in both languages', () => {
+  const restore = lang.get();
+  try {
+    for (const code of ['pl', 'en'] as const) {
+      lang.set(code);
+      const names = families.map(f => f.name);
+      assert.ok(names.every(n => typeof n === 'string' && n.length > 0), `${code}: ${JSON.stringify(names)}`);
+      assert.equal(new Set(names).size, names.length, `${code}: family names are distinct`);
+    }
+  } finally {
+    lang.set(restore);
+  }
 });
 
 test('swatches and family mosaics are CSS conic gradients', () => {
