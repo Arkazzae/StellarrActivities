@@ -2,7 +2,7 @@
   "protocol": 1,
   "id": "pyre",
   "name": "Pyre",
-  "description": "Piaskownica cząstek w jednej komorze: piasek, woda, lawa, gazy, prąd, światło i ciśnienie. Prawie setka materiałów reaguje ze sobą, topi się, zamarza i wybucha. Wybierz scenę albo zacznij od pustej komory, przybliżaj i rysuj palcem lub myszą. / A falling-sand particle sandbox: nearly a hundred materials that melt, freeze, burn and conduct — pick a scene or start from an empty chamber.",
+  "description": "Piaskownica cząstek w jednej komorze: piasek, woda, lawa, gazy, prąd, światło i ciśnienie. 175 materiałów reaguje ze sobą, topi się, zamarza i wybucha. Wybierz scenę albo zacznij od pustej komory, przybliżaj i rysuj palcem lub myszą. / A falling-sand particle sandbox: 175 materials that melt, freeze, burn and conduct — pick a scene or start from an empty chamber.",
   "version": "0.1.0",
   "icon": "icon.png",
   "devices": ["desktop", "tablet", "phone"],
