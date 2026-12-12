@@ -2,13 +2,19 @@
 
 Samochodowa piłka nożna w przeglądarce. W menu na murawie obejrzysz swoje auto i piłkę. Na kanale głosowym Stellarr zagrasz ze znajomym. Możesz zagrać z Viperem, pobić swój rekord strzelecki albo poćwiczyć manewry na pustym boisku.
 
+[Wszystkie aktywności](../README.md) · [Historia zmian](CHANGELOG.md) · [Licencje](public/licenses/)
+
 ## Uruchomienie
 
-Z katalogu `slipstream` wykonaj `pnpm install --frozen-lockfile` i `pnpm run dev`, a potem otwórz [grę](http://localhost:5186). Wymagana jest przeglądarka z WebGL 2. Wybierz **Graj → Klasyczny → Rozpocznij**. Pierwsze naciśnięcie gazu, skrętu, skoku lub dopalacza rozpoczyna odliczanie. Atakujesz pomarańczową bramkę niezależnie od koloru lakieru.
+Do pracy nad grą użyj Node.js 26 i pnpm 12. Z katalogu `slipstream` wykonaj `pnpm install --frozen-lockfile` i `pnpm run dev`, a potem otwórz [grę](http://localhost:5186). Wymagana jest przeglądarka z WebGL 2. Wybierz **Graj → Klasyczny → Rozpocznij**. Pierwsze naciśnięcie gazu, skrętu, skoku lub dopalacza rozpoczyna odliczanie. Atakujesz pomarańczową bramkę niezależnie od koloru lakieru.
 
 `pnpm run portable` tworzy niezależny plik `dist/Slipstream.html`. Można go przenieść i otworzyć bezpośrednio bez serwera i internetu. `pnpm run build` tworzy zwykłą wersję do serwowania przez HTTP.
 
 ## Stellarr
+
+| Niebiescy · gospodarz | Pomarańczowi · drugi gracz |
+| --- | --- |
+| ![Pulsar przyspiesza w stronę piłki](../docs/slipstream/blue.webp) | ![Atlas atakuje niebieską bramkę](../docs/slipstream/orange.webp) |
 
 Na kanale głosowym obie osoby otwierają **Slipstream → Pojedynek 1v1 → Jestem gotowy**. Po odliczaniu gospodarzem meczu jest gracz niebieski. Atakujesz bramkę rywala, a swoją stronę rozpoznasz po podpisie pod zegarem. Mecz trwa pięć minut. Przy remisie wygrywa zdobywca kolejnego gola. Esc zwalnia sterowanie i otwiera menu. W tym czasie mecz trwa. Wybierz **Opuść pojedynek**, aby przerwać go dla obu osób. Po zakończonym meczu wróćcie do lobby i ponownie potwierdźcie gotowość.
 
@@ -104,7 +110,7 @@ Dla porównania [wymiary boiska i wartości fizyczne z RLBot](https://wiki.rlbot
 
 ## Fizyka w JavaScripcie
 
-Od wersji 8 gra wykorzystuje kod przepisany z [RocketSim, wersja c2baacb](https://github.com/ZealanL/RocketSim/tree/c2baacb8f4b441dd8505e63c2aeb5a1679b60b02) przez ZealanL. Źródłem równań były `RLConst.h`, `Car.cpp`, `btVehicleRL.cpp`, `Arena.cpp`, `Ball.cpp` i `BoostPad.cpp`. [Licencja MIT projektu](public/licenses/RocketSim.txt) jest też dołączana do wersji offline. Symulacja działa w JavaScripcie z krokiem 1/120 s. Gra nie ładuje WebAssembly, bibliotek natywnych ani plików kolizji z zewnętrznej gry.
+Symulacja wykorzystuje kod przeniesiony do JavaScriptu z projektu [RocketSim, wersja c2baacb](https://github.com/ZealanL/RocketSim/tree/c2baacb8f4b441dd8505e63c2aeb5a1679b60b02) autorstwa ZealanL. Źródłem równań były `RLConst.h`, `Car.cpp`, `btVehicleRL.cpp`, `Arena.cpp`, `Ball.cpp` i `BoostPad.cpp`. [Licencja MIT projektu](public/licenses/RocketSim.txt) jest też dołączana do wersji offline. Symulacja działa w JavaScripcie z krokiem 1/120 s. Gra nie ładuje WebAssembly, bibliotek natywnych ani plików kolizji z zewnętrznej gry.
 
 Port obejmuje mechaniki standardowego meczu z jedną piłką. Zachowuje własną geometrię auta i areny, rozkład pól doładowania, sterowanie, kamerę, trening i zasady meczu Slipstream. Kontakt z boiskiem wyznacza funkcja odległości do powierzchni. Przy starcie i lądowaniu symulacja wyznacza zasięg, nacisk i punkt styku każdego koła z nawierzchnią. Obciążone koła mogą wciąż przenosić siłę napędową na początku skoku. Gdy auto wraca na koła, sprężyny wyhamowują obrót i dopiero wtedy wysokość jazdy stabilizuje się na profilu nawierzchni.
 
@@ -165,6 +171,6 @@ Przy projektowaniu ruchu kamery i zachowania piłki korzystałem z nagrań [od w
 
 Przy dopracowaniu przewrotów i lądowań porównałem też [powrót na koła po strzale](https://tenor.com/view/rocket-league-gif-18865249) i [manewry w powietrzu](https://tenor.com/view/rocket-league-flip-reset-gif-21671391). Parametry symulacji uwzględniają [pomiary jazdy](https://www.smish.dev/rocket_league/ground_control/), [opis skoku](https://wiki.rlbot.org/v5/botmaking/jumping-physics/), [dane o sterowaniu w powietrzu](https://www.smish.dev/rocket_league/aerial_control/) i [czasy przewrotu](https://rlgym.org/Cheatsheets/game_values/).
 
-Projekt korzysta z Three.js na licencji MIT oraz krojów Barlow i Barlow Condensed na licencji SIL OFL.
+Projekt korzysta z [Three.js](public/licenses/three.txt) na licencji MIT oraz krojów [Barlow](public/licenses/barlow.txt) i [Barlow Condensed](public/licenses/barlow-condensed.txt) na licencji SIL OFL.
 
 Do porównania w zwolnionym tempie posłużyły [half flip gracza Paullyy](https://tenor.com/view/rocket-league-car-goal-gaming-video-game-gif-17289392), [boczny wavedash użytkownika a11en](https://tenor.com/view/wavedash-rocket-league-wavedash-rocket-league-gif-26187847) oraz [skok ze ściany i przewrót po odzyskaniu skoku z klipu hermence](https://tenor.com/view/rocket-league-flip-reset-gif-21671391). Synchronizacja opiera się na widocznym wybiciu lub kontakcie. Z klipów nie znamy dokładnego sterowania ani ustawień kamery. W scenach testowych obu wersji Slipstream użyto tych samych warunków początkowych i sterowania.
