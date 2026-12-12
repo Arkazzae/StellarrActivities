@@ -163,6 +163,7 @@ export const en: Strings = {
     saveFailed: (why: string) => 'Could not save the chamber: ' + why,
     fileFailed: (name: string, why: string) => `Cannot open “${name}”. ${why} The chamber was not changed. Ask for the file again or pick another one.`,
     instanceEmpty: 'The instance keeps no chambers yet. Save the current one here and everyone on this instance can open it.',
+    instanceEmptyGuest: 'The instance keeps no chambers yet.',
     instanceSave: 'Save the chamber to the instance',
     instanceListFailed: (why: string) => 'The instance library cannot be read. ' + why,
     instanceSaveFailed: (why: string) => 'Saving the chamber to the instance failed. ' + why,

@@ -1372,6 +1372,7 @@ const library = initLibrary(element<HTMLDialogElement>('library'), {
       },
       async remove(save) { await removeInstance(r, save.id); },
       canRemove: save => save.author === r.context.me.id || hostId === r.context.me.id,
+      canSave: () => hostId === r.context.me.id,
     };
   },
 });

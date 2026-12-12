@@ -1,9 +1,9 @@
 // The chamber library the whole instance keeps. Every finished save is one
 // stored file — the deflated .osyp snapshot, typed application/octet-stream —
 // labelled "<chamber> — <author>"; the server carries the name, the author,
-// the size and the moment, so the list needs no second read. Anyone may put
-// and delete their own files whatever their seat; under the host authority
-// the host deletes anybody's. Without the storage.shared grant (or a host
+// the size and the moment, so the list needs no second read. Under the host
+// authority only the room's host puts files; an author deletes their own
+// whatever their seat, and the host deletes anybody's. Without the storage.shared grant (or a host
 // that keeps no shared files) none of this exists and the UI never offers it.
 // Nothing here logs; a refused call travels back to the caller.
 import type { StellarrSession } from './stellarr.ts';

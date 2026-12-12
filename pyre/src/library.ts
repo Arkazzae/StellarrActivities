@@ -23,6 +23,8 @@ export interface InstanceLibrary {
   remove(save: InstanceSave): Promise<void>;
   /** Whether this person may delete that save. */
   canRemove(save: InstanceSave): boolean;
+  /** Whether this person may save there: under host authority, the room's host alone. */
+  canSave(): boolean;
 }
 
 export interface LibraryHooks {
@@ -265,10 +267,13 @@ export function initLibrary(dialog: HTMLDialogElement, hooks: LibraryHooks) {
 
   function renderInstance() {
     instanceBox.hidden = false;
+    const canSave = hooks.instance()?.canSave() ?? false;
+    for (const b of dialog.querySelectorAll<HTMLButtonElement>('[data-lib=save-instance]')) b.hidden = !canSave;
+    instanceBox.querySelector<HTMLElement>('.lib-instance-host')!.hidden = canSave;
     if (!instanceSaves.length) {
       const none = document.createElement('p');
       none.className = 'lib-none';
-      none.textContent = s.library.instanceEmpty;
+      none.textContent = canSave ? s.library.instanceEmpty : s.library.instanceEmptyGuest;
       instanceList.replaceChildren(none);
       return;
     }
@@ -341,7 +346,7 @@ export function initLibrary(dialog: HTMLDialogElement, hooks: LibraryHooks) {
   async function saveInstanceNow() {
     alert.hidden = true;
     const instance = hooks.instance();
-    if (!instance) return;
+    if (!instance?.canSave()) return;
     try {
       const name = await instance.save();
       await refresh();

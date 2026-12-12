@@ -163,6 +163,7 @@ export const pl = {
     saveFailed: (why: string) => 'Nie udało się zapisać komory: ' + why,
     fileFailed: (name: string, why: string) => `Nie da się otworzyć pliku „${name}”. ${why} Komora nie została zmieniona. Poproś o ponowne wysłanie pliku albo wybierz inny.`,
     instanceEmpty: 'Instancja nie trzyma jeszcze komór. Zapisz tu obecną, a otworzy ją każdy na tej instancji.',
+    instanceEmptyGuest: 'Instancja nie trzyma jeszcze komór.',
     instanceSave: 'Zapisz komorę na instancji',
     instanceListFailed: (why: string) => 'Nie da się odczytać biblioteki instancji. ' + why,
     instanceSaveFailed: (why: string) => 'Nie udało się zapisać komory na instancji. ' + why,
