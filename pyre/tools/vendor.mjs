@@ -32,7 +32,7 @@ async function closure(src, entries) {
   return [...seen].map(file => relative(src, file)).sort();
 }
 
-/** Copies the reachable zorzajs modules, its LICENSE and a VERSION note into `target`. */
+/** Copies the reachable zorzajs modules, its LICENSE.txt and a VERSION.txt note into `target`. */
 export async function vendorZorza(target) {
   const pkgDir = fileURLToPath(new URL(`node_modules/${PKG}`, root));
   const vendor = fileURLToPath(target);
@@ -47,8 +47,8 @@ export async function vendorZorza(target) {
     await mkdir(dirname(join(vendor, name)), { recursive: true });
     await copyFile(join(pkgDir, 'dist', 'src', name), join(vendor, name));
   }
-  await copyFile(join(pkgDir, 'LICENSE'), join(vendor, 'LICENSE'));
+  await copyFile(join(pkgDir, 'LICENSE'), join(vendor, 'LICENSE.txt'));
   const { version } = JSON.parse(await readFile(join(pkgDir, 'package.json'), 'utf8'));
-  await writeFile(join(vendor, 'VERSION'), `${version} ${names.length} files\n`);
+  await writeFile(join(vendor, 'VERSION.txt'), `${version} ${names.length} files\n`);
   console.log(`vendor/zorzajs: vendored ${names.length} files of ${PKG}@${version}`);
 }
