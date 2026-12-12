@@ -45,6 +45,15 @@ test("a scoped tag packages one activity even when its sibling has no build", as
     bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") }]);
 });
 
+test("release notes read a built activity's manifest from public/ or beside its sources", async t => {
+  const { cwd, catalog, node } = await project(t);
+  await writeFile(join(cwd, "catalog.json"), JSON.stringify({ ...catalog, first: { build: "dist" } }));
+  assert.equal(node("release-notes", "first/v2.0.0"), "Current notes.");
+  await mkdir(join(cwd, "first/public"));
+  await writeFile(join(cwd, "first/public/stellarr.json"), JSON.stringify({ id: "first", version: "3.0.0" }));
+  assert.throws(() => node("release-notes", "first/v2.0.0"));
+});
+
 test("CI selects a changed activity or catalog entry and checks all after shared tooling changes", async t => {
   const { cwd, catalog, node, git } = await project(t);
   git("init", "-q");

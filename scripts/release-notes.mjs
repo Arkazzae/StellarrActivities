@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 
 const tag = process.argv[2] ?? "";
 const [id, versionTag, ...rest] = tag.split("/");
@@ -12,7 +12,9 @@ if (!/^[a-z0-9-]{1,100}$/.test(id) || rest.length || !versionTag?.startsWith("v"
 
 const catalog = JSON.parse(await readFile("catalog.json", "utf8"));
 if (!Object.hasOwn(catalog, id)) throw new Error("Unknown activity: " + id);
-const path = id + (catalog[id].build === "dist" ? "/public/stellarr.json" : "/stellarr.json");
+// A built activity keeps its manifest in public/ (Vite) or beside its sources.
+const built = id + "/public/stellarr.json";
+const path = catalog[id].build === "dist" && await access(built).then(() => true, () => false) ? built : id + "/stellarr.json";
 const manifest = JSON.parse(await readFile(path, "utf8"));
 if (manifest.id !== id || manifest.version !== version) {
   throw new Error("Tag must match the activity ID and version in " + path + ".");
