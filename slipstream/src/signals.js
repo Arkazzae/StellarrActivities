@@ -1,20 +1,23 @@
 // Follow match time, never an independent timer. Re-entering play after a
 // pause mustn't repeat the last tick, start signal, or empty tank cue.
 export function matchSignals() {
-  let ball, phase, clock, fuel, extraTime
-  return (match, play) => {
+  let ball, phase, clock, fuel, extraTime, count
+  return (match, play, countdown = match.countdown) => {
     const seconds = Math.ceil(match.time)
-    const car = match.cars[match.localTeam ?? 0]
+    const car = match.cars[match.localSlot ?? match.localTeam ?? 0]
     const live = match.phase === 'play'
     const sameRound = ball === match.ball
     if (match.phase === 'replay') {
       if (phase === 'goal') play('replay')
     } else if (!match.training) {
       if (match.overtime && extraTime === false) play('overtime')
-      if (sameRound && live && phase === 'ready') play('kickoff')
+      if (countdown !== count && /^[123]$/.test(countdown)) play('tick')
+      if (live && ((sameRound && phase === 'ready') || (countdown === 'START!' && count !== countdown)))
+        play('kickoff')
       if (sameRound && live && fuel > 0 && !car.boost && !car.demoTime) play('empty')
       if (live && !match.overtime && seconds <= 5 && seconds > 0 && clock > seconds) play('tick')
     }
+    count = countdown
     ball = match.ball
     phase = match.phase
     clock = seconds

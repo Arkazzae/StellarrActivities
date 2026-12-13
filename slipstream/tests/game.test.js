@@ -205,3 +205,42 @@ test('stress test preserves a finite world during a full five-minute match', () 
   assert.ok(max <= 300)
   assert.ok(m.overtime || m.phase === 'end')
 })
+
+test('after a regulation goal both replay paths freeze the clock and restart automatically on START', () => {
+  for (const skipped of [false, true]) {
+    const m = new Match('match', 'normal', false, { teamSize: 2 })
+    const replay = new Replay()
+    const step = () => {
+      const first = m.events.length
+      m.step({ throttle: 1 })
+      replay.record(m, first)
+    }
+    for (let i = 0; i < 90; i++) step()
+    m.ball.p.z = -FIELD.z - BALL - 0.02
+    step()
+    const t = m.time
+    while (m.goalTime > STEP) step()
+    replay.start(m)
+    assert.ok(replay.active)
+    if (!skipped) {
+      const last = replay.advance(5)
+      assert.ok(last.ball.p.z < -FIELD.z - BALL)
+      assert.equal(last.audioEvents.filter((e) => e.type === 'goal').length, 1)
+    }
+    m.finishGoal()
+    for (const label of ['3', '2', '1']) {
+      assert.equal(m.countdown, label)
+      assert.equal(m.phase, 'ready')
+      run(m, 120, { boost: true, jump: true, throttle: 1 })
+      assert.equal(m.time, t)
+      assert.ok(m.cars.every((c) => !c.v.lengthSq() && c.onGround && c.boost === 100 / 3))
+    }
+    assert.equal(m.countdown, 'START!')
+    assert.equal(m.phase, 'play')
+    m.step({})
+    assert.ok(m.time < t)
+    assert.ok(m.cars.every((c) => !c.jumps))
+    run(m, 90)
+    assert.equal(m.countdown, '')
+  }
+})

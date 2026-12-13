@@ -118,10 +118,24 @@ export function makeMotion(kit, engine, effects, impacts) {
     const closing = relative.subVectors(car.v, source.v).dot(offset) / d
     return clamp(1 + closing / 220, 0.78, 1.26)
   }
+  let nearest
   function update(match, right) {
-    const local = match.localTeam ?? 0
-    const car = match.cars[local],
-      other = match.cars[1 - local]
+    const local = match.localSlot ?? match.localTeam ?? 0
+    const car = match.cars[local]
+    // Give the closest passing engine a stereo voice. Hysteresis prevents
+    // rapid changes of timbre when several cars challenge for the ball.
+    let other,
+      closest = Infinity
+    for (const candidate of match.cars) {
+      if (candidate === car || candidate.demoTime) continue
+      const d = candidate.p.distanceToSquared(car.p) * (candidate === nearest ? 0.8 : 1)
+      if (d < closest) {
+        closest = d
+        other = candidate
+      }
+    }
+    nearest = other
+    const look = match.looks ? match.looks[other?.slot] : match.rivalLook
     const speed = car.demoTime ? 0 : car.v.length() / MAX_SPEED
     const sideways = side.set(1, 0, 0).applyQuaternion(car.q).dot(car.v)
     const lateral = Math.abs(sideways)
@@ -149,11 +163,11 @@ export function makeMotion(kit, engine, effects, impacts) {
     fast = car.supersonic
 
     if (other && !other.demoTime) {
-      if (match.rivalLook) remote ??= makeRemote()
+      if (look) remote ??= makeRemote()
       const pitch = track(other, opponent, car, right, remote?.thruster)
       const level = 1 / (1 + 0.0038 * offset.lengthSq())
-      if (match.rivalLook) {
-        remote.update(other, match.rivalLook, level, pitch)
+      if (look) {
+        remote.update(other, look, level, pitch)
         whine(0)
         rival(0)
       } else {

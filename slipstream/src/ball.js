@@ -181,21 +181,24 @@ function contact(c, b, event, dt) {
   return normal
 }
 
-// Both cars see the same incoming ball. Equal opposing touches cancel
-// horizontally, rather than awarding the challenge to the last car.
-function solve(a, rival, b, event) {
+// All cars see the same incoming ball. Sum the impulses before moving it,
+// so a contested hit has the same result regardless of the driver order.
+export function touchCars(cars, b, event) {
   impulse.setScalar(0)
   separation.setScalar(0)
   spinChange.setScalar(0)
   extra.setScalar(0)
   const dt = b.motionStep ?? 0
   b.motionStep = 0
-  const hitA = contact(a, b, event, dt)
-  const hitB = rival ? contact(rival, b, event, dt) : -1
-  if (hitA < 0 && hitB < 0) return
-  if (Math.max(hitA, hitB) > 0) {
-    b.owner = Math.abs(hitA - hitB) < 1e-6 ? -1 : hitA > hitB ? a.team : rival.team
+  let blue = -1,
+    orange = -1
+  for (const c of cars) {
+    const hit = contact(c, b, event, dt)
+    if (c.team === 0) blue = Math.max(blue, hit)
+    else orange = Math.max(orange, hit)
   }
+  if (blue < 0 && orange < 0) return
+  if (Math.max(blue, orange) > 0) b.owner = Math.abs(blue - orange) < 1e-6 ? -1 : blue > orange ? 0 : 1
   b.p.add(separation)
   const turn = spinChange.length()
   if (dt && turn > 1e-8) {
@@ -212,11 +215,7 @@ function solve(a, rival, b, event) {
 }
 
 export function touch(c, b, event) {
-  solve(c, null, b, event)
-}
-
-export function touchCars(cars, b, event) {
-  solve(cars[0], cars[1], b, event)
+  touchCars([c], b, event)
 }
 
 // Use the contact point, not the ball centre. A glancing shot can reach

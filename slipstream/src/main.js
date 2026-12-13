@@ -457,6 +457,8 @@ async function start() {
         draw(match, t, dt, ballCam, down('KeyR') || button(11))
         audio.update(match, view.camera)
       }
+      const countdown = match.countdown ?? ''
+      if ($('#race-count').textContent !== countdown) $('#race-count').textContent = countdown
       hud()
       match.events.length = 0
       if (match.phase === 'end') pause()
