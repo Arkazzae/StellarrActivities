@@ -132,11 +132,11 @@ A phosphor-green CRT typing game built with bitmap `IBM VGA` and `IBM BIOS` font
 
 [![Slipstream arena with a blue rally car and a panelled match ball](slipstream/public/cover.webp)](slipstream/)
 
-Face a friend in a five-minute **1v1** in a voice channel. Both drivers pick a car and confirm they are ready. The host resolves collisions and goals. In a tie, the next goal wins.
+Play **1v1, 2v2, 3v3 or 4v4** in a voice channel or against bots. The host chooses the team size, match length and boost rules. Bots fill open positions. Watch a goal replay together or skip to the next kickoff.
 
-- **Three cars** with custom paint, boost trails and goal effects.
+- **Three cars** with custom paint, boost trails and goal effects on a 3D orbital pitch powered by Zorza.js.
 - **Solo play** with three bot difficulties, timed challenges, free play and aerial drills.
-- **Keyboard, controller or touch** with individual sound settings and a garage saved to your Stellarr account.
+- **English and Polish**, Xbox and PS4 button prompts, keyboard and touch controls. Your garage and audio settings follow your Stellarr account.
 
 **[Controls and local multiplayer setup →](slipstream/)**
 
