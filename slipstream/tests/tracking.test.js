@@ -77,23 +77,132 @@ test('air rolls, somersaults and diagonal dodges keep car cam level and facing d
   }
 })
 
-test('speed pulls the boom back and widens the lens, independently of refresh rate', () => {
+test('classic camera pulls back and widens with speed, independently of refresh rate', () => {
   for (const fps of [30, 60, 120]) {
     const { match, car, camera, rig } = scene()
-    for (let i = 0; i < fps; i++) rig.update(match, 1 / fps, false)
+    const advance = () => {
+      for (let i = 0; i < fps; i++) rig.update(match, 1 / fps, false, false, false)
+    }
+    advance()
     const normal = camera.fov
     const distance = camera.position.distanceTo(car.p)
     car.v.z = -MAX_SPEED
     car.boosting = true
-    for (let i = 0; i < fps; i++) rig.update(match, 1 / fps, false)
+    advance()
     assert.ok(camera.fov - normal > 5 && camera.fov - normal < 7)
     assert.ok(camera.position.distanceTo(car.p) > distance + 0.4)
     visible(camera, car.p)
     car.v.z = 0
     car.boosting = false
-    for (let i = 0; i < fps; i++) rig.update(match, 1 / fps, false)
+    advance()
     assert.ok(Math.abs(normal - camera.fov) < 0.1)
   }
+})
+
+test('comfort is the default and keeps a fixed lens and horizon through boost, impact and celebration', () => {
+  const { match, car, camera, rig } = scene()
+  for (let i = 0; i < 90; i++) rig.update(match, 1 / 60, true)
+  const fov = camera.fov
+  const start = camera.position.clone()
+  car.v.z = -MAX_SPEED
+  car.boosting = true
+  for (let i = 0; i < 90; i++) {
+    if (i === 50) match.events.push({ type: 'hit', slot: 0, force: 60 })
+    rig.update(match, 1 / 60, true)
+    match.events.length = 0
+    assert.equal(camera.fov, fov)
+    assert.equal(camera.rotation.z, 0)
+    assert.equal(rig.shake, 0)
+    assert.ok(camera.position.distanceTo(start) < 0.1)
+  }
+  match.phase = 'goal'
+  match.events.push({ type: 'goal' })
+  const eye = camera.position.clone()
+  const view = camera.quaternion.clone()
+  for (let i = 0; i < 120; i++) {
+    match.goalTime = 2.65 - i / 60
+    rig.update(match, 1 / 60, true)
+    match.events.length = 0
+    assert.equal(camera.fov, fov)
+    assert.equal(rig.shake, 0)
+    assert.ok(camera.position.distanceTo(eye) < 0.001)
+    assert.ok(camera.quaternion.angleTo(view) < 0.001)
+  }
+})
+
+test('a ball oscillating across the roof cannot trigger alternating half turns', () => {
+  const { match, camera, car, rig } = scene()
+  for (let i = 0; i < 480; i++) {
+    const t = i * STEP
+    match.ball.p.set(1.5 * Math.sin(7 * t), 3.8, car.p.z + 0.6 * Math.sin(3 * t))
+    match.ball.v.set(10.5 * Math.cos(7 * t), 0, 1.8 * Math.cos(3 * t))
+    rig.update(match, STEP, true)
+    assert.ok(Math.abs(camera.rotation.y) < 0.015)
+    if (i > 60) {
+      visible(camera, car.p)
+      visible(camera, match.ball.p)
+    }
+  }
+})
+
+test('ball-camera pace limits actual angular velocity and acceleration without losing either target', () => {
+  for (const fps of [30, 60, 120]) {
+    for (const [offset, height, speed] of [
+      [0, 15, 22.5],
+      [2.5, 2, 28],
+    ]) {
+      let previousPeak = 0
+      for (const pace of [0.6, 0.85, 1]) {
+        const { match, camera, car, rig } = scene()
+        match.ball.v.z = speed
+        let lastRate = 0,
+          peak = 0,
+          acceleration = 0
+        for (let i = -2 * fps; i < fps; i++) {
+          match.ball.p.set(offset, height, car.p.z + speed * Math.max(-1, i / fps))
+          const before = camera.quaternion.clone()
+          rig.update(match, 1 / fps, true, false, true, pace)
+          if (i < -fps) continue
+          visible(camera, car.p)
+          visible(camera, match.ball.p)
+          assert.equal(camera.fov, 75.5)
+          const rate = before.angleTo(camera.quaternion) * fps
+          peak = Math.max(peak, rate)
+          acceleration = Math.max(acceleration, Math.abs(rate - lastRate) * fps)
+          lastRate = rate
+        }
+        assert.ok(peak > previousPeak + 0.3 && peak < 3.85 * pace)
+        assert.ok(acceleration < 21 * pace)
+        previousPeak = peak
+      }
+    }
+  }
+})
+
+test('switching to ball cam eases around a rear target without a pitch dive', () => {
+  const { match, camera, car, rig } = scene()
+  match.ball.p.set(2, 1.3, car.p.z + 15)
+  for (let i = -60; i < 150; i++) {
+    const before = camera.quaternion.clone()
+    rig.update(match, 1 / 60, i >= 0)
+    if (i < 0) continue
+    assert.ok(before.angleTo(camera.quaternion) * 60 < 3.2)
+    assert.ok(Math.abs(camera.rotation.x) < 0.2)
+    visible(camera, car.p)
+  }
+  visible(camera, match.ball.p)
+})
+
+test('a quick rear-view tap returns without continuing into a full orbit', () => {
+  const { match, camera, rig } = scene()
+  let travel = 0
+  for (let i = -60; i < 120; i++) {
+    const before = camera.quaternion.clone()
+    rig.update(match, 1 / 60, true, i >= 0 && i < 6)
+    if (i >= 0) travel += before.angleTo(camera.quaternion)
+  }
+  assert.ok(travel < Math.PI)
+  visible(camera, match.ball.p)
 })
 
 test('rear view returns to the ball without diving at the turf during the turn', () => {

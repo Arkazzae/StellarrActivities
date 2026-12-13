@@ -143,14 +143,14 @@ export async function makeView(canvas, match, profile) {
         tag.textContent = name
         tag.dataset.team = team ? 'orange' : 'blue'
       }
-      roster.push({ index, driver, tag, style: look.fx })
+      roster.push({ index, driver, tag, model: look.model, style: look.fx })
     }
     fx.select(roster)
   }
   const placed = []
   function chase(m, dt, ballCam, rear) {
     const b = m.ball.p
-    rig.update(m, dt, ballCam, rear)
+    rig.update(m, dt, ballCam, rear, profile.comfortCamera, profile.cameraPace / 100)
     screen.copy(b).project(camera)
     placed.length = 0
     for (let i = 0; i < roster.length; i++) {
@@ -335,6 +335,8 @@ export async function makeView(canvas, match, profile) {
     draw,
     configure,
     lineup: setLineup,
+    drivers: () => roster.map(({ tag, model }) => ({ name: tag?.textContent, model })),
+    resize,
     hangar,
     preview,
     demoGoal,

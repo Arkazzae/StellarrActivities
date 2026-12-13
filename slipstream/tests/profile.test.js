@@ -138,3 +138,16 @@ test('match settings are restored as numeric choices and a strict boost toggle',
     assert.deepEqual([p.teamSize, p.duration, p.unlimitedBoost], [3, 300, true])
   }
 })
+
+test('camera stabilization defaults on and remembers the chosen turn speed within its range', () => {
+  const local = storage()
+  const profile = readProfile(local)
+  assert.equal(profile.comfortCamera, true)
+  assert.equal(profile.cameraPace, 85)
+  for (const speed of [60, 85, 100, 59, 101, '72', null]) {
+    saveProfile({ ...profile, comfortCamera: false, cameraPace: speed }, local)
+    const saved = readProfile(local)
+    assert.equal(saved.comfortCamera, false)
+    assert.equal(saved.cameraPace, [60, 85, 100].includes(speed) ? speed : 85)
+  }
+})

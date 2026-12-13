@@ -23,6 +23,8 @@ const icons = {
   ball: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 7l4.8 3.6-1.9 5.4H9l-1.8-5.4ZM12 7V2m4.8 8.6 4.7-1.8M15 16l3 4m-9-4-3 4m1.2-9.4L2.5 9',
   trophy: 'M6 3h12v5c0 5-2 7-6 7s-6-2-6-7ZM6 5H2c0 5 2 6 5 6m11-6h4c0 5-2 6-5 6m-5 4v5m-5 1h10',
   aim: 'M2 12h5m10 0h5M12 2v5m0 10v5m8-10a8 8 0 1 1-16 0 8 8 0 1 1 16 0Zm-7 0a1 1 0 1 1-2 0 1 1 0 1 1 2 0Z',
+  reset: 'M3 10a9 9 0 1 1 1.8 7M3 4v6h6',
+  exit: 'M10 3H4v18h6M9 12h12m-5-5 5 5-5 5',
   gear: 'M4 6h4m4 0h8M4 12h9m4 0h3M4 18h3m4 0h9M8 4h4v4H8zm5 6h4v4h-4zM7 16h4v4H7z',
   next: 'm9 5 7 7-7 7',
   back: 'm15 5-7 7 7 7',
@@ -35,7 +37,8 @@ const icons = {
   keys: 'M2 5h20v14H2zm3 4h.3M9 9h.3M13 9h.3M17 9h.3M5 12h.3M9 12h.3m3.7 0h.3m3.7 0h.3M8 15h8',
   orbit: 'M19 11a7 7 0 1 1-14 2 7 7 0 1 1 14-2ZM5 11c-8 7-3 10 8 4S26 4 18 7',
 }
-const icon = (name) => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + icons[name] + '"/></svg>'
+export const icon = (name) =>
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + icons[name] + '"/></svg>'
 const $ = (q) => document.querySelector(q)
 const englishColors = {
   Kobalt: 'Cobalt',
@@ -88,7 +91,7 @@ const modeRow = (id, [title, description, symbol], attribute) =>
   '</span>' +
   icon('next') +
   '</button>'
-const options = (values, prop, preview = () => '', cls = '') =>
+export const options = (values, prop, preview = () => '', cls = '') =>
   '<div class="select-list ' +
   cls +
   '">' +
@@ -112,6 +115,7 @@ const silhouette = (id) =>
   '"/><circle cx="25" cy="26" r="7"/><circle cx="73" cy="26" r="7"/></svg>'
 const switches = () => ({
   ballCam: t('Kamera piłki', 'Ball cam'),
+  comfortCamera: t('Stabilizacja kamery', 'Camera comfort'),
   replays: t('Powtórki goli', 'Goal replays'),
   lowPower: t('Tryb wydajności', 'Performance mode'),
   still: t('Ogranicz ruch w menu', 'Reduce menu motion'),
@@ -191,26 +195,19 @@ function lobbyPage() {
   )
 }
 
-function settings() {
+export function settingsFields(prefix = '') {
+  const slider = (key, title, min = 0) => {
+    const id = prefix + key
+    return `<div class="mix-row${min ? ' pace-row' : ''}">
+      <label for="${id}">${title}</label>
+      <input type="range" id="${id}" data-range="${key}" ${min ? '' : 'data-volume="' + key + '"'} min="${min}" max="100" step="1">
+      <output for="${id}" aria-hidden="true"></output>
+    </div>`
+  }
   const sliders = Object.entries(channels())
-    .map(
-      ([key, title]) =>
-        `<div class="mix-row">
-          <label for="${key}">${title}</label>
-          <input type="range" id="${key}" data-volume="${key}" min="0" max="100" step="1">
-          <output for="${key}" aria-hidden="true"></output>
-        </div>`,
-    )
+    .map(([key, title]) => slider(key, title))
     .join('')
   return (
-    heading(
-      t('Ustawienia', 'Settings'),
-      '<div class="languages" role="group" aria-label="' +
-        t('Język', 'Language') +
-        '">' +
-        options(locales, 'locale') +
-        '</div>',
-    ) +
     '<div class="mixer" role="group" aria-label="' +
     t('Mikser dźwięku', 'Audio mixer') +
     '">' +
@@ -220,12 +217,30 @@ function settings() {
       'musicInGame',
       '<span>' +
         t('Muzyka podczas meczu', 'Music during matches') +
-        '<small id="now-playing"></small></span>',
+        (prefix ? '' : '<small id="now-playing"></small>') +
+        '</span>',
     ) +
     '</div>' +
     Object.entries(switches())
-      .map(([key, title]) => setting(key, title))
-      .join('') +
+      .map(
+        ([key, title]) =>
+          setting(key, title) +
+          (key === 'comfortCamera' ? slider('cameraPace', t('Tempo obrotu', 'Turn speed'), 60) : ''),
+      )
+      .join('')
+  )
+}
+
+export const languages = () =>
+  '<div class="languages" role="group" aria-label="' +
+  t('Język', 'Language') +
+  '">' +
+  options(locales, 'locale') +
+  '</div>'
+function settings() {
+  return (
+    heading(t('Ustawienia', 'Settings'), languages()) +
+    settingsFields() +
     primary(t('Gotowe', 'Done'), 'done')
   )
 }
@@ -266,6 +281,29 @@ function garage() {
   )
 }
 
+export function showRange(input) {
+  const value = input.value + '%'
+  input.style.setProperty(
+    '--level',
+    ((input.valueAsNumber - Number(input.min)) / (Number(input.max) - Number(input.min))) * 100 + '%',
+  )
+  input.setAttribute('aria-valuetext', value)
+  input.nextElementSibling.value = value
+}
+
+export function highlight(panel, source) {
+  const pace = panel.querySelector('.pace-row')
+  if (pace) pace.hidden = !source.comfortCamera
+  for (const b of panel.querySelectorAll('[data-prop]'))
+    b.setAttribute('aria-pressed', String(String(source[b.dataset.prop]) === b.dataset.value))
+  for (const b of panel.querySelectorAll('[data-setting]')) {
+    const key = b.dataset.setting
+    const on = key === 'muted' ? !source[key] : source[key]
+    b.setAttribute('aria-pressed', String(on))
+    b.querySelector('.switch-state').textContent = on ? t('Wł.', 'On') : t('Wył.', 'Off')
+  }
+}
+
 export function makeMenu(profile, view, save, play, onVolumeChange, room) {
   const hub = $('#hub'),
     panel = $('#panel')
@@ -285,15 +323,9 @@ export function makeMenu(profile, view, save, play, onVolumeChange, room) {
     $('.rotation span').textContent = t('OBRÓĆ', 'ROTATE')
   }
 
-  function showVolume(input) {
-    const value = input.value + '%'
-    input.style.setProperty('--level', value)
-    input.setAttribute('aria-valuetext', value)
-    input.nextElementSibling.value = value
-  }
-  function setVolume(input) {
-    profile[input.dataset.volume] = input.valueAsNumber
-    showVolume(input)
+  function setRange(input) {
+    profile[input.dataset.range] = input.valueAsNumber
+    showRange(input)
     save()
   }
   function showPreview(on, explosion = false) {
@@ -315,16 +347,6 @@ export function makeMenu(profile, view, save, play, onVolumeChange, room) {
         : t('Podgląd gola', 'Preview goal')
     }
   }
-  function highlight(source) {
-    for (const b of panel.querySelectorAll('[data-prop]'))
-      b.setAttribute('aria-pressed', String(String(source[b.dataset.prop]) === b.dataset.value))
-    for (const b of panel.querySelectorAll('[data-setting]')) {
-      const key = b.dataset.setting
-      const on = key === 'muted' ? !source[key] : source[key]
-      b.setAttribute('aria-pressed', String(on))
-      b.querySelector('.switch-state').textContent = on ? t('Wł.', 'On') : t('Wył.', 'Off')
-    }
-  }
   function update() {
     $('#volume').innerHTML = icon(profile.muted ? 'muted' : 'sound')
     $('#volume').setAttribute('aria-pressed', String(!profile.muted))
@@ -334,7 +356,7 @@ export function makeMenu(profile, view, save, play, onVolumeChange, room) {
     $('#show-car strong').textContent = bodies[profile.model]
     $('#show-car span').textContent = paints[profile.skin] + '  /  ' + finishes[profile.fx]
     if (page === 'duel') lobby(room.info())
-    else highlight(page === 'help' ? { device: helpDevice } : profile)
+    else highlight(panel, page === 'help' ? { device: helpDevice } : profile)
     if (page === 'garage')
       $('#hue').textContent = colorName(Object.keys(colors).find((key) => colors[key] === profile.color))
     if (page === 'modes') {
@@ -356,7 +378,7 @@ export function makeMenu(profile, view, save, play, onVolumeChange, room) {
     const confirm =
       (padMode ? hint('confirm', keys.confirm) : '<kbd>Enter</kbd>') + t(' Zatwierdź', ' Select')
     const back = (padMode ? hint('back', keys.back) : '<kbd>Esc</kbd>') + t(' Wstecz', ' Back')
-    const volume = '<kbd>←</kbd><kbd>→</kbd>' + t(' Głośność', ' Volume')
+    const volume = '<kbd>←</kbd><kbd>→</kbd>' + t(' Zmień', ' Adjust')
     const hints = [move, confirm]
     if (page === 'settings') hints.push(volume)
     if (padMode || page !== 'home') hints.push(back)
@@ -381,7 +403,7 @@ export function makeMenu(profile, view, save, play, onVolumeChange, room) {
       waitingCount,
     } = info
     const { teamSize, duration } = config
-    highlight(config)
+    highlight(panel, config)
     const grid = panel.querySelector('.squads')
     if (grid.childElementCount === 0 || grid.dataset.size !== String(teamSize)) {
       grid.dataset.size = teamSize
@@ -547,9 +569,9 @@ export function makeMenu(profile, view, save, play, onVolumeChange, room) {
         '<div class="commands"></div>' +
         primary(t('Wróć', 'Back'), 'back')
     panel.innerHTML = html
-    for (const input of panel.querySelectorAll('[data-volume]')) {
-      input.value = profile[input.dataset.volume]
-      showVolume(input)
+    for (const input of panel.querySelectorAll('[data-range]')) {
+      input.value = profile[input.dataset.range]
+      showRange(input)
     }
     if (!refresh && !profile.still && !matchMedia('(prefers-reduced-motion: reduce)').matches)
       panel.animate(
@@ -583,13 +605,13 @@ export function makeMenu(profile, view, save, play, onVolumeChange, room) {
     if (redraw) view.configure()
   }
   panel.oninput = ({ target }) => {
-    if (target.dataset.volume) setVolume(target)
+    if (target.dataset.range) setRange(target)
   }
   panel.onchange = ({ target }) => {
     if (target.dataset.volume) onVolumeChange?.(target.dataset.volume)
   }
   panel.onkeydown = (e) => {
-    if (!e.target.dataset.volume) return
+    if (!e.target.dataset.range) return
     // Let the browser handle range adjustment, including key repeat,
     // Home, End and PageUp/PageDown. Up/down moves between rows.
     if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') e.stopPropagation()
@@ -683,25 +705,27 @@ export function makeMenu(profile, view, save, play, onVolumeChange, room) {
     if (y && page === 'settings' && !active.closest('.page-heading')) {
       // Preserve the logical row order if narrow screens split the mixer
       // and the remaining settings into two columns.
-      const fields = [...panel.querySelectorAll('.setting, [data-volume], #done')]
+      const fields = [...panel.querySelectorAll('.setting, [data-range], #done')].filter(
+        (el) => el.offsetWidth,
+      )
       const target = fields[fields.indexOf(active) + y]
       if (target) target.focus()
       else if (y < 0) panel.querySelector('[data-prop="locale"][aria-pressed="true"]').focus()
       return
     }
-    if (x && active.dataset.volume) {
+    if (x && active.dataset.range) {
       const before = active.valueAsNumber
       active.valueAsNumber += 5 * x
       if (before !== active.valueAsNumber) {
-        setVolume(active)
-        onVolumeChange?.(active.dataset.volume)
+        setRange(active)
+        if (active.dataset.volume) onVolumeChange?.(active.dataset.volume)
       }
       return
     }
     const { left, top, width, height } = active.getBoundingClientRect()
     let best,
       score = Infinity
-    for (const b of panel.querySelectorAll('button, [data-volume]')) {
+    for (const b of panel.querySelectorAll('button, [data-range]')) {
       if (b === active || b.disabled || !b.offsetWidth) continue
       const r = b.getBoundingClientRect()
       const dx = r.left - left + (r.width - width) / 2,
