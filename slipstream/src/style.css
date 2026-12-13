@@ -168,27 +168,26 @@ time {
   letter-spacing: 0.13em;
   text-shadow: 0 1px 5px #000;
 }
-#tag {
+.driver-tag {
   position: absolute;
   top: 0;
   left: 0;
-  font: 700 0.88rem 'Barlow Condensed';
-  padding: 0.07em 0.7em 0.13em;
+  font: 700 max(11px, 0.88rem) 'Barlow Condensed';
+  padding: 0.07em 0.62em 0.5em;
+  max-width: 9em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  clip-path: polygon(
+    0 0, 100% 0, 100% calc(100% - 0.37em), calc(50% + 0.39em) calc(100% - 0.37em),
+    50% 100%, calc(50% - 0.39em) calc(100% - 0.37em), 0 calc(100% - 0.37em)
+  );
   letter-spacing: 0.052em;
   background: linear-gradient(100deg, #da4d15, #ff8a21);
   border-radius: 0.15em;
   box-shadow: 0 1px 4px #0007;
   transform: translate(-50%, -100%);
   text-shadow: 0 1px 2px #520d02a3;
-}
-#tag:after {
-  content: '';
-  position: absolute;
-  bottom: -0.36em;
-  left: calc(50% - 0.38em);
-  border: 0.39em solid transparent;
-  border-top-color: #f27119;
-  border-bottom: 0;
 }
 #direction {
   position: absolute;
@@ -542,16 +541,9 @@ dialog button:hover {
   font-weight: 700;
   color: #84edff;
 }
-#tag {
-  white-space: nowrap;
-  max-width: 14em;
-}
-#tag[data-team='blue'] {
+.driver-tag[data-team='blue'] {
   background: linear-gradient(100deg, #1456dd, #199eff);
   text-shadow: 0 1px 2px #021b52a3;
-}
-#tag[data-team='blue']:after {
-  border-top-color: #1679ec;
 }
 #race-count {
   position: absolute;
@@ -560,6 +552,10 @@ dialog button:hover {
   font: italic 900 clamp(40px, 10vh, 105px)/1 Barlow;
   text-shadow: 0 3px 14px #000b;
   text-align: center;
+}
+#race-count:not(:empty) {
+  color: #fff3cc;
+  text-shadow: 0 0 26px #ffae3566, 0 3px 14px #000b;
 }
 #overlay[data-side='0'] #blue,
 #overlay[data-side='1'] #orange {

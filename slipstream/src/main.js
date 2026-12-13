@@ -1,3 +1,5 @@
+import { activePad, analog, controls, padLabels, padType, stickDirection } from './gamepad.js'
+import { t as tr, onLocaleChange, setLocale } from './i18n.js'
 import './style.css'
 import { makeMenu } from './menu.js'
 import { games, readProfile, saveProfile, recordResult } from './profile.js'
@@ -51,11 +53,18 @@ function pause(help = false) {
   paused = true
   audio.stop()
   release()
+  describePause(help)
+  if (!$('#menu').open) $('#menu').showModal()
+  $('#resume').focus()
+}
+let showHelp = false
+function describePause(help) {
+  showHelp = help
   const team = match.localTeam ?? 0,
     won = match.score[team] > match.score[1 - team]
   const end = match.phase === 'end',
     solo = match.mode === 'striker'
-  if (!end && document.hasFocus()) audio.choice('pause')
+  if (!end && !$('#menu').open && document.hasFocus()) audio.choice('pause')
   if (end && !finished) {
     audio.finish(solo || won)
     reward = recordResult(profile, match)
@@ -64,35 +73,59 @@ function pause(help = false) {
   }
   $('#title').textContent = end
     ? solo
-      ? 'Koniec próby'
+      ? tr('Koniec próby', 'Attempt complete')
       : won
-        ? 'Wygrana!'
-        : 'Przegrana'
+        ? tr('Wygrana!', 'Victory!')
+        : tr('Przegrana', 'Defeat')
     : help
-      ? 'Sterowanie'
+      ? tr('Sterowanie', 'Controls')
       : match.duel
-        ? 'Mecz trwa'
-        : 'Pauza'
-  const score = match.duel
-    ? 'Ty  ' + match.score[team] + ' – ' + match.score[1 - team] + '  ' + match.rivalName
-    : match.training
-      ? trainingNames[match.drill]
-      : solo
-        ? 'Gole: ' + match.score[0] + '  ·  Rekord: ' + profile.best
-        : games[match.mode][0] + '   /   Ty  ' + match.score[0] + ' – ' + match.score[1] + '  Viper'
-  $('#scoreline').textContent = score + (end ? '   ·   +' + reward + ' PD' : '')
-  $('#resume').textContent = end ? (match.duel ? 'Wróć do lobby' : 'Zagraj ponownie') : 'Wróć do gry'
+        ? tr('Mecz trwa', 'Match in progress')
+        : tr('Pauza', 'Paused')
+  const score =
+    match.teamSize > 1
+      ? match.teamSize +
+        'v' +
+        match.teamSize +
+        tr('   /   Niebiescy  ', '   /   Blue  ') +
+        match.score[0] +
+        ' – ' +
+        match.score[1] +
+        tr('  Pomarańczowi', '  Orange')
+      : match.duel
+        ? tr('Ty  ', 'You  ') + match.score[team] + ' – ' + match.score[1 - team] + '  ' + match.rivalName
+        : match.training
+          ? drillTitle(match.drill)
+          : solo
+            ? tr('Gole: ', 'Goals: ') + match.score[0] + tr('  ·  Rekord: ', '  ·  Best: ') + profile.best
+            : games[match.mode][0] +
+              tr('   /   Ty  ', '   /   You  ') +
+              match.score[0] +
+              ' – ' +
+              match.score[1] +
+              '  Viper'
+  $('#scoreline').textContent = score + (end ? '   ·   +' + reward + tr(' PD', ' XP') : '')
+  $('#resume').textContent = end
+    ? match.duel
+      ? tr('Wróć do lobby', 'Back to lobby')
+      : tr('Zagraj ponownie', 'Play again')
+    : tr('Wróć do gry', 'Resume')
   $('#again').hidden = end || match.duel
   $('#practice').hidden = !!match.duel
-  $('#leave').textContent = match.duel && !end ? 'Opuść pojedynek' : 'Menu główne'
-  $('#again').textContent = match.training ? 'Nowy mecz' : solo ? 'Nowa próba' : 'Nowy mecz'
-  $('#practice').textContent = match.training ? 'Ustaw piłkę od nowa' : 'Trening'
+  $('#leave').textContent =
+    match.duel && !end ? tr('Opuść pojedynek', 'Leave match') : tr('Menu główne', 'Main menu')
+  $('#again').textContent = match.training
+    ? tr('Nowy mecz', 'New match')
+    : solo
+      ? tr('Nowa próba', 'Try again')
+      : tr('Nowy mecz', 'New match')
+  $('#practice').textContent = match.training
+    ? tr('Ustaw piłkę od nowa', 'Reset ball')
+    : tr('Trening', 'Training')
   document.querySelectorAll('#menu .training').forEach((el) => (el.hidden = !match.training))
-  if (!$('#menu').open) $('#menu').showModal()
-  $('#resume').focus()
 }
 function startMatch(mode, drill = 0) {
-  match = new Match(mode, profile.difficulty)
+  match = new Match(mode, profile.difficulty, false, profile)
   if (drill) match.kickoff(drill)
   enterMatch()
 }
@@ -177,7 +210,7 @@ function save() {
   ballCam = profile.ballCam
   muted = profile.muted
   audio.configure()
-  $('#cam span').textContent = ballCam ? 'KAMERA PIŁKI' : 'KAMERA AUTA'
+  cameraLabel()
   $('#cam').style.color = ballCam ? '' : 'white'
 
   $('#waves').setAttribute('d', muted ? 'M16 9l6 6m-6 0 6-6' : 'M16 8q4 4 0 8m3-11q7 7 0 14')
@@ -251,53 +284,63 @@ document.querySelectorAll('[data-code]').forEach((button) => {
 })
 const down = (...codes) => codes.some((k) => keys.has(k))
 let pad,
-  lastButtons = []
+  lastButtons = [],
+  stick = '',
+  repeatAt = 0
 const button = (i) => !!pad?.buttons[i]?.pressed
-const axis = (i) => {
-  const n = pad?.axes[i] || 0
-  return Math.abs(n) < 0.14 ? 0 : n
-}
+const axis = (i) => analog(pad?.axes[i])
 let padAllowed = true
 function pollPad() {
   if (!padAllowed) return
+  const previous = pad
   try {
-    const pads = navigator.getGamepads?.()
-    pad = pads && Array.from(pads).find((p) => p?.mapping === 'standard')
+    pad = activePad(navigator.getGamepads?.(), previous?.index)
   } catch (error) {
     // Embedded games may run in a frame without gamepad permissions.
     if (error.name !== 'SecurityError') throw error
     padAllowed = false
     pad = null
   }
-  if (!pad) {
+  if (!!pad !== !!previous || pad?.id !== previous?.id || pad?.index !== previous?.index) {
     lastButtons = []
-    return
+    stick = ''
+    document.documentElement.dataset.pad = pad ? padType(pad) : ''
+    localize()
   }
+  if (!pad) return
   const tapped = (i) => button(i) && !lastButtons[i]
+  const now = performance.now()
+  const direction = inHub || paused ? stickDirection(pad, stick) : ''
+  const navigate = direction && (direction !== stick || now >= repeatAt)
+  if (navigate) repeatAt = now + (stick === direction ? 145 : 390)
+  stick = direction
+  if (navigate || pad.buttons.some((_, i) => tapped(i))) audio.init()
   if (inHub) {
-    for (const [i, code] of [
-      [0, 'Enter'],
-      [1, 'Escape'],
-      [9, 'Enter'],
-      [12, 'ArrowUp'],
-      [13, 'ArrowDown'],
-      [14, 'ArrowLeft'],
-      [15, 'ArrowRight'],
-      [4, 'KeyQ'],
-      [5, 'KeyE'],
-    ]) {
-      if (tapped(i)) {
-        menu.key(code, true)
-        break
+    if (navigate) menu.key(direction, true)
+    else
+      for (const [i, code] of [
+        [0, 'Enter'],
+        [1, 'Escape'],
+        [9, 'Enter'],
+        [12, 'ArrowUp'],
+        [13, 'ArrowDown'],
+        [14, 'ArrowLeft'],
+        [15, 'ArrowRight'],
+        [4, 'KeyQ'],
+        [5, 'KeyE'],
+      ]) {
+        if (tapped(i)) {
+          menu.key(code, true)
+          break
+        }
       }
-    }
   } else if (tapped(9)) toggle()
   else if (paused) {
     if (tapped(0)) document.activeElement?.click()
     else if (tapped(1)) resume()
-    else if (tapped(12) || tapped(13) || tapped(14) || tapped(15)) {
+    else if (navigate || tapped(12) || tapped(13) || tapped(14) || tapped(15)) {
       const buttons = [...document.querySelectorAll('#menu button:not([hidden])')]
-      const dir = tapped(12) || tapped(14) ? -1 : 1
+      const dir = tapped(12) || tapped(14) || direction === 'ArrowUp' || direction === 'ArrowLeft' ? -1 : 1
       buttons[(buttons.indexOf(document.activeElement) + dir + buttons.length) % buttons.length].focus()
     }
   } else if (!paused) {
@@ -318,8 +361,7 @@ function pollPad() {
 function player() {
   const steer = down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft')
   const gas = down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown')
-  const triggers = pad ? pad.buttons[7].value - pad.buttons[6].value : 0
-  const padThrottle = Math.abs(triggers) > 0.07 ? triggers : 0
+  const padThrottle = analog((pad?.buttons[7]?.value ?? 0) - (pad?.buttons[6]?.value ?? 0), 0.07)
   const drift = down('ShiftLeft', 'ShiftRight') || button(2)
   const freeRoll = drift && !localCar().onGround
   return {
@@ -334,7 +376,58 @@ function player() {
     drift,
   }
 }
-const trainingNames = ['TRENING', 'PROWADZENIE', 'PODANIE', 'LOB']
+
+function drillTitle(index) {
+  return tr(['TRENING', 'PROWADZENIE', 'PODANIE', 'LOB'], ['TRAINING', 'DRIBBLE', 'PASS', 'LOB'])[index]
+}
+function cameraLabel() {
+  $('#cam span').textContent = ballCam ? tr('KAMERA PIŁKI', 'BALL CAM') : tr('KAMERA AUTA', 'CAR CAM')
+}
+function localize() {
+  const type = document.documentElement.dataset.pad
+  const labels = padLabels(type)
+  const space = tr('Spacja', 'Space')
+  const key = (name) => '<kbd>' + name + '</kbd>'
+  cameraLabel()
+  $('#cam kbd').textContent = type ? labels.camera : 'C'
+  $('#cam').title = tr('Zmień kamerę', 'Switch camera') + ' (' + $('#cam kbd').textContent + ')'
+  $('#guide').innerHTML = key('H') + ' ' + tr('Sterowanie', 'Controls')
+  $('.scoreboard').setAttribute('aria-label', tr('Wynik', 'Score'))
+  for (const [id, label, shortcut] of [
+    ['sound', tr('Dźwięk', 'Sound'), 'M'],
+    ['pause', tr('Pauza', 'Pause'), type ? labels.pause : 'Esc'],
+  ]) {
+    const button = $('#' + id)
+    button.setAttribute('aria-label', label)
+    button.title = label + ' (' + shortcut + ')'
+  }
+  $('#replay strong').textContent = tr('POWTÓRKA', 'REPLAY')
+  $('#skip').innerHTML = tr('Pomiń ', 'Skip ') + key(type ? labels.jump : space)
+  $('.pad-tips').innerHTML = [
+    key(labels.gas),
+    tr('Gaz', 'Gas'),
+    key(labels.jump),
+    tr('Skok', 'Jump'),
+    key(labels.drift),
+    'Drift',
+    key(labels.boost),
+    'Boost',
+    key(labels.camera),
+    tr('Kamera', 'Camera'),
+  ].join(' ')
+  $('#tips').innerHTML = [
+    [key('WASD'), tr('Jazda', 'Drive')],
+    [key(space), tr('Skok', 'Jump')],
+    [key('Shift'), 'Drift'],
+    [key(tr('LPM', 'LMB')), 'Boost'],
+  ]
+    .map((row) => '<div>' + row.join(' ') + '</div>')
+    .join('')
+  $('.touch [data-code="Space"]').textContent = tr('Skok', 'Jump')
+  $('#menu .commands').innerHTML = controls(type)
+  $('#callout').textContent = ''
+  if (paused) describePause(showHelp)
+}
 function hud() {
   const time = match.overtime ? Math.floor(match.time) : Math.ceil(match.time)
   $('#blue').textContent = match.score[0]
@@ -347,35 +440,50 @@ function hud() {
   $('.scoreboard').classList.toggle('solo', solo)
   if (solo) $('#shot-clock i').style.transform = 'scaleX(' + Math.min(1, match.shotTime / 6) + ')'
   $('#mode').textContent = match.training
-    ? trainingNames[match.drill]
+    ? drillTitle(match.drill)
     : match.overtime
-      ? 'DOGRYWKA'
+      ? tr('DOGRYWKA', 'OVERTIME')
       : solo
-        ? 'STRZAŁ ' + match.shot
+        ? tr('STRZAŁ ', 'SHOT ') + match.shot
         : match.mode === 'match'
           ? ''
           : games[match.mode][0].toUpperCase()
   if (match.duel && !match.overtime)
-    $('#mode').textContent = match.localTeam ? 'TY  •  POMARAŃCZOWI' : 'TY  •  NIEBIESCY'
+    $('#mode').textContent = match.localTeam
+      ? tr('TY  •  POMARAŃCZOWI', 'YOU  •  ORANGE')
+      : tr('TY  •  NIEBIESCY', 'YOU  •  BLUE')
+  if (match.teamSize > 1 && !match.overtime) {
+    const mode = $('#mode')
+    mode.textContent =
+      match.teamSize + 'v' + match.teamSize + (mode.textContent ? '  •  ' + mode.textContent : '')
+  }
   const { boost: fuel, demoTime } = localCar()
-  if (demoTime > 0 && !replay.active) $('#mode').textContent = 'POWRÓT ZA ' + Math.ceil(demoTime)
+  if (demoTime > 0 && !replay.active)
+    $('#mode').textContent = tr('POWRÓT ZA ', 'RESPAWN IN ') + Math.ceil(demoTime)
   $('#boost').textContent = Math.round(fuel)
   $('#fuelArc').style.strokeDasharray = fuel * 0.9 + ' 120'
   $('#tips').style.opacity = match.elapsed < 1.6 && !localCar().boosting ? 1 : 0
   $('#overlay').classList.toggle('replay', replay.active)
   $('#overlay').classList.toggle('has-pad', !!pad)
   $('.pad-tips').style.opacity = match.elapsed < 1.6 && !replay.active ? 1 : 0
-  if (match.phase === 'goal' && !replay.active) {
+  if (match.duel && match.reviewTicks > 0 && !replay.active) {
+    $('#mode').textContent = tr('POWTÓRKA U INNYCH GRACZY', 'OTHER PLAYERS WATCHING REPLAY')
+    $('#callout').textContent = ''
+  } else if (match.phase === 'goal' && !replay.active) {
     if ($('#callout').childNodes.length) return
     $('#callout').style.color = match.scorer ? '#ff8b38' : '#72edff'
     $('#callout').innerHTML =
-      (match.duel
-        ? match.scorer === match.localTeam
-          ? 'TWÓJ GOL!'
-          : 'GOL RYWALA'
-        : match.scorer
-          ? 'GOL VIPERA'
-          : 'GOL!') +
+      (match.teamSize > 1
+        ? match.scorer
+          ? tr('GOL POMARAŃCZOWYCH', 'ORANGE SCORES')
+          : tr('GOL NIEBIESKICH', 'BLUE SCORES')
+        : match.duel
+          ? match.scorer === match.localTeam
+            ? tr('TWÓJ GOL!', 'YOU SCORED!')
+            : tr('GOL RYWALA', 'OPPONENT SCORES')
+          : match.scorer
+            ? tr('GOL VIPERA', 'VIPER SCORES')
+            : tr('GOL!', 'GOAL!')) +
       '<small>' +
       match.shotSpeed +
       ' KM/H</small>'
@@ -399,6 +507,9 @@ async function start() {
       })
     }
   }
+  setLocale(profile.locale)
+  localize()
+  onLocaleChange(localize)
   view = await makeView($('#game'), match, profile)
   menu = makeMenu(profile, view, save, startMatch, audio.audition, room)
   $('#hub').addEventListener('click', (e) => {
@@ -478,5 +589,8 @@ async function start() {
 }
 start().catch((e) => {
   console.error(e)
-  $('#load small').textContent = 'Nie można uruchomić gry. Sprawdź obsługę WebGL 2.'
+  $('#load small').textContent = tr(
+    'Nie można uruchomić gry. Sprawdź obsługę WebGL 2.',
+    'Unable to start. Check WebGL 2 support.',
+  )
 })
