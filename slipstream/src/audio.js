@@ -1,4 +1,4 @@
-import { MathUtils, Vector3 } from 'three'
+import { MathUtils, Vector3 } from './math.js'
 import { FIELD, MAX_SPEED } from './field.js'
 import { makeCrowd } from './crowd-audio.js'
 import { makeEngine } from './engine-audio.js'

@@ -1,4 +1,5 @@
-import * as T from 'three'
+import { MathUtils } from './math.js'
+import { Color, patch } from './art.js'
 import { FIELD as F } from './game.js'
 import {
   V,
@@ -29,9 +30,9 @@ const steel = paint(0x687d97, 0.56, 0.37),
 const ice = basic(0xd1edff),
   silver = paint(0xb1c3cc, 0.67, 0.29),
   shadow = basic(0x070d1e)
-const glass = basic(0x78b5ff, { transparent: true, opacity: 0.032, side: T.DoubleSide, depthWrite: false })
+const glass = basic(0x78b5ff, { transparent: true, opacity: 0.032, doubleSided: true, depthWrite: false })
 const halfPi = Math.PI / 2
-const rise = (s) => T.MathUtils.smoothstep(s, A * 0.4, B + 0.5 * (L - B)) * 5.2
+const rise = (s) => MathUtils.smoothstep(s, A * 0.4, B + 0.5 * (L - B)) * 5.2
 const edge = D + 1.6
 const front = 4.8,
   lowerRows = 11,
@@ -42,7 +43,7 @@ const rim = balcony + upperRows * 0.59 + 0.45
 
 // s is arc length along one quarter of the pitch, starting at the goal centre.
 function path(s, offset = 0, y = 0) {
-  const phi = T.MathUtils.clamp((s - A) / C, 0, halfPi)
+  const phi = MathUtils.clamp((s - A) / C, 0, halfPi)
   return V(
     Math.min(A, s) + (C + offset) * Math.sin(phi),
     y,
@@ -52,75 +53,47 @@ function path(s, offset = 0, y = 0) {
 function frame(parent, s, offset = 0, y = 0) {
   const p = path(s, offset, y),
     g = group(parent, p.x, p.y, p.z)
-  g.rotation.y = T.MathUtils.clamp((s - A) / C, 0, halfPi)
+  g.rotation.y = MathUtils.clamp((s - A) / C, 0, halfPi)
   return g
 }
 
 // Uniform spacing along a curved tier, including the longer outer arc.
-const distanceAt = (s, r) => s + r * T.MathUtils.clamp((s - A) / C, 0, halfPi)
+const distanceAt = (s, r) => s + r * MathUtils.clamp((s - A) / C, 0, halfPi)
 const stationAt = (d, r) => (d < A ? d : d > B + r * halfPi ? d - r * halfPi : A + ((d - A) * C) / (C + r))
 const aisleRadius = edge + 6
 const aisles = Math.round(distanceAt(L, aisleRadius) / 16)
 const bayLength = distanceAt(L, aisleRadius) / aisles
 
-// Static light cards share one draw. Keep the hardware in world space
-// and offset only the halo vertices in the camera plane.
+// The static floodlights are soft cards facing the pitch. One batch
+// includes the halos from all four stands.
 const lights = []
 function glow(parent, color, x, y, z, width, height, opacity) {
-  lights.push({ p: parent.localToWorld(V(x, y, z)), tint: new T.Color(color), width, height, opacity })
+  lights.push({ p: parent.localToWorld(V(x, y, z)), tint: new Color(color), width, height, opacity })
 }
 function batchLights(scene) {
-  const pos = [],
-    offset = [],
+  const positions = [],
     colors = [],
-    uv = [],
+    uvs = [],
     indices = []
   for (const { p, tint, width, height, opacity } of lights) {
-    const k = pos.length / 3
+    const k = positions.length / 3,
+      radius = Math.hypot(p.x, p.z) || 1
     for (let i = 0; i < 4; i++) {
-      const x = i % 2,
-        y = i >> 1
-      pos.push(p.x, p.y, p.z)
-      offset.push((x - 0.5) * width, (y - 0.5) * height)
+      const u = i % 2,
+        v = i >> 1,
+        w = (u - 0.5) * width
+      positions.push(p.x - (w * p.z) / radius, p.y + (v - 0.5) * height, p.z + (w * p.x) / radius)
       colors.push(tint.r, tint.g, tint.b, opacity)
-      uv.push(x, y)
+      uvs.push(u, v)
     }
     indices.push(k, k + 1, k + 2, k + 2, k + 1, k + 3)
   }
   lights.length = 0
-  const geo = new T.BufferGeometry()
-  geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
-  geo.setAttribute('offset', new T.Float32BufferAttribute(offset, 2))
-  geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
-  geo.setAttribute('tint', new T.Float32BufferAttribute(colors, 4))
-  geo.setIndex(indices)
-  const material = new T.ShaderMaterial({
-    uniforms: { sprite: { value: glowTex } },
-    transparent: true,
-    depthWrite: false,
-    blending: T.AdditiveBlending,
-    vertexShader: `
-      attribute vec2 offset;
-      attribute vec4 tint;
-      varying vec4 shade;
-      varying vec2 coord;
-      void main(){
-        vec4 mv = modelViewMatrix * vec4(position,1.);
-        mv.xy += offset;
-        shade = tint;
-        coord = uv;
-        gl_Position = projectionMatrix * mv;
-      }`,
-    fragmentShader: `
-      uniform sampler2D sprite;
-      varying vec2 coord;
-      varying vec4 shade;
-      void main() {
-        gl_FragColor = texture2D(sprite, coord) * shade;
-        #include <colorspace_fragment>
-      }`,
-  })
-  mesh(scene, geo, material)
+  mesh(
+    scene,
+    { positions, colors, uvs, indices },
+    basic(0xffffff, { map: glowTex, additive: true, doubleSided: true }),
+  )
 }
 
 // Keep panel spacing unchanged around corners by measuring UVs along the offset curve.
@@ -142,12 +115,8 @@ function ribbon(parent, material, profile, start = 0, end = L, tile = L, slope =
       if (i && j) indices.push(k - 1 - rows, k - rows, k, k - 1 - rows, k, k - 1)
     }
   }
-  const geo = new T.BufferGeometry()
-  geo.setAttribute('position', new T.Float32BufferAttribute(points, 3))
-  geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
-  geo.setIndex(indices)
-  geo.computeVertexNormals()
-  material.side = T.DoubleSide
+  const geo = patch(points, uv, indices)
+  material.doubleSided = true
   return mesh(parent, geo, material)
 }
 function net(opacity, scale = 1) {
@@ -169,18 +138,36 @@ function net(opacity, scale = 1) {
     1,
     1,
   )
-  return basic(0xffffff, { map, transparent: true, opacity, depthWrite: false, side: T.DoubleSide })
+  return basic(0xffffff, { map, transparent: true, opacity, doubleSided: true })
 }
 
-// Individual spectators on solid, stepped terraces. One point primitive per
-// spectator preserves parallax and depth testing with a single draw per stand.
+// Crowd silhouettes share one atlas and one draw per stand. The two
+// levels move independently, with real parallax along the terraces.
+const spectator = texture(64, 96, (ctx) => {
+  ctx.fillStyle = '#fff'
+  ctx.beginPath()
+  ctx.arc(32, 23, 20, 0, TAU)
+  ctx.fill()
+  ctx.beginPath()
+  ctx.ellipse(32, 83, 31, 46, 0, 0, TAU)
+  ctx.fill()
+})
 function crowd(parent, upper, team) {
   const pos = [],
     rgb = [],
     seed = []
-  const colors = [team, team, team, 0x65b3fa, 0xd3e0fa, 0xff8c32, 0xfbefe2, 0xa983d1, 0x4583c5, 0xb6f8f6].map(
-    (c) => new T.Color(c),
-  )
+  const palette = [
+    team,
+    team,
+    team,
+    0x65b3fa,
+    0xd3e0fa,
+    0xff8c32,
+    0xfbefe2,
+    0xa983d1,
+    0x4583c5,
+    0xb6f8f6,
+  ].map((c) => new Color(c))
   const rows = upper ? upperRows : lowerRows
   const depth = upper ? edge + 4.4 : edge,
     height = upper ? balcony : front
@@ -206,7 +193,7 @@ function crowd(parent, upper, team) {
       const tint =
         Math.sin(block * 3.14 + row * 0.07) > 0.27 && rand() < 0.57
           ? team
-          : colors[Math.floor(rand() * colors.length)]
+          : palette[Math.floor(rand() * palette.length)]
       const key = 0.08 + rand() ** 1.5 * 0.51 + (0.5 + Math.cos(block * TAU)) * 0.045
       const shade = (0.47 + 0.57 * Math.sin((Math.PI * (row + 0.4)) / rows)) * key
       rgb.push(tint.r * shade, tint.g * shade, tint.b * shade)
@@ -214,57 +201,40 @@ function crowd(parent, upper, team) {
     }
   }
   ribbon(parent, shadow, stairs, 0, L, L, upper)
-  const geo = new T.BufferGeometry()
-  geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
-  geo.setAttribute('shade', new T.Float32BufferAttribute(rgb, 3))
-  geo.setAttribute('seed', new T.Float32BufferAttribute(seed, 1))
-  const material = new T.ShaderMaterial({
-    uniforms: { time: { value: 0 }, pixels: { value: 1 } },
-    vertexShader: `
-    uniform float time,pixels;
-    attribute float seed;
-    attribute vec3 shade;
-    varying vec3 vColor;
-    varying float flash,detail;
-    void main(){
-      vec3 p=position;
-      float wave=sin(time*2.7+position.z*.48+position.x*.28);
-      p.y+=.16*max(0.,wave+seed*.8-.72);
-      vec4 view=modelViewMatrix*vec4(p,1.);
-      gl_Position=projectionMatrix*view;
-      flash=smoothstep(.991,1.,sin(time*3.+seed*220.))*step(.91,seed);
-      gl_PointSize=clamp(pixels*projectionMatrix[1][1]*(.34+.095*seed+.095*flash)/-view.z,1.,42.);
-      detail=smoothstep(3.,10.,gl_PointSize);
-      vColor=mix(shade,vec3(.043,.061,.125),smoothstep(48.,188.,-view.z)*.35);
-    }`,
-    fragmentShader: `
-    varying vec3 vColor;
-    varying float flash,detail;
-    void main(){
-      vec2 p=gl_PointCoord*2.-1.;
-      // Tapered, helmeted spectators with separate shoulders and a rim
-      // catch the strip lights at different heights on each terrace.
-      vec2 face = vec2(p.x*1.52, (p.y+.26)*1.4);
-      vec2 suit = vec2(p.x*1.06, (p.y-.94)*1.35);
-      float helmet = dot(face,face);
-      float body = dot(suit,suit);
-      if(min(helmet,body)>1.) discard;
-      float light=.16+.72*sqrt(max(0.,1.-min(body,helmet)))-p.y*.15;
-      vec3 surface=vColor*light+vec3(.11,.14,.21)*smoothstep(.47,1.,-p.y);
-      float visor=1.-smoothstep(.41,.6,length(vec2(face.x*.68,(face.y-.04)*1.48)));
-      surface=mix(surface,vec3(.008,.015,.038),visor*.8*detail);
-      surface+=vec3(.06,.085,.12)*detail*smoothstep(.48,.97,-suit.y)*step(1.,helmet)*step(body,1.);
-      gl_FragColor=vec4(surface+flash*vec3(.88,.96,1.),1.);
-      #include <colorspace_fragment>
-    }`,
-  })
-  const spectators = new T.Points(geo, material)
-  const size = new T.Vector4()
-  spectators.onBeforeRender = (renderer) => {
-    material.uniforms.time.value = performance.now() * 0.001
-    material.uniforms.pixels.value = renderer.getCurrentViewport(size).w
+  const positions = [],
+    colors = [],
+    indices = [],
+    uvs = []
+  for (let i = 0; i < seed.length; i++) {
+    const k = 4 * i,
+      j = 3 * i,
+      x = pos[j],
+      y = pos[j + 1],
+      z = pos[j + 2]
+    const dx = Math.max(0, x - A),
+      dz = Math.max(0, z - Z + C)
+    const scale = (0.45 + seed[i] * 0.22) / Math.hypot(dx, dz)
+    for (let v = 0; v < 4; v++) {
+      const side = v % 2,
+        top = v >> 1,
+        w = scale * (side - 0.5)
+      positions.push(x - w * dz, y - 0.43 + top * (0.78 + 0.2 * seed[i]), z + w * dx)
+      const l = top ? 1 : 0.23
+      colors.push(l * rgb[j], l * rgb[j + 1], l * rgb[j + 2], 1)
+      uvs.push(side, 1 - top)
+    }
+    indices.push(k, k + 1, k + 2, k + 2, k + 1, k + 3)
   }
-  return spectators
+  const stand = mesh(
+    null,
+    { positions, uvs, indices, colors },
+    basic(0xffffff, {
+      map: spectator,
+      doubleSided: true,
+      desc: { alphaMode: 'mask', alphaCutoff: 0.42 },
+    }),
+  )
+  return stand
 }
 
 function marquee(col) {
@@ -411,7 +381,7 @@ function goal(parent, tint, hot, team) {
       c.restore()
     }
   })
-  const background = basic(team, { map: backing, side: T.DoubleSide })
+  const background = basic(team, { map: backing, doubleSided: true })
   plane(g, background, 2 * G + 0.9, H + 0.8, 0, H * 0.5, D + 0.5)
   box(g, obsidian, 2 * G + 0.09, 0.15, D, 0, H + 0.39, D / 2 + 0.24)
   for (const s of [-1, 1]) {
@@ -438,7 +408,7 @@ function goal(parent, tint, hot, team) {
     glow(root, team, s * G, 0.25, -0.68, 6, 6, 0.45)
   }
   // Sweep interlocking metal lips, paint and inlaid light strips along the same arch.
-  const radius = 1.48
+  const radius = F.arch
   function arch(m, r, extra, z) {
     // Sample only the two bends. The long uprights and crossbar
     // are straight and need just one span each.
@@ -449,7 +419,7 @@ function goal(parent, tint, hot, team) {
       const row = pos.length / 27
       for (let j = 0; j <= 8; j++) {
         const a = (j * TAU) / 8,
-          radial = radius + extra + r * Math.cos(a)
+          radial = radius + Math.max(extra, r) + r * Math.cos(a)
         pos.push(x + Math.cos(angle) * radial, y + Math.sin(angle) * radial, z + r * Math.sin(a))
         uv.push(row / 23, j / 8)
         const k = row * 9 + j
@@ -464,18 +434,14 @@ function goal(parent, tint, hot, team) {
       }
     }
     sweep(radius - G, 0, Math.PI)
-    const shape = new T.BufferGeometry()
-    shape.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
-    shape.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
-    shape.setIndex(indices)
-    shape.computeVertexNormals()
+    const shape = patch(pos, uv, indices)
     mesh(g, shape, m)
   }
-  arch(carbon, 0.89, 0.73, 0.32)
-  arch(tint, 0.52, 0.52, -0.2)
-  arch(silver, 0.21, 1.22, -0.38)
-  arch(hot, 0.163, 0.27, -0.67)
-  arch(ice, 0.052, 0.25, -0.807)
+  arch(carbon, 0.89, 0.89, 0.78)
+  arch(tint, 0.52, 0.52, 0.37)
+  arch(silver, 0.21, 1.22, 0.079)
+  arch(hot, 0.163, 0.27, -0.065)
+  arch(ice, 0.052, 0.25, -0.204)
   arch(hot, 0.11, 1.51, -0.14)
   arch(steel, 0.32, 0.21, D + 0.07)
   arch(hot, 0.115, 0.04, D - 0.23)
@@ -621,14 +587,14 @@ function boards(parent, g, tint, hot, signs, panels, mirror) {
   }
   const ramp = ribbon(g, panels, curve, lip, L, 13.4)
   // Smooth the entry near the posts using the same falloff as the ball boundary.
-  const vertices = ramp.geometry.attributes.position
-  for (let i = 0; i < vertices.count; i++) {
-    const z = vertices.getZ(i),
-      x = vertices.getX(i)
+  const vertices = ramp.geometry.positions
+  for (let i = 0; i < vertices.length; i += 3) {
+    const x = vertices[i],
+      z = vertices[i + 2]
     if (x >= G + 4 || z < Z - R - 0.01) continue
-    const scale = T.MathUtils.smoothstep(x - G, 0, 4)
-    vertices.setZ(i, Z + (z - Z) * scale)
-    vertices.setY(i, vertices.getY(i) * scale)
+    const scale = MathUtils.smoothstep(x - G, 0, 4)
+    vertices[i + 2] = Z + (z - Z) * scale
+    vertices[i + 1] *= scale
   }
   const start = G + 4
   ribbon(
@@ -694,11 +660,11 @@ function boards(parent, g, tint, hot, signs, panels, mirror) {
   )
   const reflection = basic(hot.color, {
     map: glowStrip,
-    side: T.DoubleSide,
+    doubleSided: true,
     transparent: true,
     opacity: 0.2,
-    depthWrite: false,
-    blending: T.AdditiveBlending,
+
+    additive: true,
   })
   ribbon(
     parent,
@@ -734,11 +700,11 @@ function boards(parent, g, tint, hot, signs, panels, mirror) {
     L - lip,
   )
   const high = ribbon(parent, grid, roofProfile)
-  const uv = high.geometry.attributes.uv
-  for (let i = 0; i < uv.count; i++) {
+  const uv = high.geometry.uvs
+  for (let i = 0; i < uv.length / 2; i++) {
     const row = i % roofProfile.length
     const v = row === 0 ? 0 : (TOP - R - endY + ((row - 1) * R * halfPi) / 8) / (TOP - endY + R * 0.57)
-    uv.setY(i, v)
+    uv[i * 2 + 1] = 1 - v
   }
   ribbon(
     parent,
@@ -765,7 +731,7 @@ function boards(parent, g, tint, hot, signs, panels, mirror) {
     box(m, ice, 0.087, 0.67, 0.085, 0, startY + 0.6, 0.013)
   }
 }
-function terraces(parent, g, tint, hot) {
+function terraces(parent, g, tint, hot, stands) {
   const lip = edge + 4.4
   ribbon(g, shadow, [
     [edge, -0.5],
@@ -818,7 +784,11 @@ function terraces(parent, g, tint, hot) {
     [edge - 0.41, front + 0.108],
   ])
   // Treads and the space between tiers extend behind and above the goal net.
-  for (const upper of [false, true]) parent.add(crowd(g, upper, hot.color))
+  for (const upper of [false, true]) {
+    const fans = crowd(g, upper, hot.color)
+    stands.push(fans)
+    parent.add(fans)
+  }
   ribbon(g, obsidian, [
     [edge + 9, corridor - 0.2],
     [lip - 1, corridor],
@@ -969,8 +939,8 @@ function terraces(parent, g, tint, hot) {
       box(p, shadow, 6.67, 0.32, 3.68, 0, y + 1.23, lip - 0.85)
       box(p, hot, 5.96, 0.116, 0.12, 0, y - 1.4, lip - 2.68)
       const window = plane(p, suites, 6.02, 2.32, 0, y - 0.14, lip - 2.38)
-      const uvs = window.geometry.attributes.uv
-      for (let k = 0; k < uvs.count; k++) uvs.setX(k, 0.25 * uvs.getX(k))
+      const uvs = window.geometry.uvs
+      for (let k = 0; k < uvs.length; k += 2) uvs[k] *= 0.25
       for (const d of [-1, 1])
         beam(p, steel, V(d * 2.44, y - 1.47, lip - 2.61), V(d * 3.14, y + 1.26, lip - 2.66), 0.24)
     }
@@ -1096,11 +1066,11 @@ function canopy(parent, g, tint, hot) {
     )
   const spill = basic(0x7bbdff, {
     map: glowStrip,
-    side: T.DoubleSide,
+    doubleSided: true,
     transparent: true,
     opacity: 0.174,
-    depthWrite: false,
-    blending: T.AdditiveBlending,
+
+    additive: true,
   })
   ribbon(
     parent,
@@ -1229,6 +1199,7 @@ function towers(parent, g, team, hot, tint) {
   }
 }
 export function arena(scene) {
+  const stands = []
   for (const s of [-1, 1]) {
     const team = s > 0 ? 0x006eff : 0xff5000
     const half = group(scene)
@@ -1245,7 +1216,7 @@ export function arena(scene) {
       const g = group(quarter)
       const signs = basic(0xffffff, { map: banner.clone() })
       boards(quarter, g, tint, hot, signs, panels, mirror)
-      terraces(quarter, g, tint, hot)
+      terraces(quarter, g, tint, hot, stands)
       canopy(quarter, g, tint, hot)
       towers(quarter, g, team, hot, tint)
       bake(g)
@@ -1255,4 +1226,7 @@ export function arena(scene) {
   const roof = net(0.071, 1.5)
   roof.map.repeat.set(((X - R) * 2) / 2.55, ((Z - R) * 2) / (2.55 * Math.sqrt(3)))
   plane(scene, roof, (X - R) * 2, (Z - R) * 2, 0, F.height, 0).rotation.x = halfPi
+  return (time) => {
+    for (let i = 0; i < stands.length; i++) stands[i].position.y = 0.043 * Math.sin(time * 4.2 + i * 2.35)
+  }
 }

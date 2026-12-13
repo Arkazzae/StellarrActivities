@@ -1,6 +1,6 @@
 // Adapted from RocketSim c2baacb (MIT), Arena::_BtCallback_OnCarCarCollision
 // and RLConst.h. See public/licenses/RocketSim.txt.
-import { MathUtils, Quaternion, Vector3 as V } from 'three'
+import { MathUtils, Quaternion, Vector3 as V } from './math.js'
 import { CHASSIS, MAX_SPEED, INERTIA_BOX } from './field.js'
 import { ANGULAR_LIMIT, UU, curve } from './rocketPhysics.js'
 

@@ -191,9 +191,9 @@ importers:
       '@fontsource/barlow-condensed':
         specifier: ^5.2.5
         version: 5.3.1
-      three:
-        specifier: ^0.185.1
-        version: 0.185.1
+      zorzajs:
+        specifier: 0.7.1
+        version: 0.7.1
     devDependencies:
       '@stellarr/sdk':
         specifier: 0.6.3
@@ -574,9 +574,6 @@ packages:
     resolution: {integrity: sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q==}
     engines: {node: '>=6.0.0'}
 
-  three@0.185.1:
-    resolution: {integrity: sha512-5aojFCXKwnjBRZvUnt3WFfEcvUJgkN5LlijRFN95hMy8WVkG4I0QNcJE+OuWvuJ0bOdStrbfXn0pkd6/QyiAlg==}
-
   tinyglobby@0.2.17:
     resolution: {integrity: sha512-wXR/dYpcqKmfWpEdZjiKJOwCNFndD0DMnrW/cYjVGttEkBfVgcLFHoNrlj47mjOVic9yyNu65alsgF4NQyTa2g==}
     engines: {node: '>=12.0.0'}
@@ -620,6 +617,10 @@ packages:
         optional: true
       yaml:
         optional: true
+
+  zorzajs@0.7.1:
+    resolution: {integrity: sha512-jlBkY12Kj0LRb26116rE3b0BF9AnD8BSMjpf8d6Rf/d05OZHGOFP2CW/prVlM5C8qS0ZY5M82/CR4Fihdw822A==}
+    hasBin: true
 
 snapshots:
 
@@ -875,8 +876,6 @@ snapshots:
 
   source-map-js@1.3.0: {}
 
-  three@0.185.1: {}
-
   tinyglobby@0.2.17:
     dependencies:
       fdir: 6.5.0(picomatch@4.0.7)
@@ -892,3 +891,5 @@ snapshots:
       tinyglobby: 0.2.17
     optionalDependencies:
       fsevents: 2.3.3
+
+  zorzajs@0.7.1: {}

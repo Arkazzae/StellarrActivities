@@ -26,6 +26,7 @@ export const drills = [
   ['Podanie', 'Przyjmij piłkę i uderz na bramkę', 'aim'],
   ['Lob', 'Przechwyć wysoką piłkę w locie', 'bolt'],
 ]
+export const teamSizes = [1, 2, 3, 4]
 export const storageKey = 'slipstream.profile.v1'
 const initial = {
   model: 'pulsar',

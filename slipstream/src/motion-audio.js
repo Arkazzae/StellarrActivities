@@ -1,4 +1,4 @@
-import { MathUtils, Vector3 } from 'three'
+import { MathUtils, Vector3 } from './math.js'
 import { BALL, MAX_SPEED } from './field.js'
 import { makeEngine } from './engine-audio.js'
 import { gain } from './sound-kit.js'

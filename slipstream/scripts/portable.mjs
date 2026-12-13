@@ -5,7 +5,7 @@ const read = (file) => readFileSync(file, 'utf8')
 function data(file, mime) {
   return 'data:' + mime + ';base64,' + readFileSync(resolve('dist', file)).toString('base64')
 }
-const licenses = ['three', '@fontsource/barlow', '@fontsource/barlow-condensed']
+const licenses = ['zorzajs', '@fontsource/barlow', '@fontsource/barlow-condensed']
   .map((name) => name + '\n' + read('node_modules/' + name + '/LICENSE'))
   .concat('RocketSim (JavaScript adaptation)\n' + read('public/licenses/RocketSim.txt'))
   .join('\n\n')

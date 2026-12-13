@@ -1,7 +1,7 @@
 // Adapted from RocketSim (ZealanL, MIT). See public/licenses/RocketSim.txt.
 // Car::_UpdateWheels and btVehicleRL::calcFrictionImpulses, expressed in
 // scene units using our car's wheel positions and inertia.
-import { MathUtils, Vector3, Quaternion } from 'three'
+import { MathUtils, Vector3, Quaternion } from './math.js'
 import { CAR_SCALE, INERTIA_BOX, RIDE } from './field.js'
 import { FRONT_Z, REAR_Z, HUB_X } from './tyres.js'
 import { UU, curve } from './rocketPhysics.js'

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Quaternion, Vector3 } from 'three'
+import { Quaternion, Vector3 } from '../src/math.js'
 import { Match, STEP, FIELD, KICKOFF, BALL, RIDE } from '../src/game.js'
 import { applyMatch, createDuel, packMatch } from '../src/net-match.js'
 

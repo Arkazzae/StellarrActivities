@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Vector3 } from 'three'
+import { Vector3 } from '../src/math.js'
 import { Match, BALL, CHASSIS, FIELD, RIDE, STEP, GRAVITY, boundary } from '../src/game.js'
 import { moveBall, touch, touchCars, resolveBallBoundary, BALL_SPEED_LIMIT } from '../src/ball.js'
 import { UU } from '../src/rocketPhysics.js'

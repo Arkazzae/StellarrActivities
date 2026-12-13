@@ -1,151 +1,214 @@
-import * as T from 'three'
-import { TAU, random, mesh, group, glow } from './art.js'
+import { ring, sphere } from 'zorzajs/geometry'
+import { color, scalar } from 'zorzajs/core'
+import { TAU, random, mesh, group, glow, glowTex, basic, texture, V, Color } from './art.js'
+import { Matrix4 } from './math.js'
 import { port } from './orbit.js'
 
-function shader(uniforms, fragment, opts = {}) {
-  return new T.ShaderMaterial({
-    uniforms,
-    vertexShader: `
-      varying vec3 local;
-      void main(){
-        local=position;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-      }`,
-    fragmentShader: `
-      varying vec3 local;
-      uniform sampler2D atlas;
-      uniform float time;
-      void main(){
-        ${fragment}
-        #include <colorspace_fragment>
-      }`,
-    ...opts,
-  })
+const origin = V()
+const up = V(0, 1, 0)
+const tint = (r, g, b) => new Color().setRGB(r, g, b)
+const mirror = (v) => Math.abs(2 * (v - Math.floor(v)) - 1)
+const byte = (value) => Math.round(255 * color.linearToSrgb(scalar.saturate(value)))
+
+// Keep the painted detail in the original atlas. Only the UV projection
+// and low-frequency light are evaluated on the sphere, once at load.
+function surface(geometry, sample) {
+  const { normals, uvs } = geometry
+  const rgba = new Float32Array((normals.length / 3) * 4)
+  for (let i = 0, j = 0; i < normals.length; i += 3, j++) {
+    sample(normals[i], normals[i + 1], normals[i + 2], uvs, 2 * j, rgba, 4 * j)
+    rgba[4 * j + 3] = 1
+  }
+  geometry.colors = rgba
+  return geometry
 }
-export function cosmos(scene, atlas) {
-  atlas.colorSpace = T.SRGBColorSpace
-  const rand = random(587)
-  const u = { atlas: { value: atlas }, time: { value: 0 } }
-  // Only the nebula is at infinity. Celestial bodies have their own transforms,
-  // depth, lighting, and geometry. Project the atlas onto their visible hemispheres.
-  const space = group(scene)
-  mesh(
-    space,
-    new T.SphereGeometry(1600, 64, 48),
-    shader(
-      u,
-      `
-    vec3 d=normalize(local);
-    float phi=atan(d.x,-d.z);
-    float alt=asin(d.y);
-    float h=abs(fract(phi*.4775+.047*alt+.26)*2.-1.);
-    float y=.05+.9*abs(fract(alt*1.52+.08*sin(phi*2.)-.19)*2.-1.);
-    vec3 cloud=texture2D(atlas,vec2(.046+.38*h,.575+.413*y)).rgb;
-    float horizon=exp(-abs(alt)*4.);
-    vec3 haze=mix(vec3(.038,.02,.15),vec3(.024,.14,.38),smoothstep(-.8,.85,sin(phi*3.)));
-    vec3 cols=vec3(.0015,.004,.023)+cloud*vec3(.48,.62,1.15)+haze*horizon;
-    gl_FragColor=vec4(cols,1.);`,
-      { side: T.BackSide, depthWrite: false },
-    ),
-  ).renderOrder = -10
-  const stars = []
+
+function nebula(scene, atlas) {
+  const clouds = sphere(1600, 192, 112)
+  const { normals: n, uvs } = clouds
+  for (let i = 0, j = 0; i < n.length; i += 3, j += 2) {
+    const phi = Math.atan2(n[i], -n[i + 2])
+    const alt = Math.asin(n[i + 1])
+    const h = mirror((phi * 3) / TAU + 0.047 * alt + 0.26)
+    const v = 0.05 + 0.9 * mirror(alt * 1.52 + 0.08 * Math.sin(phi * 2) - 0.19)
+    uvs[j] = 0.046 + 0.38 * h
+    uvs[j + 1] = 1 - (0.575 + 0.413 * v)
+  }
+  mesh(scene, clouds, basic(tint(0.48, 0.62, 1.15), { map: atlas, doubleSided: true }))
+
+  const horizon = surface(sphere(1570, 96, 64), (x, y, z, uv, j, c, k) => {
+    const haze = Math.exp(-4 * Math.abs(Math.asin(y)))
+    const t = scalar.smoothstep(-0.8, 0.85, Math.sin(3 * Math.atan2(x, -z)))
+    c[k] = 2 * (0.0015 + haze * scalar.lerp(0.038, 0.024, t))
+    c[k + 1] = 2 * (0.004 + haze * scalar.lerp(0.02, 0.14, t))
+    c[k + 2] = 2 * (0.023 + haze * scalar.lerp(0.15, 0.38, t))
+  })
+  mesh(scene, horizon, basic(tint(0.5, 0.5, 0.5), { doubleSided: true, additive: true }))
+}
+
+// One batch of tangential star quads. Their size is in world units so
+// zooming, parallax and depth against the orbital bodies stay consistent.
+function stars(scene, rand) {
+  const positions = [],
+    uvs = [],
+    indices = [],
+    colors = []
+  const sparkle = random(294)
+  const direction = V(),
+    across = V(),
+    north = V(),
+    point = V()
   for (let i = 0; i < 3200; i++) {
     const a = rand() * TAU,
-      r = rand() * 1.25,
-      b = Math.cos(r) * 1350
-    stars.push(Math.sin(a) * b, Math.sin(r) * 1350, Math.cos(a) * b)
+      r = rand() * 1.25
+    direction.set(Math.sin(a) * Math.cos(r), Math.sin(r), Math.cos(a) * Math.cos(r))
+    const size = 2.4 + 4.8 * sparkle() ** 3
+    across.set(Math.cos(a), 0, -Math.sin(a))
+    north.crossVectors(direction, across)
+    const light = 0.36 + sparkle() * 0.64
+    for (let corner = 0; corner < 4; corner++) {
+      const u = corner & 1,
+        v = corner >> 1
+      point
+        .copy(direction)
+        .multiplyScalar(1350)
+        .addScaledVector(across, size * (2 * u - 1))
+        .addScaledVector(north, size * (1 - 2 * v))
+        .toArray(positions, positions.length)
+      uvs.push(u, v)
+      colors.push(light * (0.55 + 0.4 * (i % 5 === 0)), light * 0.83, light, 1)
+    }
+    const p = i * 4
+    indices.push(p, p + 1, p + 2, p + 2, p + 1, p + 3)
   }
-  const geo = new T.BufferGeometry()
-  geo.setAttribute('position', new T.Float32BufferAttribute(stars, 3))
-  space.add(
-    new T.Points(
-      geo,
-      new T.PointsMaterial({
-        color: 0xc2e7ff,
-        size: 3.1,
-        opacity: 0.75,
-        transparent: true,
-        depthWrite: false,
-        fog: false,
-      }),
-    ),
-  )
-  const world = group(space, 284, 165, -685)
-  world.lookAt(0, 0, 0)
-  mesh(
-    world,
-    new T.SphereGeometry(198, 128, 80),
-    shader(
-      u,
-      `
-    vec3 n=normalize(local);
-    float x=n.x+.042*n.z*sin(time*.022);
-    vec2 uv=vec2(.624,.367)+vec2(.167*x, .501*n.y);
-    vec3 col=texture2D(atlas,uv).rgb;
-    float sun=max(0.,dot(n,normalize(vec3(-.72,.6,.21))));
-    float rim=pow(1.-max(n.z,0.),3.);
-    col*=.72+sun*.34;
-    col+=vec3(.045,.31,.89)*rim*(.28+sun);
-    col+=vec3(.015,.017,.087);
-    gl_FragColor=vec4(col,1.);`,
-    ),
-  )
-  const orbital = group(world)
-  orbital.rotation.z = 0.48
-  orbital.rotation.x = 1.51
-  mesh(
-    orbital,
-    new T.RingGeometry(219, 420, 256, 2),
-    shader(
-      u,
-      `
-    float t=(length(local.xy)-219.)/201.;
-    float dust=sin(t*220.)*.14+sin(t*92.)*.27+sin(t*550.)*.04+.53;
-    float stripe=smoothstep(.04,.1,t)*(1.-smoothstep(.62,1.,t));
-    stripe*=1.-.91*smoothstep(.38,.39,t)*(1.-smoothstep(.405,.41,t));
-    gl_FragColor=vec4(mix(vec3(.12,.48,1.),vec3(.89,.7,1.),t),stripe*(.12+dust*.31));`,
-      { side: T.DoubleSide, transparent: true, depthWrite: false, blending: T.AdditiveBlending },
-    ),
-  )
+  mesh(scene, { positions, uvs, indices, colors }, basic(0xffffff, { map: glowTex, additive: true }))
+}
+
+function body(scene, x, y, z) {
+  const world = group(scene, x, y, z)
+  // Planet local +Z faces the centre of play. Rings and flares share its frame.
+  world.quaternion.setFromRotationMatrix(new Matrix4().lookAt(origin, world.position, up))
+  return world
+}
+
+function planet(parent, atlas, moon = false) {
+  const radius = moon ? 33 : 198
+  const geo = sphere(radius, moon ? 72 : 128, moon ? 48 : 80)
+  const sun = V(-0.72, 0.6, 0.21).normalize()
+  surface(geo, (x, y, z, uv, j, c, k) => {
+    uv[j] = moon ? 0.2985 + 0.0169 * x : 0.624 + 0.167 * x
+    uv[j + 1] = moon ? 0.507 - 0.0505 * y : Math.min(1, 0.633 - 0.501 * y)
+    const day = Math.max(0, x * sun.x + y * sun.y + z * sun.z)
+    c[k] = c[k + 1] = c[k + 2] = moon ? 0.95 : (0.72 + 0.34 * day) / 1.06
+  })
+  const terrain = mesh(parent, geo, basic(new Color().setScalar(moon ? 1 : 1.06), { map: atlas }))
+  const air = surface(sphere(radius * 1.003, 96, 64), (x, y, z, uv, j, c, k) => {
+    const day = Math.max(0, x * sun.x + y * sun.y + z * sun.z)
+    const edge = 1 - Math.max(0, z)
+    const rim = moon ? edge ** 4 : edge ** 3 * (0.28 + day)
+    c[k] = (moon ? 0.021 : 0.015) + (moon ? 0.26 : 0.045) * rim
+    c[k + 1] = 0.017 + (moon ? 0.26 : 0.31) * rim
+    c[k + 2] = Math.min(1, (moon ? 0.07 : 0.087) + (moon ? 0.56 : 0.89) * rim)
+  })
+  mesh(parent, air, basic(0xffffff, { additive: true }))
+  return terrain
+}
+
+function dustRing(parent) {
+  // A one-dimensional radial profile keeps the thin dust lanes crisp
+  // without adding a separate mesh for each stripe.
+  const map = texture(1024, 2, (ctx, w, h) => {
+    const pixels = ctx.createImageData(w, h)
+    for (let i = 0; i < w; i++) {
+      const t = i / (w - 1)
+      const dust = 0.53 + 0.14 * Math.sin(t * 220) + 0.27 * Math.sin(t * 92) + 0.04 * Math.sin(t * 550)
+      const gap = scalar.smoothstep(0.38, 0.39, t) * (1 - scalar.smoothstep(0.405, 0.41, t))
+      const width = scalar.smoothstep(0.04, 0.1, t) * (1 - scalar.smoothstep(0.62, 1, t)) * (1 - 0.91 * gap)
+      for (let j = 0; j < h; j++) {
+        const k = (j * w + i) * 4
+        pixels.data[k] = byte(0.12 + 0.77 * t)
+        pixels.data[k + 1] = byte(0.48 + 0.22 * t)
+        pixels.data[k + 2] = 255
+        pixels.data[k + 3] = 255 * width * (0.12 + dust * 0.31)
+      }
+    }
+    ctx.putImageData(pixels, 0, 0)
+  })
+  const geo = ring(219, 420, 256, 1)
+  for (let i = 0, j = 0; i < geo.positions.length; i += 3, j += 2) {
+    const r = Math.hypot(geo.positions[i], geo.positions[i + 1])
+    geo.uvs[j] = (r - 219) / 201
+    geo.uvs[j + 1] = 0.5
+  }
+  const rings = mesh(parent, geo, basic(0xffffff, { map, additive: true, doubleSided: true }))
+  rings.rotation.set(1.51, 0, 0.48)
+}
+
+function gasGiant(parent) {
+  // Bake the fine cloud bands in projected normal space. The surface
+  // rotates independently of the visible atmospheric glow.
+  const map = texture(512, 768, (ctx, w, h) => {
+    const pixels = ctx.createImageData(w, h)
+    const sun = V(0.67, 0.6, -0.12).normalize()
+    for (let i = 0; i < w; i++) {
+      const x = (2 * (i + 0.5)) / w - 1
+      const phase = Math.sin(x * 14) * 0.7,
+        swirl = Math.sin(x * 5)
+      for (let j = 0; j < h; j++) {
+        const y = 1 - (2 * (j + 0.5)) / h
+        const z = Math.sqrt(Math.max(0, 1 - x * x - y * y))
+        const light = x * sun.x + y * sun.y + z * sun.z
+        const band =
+          0.42 +
+          0.17 * Math.sin(y * 110 + phase) +
+          0.21 * Math.sin(y * 34 + swirl) +
+          0.065 * Math.sin(y * 433)
+        const rim = (1 - z) ** 4 * Math.max(0, light + 0.35)
+        const lit = 1.8 * Math.max(0, light)
+        const k = (j * w + i) * 4
+        pixels.data[k] = byte((0.31 + 0.69 * band) * lit + 0.016 + band * 0.023 + rim)
+        pixels.data[k + 1] = byte((0.076 + 0.434 * band) * lit + 0.01 + band * 0.023 + rim * 0.34)
+        pixels.data[k + 2] = byte((0.24 - 0.02 * band) * lit + 0.067 + band * 0.023 + rim * 0.12)
+        pixels.data[k + 3] = 255
+      }
+    }
+    ctx.putImageData(pixels, 0, 0)
+  })
+  const geo = sphere(261, 96, 64)
+  for (let i = 0, j = 0; i < geo.normals.length; i += 3, j += 2) {
+    geo.uvs[j] = 0.5 + 0.5 * geo.normals[i]
+    geo.uvs[j + 1] = 0.5 - 0.5 * geo.normals[i + 1]
+  }
+  return mesh(parent, geo, basic(0xffffff, { map }))
+}
+
+export function cosmos(scene, atlas) {
+  const rand = random(587)
+  const space = group(scene)
+  nebula(space, atlas)
+  stars(space, rand)
+  const world = body(space, 284, 165, -685)
+  const earth = planet(world, atlas)
+  dustRing(world)
   glow(world, 0x4589ff, 0, 0, -36, 780, 780, 0.64)
   glow(world, 0xff784d, -140, 140, 0, 240, 240, 0.72)
-  const moon = group(space, -184, 161, -381)
-  moon.lookAt(0, 0, 0)
-  mesh(
-    moon,
-    new T.SphereGeometry(33, 72, 48),
-    shader(
-      u,
-      `
-    vec3 n=normalize(local);
-    vec3 c=texture2D(atlas,vec2(.2985,.493)+vec2(.0169,.0505)*n.xy).rgb;
-    gl_FragColor=vec4(c*.95+vec3(.021,.017,.07)+pow(1.-max(0.,n.z),4.)*vec3(.26,.26,.56),1.);`,
-    ),
-  )
+  const moon = body(space, -184, 161, -381)
+  planet(moon, atlas, true)
   glow(moon, 0xac7bff, 0, 0, -6, 139, 139, 0.55)
   const sun = glow(space, 0xffdcb7, -125, 107, -453, 145, 145, 0.7)
   glow(space, 0xffcca2, -125, 107, -453, 198, 2.1, 1)
   glow(space, 0xfffaff, -125, 107, -453, 22, 22, 1)
-  const second = group(space, -330, 357, 730)
-  second.lookAt(0, 0, 0)
-  mesh(
-    second,
-    new T.SphereGeometry(261, 96, 64),
-    shader(
-      u,
-      `
-    vec3 n=normalize(local);
-    float r=dot(n,normalize(vec3(.67,.6,-.12)));
-    float band=.42+.17*sin(n.y*110.+sin(n.x*14.+time*.02)*.7)+.21*sin(n.y*34.+sin(n.x*5.))+.065*sin(n.y*433.);
-    vec3 c=mix(vec3(.31,.076,.24),vec3(1.,.51,.22),band);
-    c=c*max(.0,r)*1.8+vec3(.016,.01,.067)+band*.023+pow(1.-max(0.,n.z),4.)*vec3(1.,.34,.12)*max(0.,r+.35);
-    gl_FragColor=vec4(c,1.);`,
-    ),
-  )
+  const second = body(space, -330, 357, 730)
+  const giant = gasGiant(second)
   glow(second, 0xff8055, 0, 0, -30, 1120, 1120, 0.62)
-  const movePort = port(scene, u.time, rand)
+  const movePort = port(space, rand)
+  // Atmospheric fog belongs to the pitch, even for the additive flares.
+  space.traverse((part) => {
+    if (part.material) part.material.fog = false
+  })
   return (t) => {
-    u.time.value = t
+    earth.rotation.y = -0.042 * Math.sin(t * 0.022)
+    giant.rotation.y = 0.02 * Math.sin(t * 0.02)
     sun.material.opacity = 0.85 + Math.sin(t * 1.4) * 0.06
     movePort(t)
   }

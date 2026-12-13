@@ -1,4 +1,4 @@
-import { Vector3, MathUtils, Matrix4, Quaternion } from 'three'
+import { Vector3, MathUtils, Matrix4, Quaternion } from './math.js'
 import { FIELD, MAX_SPEED, boundary } from './game.js'
 
 const { clamp, damp, lerp, smoothstep } = MathUtils

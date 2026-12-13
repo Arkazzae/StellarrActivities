@@ -1,6 +1,6 @@
 // Adapted from btVehicleRL::rayCast and updateSuspension in RocketSim
 // (ZealanL, MIT). The mounts follow the axles of the Slipstream car.
-import { MathUtils, Vector3 } from 'three'
+import { MathUtils, Vector3 } from './math.js'
 import { boundary, INERTIA_BOX, RIDE, CAR_SCALE, GRAVITY, BALL } from './field.js'
 import { HUB_X, FRONT_Z, REAR_Z } from './tyres.js'
 import { UU } from './rocketPhysics.js'

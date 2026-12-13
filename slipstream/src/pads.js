@@ -1,5 +1,5 @@
 // Adapted from RocketSim Sim/BoostPad/BoostPad.cpp (MIT, ZealanL).
-import { Vector3 } from 'three'
+import { Vector3 } from './math.js'
 import { CHASSIS } from './field.js'
 import { UU } from './rocketPhysics.js'
 
