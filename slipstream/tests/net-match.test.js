@@ -288,3 +288,77 @@ test('malformed, oversized and physically invalid snapshots fail before any stat
     assert.ok(!client.predicting)
   }
 })
+
+test('team snapshots carry eight tyre states, bot memory, pickup locks and effect slots', () => {
+  const config = { teamSize: 4, duration: 600, unlimitedBoost: false }
+  const host = createDuel(config)
+  const guest = createDuel(config)
+  guest.localSlot = 7
+  host.step(Array.from({ length: 8 }, () => ({ throttle: 1 })))
+  host.pads[0].locked = 7
+  host.pads[0].cool = 4
+  host.cars[6].reverseTime = 0.41
+  host.cars[6].stuckTime = 0.06
+  for (let i = 0; i < 38; i++) host.emit('land', host.cars[i % 8], i + 1)
+  const snapshot = packMatch(host)
+  assert.ok(Buffer.byteLength(JSON.stringify(snapshot)) < 7500)
+  assert.ok(applyMatch(guest, snapshot))
+  assert.equal(guest.localSlot, 7)
+  assert.equal(guest.localTeam, 1)
+  assert.deepEqual(guest.cars, host.cars)
+  assert.deepEqual(guest.pads, host.pads)
+  assert.equal(guest.events.length, 32)
+  assert.equal(guest.events[1].slot, 7)
+  assert.equal(guest.events[1].team, 1)
+  assert.equal(guest.events.at(-1).force, 38)
+  guest.events.length = 0
+  assert.ok(applyMatch(guest, snapshot))
+  assert.equal(guest.events.length, 0)
+  assert.ok(!applyMatch(guest, packMatch(createDuel())))
+  assert.ok(!applyMatch(guest, packMatch(createDuel({ ...config, teamSize: 3 }))))
+  host.cars[6].reverseTime = 100
+  assert.ok(!applyMatch(guest, packMatch(host)))
+  assert.equal(guest.cars[6].reverseTime, 0.41)
+})
+
+test('mixed bot and human inputs predict from the complete team snapshot', () => {
+  const config = { teamSize: 3, duration: 180, unlimitedBoost: true }
+  const host = createDuel(config)
+  const guest = createDuel(config)
+  guest.localSlot = 2
+  for (let i = 0; i < 510; i++) {
+    const input = [{ throttle: 1 }, { boost: true }, { throttle: 1, steer: 0.16 }, null, null, null]
+    if (!(i % 19)) assert.ok(applyMatch(guest, packMatch(host)), 'tick ' + i)
+    guest.step(input)
+    host.step(input)
+    assert.deepEqual(guest.cars, host.cars)
+    assert.deepEqual(guest.ball, host.ball)
+  }
+})
+
+test('the replay clock is valid only for a frozen goal and the guest cannot conclude it independently', () => {
+  const host = createDuel(),
+    client = createDuel()
+  const ready = packMatch(host)
+  assert.ok(!applyMatch(client, { ...ready, review: 1 }))
+  onGoalLine(host)
+  host.step({})
+  const celebrating = packMatch(host)
+  assert.ok(!applyMatch(client, { ...celebrating, review: 1 }))
+  host.goalTime = STEP
+  host.reviewTicks = 10
+  const valid = transfer(host, client)
+  assert.equal(client.reviewTicks, 10)
+  for (const malformed of [null, NaN, Infinity, -1, 0.2, 9999, '10']) {
+    assert.ok(!applyMatch(client, { ...valid, review: malformed }))
+    assert.equal(client.reviewTicks, 10)
+  }
+  for (let i = 0; i < 20; i++) client.step({ throttle: 1 })
+  assert.equal(client.phase, 'goal')
+  assert.equal(client.reviewTicks, 1)
+  assert.equal(client.time, host.time)
+  for (let i = 0; i < 10; i++) host.step({})
+  transfer(host, client)
+  assert.equal(client.reviewTicks, 0)
+  symmetric(client)
+})

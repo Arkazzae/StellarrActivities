@@ -314,7 +314,7 @@ export function makeMenu(profile, view, save, play, onVolumeChange, room) {
         '</strong></div>' +
         primary('Rozpocznij', 'start-game')
     }
-    if (id === 'drills') html = heading('Trening') + drills.map((d, i) => modeRow(i, d, 'drill')).join('')
+    if (id === 'drills') html = heading('Trening') + drills().map((d, i) => modeRow(i, d, 'drill')).join('')
     if (id === 'settings') html = settings()
     if (id === 'career') {
       const records = [

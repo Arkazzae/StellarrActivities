@@ -2,13 +2,13 @@
   "protocol": 1,
   "id": "slipstream",
   "name": "Slipstream",
-  "description": "Piłka samochodowa na orbicie. Zmierz się ze znajomym w pojedynku 1 na 1 na kanale głosowym albo zagraj solo. Wybierz auto i malowanie, opanuj salta, zbieraj boost i strzelaj gole na arenie Orbital 07.",
+  "description": "Piłka samochodowa na orbicie. Zagraj solo lub ze znajomymi na kanale głosowym w meczach od 1v1 do 4v4.\n\nPlay car soccer in orbit. Go solo or join friends in a voice channel for matches from 1v1 to 4v4.",
   "version": "0.1.0",
   "icon": "icon.png",
   "cover": "cover.webp",
   "launchModes": ["voice", "personal"],
   "authority": "host",
-  "seats": 2,
+  "seats": 8,
   "devices": ["desktop", "tablet", "phone"],
   "categories": ["games"]
 }

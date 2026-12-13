@@ -27,7 +27,7 @@ let muted = profile.muted,
   paused = false,
   jump = false
 const keys = new Set()
-const localCar = () => match.cars[match.localTeam ?? 0]
+const localCar = () => match.cars[match.localSlot ?? match.localTeam ?? 0]
 function persist(immediate = false) {
   if (activity) activity.persist(immediate)
   else $('#hub').classList.toggle('no-save', !saveProfile(profile))
@@ -106,7 +106,7 @@ function enterMatch() {
   view.lineup(match)
   audio.stop()
   audio.choice('launch')
-  replay = new Replay()
+  replay = match.duel ? match.replay : new Replay()
   view.reset()
   menu.hide()
   $('#overlay').hidden = false
@@ -151,9 +151,14 @@ function toggle() {
   else pause()
 }
 function finishReplay() {
+  if (match.phase !== 'goal') return
+  if (match.duel) {
+    room.skipReplay()
+    release()
+    return
+  }
   replay = new Replay()
-  match.goalTime = 0
-  match.step({})
+  match.finishGoal()
   release()
 }
 $('#skip').onclick = finishReplay
@@ -388,6 +393,7 @@ async function start() {
     if (activity.session.context.launchMode === 'voice') {
       room = makeRoom(activity.session, {
         start: startDuel,
+        replays: () => profile.replays,
         interrupt: () => leave(true),
         changed: (info) => menu?.lobby(info),
       })
@@ -424,8 +430,9 @@ async function start() {
       jump = false
       if ($('#race-count').textContent !== notice) $('#race-count').textContent = notice
       if (!finished) {
-        draw(match, t, dt, ballCam, down('KeyR') || button(11))
-        if (!paused) audio.update(match, view.camera)
+        const scene = replay.active ? replay.state : match
+        draw(scene, t, dt, ballCam, !replay.active && (down('KeyR') || button(11)))
+        if (!paused) audio.update(scene, view.camera, notice)
         hud()
         match.events.length = 0
         if (match.phase === 'end') pause()

@@ -1,5 +1,6 @@
 import { Quaternion, Vector3 } from './math.js'
 import { Match, FIELD, STEP } from './game.js'
+import { MAX_REPLAY_TICKS } from './replay.js'
 
 const phases = ['ready', 'play', 'goal', 'end']
 const events = [
@@ -19,8 +20,10 @@ const events = [
 const materials = [undefined, 'air', 'turf', 'wall', 'post', 'net']
 const flags = ['onGround', 'launching', 'sprung', 'cancelled', 'supersonic', 'boosting', 'slide']
 const history = new WeakMap()
-const HISTORY = 8
-const MAX_BYTES = 1500
+const historySize = (slots) => slots * 4
+// Version 1 keeps the two-car layout. In team games reserve 547 bytes
+// per car plus 4 × 19 bytes for its share of recent audiovisual events.
+const maxBytes = (slots) => (slots === 2 ? 1500 : 256 + slots * 624)
 const DAY = 86400
 
 // Keep the full precision of the integrator, including the previous tick's
@@ -59,8 +62,8 @@ const fields = [
   ['throttle', -1, 1],
 ]
 
-export function createDuel() {
-  const match = new Match('match', 'normal', true)
+export function createDuel(config) {
+  const match = new Match('match', 'normal', true, config)
   const log = { serial: 0, round: match.roundId, recent: [] }
   history.set(match, log)
   const emit = match.emit
@@ -75,7 +78,7 @@ export function createDuel() {
     }
     log.serial++
     log.recent.push(match.events.at(-1))
-    if (log.recent.length > HISTORY) log.recent.shift()
+    if (log.recent.length > historySize(match.cars.length)) log.recent.shift()
   }
   return match
 }
@@ -83,7 +86,9 @@ export function createDuel() {
 // Little-endian binary in a JSON string avoids decimal expansion of doubles.
 // Event coordinates can use single precision as they never feed the solver.
 export function packMatch(m) {
-  const view = new DataView(new ArrayBuffer(MAX_BYTES))
+  const slots = m.cars.length
+  const teams = slots > 2
+  const view = new DataView(new ArrayBuffer(maxBytes(slots)))
   let i = 0
   function byte(n) {
     view.setUint8(i++, n)
@@ -120,6 +125,7 @@ export function packMatch(m) {
     vector(b.spin)
   }
 
+  if (teams) byte(slots)
   uint(m.roundId)
   byte(phases.indexOf(m.phase))
   byte(+m.overtime)
@@ -148,6 +154,10 @@ export function packMatch(m) {
     // An unused aerial dodge after driving off the wall has no deadline.
     number(c.dodgeTime === Infinity ? -1 : c.dodgeTime)
     for (const [key] of fields) number(c[key])
+    if (teams) {
+      number(c.reverseTime)
+      number(c.stuckTime)
+    }
     const wheels = c.wheelState
     byte(wheels ? 1 : 0)
     if (wheels) {
@@ -157,9 +167,9 @@ export function packMatch(m) {
       for (const grip of wheels.longitudinal) number(grip)
     }
   }
-  // The pad layout is fixed. Two low bits encode the car still overlapping
-  // the pickup, the remaining bits its cooldown in 120 Hz physics ticks.
-  for (const pad of m.pads) short(Math.round(pad.cool / STEP) * 4 + (pad.locked ?? -1) + 1)
+  // No lock is 0. Team matches need four low bits to include slot 7.
+  const stride = teams ? 16 : 4
+  for (const pad of m.pads) short(Math.round(pad.cool / STEP) * stride + (pad.locked ?? -1) + 1)
 
   const log = history.get(m)
   const recent = log.round === m.roundId ? log.recent : []
@@ -167,22 +177,30 @@ export function packMatch(m) {
   byte(recent.length)
   for (const e of recent) {
     byte(events.indexOf(e.type))
-    byte((e.team ?? -1) + 1)
+    byte(((teams ? e.slot : e.team) ?? -1) + 1)
     byte(materials.indexOf(e.material))
     sound(e.force)
     sound(e.p.x)
     sound(e.p.y)
     sound(e.p.z)
   }
-  return { v: 1, data: btoa(String.fromCharCode(...new Uint8Array(view.buffer, 0, i))) }
+  const wire = { v: teams ? 2 : 1, data: btoa(String.fromCharCode(...new Uint8Array(view.buffer, 0, i))) }
+  // Send only the shared playback clock. Guests already have the buildup.
+  if (m.reviewTicks) wire.review = m.reviewTicks
+  return wire
 }
 
 function check(valid) {
   if (!valid) throw new RangeError('Invalid duel snapshot')
 }
 
-function decode(wire, pads) {
-  check(wire?.v === 1 && typeof wire.data === 'string' && wire.data.length <= (4 * MAX_BYTES) / 3)
+function decode(wire, pads, slots) {
+  const teams = slots > 2
+  check(
+    wire?.v === (teams ? 2 : 1) &&
+      typeof wire.data === 'string' &&
+      wire.data.length <= Math.ceil(maxBytes(slots) / 3) * 4,
+  )
   const raw = atob(wire.data)
   const view = new DataView(Uint8Array.from(raw, (c) => c.charCodeAt(0)).buffer)
   let i = 0
@@ -254,6 +272,10 @@ function decode(wire, pads) {
     check(dodge === -1 || dodge >= 0)
     c.dodgeTime = dodge === -1 ? Infinity : dodge
     for (const [key, min, max] of fields) c[key] = number(min, max)
+    if (teams) {
+      c.reverseTime = number(-1, 0.65)
+      c.stuckTime = number(0, 0.61)
+    }
     const grip = () => number(0, 1.001)
     c.wheelState = byte(1)
       ? {
@@ -266,6 +288,7 @@ function decode(wire, pads) {
     return c
   }
 
+  if (teams) check(byte() === slots)
   const roundId = uint()
   check(roundId > 0)
   const phase = phases[byte(phases.length - 1)]
@@ -277,26 +300,37 @@ function decode(wire, pads) {
     elapsed = number(0, DAY),
     goalTime = number(-1, 2.65)
   check(phase !== 'goal' || (scorer !== -1 && goalTime > 0))
+  const reviewTicks = wire.review === undefined ? 0 : wire.review
+  check(Number.isInteger(reviewTicks) && reviewTicks >= 0 && reviewTicks <= MAX_REPLAY_TICKS)
+  check(!reviewTicks || (phase === 'goal' && goalTime === STEP))
   const tick = uint(),
     owner = byte(2) - 1
   const ball = { ...body(), tick, owner, motionStep: 0 }
-  const cars = [car(), car()]
+  const cars = Array.from({ length: slots }, car)
+  const stride = teams ? 16 : 4
   const pickups = pads.map((pad) => {
     const value = short()
-    const lock = value % 4,
-      ticks = value >> 2
-    check(lock <= 2 && ticks <= (pad.big ? 10 : 4) / STEP)
+    const lock = value % stride,
+      ticks = Math.floor(value / stride)
+    check(lock <= slots && ticks <= (pad.big ? 10 : 4) / STEP)
     return { locked: lock ? lock - 1 : undefined, cool: ticks * STEP }
   })
   const serial = uint()
-  const count = byte(HISTORY)
+  const count = byte(historySize(slots))
   check(count <= serial)
   const recent = Array.from({ length: count }, () => {
     const type = events[byte(events.length - 1)]
-    const team = byte(2) - 1
+    const slot = byte(slots) - 1
     const material = materials[byte(materials.length - 1)]
-    check((team === -1) === (type === 'bounce' || type === 'goal'))
-    return { type, team: team === -1 ? undefined : team, material, force: sound(0, 256), p: position(sound) }
+    check((slot === -1) === (type === 'bounce' || type === 'goal'))
+    return {
+      type,
+      team: slot === -1 ? undefined : slot % 2,
+      slot: slot === -1 ? undefined : slot,
+      material,
+      force: sound(0, 256),
+      p: position(sound),
+    }
   })
   check(i === view.byteLength)
   return {
@@ -309,6 +343,7 @@ function decode(wire, pads) {
     time,
     elapsed,
     goalTime,
+    reviewTicks,
     ball,
     cars,
     pickups,
@@ -324,7 +359,7 @@ export function applyMatch(m, wire) {
   if (!log) return false
   let next
   try {
-    next = decode(wire, m.pads)
+    next = decode(wire, m.pads, m.cars.length)
   } catch {
     return false
   }
@@ -338,14 +373,16 @@ export function applyMatch(m, wire) {
   m.time = next.time
   m.elapsed = next.elapsed
   m.goalTime = next.goalTime
+  m.reviewTicks = next.reviewTicks
   m.scorer = next.scorer < 0 ? undefined : next.scorer
   m.shotSpeed = next.scorer < 0 ? undefined : next.shotSpeed
   m.score[0] = next.score[0]
   m.score[1] = next.score[1]
   Object.assign(m.ball, next.ball)
-  for (let i = 0; i < 2; i++) Object.assign(m.cars[i], next.cars[i])
+  for (let i = 0; i < m.cars.length; i++) Object.assign(m.cars[i], next.cars[i])
   for (let i = 0; i < m.pads.length; i++) Object.assign(m.pads[i], next.pickups[i])
   if (!m.predicting) m.events.length = 0
+  const firstEvent = m.events.length
   const first = next.serial - next.recent.length
   for (let i = 0; i < next.recent.length; i++) {
     if (first + i >= log.serial || !m.predicting) m.events.push(next.recent[i])
@@ -354,5 +391,6 @@ export function applyMatch(m, wire) {
   m.predicting = true
   log.round = next.roundId
   log.recent = next.recent
+  m.replay?.record(m, firstEvent)
   return true
 }
