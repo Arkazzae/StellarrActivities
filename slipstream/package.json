@@ -15,7 +15,8 @@
     "sdk:dev": "pnpm run build && stellarr dev --dir dist --mode voice",
     "sdk:validate": "pnpm run build && stellarr validate --dir dist",
     "sdk:pack": "pnpm run build && stellarr pack --dir dist --out .stellarr-release",
-    "test:duel": "pnpm run build && node tests/duel.mjs"
+    "test:duel": "pnpm run build && node tests/duel.mjs",
+    "test:playback": "pnpm run build && node tests/playback.mjs"
   },
   "dependencies": {
     "@fontsource/barlow": "^5.2.5",
