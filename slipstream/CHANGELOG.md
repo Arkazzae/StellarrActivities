@@ -8,6 +8,7 @@
 - Domyślna stabilizacja kamery utrzymuje kąt widzenia i wyłącza wstrząsy. Tempo śledzenia piłki ustawisz podczas gry.
 - Gra działa na Zorza.js z WebGPU lub WebGL 2. Poprawiliśmy kolizje bramek i łuków, przyczepność przy bocznym lądowaniu i prowadzenie kamery przy ścianach.
 - Menu i wyniki mają oprawę muzyczną. Ustaw głośność muzyki i zdecyduj, czy ma grać także w meczu.
+- Strzały, dotknięcia piłki, odbicia od murawy i zderzenia aut grają teraz krótkie, wyraziste próbki dźwięku.
 - Gra śledzi język Stellarr i pozwala wybrać polski lub angielski. Podpowiedzi zmieniają się zależnie od podłączonego kontrolera Xbox lub PS4.
 
 ## 0.1.0

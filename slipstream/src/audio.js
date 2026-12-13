@@ -6,6 +6,7 @@ import { makeEngine } from './engine-audio.js'
 import { makeMotion } from './motion-audio.js'
 import { gain, makeSoundKit } from './sound-kit.js'
 import { buttonSound, contact, explosion, resultSound } from './cues.js'
+import { makeSamples } from './sfx.js'
 import { matchSignals, gameSound } from './signals.js'
 
 const { smoothstep } = MathUtils
@@ -50,7 +51,7 @@ function mixer(ctx, profile, volume) {
 export function makeAudio(profile) {
   const right = new Vector3(),
     relative = new Vector3()
-  let ctx, mix, engine, motion, stands, blast
+  let ctx, mix, engine, motion, stands, blast, sfx
   let music,
     place = 'menu',
     previewing = false
@@ -79,6 +80,7 @@ export function makeAudio(profile) {
       engine = makeEngine(ctx, mix.engine, mix.kit)
       motion = makeMotion(mix.kit, mix.engine, mix.track, mix.impacts)
       stands = makeCrowd(ctx, mix.crowd)
+      sfx = makeSamples(ctx)
     }
     music?.(place)
     if (ctx.state === 'suspended' || ctx.state === 'interrupted') ctx.resume()
@@ -155,7 +157,16 @@ export function makeAudio(profile) {
     if (ball) dip(level * (0.13 + 0.41 * smoothstep(force, 4, 21)))
     else if (type === 'demo' || type === 'bump') dip(0.39 * level)
     else if (source === local && (type === 'land' || type === 'jump' || type === 'flip')) dip(0.21)
-    contact(mix.kit.cue(mix.impacts, level, pan, rate), type, force, event.material)
+    // Generated samples carry the frequent impacts; force bends their rate
+    // the way the synthesized voices bend pitch. Everything else stays live.
+    let kind = ''
+    if (type === 'bump') kind = 'crash'
+    else if (type === 'hit') kind = force > 10 ? 'shot' : 'touch'
+    else if (type === 'bounce' && event.material === 'turf') kind = 'turf'
+    const played =
+      kind &&
+      sfx?.trigger(kind, level * 0.75, pan, rate * (0.84 + 0.32 * smoothstep(force, 2, 27)), mix.impacts)
+    if (!played) contact(mix.kit.cue(mix.impacts, level, pan, rate), type, force, event.material)
   }
   function update(match, camera, countdown) {
     signals(match, signal, countdown)
@@ -190,7 +201,8 @@ export function makeAudio(profile) {
       sampleAt = t
     } else if (t - (last.get('test') ?? -1) > 0.095) {
       last.set('test', t)
-      contact(mix.kit.cue(key === 'masterVolume' ? mix.master : mix.ui, 0.7), 'hit', 14)
+      const bus = key === 'masterVolume' ? mix.master : mix.ui
+      if (!sfx?.trigger('shot', 0.7, 0, 1, bus)) contact(mix.kit.cue(bus, 0.7), 'hit', 14)
     }
   }
   function preview(mode, scored) {
