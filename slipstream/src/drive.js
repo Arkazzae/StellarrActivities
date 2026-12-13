@@ -1,7 +1,7 @@
 import { Vector3 as V, Quaternion, MathUtils } from './math.js'
 import { STEP, FIELD, CHASSIS, INERTIA_BOX, KICKOFF, RIDE, MAX_SPEED, GRAVITY, boundary } from './field.js'
 import { followRamp, RAMP_CLEARANCE } from './ramps.js'
-import { wheelContact } from './suspension.js'
+import { contactLoad, wheelContact } from './suspension.js'
 import { driveWheels, airborneWheels } from './wheels.js'
 import {
   UU,
@@ -9,6 +9,7 @@ import {
   JUMP_MIN,
   JUMP_MAX,
   FLIP_TIME,
+  FLIP_ROLL_STEP,
   ANGULAR_LIMIT,
   jumpAccel,
   airTorque,
@@ -192,6 +193,9 @@ const leverTorque = new V()
 // track lengths are in world units, measured from the chassis centre.
 const axle = 0.543,
   track = 0.469
+// When the lower corner passes beneath the centre of mass the car tips
+// onto its door. Leave side and roof recovery to the jump control.
+const tippingCosine = CHASSIS.height / Math.hypot(CHASSIS.width, CHASSIS.height)
 const corner = (k) => clamp(-k * 32, -1, 1)
 
 // Shared by the collision support and the rendered model. The cab and
@@ -286,25 +290,53 @@ const tangentArm = new V(),
 // Bullet's contact distance is 2% of the box's angular motion disc.
 const contactMargin = 0.01 * Math.hypot(INERTIA_BOX.length, INERTIA_BOX.width, INERTIA_BOX.height)
 
+const boxReach = (x, y, z) =>
+  0.5 *
+  (INERTIA_BOX.width * Math.abs(x) + INERTIA_BOX.height * Math.abs(y) + INERTIA_BOX.length * Math.abs(z))
+
+// A pitched roll can load just one corner before the tyre rays hit.
+// Resolve that first impulse with the box, as for a nose landing. Otherwise
+// the visual shoulder takes a second impulse a tick before the suspension.
+// Require a full strut stroke across the track and more than a ray margin
+// of pitch along the wheelbase. A level axle still uses the paired tyres.
+function isolatedCorner(normal) {
+  return normal.y > 0.55 && Math.abs(normal.x) * track > 12 * UU && Math.abs(normal.z) * axle > 2.5 * UU
+}
+
 // Contact with the lower corner or the edge after a cancelled dodge. Solve
 // normal and tangential impulses together. Slipping along the surface
 // produces a pitching moment even if the driver is pressing no buttons.
 function edgeContact(c, dt, event, supported = false) {
-  const gap = boundary(c.p, n)
-  if (gap > 1.15 || (!supported && !c.edgeRoll && Math.abs(f.dot(n)) < 0.5)) return
+  let gap = boundary(c.p, n)
+  // During a low jump the turf can be nearer to the mass centre than
+  // the net, even as the leading bumper has already reached the net.
+  // Leave the turf to the springs and solve that second contact here.
+  const back = FIELD.z + FIELD.depth - Math.abs(c.p.z)
+  if (back < 1.1 && n.y === 1 && gap > boxReach(side.y, up.y, f.y) && Math.abs(f.z) >= 0.5) {
+    const reach = boxReach(side.z, up.z, f.z)
+    if (back <= reach + contactMargin) {
+      n.set(0, 0, -Math.sign(c.p.z))
+      gap = back
+    }
+  }
+  if (gap > 1.15) return
   const approach = c.v.dot(n)
   localNormal.set(side.dot(n), up.dot(n), -f.dot(n))
-  contactArm.set(
-    0.5 * INERTIA_BOX.width * (localNormal.x > 0 ? -1 : 1),
-    0.5 * INERTIA_BOX.height * (localNormal.y > 0 ? -1 : 1),
-    0.5 * INERTIA_BOX.length * (localNormal.z > 0 ? -1 : 1),
-  )
-  const penetration = -contactArm.dot(localNormal) - gap
+  if (!supported && !c.edgeRoll && Math.abs(localNormal.z) < 0.5 && !isolatedCorner(localNormal)) return
+  const penetration = boxReach(localNormal.x, localNormal.y, localNormal.z) - gap
   if (penetration < -contactMargin) {
     c.resting = 0
     return
   }
 
+  // A square hit loads both bumper corners. Use their centre of pressure
+  // instead of choosing one arbitrarily when incidence is nearly head-on.
+  const atNet = back < 1.1 && Math.abs(n.z) === 1
+  contactArm.set(
+    0.5 * INERTIA_BOX.width * (atNet ? corner(localNormal.x) : localNormal.x > 0 ? -1 : 1),
+    0.5 * INERTIA_BOX.height * (atNet ? corner(localNormal.y) : localNormal.y > 0 ? -1 : 1),
+    0.5 * INERTIA_BOX.length * (atNet ? corner(localNormal.z) : localNormal.z > 0 ? -1 : 1),
+  )
   leverTorque.crossVectors(contactArm, localNormal)
   const closing = -approach - leverTorque.dot(c.spin)
   if (closing > 0) {
@@ -435,8 +467,15 @@ function contact(c, dt, event) {
   localNormal.set(side.dot(n), wheels, -f.dot(n))
   if (c.onGround || c.recovery || wheels > 0 || gap > 1.15) c.edgeRoll = 0
   if (c.edgeRoll && Math.abs(c.spin.x) < 1) c.edgeRoll = Math.max(0, c.edgeRoll - dt)
-  if (!c.onGround && (c.edgeRoll || Math.abs(localNormal.z) >= 0.5)) {
+  if (!c.onGround && (c.edgeRoll || Math.abs(localNormal.z) >= 0.5 || isolatedCorner(localNormal))) {
     if (gap > 1.15) c.resting = 0
+    // Resolve the remaining penetration separately from the rotational
+    // impulse. A tumbling car can otherwise cut through the back wall.
+    if (Math.abs(n.z) === 1 && Math.abs(p.z) > FIELD.z + FIELD.depth - 1.1) {
+      localNormal.copy(n).applyQuaternion(q.copy(c.q).invert())
+      const reach = boxReach(localNormal.x, localNormal.y, localNormal.z)
+      if (reach > gap) p.addScaledVector(n, reach - gap)
+    }
     return
   }
   const clearance = support(localNormal, contactArm)
@@ -600,9 +639,17 @@ export function drive(c, input, dt, event) {
   }
   c.v.addScaledVector(f, dt * boostAccel)
   c.v.y -= GRAVITY * dt
+  // The wheel rays can briefly lose the ground while the chassis is
+  // still supported at a corner. Only use the last actual contact here.
+  if (!loaded && c.throttle && !c.recovery && c.resting > 0 && up.dot(c.normal) > tippingCosine)
+    contactLoad(c, dt, up, f, side, c.normal)
   if (loaded && !constrained && !c.flip) edgeContact(c, dt, event, true)
   else if (!c.onGround) edgeContact(c, dt, event)
   if (c.onGround && !c.sprung) c.spin.x = c.spin.z = 0
+  // A hard contact can create a very large instantaneous angular speed.
+  // Limit its sweep before advancing the pose, leaving room for the full
+  // one-tick dodge torque above RocketSim's post-integration spin limit.
+  c.spin.clampLength(0, ANGULAR_LIMIT + FLIP_ROLL_STEP)
   integrateSpin(c, dt)
   if (c.onGround && !c.sprung) c.v.addScaledVector(c.normal, -c.normal.dot(c.v))
   c.p.addScaledVector(c.v, dt)

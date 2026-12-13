@@ -15,12 +15,13 @@ export function curve(speed, points) {
   return points[points.length - 1][1]
 }
 
-// Sim/Car/Car.cpp, RLConst.h. Inputs use local Three axes (Y up, -Z forward).
+// Sim/Car/Car.cpp, RLConst.h. Inputs use local axes (Y up, -Z forward).
 export const JUMP_IMPULSE = (875 / 3) * UU
 export const JUMP_MIN = 0.025
 export const JUMP_MAX = 0.2
 export const FLIP_TIME = 0.65
 export const ANGULAR_LIMIT = 5.5
+export const FLIP_ROLL_STEP = 260 / 120
 const TORQUE_SCALE = (2 * Math.PI * 1000) / 65536
 
 export function updateBoost(c, pressed, dt, grounded = c.onGround) {
@@ -71,7 +72,7 @@ export function flipTorque(c, pitch, yaw, roll, dt) {
   const cancel = pitch * a.x < 0 ? Math.min(Math.abs(pitch), 1) : 0
   // The source scales torque by the inverse tick duration relative to 120 Hz.
   c.spin.x += (224 / 120) * a.x * (1 - cancel)
-  c.spin.z += (260 / 120) * a.z
+  c.spin.z += FLIP_ROLL_STEP * a.z
   if (cancel || !a.lengthSq()) airTorque(c.spin, 0, yaw, roll, dt)
   c.cancelled = cancel === 1
 }
