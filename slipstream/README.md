@@ -77,7 +77,7 @@ Klawisz H otwiera sterowanie, a M przełącza dźwięk. Na urządzeniach dotykow
 
 ## Dźwięk
 
-Po pierwszej interakcji w menu usłyszysz **Euphoric Ascent** (3:21,56). Kolejny utwór, **Where the Colors Change** (3:29,88), gra także na ekranie wyników i płynnie przechodzi do menu. Po nim kolejka wraca do pierwszego nagrania. Opcja **Muzyka podczas meczu** jest domyślnie wyłączona. Włącz ją, aby muzyka grała ciszej pod odgłosami meczu. Oba utwory są w formacie Ogg Opus, stereo 48 kHz, VBR 96 kb/s. Razem zajmują 5,38 MB.
+Po pierwszej interakcji w menu usłyszysz **Euphoric Ascent** (3:21,56). Kolejny utwór, **Where the Colors Change** (3:29,88), gra także na ekranie wyników i płynnie przechodzi do menu. Trzeci w kolejce jest **We Come Alive** (4:06,00), a po nim album zaczyna się od nowa. Opcja **Muzyka podczas meczu** jest domyślnie wyłączona. Włącz ją, aby muzyka grała ciszej pod odgłosami meczu. Wszystkie trzy utwory są w formacie Ogg Opus, stereo 48 kHz, VBR 96 kb/s. Razem zajmują 8,45 MB.
 
 W **Ustawieniach** możesz osobno regulować głośność ogólną, silniki, efekty, trybuny i muzykę. Po przesunięciu suwaka usłyszysz krótką próbkę. Wyciszenie klawiszem **M** zachowuje poziomy miksera. Poziomy i wyciszenie zapisują się w profilu.
 

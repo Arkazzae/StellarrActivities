@@ -67,6 +67,7 @@ try {
   // Seek to each actual end to exercise native media events and playlist wrap.
   for (const [seconds, title] of [
     [209.88, 'Where the Colors Change'],
+    [246.0, 'We Come Alive'],
     [201.56, 'Euphoric Ascent'],
   ]) {
     await page.evaluate(() => {
@@ -117,7 +118,7 @@ try {
   await track(209.88)
   assert.deepEqual(errors, [])
   console.log(
-    'Passed both tracks, album loop, PS4 replay skip, kickoff countdown, EN results, continuous menu playback, match audio and mute.',
+    'Passed all three tracks, album loop, PS4 replay skip, kickoff countdown, EN results, continuous menu playback, match audio and mute.',
   )
 } finally {
   await browser.close()

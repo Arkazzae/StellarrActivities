@@ -3,6 +3,7 @@ import { gain } from './sound-kit.js'
 const album = [
   { title: 'Euphoric Ascent', url: './euphoric-ascent.ogg' },
   { title: 'Where the Colors Change', url: './where-the-colors-change.ogg' },
+  { title: 'We Come Alive', url: './we-come-alive.ogg' },
 ]
 
 let current = 0

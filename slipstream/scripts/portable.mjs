@@ -20,7 +20,7 @@ const html = read('dist/index.html')
   .replace(/<script type="module"[^>]+src="([^"]+)"[^>]*><\/script>/, (_, path) => {
     const source = read(resolve('dist', path))
       .replaceAll('./solstice.png', data('solstice.png', 'image/png'))
-      .replace(/\.\/(euphoric-ascent|where-the-colors-change)\.ogg/g, (_, name) =>
+      .replace(/\.\/(euphoric-ascent|where-the-colors-change|we-come-alive)\.ogg/g, (_, name) =>
         data(name + '.ogg', 'audio/ogg'),
       )
     return '<script type="module">' + source.replaceAll('</script', '<\\/script') + '</script>'
