@@ -16,6 +16,7 @@
     "sdk:validate": "pnpm run build && stellarr validate --dir dist",
     "sdk:pack": "pnpm run build && stellarr pack --dir dist --out .stellarr-release",
     "test:duel": "pnpm run build && node tests/duel.mjs",
+    "test:pause": "pnpm run build && node tests/pause.mjs",
     "test:playback": "pnpm run build && node tests/playback.mjs"
   },
   "dependencies": {
