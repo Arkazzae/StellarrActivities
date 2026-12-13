@@ -142,6 +142,20 @@ Face a friend in a five-minute **1v1** in a voice channel. Both drivers pick a c
 
 ---
 
+## [Breakwater](breakwater/) · First-person demolition in a shipyard and a mill district
+
+[![Breakwater at the North Shipyard](breakwater/public/cover.webp)](breakwater/)
+
+Scout the yard and cut a route through the workshop, warehouse and harbour office. Picking up the first case starts a **90-second countdown**. Collect all three and make it back to the ferry.
+
+- Drive a forklift through walls or use five handheld tools to open passages and control fires.
+- Explore the **Mill District** in free demolition mode. Walk up to the hotel roof, play a record in the shop or bring down the winter garden and water tower.
+- Play solo on desktop with a Polish interface and [Zorza.js](https://github.com/Arkazzae/zorza.js) rendering on WebGPU or WebGL 2.
+
+**[Controls, local setup, rendering and physics notes →](breakwater/)**
+
+---
+
 ## [Iron Bastion](iron-bastion/): Four-faction 16px tank war
 
 [![Iron Bastion live battlefield](iron-bastion/cover.webp)](iron-bastion/)
@@ -190,7 +204,7 @@ A 3D programming game about automating a farm with code-driven drones. Write Pyt
 2. Pick a published activity (`SyncTube`, `Whiteboard`, `Arcade Chess`, `Doodle Drift`, `Gif Me a Break`, `Slipstream` or `Pyre`), review its version, download size and permissions, and select **Install and enable**.
 3. Start a shared session from a voice channel. For solo play, open **Add a server and more → Solo activities** in the left rail for **Whiteboard**, **Arcade Chess**, **Doodle Drift**, **Slipstream** or **Pyre**.
 
-**Iron Bastion**, **Pixel Deity** and **Farm it!** are listed in `catalog.json` and appear in Cockpit once their first release is tagged. **Kings Reigns** (`kings-reigns/`) and **Terminal Breach** (`terminal-breach/activity/`) are not in the catalog yet and run directly from this repository for local preview with `@stellarr/sdk`.
+**Breakwater**, **Iron Bastion**, **Pixel Deity** and **Farm it!** are listed in `catalog.json` and appear in Cockpit once their first release is tagged. **Kings Reigns** (`kings-reigns/`) and **Terminal Breach** (`terminal-breach/activity/`) are not in the catalog yet and run directly from this repository for local preview with `@stellarr/sdk`.
 
 Each published activity updates and uninstalls independently in your library.
 

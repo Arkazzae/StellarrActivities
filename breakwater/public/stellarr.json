@@ -1,0 +1,12 @@
+{
+  "protocol": 1,
+  "id": "breakwater",
+  "name": "Breakwater",
+  "description": "Odzyskaj trzy skrzynie w stoczni albo wybierz swobodną rozbiórkę. W Dzielnicy Młyńskiej czekają hotel, kamienice i wieża ciśnień.",
+  "version": "0.1.0",
+  "icon": "icon.png",
+  "cover": "cover.webp",
+  "launchModes": ["personal"],
+  "devices": ["desktop"],
+  "categories": ["games"]
+}
