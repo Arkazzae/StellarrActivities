@@ -1,5 +1,5 @@
 import { Vector3, MathUtils, Matrix4, Quaternion } from './math.js'
-import { FIELD, MAX_SPEED, boundary } from './game.js'
+import { FIELD, MAX_SPEED, boundary, goalGap } from './game.js'
 
 const { clamp, damp, lerp, smoothstep } = MathUtils
 const up = new Vector3(0, 1, 0)
@@ -34,14 +34,15 @@ function clampToField(p, car) {
     end = FIELD.z - FIELD.corner
   // Retract smoothly on either side of the posts. Once the car has entered
   // the net, constrain the camera to the inside of the pocket instead.
-  const room = Math.min(FIELD.goal - Math.abs(p.x), FIELD.bar - p.y)
-  const pocket = smoothstep(Math.abs(car.z), FIELD.z - 0.8, FIELD.z + 0.65)
-  const entry = Math.max(smoothstep(room, margin, 2.2), pocket)
+  const room = goalGap(p.x, p.y)
+  const opening = smoothstep(goalGap(car.x, car.y), -0.4, 0.3)
+  const pocket = opening * smoothstep(Math.abs(car.z), FIELD.z - 4.8, FIELD.z + 0.3)
+  const entry = Math.max(smoothstep(room, margin, 6), pocket)
   const constrain = pocket * smoothstep(Math.abs(p.z), FIELD.z - 1, FIELD.z)
   p.x = lerp(p.x, clamp(p.x, margin - FIELD.goal, FIELD.goal - margin), constrain)
   p.y = lerp(p.y, Math.min(p.y, FIELD.bar - margin), constrain)
-  const z = FIELD.z + entry * FIELD.depth - margin
-  p.z = clamp(p.z, -z, z)
+  const z = FIELD.z - margin
+  if (Math.abs(p.z) > z) p.z = Math.sign(p.z) * (z + entry * Math.min(FIELD.depth, Math.abs(p.z) - z))
   p.x = clamp(p.x, margin - FIELD.x, FIELD.x - margin)
   const dx = Math.abs(p.x) - side,
     dz = Math.abs(p.z) - end
@@ -65,6 +66,7 @@ export class ChaseRig {
   zoom = 0
   shoulder = 0
   wallTrack = 0
+  boards = 0
   tangent = 0
   rise = 0
   aim = new TrackingAngle()
@@ -73,6 +75,7 @@ export class ChaseRig {
   forward = new Vector3()
   focus = new Vector3()
   eye = new Vector3()
+  boom = new Vector3()
   offset = new Vector3()
   goalView = new Quaternion()
   goalMatrix = new Matrix4()
@@ -81,7 +84,7 @@ export class ChaseRig {
   }
   update(match, dt, ballCam, rear = false) {
     const { camera, eye, offset, focus, forward } = this
-    const local = match.localTeam ?? 0
+    const local = match.localSlot ?? match.localTeam ?? 0
     const car = match.cars[local],
       ball = match.ball.p
     const tracking = ballCam && !rear
@@ -91,11 +94,13 @@ export class ChaseRig {
       // Start on the correct side immediately, including diagonal kickoffs
       // and the orange car's half-turn after a demolition.
       const direction = tracking && Math.hypot(focus.x, focus.z) > 1 ? focus : forward
+      if (!tracking && Math.hypot(forward.x, forward.z) < 0.1) forward.set(0, 0, car.team ? 1 : -1)
       this.yaw.snap(Math.atan2(direction.x, -direction.z) + (rear ? Math.PI : 0))
       this.pitch.snap()
       this.lag.setScalar(0)
+      this.boom.setScalar(0)
       this.speed = this.shake = this.lift = this.zoom = this.shoulder = this.compression = 0
-      this.wallTrack = this.tangent = this.rise = 0
+      this.boards = this.wallTrack = this.tangent = this.rise = 0
       this.aim.snap()
       this.look.snap(-0.09)
     }
@@ -141,11 +146,24 @@ export class ChaseRig {
     // tangent before it hits the wall, then open out into the aerial.
     focus.set(car.p.x, FIELD.height / 2, car.p.z)
     const room = boundary(focus, wall)
+    // Ease out even if all tyres let go in a single tick. Aerial inputs
+    // and rear view remain available throughout the transition.
+    const nearWall = (1 - smoothstep(room, 2, 9)) * (0.32 + 0.68 * smoothstep(car.p.y, 0.6, 3.2))
+    this.boards = damp(this.boards, nearWall, nearWall > this.boards ? 24 : 4, dt)
+    const board = rear ? 0 : this.boards
+    // At the ceiling the straight boom can be trapped between both
+    // walls. Start turning along the corner before the arm folds under.
+    const side = FIELD.x - FIELD.corner
+    const end = FIELD.z - FIELD.corner
+    const highCorner =
+      smoothstep(car.p.y, FIELD.height - 10, FIELD.height - 4) *
+      smoothstep(Math.abs(car.p.x), side - 10, side) *
+      smoothstep(Math.abs(car.p.z), end - 10, end)
     const alongWall =
       tracking && !wall.y
         ? (1 - smoothstep(room, 2.2, 9)) *
           smoothstep(car.p.y + Math.max(0, height), 1.8, 4.2) *
-          (1 - smoothstep(flat, 2.4, 8.5))
+          Math.max(1 - smoothstep(flat, 2.4, 8.5), 0.68 * highCorner)
         : 0
     this.wallTrack = damp(this.wallTrack, alongWall, alongWall > this.wallTrack ? 19 : 6, dt)
     if (this.wallTrack > 0.001 && !wall.y && tracking) {
@@ -157,8 +175,20 @@ export class ChaseRig {
       const tangent = outward + this.tangent * maxTurn
       if (Math.abs(turn) > maxTurn) heading += wrap(tangent - heading) * this.wallTrack
     } else this.tangent = 0
-    const turnRate = tracking ? 17 : car.onGround ? 22 : 12
-    const yaw = this.yaw.follow(heading, turnRate, rear ? 9 : tracking ? 7.5 : 6, dt)
+    if (!tracking && board > 0.01 && !wall.y) {
+      // If the nose passes through vertical, both paths to the opposite
+      // heading are equally short. Swing the boom over the field, away
+      // from the boards, until the car has cleared the wall.
+      const outward = Math.atan2(-wall.x, wall.z)
+      const now = wrap(this.yaw.value - outward)
+      const next = wrap(heading - outward)
+      const arc = next - now
+      if (Math.abs(arc) >= Math.PI - 0.001 && Math.abs(arc) < Math.PI * 1.25 && room < 2)
+        heading = this.yaw.value + Math.sign(arc) * 2.85
+    }
+    const turnRate = lerp(tracking ? 17 : car.onGround ? 22 : 12, 12, board)
+    const yawLimit = lerp(rear ? 9 : tracking ? 7.5 : 6, 3.5, board)
+    const yaw = this.yaw.follow(heading, turnRate, yawLimit, dt)
     const climb = Math.atan2(car.v.y, Math.hypot(car.v.x, car.v.z) + 2.5)
     const elevation = tracking
       ? Math.atan2(height, flat)
@@ -198,6 +228,21 @@ export class ChaseRig {
       eye.z += sin * this.shoulder * short * 3.25
       clampToField(eye, car.p)
     } else this.shoulder = 0
+    // A post can cut several units from the arm in one tick. Rate-limit
+    // only its motion relative to the chassis, then keep the lens clear
+    // of the surface as the car slides across the face of the goal.
+    const goalZone = smoothstep(Math.abs(car.p.z), FIELD.z - 12, FIELD.z - 5)
+    if (this.boom.lengthSq() > 0) {
+      offset.subVectors(eye, car.p).sub(this.boom)
+      const rim = goalZone * (1 - smoothstep(Math.abs(car.p.x), FIELD.goal + 3, FIELD.goal + 11))
+      const step = dt * (56 - 32 * rim)
+      if (offset.lengthSq() > step * step) {
+        eye.copy(car.p).add(this.boom).add(offset.setLength(step))
+        const gap = boundary(eye, wall)
+        if (gap < 0.2) eye.addScaledVector(wall, 0.2 - gap)
+      }
+    }
+    this.boom.subVectors(eye, car.p)
     camera.position.copy(eye)
     // Measure the car in the camera's horizontal basis. The positive depth
     // regularizer removes the atan2 branch cut when the boom is vertical.
@@ -206,7 +251,7 @@ export class ChaseRig {
     const lateral = dx * cos + dz * sin
     const longitudinal = dx * sin - dz * cos
     const correction = Math.atan2(lateral, Math.max(0.55, longitudinal))
-    const yawCorrection = this.aim.follow(correction * (0.25 + 0.39 * blocked), 38, 4.6, dt)
+    const yawCorrection = this.aim.follow(correction * (0.25 + 0.39 * blocked), 38, 4.6 - board * 2.45, dt)
     const headingView = yaw + yawCorrection
     const viewX = Math.sin(headingView),
       viewZ = -Math.cos(headingView)
@@ -246,7 +291,18 @@ export class ChaseRig {
       const margin = Math.atan(0.78 * halfWindow)
       look = lerp(look, clamp(target, ballAngle - margin, ballAngle + margin), Math.max(side, this.wallTrack))
     }
-    camera.rotation.set(this.look.follow(clamp(look, -1.52, 1.52), 49, 6, dt), -headingView, 0, 'YXZ')
+    // Begin tilting before a fast reverse approach reaches the net.
+    if (tracking && car.p.y < 5 && goalZone > 0) {
+      const reverse = smoothstep(-(car.v.x * viewX + car.v.z * viewZ), 14, MAX_SPEED)
+      const gap = boundary(offset.copy(eye).addScaledVector(car.v, 0.085), wall)
+      look -= 0.21 * reverse * goalZone * (1 - smoothstep(car.p.y, 2, 5)) * (1 - smoothstep(gap, -0.6, 1.7))
+    }
+    camera.rotation.set(
+      this.look.follow(clamp(look, -1.52, 1.52), 49, 6 - board * 2.35, dt),
+      -headingView,
+      0,
+      'YXZ',
+    )
     if (match.phase === 'goal') {
       const age = 2.65 - match.goalTime
       const k = smoothstep(age, 0, 0.68)
@@ -272,7 +328,7 @@ export class ChaseRig {
     }
     for (const ev of match.events) {
       if (ev.type === 'goal') this.shake = 0.24
-      if (ev.type === 'bump' || (ev.type === 'hit' && ev.team === local))
+      if ((ev.type === 'bump' || ev.type === 'hit') && (ev.slot ?? ev.team) === local)
         this.shake = Math.min(0.076, ev.force * 0.0017)
     }
     if (this.shake > 0.0001) {
