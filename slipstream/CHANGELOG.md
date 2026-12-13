@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1
 
 - Rozgrywaj mecze od 1v1 do 4v4 na kanale głosowym lub z botami. Wybierz czas gry i zasady dopalacza.
 - Oglądaj i pomijaj powtórki po golu. Po bramce w trybach Klasyczny i Turbo kolejne wznowienie poprzedza odliczanie 3, 2, 1.
