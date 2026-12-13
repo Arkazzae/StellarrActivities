@@ -8,7 +8,11 @@ import { games, bodies, drills } from './profile.js'
 const dialog = document.querySelector('#menu')
 const $ = (selector) => dialog.querySelector(selector)
 const pad = () => document.documentElement.dataset.pad
-const key = (label) => '<kbd>' + label + '</kbd>'
+function key(label) {
+  const kbd = document.createElement('kbd')
+  kbd.textContent = label
+  return kbd
+}
 const size = (m) => m.teamSize + 'v' + m.teamSize
 const team = (side) => (side ? t('Pomarańczowi', 'Orange') : t('Niebiescy', 'Blue'))
 const text = (element, value) => {
@@ -98,7 +102,9 @@ export function makePause(profile, { save, resume, start, leave, audio, refresh,
         [t('Czas', 'Time'), clock],
       ]) {
         const col = document.createElement('div')
-        col.innerHTML = '<strong>' + value + '</strong>' + name
+        const stat = document.createElement('strong')
+        stat.textContent = value
+        col.append(stat, name)
         stats.append(col)
       }
       board.append(stats)
@@ -278,14 +284,14 @@ export function makePause(profile, { save, resume, start, leave, audio, refresh,
     renderControls()
     const hint = padLabels(pad())
     const back = page === 'main' ? $('#resume span').textContent : t('Wstecz', 'Back')
-    $('#pause-keys').innerHTML =
-      key(pad() ? '↕' : '↑ ↓') +
-      t(' Wybór', ' Select') +
-      key(pad() ? hint.confirm : 'Enter') +
-      t(' Zatwierdź', ' Confirm') +
-      key(pad() ? hint.back : 'Esc') +
-      ' ' +
-      back
+    $('#pause-keys').replaceChildren(
+      key(pad() ? '↕' : '↑ ↓'),
+      t(' Wybór', ' Select'),
+      key(pad() ? hint.confirm : 'Enter'),
+      t(' Zatwierdź', ' Confirm'),
+      key(pad() ? hint.back : 'Esc'),
+      ' ' + back,
+    )
     body.scrollTop = 0
     tick(true)
     if (focus) {

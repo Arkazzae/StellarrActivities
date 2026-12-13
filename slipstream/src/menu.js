@@ -517,9 +517,7 @@ export function makeMenu(profile, view, save, play, onVolumeChange, room) {
         '</div>' +
         '<div id="personal">' +
         t('Rekord goli', 'Best score') +
-        ' <strong>' +
-        profile.best +
-        '</strong></div>' +
+        ' <strong data-stat="best"></strong></div>' +
         primary(t('Rozpocznij', 'Start match'), 'start-game')
     }
     if (id === 'drills')
@@ -531,11 +529,11 @@ export function makeMenu(profile, view, save, play, onVolumeChange, room) {
     if (id === 'settings') html = settings()
     if (id === 'career') {
       const records = [
-        [t('Mecze', 'Matches'), profile.matches],
-        [t('Wygrane', 'Wins'), profile.wins],
-        [t('Gole łącznie', 'Total goals'), profile.goals],
-        [t('Próby napastnika', 'Striker attempts'), profile.challenges],
-        [t('Rekord goli w minutę', 'Most goals in a minute'), profile.best],
+        ['matches', t('Mecze', 'Matches')],
+        ['wins', t('Wygrane', 'Wins')],
+        ['goals', t('Gole łącznie', 'Total goals')],
+        ['challenges', t('Próby napastnika', 'Striker attempts')],
+        ['best', t('Rekord goli w minutę', 'Most goals in a minute')],
       ]
       html =
         heading(t('Kariera', 'Career')) +
@@ -549,7 +547,9 @@ export function makeMenu(profile, view, save, play, onVolumeChange, room) {
         '</span><i style="--ratio:' +
         (profile.xp % 500) / 5 +
         '%"></i></div>' +
-        records.map(([k, v]) => '<div class="record">' + k + '<b>' + v + '</b></div>').join('') +
+        records
+          .map(([stat, title]) => '<div class="record">' + title + '<b data-stat="' + stat + '"></b></div>')
+          .join('') +
         '<p>' +
         t(
           'Ukończ mecz lub próbę, żeby zdobyć 50 PD. Za każdy gol dostajesz 15 PD, a za wygraną dodatkowe 50 PD.',
@@ -569,6 +569,7 @@ export function makeMenu(profile, view, save, play, onVolumeChange, room) {
         '<div class="commands"></div>' +
         primary(t('Wróć', 'Back'), 'back')
     panel.innerHTML = html
+    for (const field of panel.querySelectorAll('[data-stat]')) field.textContent = profile[field.dataset.stat]
     for (const input of panel.querySelectorAll('[data-range]')) {
       input.value = profile[input.dataset.range]
       showRange(input)

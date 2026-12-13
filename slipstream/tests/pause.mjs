@@ -80,6 +80,8 @@ try {
   await page.keyboard.press('Escape')
   await menu.locator('#resume').waitFor()
   assert.equal(await commands.isVisible(), false)
+  assert.deepEqual(await menu.locator('#pause-keys kbd').allTextContents(), ['↑ ↓', 'Enter', 'Esc'])
+  assert.match(await menu.locator('#pause-keys').textContent(), /Esc Resume$/)
   assert.equal(await page.textContent('#clock'), frozen)
   await page.keyboard.press('Escape')
   await menu.waitFor({ state: 'hidden' })
