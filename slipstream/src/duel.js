@@ -2,6 +2,7 @@ import { t as tr } from './i18n.js'
 import { bodies, colors, finishes, paints, teamSizes, matchDurations } from './profile.js'
 import { STEP } from './game.js'
 import { Replay } from './replay.js'
+import { FrameInterpolator } from './interpolate.js'
 import { applyMatch, createDuel, packMatch } from './net-match.js'
 
 const FRAME = 'race.frame',
@@ -240,6 +241,7 @@ export function makeRoom(session, { start, interrupt, changed, replays = () => t
       seq: 0,
       next: 0,
       acc: 0,
+      frames: new FrameInterpolator(),
       received: roster.map(() => 0),
       last: roster.map(() => now()),
       inputs: roster.map((p) => p && idle()),
@@ -432,6 +434,9 @@ export function makeRoom(session, { start, interrupt, changed, replays = () => t
     m.step(all, STEP)
     if (!m.predicting) m.replay.record(m, firstEvent)
   }
+  function sample() {
+    return race?.frame
+  }
   function tick(dt, input) {
     if (!race) return ''
     const r = race,
@@ -447,13 +452,18 @@ export function makeRoom(session, { start, interrupt, changed, replays = () => t
     r.inputs[slot] = { ...local, jumps: mine.jumps + Number(pressed), axes }
     if (countdown || stall) {
       r.acc = 0
+      r.frames.capture(m)
       r.consumed = r.inputs.map((v) => v?.jumps ?? 0)
     } else if (m.phase !== 'end') {
       // Only extrapolate the wire delay not covered by the latest snapshot.
       if (r.snapshotAt !== undefined) r.acc = Math.max(0, Math.min(0.1, (t - r.snapshotAt) / 1000))
       else r.acc += dt
+      // A packet replaces the predicted path. Interpolate only the final
+      // two ticks of the corrected path, never across a host correction.
+      if (r.snapshotAt !== undefined && r.acc < STEP) r.frames.capture(m)
       const round = m.roundId
       while (r.acc >= STEP) {
+        if (r.acc < STEP * 2) r.frames.capture(m)
         step(r)
         r.acc -= STEP
         if (round !== m.roundId) {
@@ -491,9 +501,11 @@ export function makeRoom(session, { start, interrupt, changed, replays = () => t
       r.ended = m.phase === 'end'
       r.next = t + (r.ended ? 250 : interval)
     }
+    const guest = m.predicting && !stall && !countdown && m.phase === 'play'
+    r.frame = m.replay.active ? m.replay.state : r.frames.sample(m, r.acc / STEP, guest ? dt : undefined)
     if (stall) return tr('Łączenie…', 'Connecting…')
     if (countdown) return String(countdown)
     return m.roundId > 1 && m.phase === 'play' && m.elapsed < 0.65 ? 'START!' : ''
   }
-  return { info, configure, ready, claim, releaseSeat, cancel, pulse, skipReplay, tick }
+  return { info, configure, ready, claim, releaseSeat, cancel, pulse, skipReplay, tick, sample }
 }

@@ -1,5 +1,6 @@
 import { activePad, analog, controls, padLabels, padType, stickDirection } from './gamepad.js'
 import { t as tr, onLocaleChange, setLocale } from './i18n.js'
+import { FrameInterpolator } from './interpolate.js'
 import './style.css'
 import { makeMenu } from './menu.js'
 import { games, readProfile, saveProfile, recordResult } from './profile.js'
@@ -12,6 +13,7 @@ import { makeRoom } from './duel.js'
 let activity, room
 const profile = readProfile()
 const audio = makeAudio(profile)
+const frames = new FrameInterpolator()
 window.addEventListener('keydown', audio.init)
 window.addEventListener('pointerdown', audio.init)
 window.addEventListener('touchend', audio.init)
@@ -542,7 +544,13 @@ async function start() {
       if ($('#race-count').textContent !== notice) $('#race-count').textContent = notice
       if (!finished) {
         const scene = replay.active ? replay.state : match
-        draw(scene, t, dt, ballCam, !replay.active && (down('KeyR') || button(11)))
+        draw(
+          replay.active ? scene : (room.sample() ?? scene),
+          t,
+          dt,
+          ballCam,
+          !replay.active && (down('KeyR') || button(11)),
+        )
         if (!paused) audio.update(scene, view.camera, notice)
         hud()
         match.events.length = 0
@@ -561,6 +569,7 @@ async function start() {
           }
         }
         const firstEvent = match.events.length
+        if (acc < STEP * 2) frames.capture(match)
         match.step(player())
         if (match.replays && profile.replays) replay.record(match, firstEvent)
         jump = false
@@ -572,7 +581,7 @@ async function start() {
         audio.update(state, view.camera)
         if (!replay.active) finishReplay()
       } else {
-        draw(match, t, dt, ballCam, down('KeyR') || button(11))
+        draw(frames.sample(match, acc / STEP), t, dt, ballCam, down('KeyR') || button(11))
         audio.update(match, view.camera)
       }
       const countdown = match.countdown ?? ''
