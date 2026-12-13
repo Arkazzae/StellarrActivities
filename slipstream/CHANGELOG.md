@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.2
 
 - Najczęstsze dźwięki poszerzyły się o próbki: wybuch gola, klik interfejsu, spray w garażu i ciągła warstwa thrustera dopalacza.
 
