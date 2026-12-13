@@ -1,11 +1,11 @@
-import { MathUtils } from 'three'
+import { MathUtils } from './math.js'
 
 export const STEP = 1 / 120
 // Simulation lengths use 1.425 scene units per metre. The sculpted car is
 // authored separately. Its bumper, tyres and exhaust all share this scale.
 export const UNITS_PER_METRE = 1.425
 export const UU = UNITS_PER_METRE / 100
-export const FIELD = { x: 58, z: 73, height: 30, corner: 14, curve: 3.85, goal: 12.8, bar: 9.2, depth: 12 }
+export const FIELD = { x: 58, z: 73, height: 30, corner: 14, curve: 3.85, goal: 12.8, bar: 9.2, depth: 12, arch: 1.48 }
 export const BALL = 1.315
 export const CAR_SCALE = 0.48
 export const RIDE = 0.65 * CAR_SCALE

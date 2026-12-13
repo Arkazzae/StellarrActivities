@@ -1,4 +1,4 @@
-import { MathUtils, Vector3 as V, Quaternion } from 'three'
+import { MathUtils, Vector3 as V, Quaternion } from './math.js'
 import { GRAVITY, BALL, CHASSIS, FIELD, INERTIA_BOX, MAX_SPEED, boundary } from './field.js'
 import { ballSupportsCar } from './suspension.js'
 import { ANGULAR_LIMIT, UU, curve } from './rocketPhysics.js'

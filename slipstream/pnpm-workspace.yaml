@@ -1,5 +1,6 @@
 packages: []
 minimumReleaseAgeExclude:
   - '@stellarr/sdk@0.6.3'
+  - zorzajs@0.7.1
 allowBuilds:
   esbuild: true

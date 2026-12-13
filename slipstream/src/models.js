@@ -1,4 +1,6 @@
-import * as T from 'three'
+import * as shape from 'zorzajs/geometry'
+import { MathUtils, Quaternion } from './math.js'
+import { patch } from './art.js'
 import {
   V,
   TAU,
@@ -29,13 +31,9 @@ const shadowMetal = paint(0x30374c, 0.82, 0.22),
   chrome = paint(0x9eaabc, 0.84, 0.21)
 const dark = paint(0x060915, 0.18, 0.47),
   ivory = paint(0xe4f6ff, 0.34, 0.28)
-const windshield = new T.MeshPhysicalMaterial({
-  color: 0x0d1e38,
-  metalness: 0.67,
-  roughness: 0.088,
+const windshield = paint(0x0d1e38, 0.67, 0.088, {
   clearcoat: 1,
   clearcoatRoughness: 0.071,
-  envMapIntensity: 1.55,
 })
 const brake = basic(0xff1524),
   lamp = basic(0xfffefa),
@@ -58,12 +56,8 @@ function loft(parent, mat, rows, close = false) {
       if (k) index.push(j - 2, j - 1, j, j - 1, j + 1, j)
     }
   }
-  const geo = new T.BufferGeometry()
-  geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
-  geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
-  geo.setIndex(index)
-  geo.computeVertexNormals()
-  mat.side = T.DoubleSide
+  const geo = patch(pos, uv, index)
+  mat.doubleSided = true
   return mesh(parent, geo, mat)
 }
 function shell(parent, m, sections) {
@@ -124,19 +118,20 @@ const weaveMap = texture(64, 64, (ctx) => {
     }
   }
 })
-weaveMap.wrapS = weaveMap.wrapT = T.RepeatWrapping
-const weave = paint(0xffffff, 0.42, 0.32, { map: weaveMap, side: T.DoubleSide })
+weaveMap.wrap = true
+const weave = paint(0xffffff, 0.42, 0.32, { map: weaveMap, doubleSided: true })
 function carbonFinish(body) {
   const part = body.children.find((part) => part.material === carbon)
   if (!part) return
-  const { position, normal, uv } = part.geometry.attributes
-  for (let i = 0; i < position.count; i++) {
-    const x = Math.abs(normal.getX(i)),
-      y = Math.abs(normal.getY(i)),
-      z = Math.abs(normal.getZ(i))
-    const u = x > y && x > z ? position.getZ(i) : position.getX(i)
-    const v = y > x && y > z ? position.getZ(i) : position.getY(i)
-    uv.setXY(i, (u - v) * 4, (u + v) * 4)
+  const { positions: p, normals: n, uvs } = part.geometry
+  for (let i = 0, j = 0; i < p.length; i += 3, j += 2) {
+    const x = Math.abs(n[i]),
+      y = Math.abs(n[i + 1]),
+      z = Math.abs(n[i + 2])
+    const u = x > y && x > z ? p[i + 2] : p[i]
+    const v = y > x && y > z ? p[i + 2] : p[i + 1]
+    uvs[j] = (u - v) * 4
+    uvs[j + 1] = 1 - (u + v) * 4
   }
   part.material = weave
 }
@@ -164,14 +159,15 @@ const honeycomb = paint(0xffffff, 0.17, 0.64, {
       }
     }
   }),
-  side: T.DoubleSide,
+  doubleSided: true,
 })
-honeycomb.map.wrapS = honeycomb.map.wrapT = T.RepeatWrapping
+honeycomb.map.wrap = true
 function grille(body, w, h, x, y, z, pitch = 0.05) {
   const face = plane(body, honeycomb, w, h, x, y, z)
-  const { uv } = face.geometry.attributes
-  for (let i = 0; i < uv.count; i++) {
-    uv.setXY(i, (uv.getX(i) * w) / (12 * pitch), (uv.getY(i) * h) / (7 * pitch))
+  const { uvs } = face.geometry
+  for (let i = 0; i < uvs.length; i += 2) {
+    uvs[i] *= w / (12 * pitch)
+    uvs[i + 1] *= h / (7 * pitch)
   }
   return face
 }
@@ -223,18 +219,18 @@ const sidewall = paint(0xffffff, 0.045, 0.69, {
 function wheel(proto, rim, model) {
   const g = group(proto)
   function turn(material, profile, segments = 48) {
-    const geo = new T.LatheGeometry(
-      profile.map(([x, r]) => new T.Vector2(r, x)),
+    const geo = shape.lathe(
+      profile.map(([x, r]) => [r, x]),
       segments,
     )
-    geo.rotateZ(-Math.PI / 2)
     if (material === sidewall) {
-      const { position, uv } = geo.attributes
-      for (let i = 0; i < position.count; i++) {
-        uv.setXY(i, 0.5 - position.getZ(i) / 0.89, 0.5 + position.getY(i) / 0.89)
+      const { positions, uvs } = geo
+      for (let i = 0, j = 0; i < positions.length; i += 3, j += 2) {
+        uvs[j] = 0.5 - positions[i + 2] / 0.89
+        uvs[j + 1] = 0.5 + positions[i] / 0.89
       }
     }
-    mesh(g, geo, material)
+    mesh(g, geo, material).rotation.z = -Math.PI / 2
   }
   turn(rubber, [
     [-0.18, 0.255],
@@ -291,8 +287,7 @@ function wheel(proto, rim, model) {
   for (let i = 0; i < 36; i++) {
     const a = (i * TAU) / 36,
       r = i % 2 ? 0.178 : 0.211
-    mesh(g, new T.CircleGeometry(0.013, 6), dark, 0.12, r * Math.cos(a), r * Math.sin(a)).rotation.y =
-      Math.PI / 2
+    mesh(g, shape.circle(0.013, 6), dark, 0.12, r * Math.cos(a), r * Math.sin(a)).rotation.y = Math.PI / 2
   }
   const spokes = model === 'atlas' ? 8 : model === 'vector' ? 7 : 5
   if (model === 'atlas') {
@@ -406,7 +401,7 @@ function fender(body, s, z, team, trim) {
     const a = rear ? 0.7 + t * 2.83 : -0.39 + t * 3.86
     const point = (x, r) => [s * x, 0.446 + Math.sin(a) * r, z + Math.cos(a) * r]
     const shoulder = rear ? 1.211 : 1.202
-    const tuck = 0.15 * T.MathUtils.smoothstep(rear ? t : 1 - t, 0.72, 1)
+    const tuck = 0.15 * MathUtils.smoothstep(rear ? t : 1 - t, 0.72, 1)
     const w = shoulder - tuck
     lip.push([point(0.73, 0.463), point(w, 0.463), point(w + 0.009, 0.482)])
     flare.push([
@@ -979,7 +974,7 @@ function exhaust(body, s, nozzle) {
   }
   ring(jet, chrome, 0.153, 0.011, 0, 0.145, 0, 32).rotation.x = Math.PI / 2
   ring(jet, nozzle, 0.124, 0.012, 0, 0.148, 0, 32).rotation.x = Math.PI / 2
-  mesh(jet, new T.CircleGeometry(0.114, 32), jetCore, 0, 0.14).rotation.x = -Math.PI / 2
+  mesh(jet, shape.circle(0.114, 32), jetCore, 0, 0.14).rotation.x = -Math.PI / 2
 }
 
 function wing(body, team, trim) {
@@ -1566,29 +1561,7 @@ function atlas(body, team, trim, rim, nozzle) {
   bake(body)
 }
 
-// Only material instances allocated per vehicle belong to that vehicle.
-// Glass, rubber, lights and metals are also used by the other car or ball.
-const shared = new Set([
-  sidewall,
-  weave,
-  honeycomb,
-  carbon,
-  rubber,
-  shadowMetal,
-  chrome,
-  dark,
-  ivory,
-  windshield,
-  brake,
-  lamp,
-  red,
-  headlight,
-  lens,
-  tireBlock,
-  satin,
-  rotor,
-  jetCore,
-])
+const kits = new Map()
 const flames = { ion: 0x39dcff, solar: 0xff903a, plasma: 0xcc79ff, prism: 0x4afaff }
 
 export function vehicle(scene, teamId, options = {}) {
@@ -1597,29 +1570,41 @@ export function vehicle(scene, teamId, options = {}) {
     body = group(sprung, 0, -MODEL_RIDE, 0)
   const isBlue = !teamId
   const color = isBlue ? 0x0053ec : 0xff5312
-  const team = new T.MeshPhysicalMaterial({
-    color,
-    metalness: 0.52,
-    roughness: 0.281,
+  const team = paint(color, 0.52, 0.281, {
     clearcoat: 1,
     clearcoatRoughness: 0.135,
-    emissive: color,
-    emissiveIntensity: 0.065,
   })
   const trim = paint(isBlue ? 0x062586 : 0xad2012, 0.44, 0.32)
   const rim = basic(isBlue ? 0x36dbff : 0xffd164)
   const model = options.model ?? 'pulsar'
   const nozzle = rim.clone()
-  const make = model === 'atlas' ? atlas : model === 'vector' ? vector : bodyParts
-  make(body, team, trim, rim, nozzle)
-  carbonFinish(body)
-  // The turbine pattern is shared. Only its tint belongs to this car.
+  // The three baked bodies and wheel assemblies are immutable. Swap only
+  // per-driver materials so even an eight-car grid shares GPU geometry.
+  let kit = kits.get(model)
+  if (!kit) {
+    const make = model === 'atlas' ? atlas : model === 'vector' ? vector : bodyParts
+    const source = group()
+    make(source, team, trim, rim, nozzle)
+    carbonFinish(source)
+    kit = { source, tire: wheel(group(), rim, model), team, trim, rim, nozzle }
+    kits.set(model, kit)
+  }
   const core = jetCore.clone()
-  for (const part of body.children) if (part.material === jetCore) part.material = core
-  const livery = paintwork(body, team, trim, rim, isBlue)
-  const proto = group(root)
-  const tire = wheel(proto, rim, model)
-  root.remove(proto)
+  const tints = new Map([
+    [kit.team, team],
+    [kit.trim, trim],
+    [kit.rim, rim],
+    [kit.nozzle, nozzle],
+    [jetCore, core],
+  ])
+  for (const part of kit.source.children) {
+    const mat = part.material
+    const finish = mat.name === 'factory stripe' ? mat.clone() : (tints.get(mat) ?? mat)
+    mesh(body, part.geometry, finish)
+  }
+  const livery = paintwork(body, team, trim, rim, isBlue, options.livery)
+  const tire = kit.tire.clone()
+  for (const part of tire.children) if (part.material === kit.rim) part.material = rim
   const wheels = [],
     jets = []
   for (let s of [-1, 1]) {
@@ -1642,8 +1627,8 @@ export function vehicle(scene, teamId, options = {}) {
     const fire = glow(jet, isBlue ? 0x00adff : 0xff801a, 0, 0, 0.018, 0.8, 0.8, 0.91)
     const plasma = mesh(
       jet,
-      new T.ConeGeometry(0.135, 1, 16),
-      basic(0xfff5e1, { transparent: true, opacity: 0.95, blending: T.AdditiveBlending, depthWrite: false }),
+      shape.cone(0.135, 1, 16),
+      basic(0xfff5e1, { transparent: true, opacity: 0.95, additive: true, depthWrite: false }),
     )
     plasma.rotation.x = Math.PI / 2
     const flare = glow(jet, 0xff8634, 0, 0, 0.2, 1.23, 1.13, 1)
@@ -1655,9 +1640,9 @@ export function vehicle(scene, teamId, options = {}) {
     basic(color, {
       transparent: true,
       opacity: 0.54,
-      depthWrite: false,
+
       map: jets[0].fire.material.map,
-      blending: T.AdditiveBlending,
+      additive: true,
     }),
     4.4,
     5,
@@ -1669,13 +1654,12 @@ export function vehicle(scene, teamId, options = {}) {
   const planeRotation = wash.quaternion.clone()
   const ground = V(),
     chassisUp = V(0, 1, 0)
-  const inverse = new T.Quaternion()
+  const inverse = new Quaternion()
   const localNormal = V()
   const dir = V()
   let skin = 'stock',
     finish = color,
     fx
-  let disposed = false
   function tintJets(time) {
     if (!fx) return
     for (let i = 0; i < jets.length; i++) {
@@ -1692,7 +1676,6 @@ export function vehicle(scene, teamId, options = {}) {
     }
   }
   function customize(next = {}) {
-    if (disposed) return
     skin = next.skin ?? skin
     finish = next.color ?? finish
     livery.apply(skin, finish)
@@ -1709,27 +1692,6 @@ export function vehicle(scene, teamId, options = {}) {
     root,
     jets,
     customize,
-    dispose() {
-      if (disposed) return
-      disposed = true
-      const geometries = new Set(),
-        materials = new Set()
-      for (const object of [root, contact]) {
-        object.removeFromParent()
-        object.traverse((child) => {
-          if (child.isMesh) geometries.add(child.geometry)
-          if (child.material && !shared.has(child.material)) materials.add(child.material)
-        })
-      }
-      const lightMap = jets[0].fire.material.map
-      for (const mat of materials) {
-        if (mat.map && mat.map !== lightMap && mat !== trim && mat !== team && mat !== core) mat.map.dispose()
-        mat.dispose()
-      }
-      for (const geometry of geometries) geometry.dispose()
-      livery.dispose()
-      root.clear()
-    },
     update(c, t) {
       root.visible = contact.visible = !!c && !c.demoTime
       if (!root.visible) return
@@ -1770,9 +1732,7 @@ export function vehicle(scene, teamId, options = {}) {
         root.position.addScaledVector(ground, lift)
         height += lift / CAR_SCALE
       }
-      const droop = c.onGround
-        ? 0.19
-        : T.MathUtils.lerp(0.074, 0.19, T.MathUtils.smoothstep(c.air ?? 0, 0, 0.08))
+      const droop = c.onGround ? 0.19 : MathUtils.lerp(0.074, 0.19, MathUtils.smoothstep(c.air ?? 0, 0, 0.08))
       const steer = Math.tan(c.steeringAngle)
       const angle = -c.travel / (0.44 * CAR_SCALE)
       for (const { pivot, rolling, s, z } of wheels) {
@@ -1788,9 +1748,9 @@ export function vehicle(scene, teamId, options = {}) {
         const along = nz * cos + nx * sin
         const hub = height + x * nx + HUB_Y * ny + z * nz
         const extent = tyreExtent(axial, Math.hypot(ny, along))
-        const reach = ny > 0.001 ? T.MathUtils.clamp((hub - extent) / ny, -0.105, droop) : droop
+        const reach = ny > 0.001 ? MathUtils.clamp((hub - extent) / ny, -0.105, droop) : droop
         const load = (heave + pitch * z - roll * x) * travel - reach
-        const squash = c.onGround ? T.MathUtils.clamp(load * 0.44, 0, 0.045) : 0
+        const squash = c.onGround ? MathUtils.clamp(load * 0.44, 0, 0.045) : 0
         pivot.scale.y = 1 - squash / 0.44
         // Keep the loaded contact patch planted as the tyre compresses.
         const compressed = tyreExtent(axial, Math.hypot(ny * pivot.scale.y, along))
@@ -1801,7 +1761,7 @@ export function vehicle(scene, teamId, options = {}) {
       if (c.onGround) {
         wash.position.copy(localNormal).multiplyScalar(0.04 - height)
         wash.quaternion.setFromUnitVectors(chassisUp, localNormal).multiply(planeRotation)
-        wash.translateY(-0.1)
+        wash.position.add(dir.set(0, -0.1, 0).applyQuaternion(wash.quaternion))
         contact.position.copy(root.position).addScaledVector(ground, 0.021 - height * CAR_SCALE)
         contact.quaternion.multiplyQuaternions(root.quaternion, wash.quaternion)
       } else {

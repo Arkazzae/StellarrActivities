@@ -1,8 +1,8 @@
-import * as T from 'three'
-import { TAU, group, mesh, V } from './art.js'
+import { TAU, group, mesh, V, basic, Color, glow } from './art.js'
+import { Quaternion } from './math.js'
 
 function finish(hex, emission = 0) {
-  return [...new T.Color(hex).toArray(), emission]
+  return [...new Color(hex).toArray(), emission]
 }
 const shadow = finish(0x21294c),
   graphite = finish(0x465882),
@@ -16,81 +16,72 @@ const shadow = finish(0x21294c),
   amber = finish(0xffad59, 1),
   beacon = finish(0xff6239, 2)
 
-// The stadium's floodlights don't reach orbit. Shade the hulls from the
-// warm sun and cool planet, with a thin strip of light along dark edges.
-function hullMaterial(time) {
-  return new T.ShaderMaterial({
-    uniforms: { time },
-    side: T.DoubleSide,
-    vertexShader: `
-      attribute vec4 finish;
-      varying vec4 paint;
-      varying vec3 normalW,eye,local;
-      void main(){
-        mat4 pose=modelMatrix;
-        #ifdef USE_INSTANCING
-          pose=pose*instanceMatrix;
-        #endif
-        vec4 p=pose*vec4(position,1.);
-        normalW=normalize(mat3(pose)*normal);
-        eye=cameraPosition-p.xyz;
-        paint=finish;
-        local=position;
-        gl_Position=projectionMatrix*viewMatrix*p;
-      }`,
-    fragmentShader: `
-      uniform float time;
-      varying vec4 paint;
-      varying vec3 normalW,eye,local;
-      // Fade the etched seams smoothly once they become sub-pixel.
-      float seam(float f) {
-        float width=clamp(fwidth(f),.012,.5);
-        return (1.-smoothstep(.01,.01+width,abs(fract(f)-.5)))*(1.-2.*width);
-      }
-      void main(){
-        vec3 n=normalize(normalW),v=normalize(eye);
-        if(dot(n,v)<0.)n=-n;
-        vec3 sun=normalize(vec3(-.72,.56,.27));
-        float light=max(0.,dot(n,sun));
-        float rim=pow(1.-max(0.,dot(n,v)),3.);
-        vec3 sky=vec3(.105,.165,.31)+vec3(.15,.23,.36)*max(0.,n.x);
-        float radius=length(local.xz);
-        float azimuth=atan(local.x,local.z)*.15915494;
-        #ifdef USE_INSTANCING
-          float panels=seam(local.z*1.1)+seam(local.y*1.45);
-          float cooling=exp(-abs(local.z-4.)*2.);
-        #else
-          float panels=seam(azimuth*90.)+seam(radius*.57)+seam(local.y*.54);
-          float cooling=max(exp(-abs(local.y-.89)*1.1)*smoothstep(27.,33.,radius),
-             exp(-min(abs(local.y-7.),abs(local.y-13.)))*max(0.,1.-radius*.09));
-        #endif
-        vec3 c=paint.rgb*(sky+vec3(1.,.86,.75)*light);
-        c*=1.-min(panels*.42,.63);
-        c+=vec3(.16,.42,.71)*rim*.35;
-        c+=vec3(.024,.23,.45)*cooling;
-        float ports=fract(azimuth*144.);
-        float windows=mix(.78,1.,smoothstep(.06,.3,ports));
-        c+=vec3(.5,.63,.79)*pow(max(0.,dot(n,normalize(sun+v))),20.);
-        if(paint.a>.5){
-          float pulse=.34+.66*pow(.5+.5*cos(time*3.1),6.);
-          float lamp=paint.a>2.5?windows:paint.a>1.5?pulse:1.04;
-          c=paint.rgb*lamp;
-        }
-        gl_FragColor=vec4(c+vec3(.008,.013,.043),1.);
-        #include <colorspace_fragment>
-      }`,
-  })
-}
+// The stadium lights do not reach orbit. Bake cool planet bounce and
+// oblique sunlight per panel. Emissive panels retain their own colour.
+const hubRotation = new Quaternion().setFromEuler({ x: 0.81, y: 0, z: -0.32 })
+const inverse = hubRotation.clone().invert()
+const toward = V(50, -103, 228).normalize().applyQuaternion(inverse)
+const sunlight = V(-0.72, 0.56, 0.27).normalize().applyQuaternion(inverse)
+const reflection = toward.clone().add(sunlight).normalize()
 
-// Build one vertex-coloured mesh per moving assembly. Angular sections use
-// four corners on each end so decks can have sloping sides and bevels.
 function hull() {
-  const vertices = [],
-    colors = []
+  const positions = [],
+    colors = [],
+    indices = [],
+    normals = []
+  const normal = V(),
+    edge = V(),
+    base = V()
   function quad(mat, a, b, c, d) {
-    for (const v of [a, b, c, a, c, d]) {
-      vertices.push(...v)
-      colors.push(...mat)
+    base.fromArray(a)
+    normal.fromArray(b).sub(base).cross(edge.fromArray(d).sub(base))
+    if (normal.lengthSq() < 1e-14) normal.fromArray(c).sub(base).cross(edge.fromArray(d).sub(base))
+    if (normal.lengthSq() < 1e-14) return
+    normal.normalize()
+    if (normal.dot(toward) < 0) normal.negate()
+    const light = Math.max(0, normal.dot(sunlight))
+    const rim = (1 - Math.max(0, normal.dot(toward))) ** 3
+    const shine = Math.max(0, normal.dot(reflection)) ** 20
+    const bounce = Math.max(0, normal.x)
+    const start = positions.length / 3
+    indices.push(start, start + 1, start + 2, start, start + 2, start + 3)
+    for (const v of [a, b, c, d]) {
+      const [x, y, z] = v
+      positions.push(x, y, z)
+      normal.toArray(normals, normals.length)
+      if (mat[3]) {
+        const lamp = mat[3] === 3 ? 0.88 + 0.12 * Math.cos(Math.atan2(x, z) * 144) : 1
+        colors.push(mat[0] * lamp, mat[1] * lamp, mat[2] * lamp, 1)
+        continue
+      }
+      const radius = Math.hypot(x, z)
+      const cooling =
+        radius > 27
+          ? Math.exp(-Math.abs(y - 0.89) * 1.1)
+          : Math.exp(-Math.min(Math.abs(y - 7), Math.abs(y - 13))) * Math.max(0, 1 - radius * 0.09)
+      colors.push(
+        Math.min(
+          1,
+          mat[0] * (0.105 + 0.15 * bounce + light) + 0.056 * rim + 0.024 * cooling + 0.5 * shine + 0.008,
+        ),
+        Math.min(
+          1,
+          mat[1] * (0.165 + 0.23 * bounce + 0.86 * light) +
+            0.147 * rim +
+            0.23 * cooling +
+            0.63 * shine +
+            0.013,
+        ),
+        Math.min(
+          1,
+          mat[2] * (0.31 + 0.36 * bounce + 0.75 * light) +
+            0.249 * rim +
+            0.45 * cooling +
+            0.79 * shine +
+            0.043,
+        ),
+        1,
+      )
     }
   }
   function section(mat, a, b, capA = true, capB = true) {
@@ -130,11 +121,7 @@ function hull() {
     section(mat, face(radius - d / 2), face(radius + d / 2))
   }
   function geometry() {
-    const geo = new T.BufferGeometry()
-    geo.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
-    geo.setAttribute('finish', new T.Float32BufferAttribute(colors, 4))
-    geo.computeVertexNormals()
-    return geo
+    return { positions, normals, colors, indices }
   }
   return { section, arc, block, geometry }
 }
@@ -286,39 +273,32 @@ function shuttle(freight) {
   return geometry()
 }
 
-export function port(scene, time, rand) {
-  const material = hullMaterial(time)
+export function port(scene, rand) {
+  const material = basic(0xffffff, { doubleSided: true, fog: false })
   const hub = group(scene, -50, 103, -228)
-  hub.rotation.set(0.81, 0, -0.32)
+  hub.quaternion.copy(hubRotation)
   hub.scale.setScalar(0.91)
   const outer = mesh(hub, habitat(), material)
   const inner = mesh(hub, transferDeck(), material)
   mesh(hub, spindle(), material)
-  const fleet = [true, false].map((freight) => {
-    const ships = new T.InstancedMesh(shuttle(freight), material, 4)
-    ships.instanceMatrix.setUsage(T.DynamicDrawUsage)
-    // Ships are always in motion on orbits of at most 171 units.
-    ships.boundingSphere = new T.Sphere(V(), 202)
-    scene.add(ships)
-    return ships
-  })
+  const beacons = [-1, 1].map((side) => glow(hub, 0xff6037, 0, 29.57 * side, 0, 6, 6))
+  // Sharing the same two geometries lets the renderer instance the fleet.
+  const craft = [shuttle(true), shuttle(false)]
   const paths = Array.from({ length: 8 }, (_, i) => ({
+    ship: mesh(scene, craft[i % 2], material),
     height: 31 + rand() * 39,
     radius: 108 + rand() * 63,
     rate: i % 2 ? 0.052 : 0.036,
   }))
-  const pose = new T.Object3D()
   return (t) => {
     outer.rotation.y = t * 0.031
     inner.rotation.y = -t * 0.083
-    paths.forEach(({ height, radius, rate }, i) => {
+    for (const beacon of beacons) beacon.material.opacity = 0.22 + 0.76 * (0.5 + 0.5 * Math.cos(t * 3.1)) ** 6
+    paths.forEach(({ ship, height, radius, rate }, i) => {
       const a = i * 2.85 + t * rate
-      pose.position.set(Math.sin(a) * radius, height + Math.sin(a * 4) * 6, Math.cos(a) * radius)
+      ship.position.set(Math.sin(a) * radius, height + Math.sin(a * 4) * 6, Math.cos(a) * radius)
       const pitch = Math.atan2(24 * Math.cos(a * 4), radius)
-      pose.rotation.set(pitch, a - Math.PI / 2, 0.27 + 0.16 * Math.sin(a * 3), 'YXZ')
-      pose.updateMatrix()
-      fleet[i % 2].setMatrixAt(i >> 1, pose.matrix)
+      ship.rotation.set(pitch, a - Math.PI / 2, 0.27 + 0.16 * Math.sin(a * 3), 'YXZ')
     })
-    for (const ships of fleet) ships.instanceMatrix.needsUpdate = true
   }
 }

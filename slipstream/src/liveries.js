@@ -1,15 +1,16 @@
-import { Color, MathUtils } from 'three'
-import { texture } from './art.js'
+import { MathUtils } from './math.js'
+import { Color, texture } from './art.js'
 
 // The bonnet, roof, flanks and wheel arches share a continuous coordinate
 // system in the baked body frame. The cross-car coordinate folds down over
 // each sill, so the marks follow the side panels as well as the top.
 function wrap(geometry) {
-  const { position: p, uv } = geometry.attributes
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i)
-    const fold = x * Math.max(0, 1.06 - p.getY(i))
-    uv.setXY(i, 0.5 + p.getZ(i) / 4.1, 0.5 - (x + fold) / 4.6)
+  const { positions: p, uvs } = geometry
+  for (let i = 0, j = 0; i < p.length; i += 3, j += 2) {
+    const x = p[i],
+      fold = x * Math.max(0, 1.06 - p[i + 1])
+    uvs[j] = 0.5 + p[i + 2] / 4.1
+    uvs[j + 1] = 0.5 + (x + fold) / 4.6
   }
 }
 
@@ -32,7 +33,8 @@ function draw(ctx, base, skin) {
   const color = new Color(base)
   const ice = color.clone().lerp(new Color(0xeaffff), 0.75).getStyle()
   const deep = color.clone().multiplyScalar(0.16).lerp(new Color(ink), 0.48).getStyle()
-  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  const scale = ctx.canvas.width / 1024
+  ctx.setTransform(scale, 0, 0, scale, 0, 0)
   ctx.fillStyle = color.getStyle()
   ctx.fillRect(0, 0, 1024, 1024)
   ctx.translate(512, 512)
@@ -182,17 +184,29 @@ function draw(ctx, base, skin) {
   }
 }
 
-export function paintwork(body, team, trim, rim, isBlue) {
-  let map
-  let lastSkin
-  let lastColor
-  let wrapped = false
+export function paintwork(body, team, trim, rim, isBlue, map = texture(1024, 1024, () => {})) {
+  for (const child of body.children) {
+    if (child.material === team || child.material === trim) wrap(child.geometry)
+  }
+  team.map = trim.map = map
   const stripeMaterials = []
   for (const child of body.children) {
     if (child.material?.name === 'factory stripe') stripeMaterials.push(child.material)
   }
   function apply(skin, color) {
-    if (skin === lastSkin && color === lastColor) return
+    // All three bodies of one driver share a single GPU texture.
+    const factorySkin = skin === 'stock'
+    if (map.skin !== skin || (!factorySkin && map.paint !== color)) {
+      const ctx = map.image.getContext('2d')
+      if (factorySkin) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0)
+        ctx.fillStyle = '#fff'
+        ctx.fillRect(0, 0, 1024, 1024)
+      } else draw(ctx, color, skin)
+      map.skin = skin
+      map.paint = color
+      map.needsUpdate = true
+    }
     const factory = skin === 'stock'
     const original = color === (isBlue ? 0x0053ec : 0xff5312)
     team.emissive.setHex(color)
@@ -201,15 +215,6 @@ export function paintwork(body, team, trim, rim, isBlue) {
       trim.color.copy(team.color).multiplyScalar(0.32)
       if (original) trim.color.setHex(isBlue ? 0x062586 : 0xad2012)
     } else {
-      if (!wrapped) {
-        for (const child of body.children) {
-          if (child.material === team || child.material === trim) wrap(child.geometry)
-        }
-        wrapped = true
-      }
-      map ??= texture(1024, 1024, () => {})
-      draw(map.image.getContext('2d'), color, skin)
-      map.needsUpdate = true
       team.color.setHex(0xffffff)
       trim.color.setScalar(0.32)
     }
@@ -220,17 +225,8 @@ export function paintwork(body, team, trim, rim, isBlue) {
     }
     for (const stripe of stripeMaterials) {
       stripe.visible = factory
-      if (stripe.isMeshBasicMaterial) stripe.color.copy(rim.color)
+      if (stripe.unlit) stripe.color.copy(rim.color)
     }
-    for (const material of [team, trim]) {
-      const next = factory ? null : map
-      if (material.map !== next) {
-        material.map = next
-        material.needsUpdate = true
-      }
-    }
-    lastSkin = skin
-    lastColor = color
   }
-  return { apply, dispose: () => map?.dispose() }
+  return { apply }
 }

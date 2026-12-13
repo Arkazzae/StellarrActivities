@@ -4,7 +4,7 @@ import { probes, compare } from './probes.js'
 import { createScene } from './scene.js'
 import { STEP } from '../src/field.js'
 const $ = (q) => document.querySelector(q)
-const render = createScene($('#scene'))
+let render
 const range = $('#frame')
 const panel = [...document.querySelectorAll('output')]
 const units = { d: ' cm', a: '°', s: ' km/h' }
@@ -39,13 +39,13 @@ function plot() {
     const peak = $('#peaks ' + selector)
     const value = Math.max(...series)
     const tick = series.indexOf(value)
-    peak.innerHTML = 'V' + (7 + j) + ' &nbsp; ' + format(value)
+    peak.innerHTML = (j ? 'Teraz' : 'V7') + ' &nbsp; ' + format(value)
     peak.title = 'Przejdź do kroku ' + (tick + 1)
     peak.onclick = () => seek(tick)
   })
 }
 function draw() {
-  render(name, tracks, index)
+  render?.(name, tracks, index)
   range.value = index + 1
   $('time').textContent = number((index + 1) * STEP, 3) + ' / ' + number(range.max * STEP, 3) + ' s'
   $('#plot i').style.left = (index / (range.max - 1)) * 100 + '%'
@@ -112,8 +112,6 @@ window.addEventListener('keydown', (e) => {
     seek(index + (e.code === 'ArrowRight' ? 1 : -1))
   }
 })
-choose('launch', $('nav button'))
-new ResizeObserver(draw).observe($('#views'))
 function loop(now) {
   if (playing) {
     cursor += (Math.min(0.1, Math.max(0, (now - last) / 1000)) * rate) / STEP
@@ -127,4 +125,17 @@ function loop(now) {
   last = now
   requestAnimationFrame(loop)
 }
-requestAnimationFrame(loop)
+
+choose('launch', $('nav button'))
+createScene($('#scene'))
+  .then((ready) => {
+    render = ready
+    new ResizeObserver(draw).observe($('#views'))
+    last = performance.now()
+    requestAnimationFrame(loop)
+  })
+  .catch((error) => {
+    console.error(error)
+    $('#views').textContent =
+      'Nie udało się uruchomić widoku 3D. Sprawdź obsługę WebGPU lub WebGL 2 w przeglądarce.'
+  })

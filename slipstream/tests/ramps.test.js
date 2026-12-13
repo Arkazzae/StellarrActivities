@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Quaternion, Vector3 } from 'three'
+import { Quaternion, Vector3 } from '../src/math.js'
 import { car, drive } from '../src/drive.js'
 import { boundary, FIELD, RIDE, STEP, UU } from '../src/field.js'
 import { followRamp } from '../src/ramps.js'

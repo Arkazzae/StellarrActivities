@@ -1,4 +1,4 @@
-import { Vector3 as V, Quaternion, MathUtils } from 'three'
+import { Vector3 as V, Quaternion, MathUtils } from './math.js'
 import { STEP, FIELD, CHASSIS, INERTIA_BOX, KICKOFF, RIDE, MAX_SPEED, GRAVITY, boundary } from './field.js'
 import { followRamp, RAMP_CLEARANCE } from './ramps.js'
 import { wheelContact } from './suspension.js'

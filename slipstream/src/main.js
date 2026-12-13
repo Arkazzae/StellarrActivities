@@ -99,10 +99,10 @@ function startMatch(mode, drill = 0) {
 function startDuel(duel, rivalName) {
   match = duel
   match.rivalName = rivalName
-  view.setDuel(match.localTeam, rivalName, match.rivalLook)
   enterMatch()
 }
 function enterMatch() {
+  view.lineup(match)
   audio.stop()
   audio.choice('launch')
   replay = new Replay()
@@ -132,7 +132,6 @@ function resume() {
 function leave(interrupted = false) {
   if (match.duel) {
     if (!interrupted) room.cancel()
-    view.setDuel()
   }
   $('#menu').close()
   $('#overlay').hidden = true
@@ -141,6 +140,7 @@ function leave(interrupted = false) {
   audio.choice('back')
   paused = false
   inHub = true
+  view.lineup()
   menu.show()
   if (interrupted) menu.open('duel', true)
 }

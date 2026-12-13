@@ -1,4 +1,4 @@
-import { Quaternion, Vector3 } from 'three'
+import { Quaternion, Vector3 } from '../src/math.js'
 import { BALL, RIDE, STEP, UU } from '../src/field.js'
 import { car, drive } from '../src/drive.js'
 import { moveBall, touch } from '../src/ball.js'

@@ -1,12 +1,67 @@
-import * as T from 'three'
 import { turf } from './turf.js'
-import { FIELD as F } from './game.js'
-import { random, texture, repeat, TAU, plane } from './art.js'
+import { FIELD as F, RIDE } from './field.js'
+import { random, texture, glowTex, paint, basic, TAU, plane, V } from './art.js'
 export { pads } from './pickups.js'
+
+// Bake the broad lighting and cut pattern once. Ground and blades use the
+// very same atlas on every backend. Punctual lights and shadows stay live.
+function stripedLawn(c, w, h) {
+  const rand = random(72)
+  const pixels = c.createImageData(w, h)
+  const rgba = pixels.data
+  let index = 0
+  for (let j = 0; j < h; j++) {
+    const z = (((j + 0.5) / h) * 2 - 1) * F.z
+    const cutZ = Math.cos(z * 0.54) > 0 ? 1 : 0
+    const end = F.z - Math.abs(z)
+    for (let i = 0; i < w; i++) {
+      const x = (((i + 0.5) / w) * 2 - 1) * F.x
+      const cutX = Math.sin(x * 0.62) < 0 ? 1 : 0
+      const beam = 0.5 + 0.5 * Math.cos((x + z * 0.23) * 0.142) * Math.cos((z - x * 0.18) * 0.152)
+      const border = Math.min(1, Math.min(end, F.x - Math.abs(x)) / 19)
+      const shade =
+        0.76 + 0.24 * border - 0.11 * Math.max(0, Math.abs(x) / F.x - 0.4) * Math.cos(z * 0.39 + x * 0.4)
+      const mow = 0.68 + 0.29 * cutX + 0.35 * cutZ
+      const patch = 0.5 + 0.27 * Math.sin(x * 2.9 + Math.cos(z * 4.2)) + 0.23 * Math.cos(z * 2.76 - x * 1.41)
+      const rough = rand() * 0.067 + 0.072 * patch
+      const intensity = Math.sqrt(mow * shade * (0.765 + 0.43 * beam ** 3 + rough))
+      const wear = patch * Math.max(0, 1 - Math.hypot(x, end * 1.35) / 16)
+      const spill = 14 * Math.exp(-0.32 * end)
+      rgba[index++] = (43 + 30 * beam + 6 * cutX + 38 * wear) * intensity + (z < 0 ? spill : 0)
+      rgba[index++] = (101 + 33 * beam + 9 * cutX - 9 * wear) * intensity
+      rgba[index++] = (68 - 10 * beam + 3 * cutZ) * intensity + (z > 0 ? spill : 0)
+      rgba[index++] = 255
+    }
+  }
+  c.putImageData(pixels, 0, 0)
+}
+
+function grassGrain(c, w, h) {
+  const rand = random(730)
+  c.fillStyle = '#808080'
+  c.fillRect(0, 0, w, h)
+  for (let i = 0; i < 19000; i++) {
+    const x = rand() * w,
+      y = rand() * h
+    const lum = rand() * 195 + 30
+    c.strokeStyle = 'rgb(' + lum + ',' + lum + ',' + lum + ')'
+    c.lineWidth = 0.85 + rand() * 1.28
+    c.beginPath()
+    for (let j = 0; j < 3; j++) {
+      c.moveTo(x + j * 1.3, y)
+      c.lineTo(x + j * 2.2 + rand() * 1.9 - 2, y - rand() * 5 - 1.6)
+    }
+    c.stroke()
+  }
+}
 
 function fieldPaint() {
   // All markings use playing-field coordinates, including the goal mouth.
   return texture(3072, 4096, (c, width, height) => {
+    c.imageSmoothingQuality = 'high'
+    c.drawImage(texture(768, 1024, stripedLawn).image, 0, 0, width, height)
+    c.save()
+    c.globalAlpha = 0.93
     c.translate(width / 2, height / 2)
     c.scale(width / (2 * F.x), height / (2 * F.z))
     c.lineJoin = 'round'
@@ -271,153 +326,58 @@ function fieldPaint() {
       c.restore()
     }
     arc(2, ice, 0.135)
+    c.restore()
+    // Stagger the pattern scales so no repeat stands out from a high camera.
+    const grain = texture(512, 512, grassGrain)
+    c.globalCompositeOperation = 'overlay'
+    c.fillStyle = c.createPattern(grain.image, 'repeat')
+    for (const [scale, opacity] of [
+      [0.44, 0.32],
+      [0.91, 0.123],
+      [2.93, 0.038],
+    ]) {
+      c.save()
+      c.globalAlpha = opacity
+      c.scale(scale, scale)
+      c.fillRect(0, 0, width / scale, height / scale)
+      c.restore()
+    }
   })
 }
 
+function lightPool(scene, color, w, h) {
+  const mat = basic(color, { map: glowTex, additive: true, opacity: 0.08 })
+  const spot = plane(scene, mat, w, h)
+  spot.rotation.x = -Math.PI / 2
+  spot.visible = false
+  return spot
+}
+
 export function pitch(scene, pads) {
-  const rand = random(72)
-  const grass = repeat(
-    texture(512, 512, (c, w, h) => {
-      c.fillStyle = '#777'
-      c.fillRect(0, 0, w, h)
-      // Mipmapped blades and tuft clusters, combined at three different scales.
-      for (let i = 0; i < 52000; i++) {
-        const x = rand() * w,
-          y = rand() * h
-        const lum = rand() * 160 + 40
-        for (let j = 0; j < 3; j++) {
-          const n = Math.floor(lum + rand() * 55 - 22)
-          c.strokeStyle = 'rgba(' + n + ',' + n + ',' + n + ',.79)'
-          c.lineWidth = 0.85 + rand() * 1.1
-          c.beginPath()
-          c.moveTo(x + j * 1.25, y)
-          c.lineTo(x + j * 2.35 + rand() * 1.68 - 2, y - rand() * 5 - 1.6)
-          c.stroke()
-        }
-      }
-    }),
-    1,
-    1,
-  )
-  grass.colorSpace = T.NoColorSpace
-  const uniforms = {
-    ...T.UniformsUtils.clone(T.UniformsLib.lights),
-    painted: { value: fieldPaint() },
-    grass: { value: grass },
-    extents: { value: new T.Vector2(F.x, F.z) },
-    flame: { value: new T.Vector4() },
-    headlights: { value: new T.Vector4() },
-  }
-  const mat = new T.ShaderMaterial({
-    uniforms,
-    lights: true,
-    vertexShader: `
-      #include <common>
-      #include <shadowmap_pars_vertex>
-      varying vec2 coord;
-      void main(){
-        #include <beginnormal_vertex>
-        #include <defaultnormal_vertex>
-        #include <begin_vertex>
-        #include <project_vertex>
-        #include <worldpos_vertex>
-        #include <shadowmap_vertex>
-        coord=(modelMatrix*vec4(position,1.)).xz;
-      }`,
-    fragmentShader: `
-      #include <common>
-      #include <bsdfs>
-      #include <lights_pars_begin>
-      #include <shadowmap_pars_fragment>
-      #include <shadowmask_pars_fragment>
-      varying vec2 coord;
-      uniform sampler2D painted;
-      uniform sampler2D grass;
-      uniform vec2 extents;
-      uniform vec4 flame;
-      uniform vec4 headlights;
-      #ifdef BLADES
-        centroid varying vec3 fibre;
-      #endif
-      void main(){
-        vec2 p=coord, a=abs(p), edge=extents-a;
-        vec4 ink=texture2D(painted,p/vec2(extents.x,-extents.y)*.5+.5);
-        vec3 view=cameraPosition-vec3(p.x,0.,p.y);
-        float dist=length(view);
-        float blades=texture2D(grass,p/4.7).r;
-        float grain=texture2D(grass,p/16.).r;
-        float tuft=texture2D(grass,p/53.).r;
-        float patchNoise=texture2D(grass,p/310.).r;
-        float pattern=.95+.98*(blades-.52)+.56*(grain-.52)+.21*(tuft-.52)+.21*(patchNoise-.5);
-        // Stripes follow the mower direction. Soft pools are cast by the roof lamps.
-        float cutX=smoothstep(-.05,.05,cos(p.x*.62+1.57));
-        float cutZ=smoothstep(-.05,.05,cos(p.y*.54));
-        float mow=.66+.29*cutX+.36*cutZ;
-        vec2 q=vec2(p.x+p.y*.23,p.y-p.x*.18);
-        float beam=.5+.5*cos(q.x*.142)*cos(q.y*.152);
-        float pool=pow(beam,3.);
-        float border=smoothstep(2.,21.,min(edge.x,edge.y));
-        float aisle=1.-smoothstep(17.,48.,a.x);
-        float roof=.7+.3*border-.12*(1.-aisle)*smoothstep(.72,.99,cos(p.y*.39+.4*p.x));
-        float roughness=smoothstep(.48,.8,tuft*.5+patchNoise*.5);
-        float goalWear=1.-smoothstep(3.,16.,length(vec2(a.x,edge.y*1.35)));
-        float wear=(.17+.54*goalWear)*roughness;
-        vec3 turf=mix(vec3(.008,.102,.049),vec3(.089,.302,.044),.16+.39*beam+.18*tuft+.13*cutX);
-        turf=mix(turf,vec3(.18,.219,.06),wear);
-        turf*=mow;
-        float halfMix=smoothstep(-16.,16.,p.y);
-        vec3 home=mix(vec3(.096,.019,.002),vec3(.002,.026,.13),halfMix);
-        turf+=home*(.09+.18*(1.-border));
-        vec3 col=mix(turf,ink.rgb*.81,ink.a);
-        // Fine, view-dependent glints in the fibres under the banks of floodlights.
-        float sheen=pow(max(0.,1.-view.y/dist),4.);
-        col=col*(.92+.48*pool)+.065*vec3(.55,.79,1.)*sheen*(.15+.81*pool)*grain;
-        col*=pattern*roof;
-        #ifdef BLADES
-          float tip=clamp(fibre.y,0.,1.);
-          float tint=fibre.x;
-          vec3 leaf=mix(vec3(.25,.42,.45),vec3(1.41,1.49,1.26),tip);
-          leaf*=.59+.76*tint;
-          float ridge=max(0.,1.-abs(fibre.z));
-          leaf*=.99+.19*fibre.z+.24*pow(ridge,10.);
-          vec3 albedo=col*leaf+vec3(.148,.193,.032)*tip*tip*(.53+tint)*roof;
-          col=mix(albedo,col*(.86+.25*tint+.13*tip),ink.a);
-        #endif
-        float shade=getShadowMask();
-        col*=mix(vec3(.22,.25,.39),vec3(1.),shade);
-        col+=home*exp(-.34*(edge.y-3.))*.17;
-        col+=vec3(.018,.035,.086)*smoothstep(28.,144.,dist);
-        vec2 dp=p-flame.xy;
-        float heat=exp(-dot(dp,dp)*2.1)*flame.z;
-        col+=heat*mix(vec3(.7,.014,.006),vec3(1.,.254,.012),flame.w)*pattern;
-        vec2 hi=p-headlights.xy;
-        float x=dot(hi,headlights.zw);
-        float z=dot(hi,vec2(headlights.w,-headlights.z));
-        col+=.048*vec3(.52,.81,1.)*exp(-x*x*.41-z*z*.83)*pattern*flame.z;
-        gl_FragColor=vec4(col,1.);
-        #include <colorspace_fragment>
-      }`,
-  })
-  const field = plane(scene, mat, F.x * 2, F.z * 2)
+  const ground = paint(0xffffff, 0, 0.96, { map: fieldPaint() })
+  const field = plane(scene, ground, F.x * 2, F.z * 2)
   field.rotation.x = -Math.PI / 2
   field.receiveShadow = true
-  const ahead = new T.Vector3()
-  const updateBlades = turf(scene, mat, pads, random(477))
+  const updateBlades = turf(scene, ground, pads, random(477))
+  const pools = Array.from({ length: 8 }, () => ({
+    flame: lightPool(scene, 0xff6821, 3.8, 3.8),
+    head: lightPool(scene, 0xa7dfff, 5.2, 3.8),
+  }))
+  const ahead = V()
   return (camera, cars, ball) => {
     updateBlades(camera, cars, ball)
-    const car = cars[0]
-    if (car.demoTime > 0) {
-      uniforms.flame.value.z = 0
-      return
+    for (let i = 0; i < pools.length; i++) {
+      const car = cars[i],
+        { flame, head } = pools[i]
+      head.visible = flame.visible = !!car && !car.demoTime && car.p.y < RIDE + 1.6
+      if (!head.visible) continue
+      ahead.set(0, 0, -1).applyQuaternion(car.q)
+      const strength = Math.exp(-Math.max(0, car.p.y - RIDE) * 3.2)
+      flame.position.set(car.p.x - ahead.x * 1.37, 0.078, car.p.z - ahead.z * 1.37)
+      flame.material.opacity = (car.boosting ? 0.76 : car.throttle < 0 ? 0.29 : 0.11) * strength
+      head.position.set(car.p.x + ahead.x * 2.22, 0.078, car.p.z + ahead.z * 2.22)
+      head.material.opacity = 0.13 * strength
+      head.rotation.z = Math.atan2(ahead.z, -ahead.x)
     }
-    ahead.set(0, 0, -1).applyQuaternion(car.q)
-    const power = car.boosting ? 0.82 : car.throttle < 0 ? 0.42 : 0.125
-    uniforms.flame.value.set(
-      car.p.x - ahead.x * 1.37,
-      car.p.z - ahead.z * 1.37,
-      power * Math.exp(-Math.max(0, car.p.y - 0.32) * 3.2),
-      car.boosting ? 1 : 0,
-    )
-    uniforms.headlights.value.set(car.p.x + ahead.x * 2.25, car.p.z + ahead.z * 2.25, ahead.x, ahead.z)
   }
 }

@@ -1,200 +1,164 @@
-import * as T from 'three'
-import { FIELD as F, BALL, RIDE } from './field.js'
+import { MathUtils, Quaternion, Vector3 } from './math.js'
+import { BALL, FIELD as F, RIDE } from './field.js'
+import { group, mesh, paint, TAU } from './art.js'
 
-// Each instance is a two-unit square of rooted tufts. The same geometry
-// fills additional gaps near the lens, with a different rotation per layer.
-const tileSize = 2
-const radius = tileSize * Math.SQRT1_2 + 0.16
-const reaches = [11.4, 7.9, 6, 4.4]
-const extent = Math.ceil((reaches[0] + radius) / tileSize)
-const capacity = (2 * extent + 1) ** 2 * reaches.length
+// Each cell stays anchored to the field grid. A fixed pool follows
+// the eye, reusing one patch of bent blades, plus two pickup cutouts.
+const reach = 10.8
+const extent = Math.ceil(reach + Math.SQRT1_2)
+const span = 2 * extent + 1
+const { smoothstep } = MathUtils
 
-function tuftGeometry(rand) {
-  const position = [],
-    shape = [],
-    index = []
-  const count = 20
+function blades(rand, size, hole = 0) {
+  const positions = [],
+    normals = [],
+    uvs = [],
+    indices = [],
+    colors = []
+  const count = 16 * size
   for (let i = 0; i < count * count; i++) {
-    const x = (((i % count) + rand()) / count - 0.5) * tileSize
-    const z = ((Math.floor(i / count) + rand()) / count - 0.5) * tileSize
-    const yaw = rand() * Math.PI * 2
-    const size = 0.68 + rand() * 0.46
+    const u = ((i % count) + rand()) / count
+    const v = (Math.floor(i / count) + rand()) / count
+    const x = (u - 0.5) * size,
+      z = (v - 0.5) * size
+    const edge = hole ? smoothstep(Math.hypot(x, z), hole, hole + 0.075) : 1
+    if (!edge) continue
+    const yaw = rand() * TAU
+    const density = 0.695 + rand() * 0.405
     for (let j = 0; j < 3; j++) {
-      const angle = yaw + j * 2.091 + rand() * 0.54
-      const u = Math.cos(angle),
-        v = Math.sin(angle)
-      const width = 0.0035 + 0.0055 * rand(),
-        length = (0.038 + rand() * 0.046) * size
-      const lean = length * (0.21 + rand() * 0.61)
-      const shade = 0.03 + rand() * 0.95
-      const a = position.length / 3
+      const angle = yaw + j * 2.09 + rand() * 0.48
+      const dx = Math.cos(angle),
+        dz = Math.sin(angle)
+      const width = 0.0038 + rand() * 0.006
+      const length = (0.035 + rand() * 0.055) * density * edge
+      const lean = length * (0.23 + rand() * 0.52)
+      const tint = 0.62 + 0.38 * rand()
+      const a = positions.length / 3
       function section(s, t) {
         const bend = lean * t * (t + 0.25)
-        position.push(x + u * 0.015, length * t, z + v * 0.015)
-        shape.push(u * bend + v * width * s, v * bend - u * width * s, s < 0 ? -shade : shade, t)
+        positions.push(
+          x + dx * (0.012 + bend) + dz * width * s,
+          length * t,
+          z + dz * (0.012 + bend) - dx * width * s,
+        )
+        normals.push(dx * 0.12, 0.9928, dz * 0.12)
+        // Sample the atlas at the root, even where a blade overhangs paint.
+        uvs.push(u, v)
+        const light = tint * (0.45 + 0.55 * t) * (1 - 0.13 * s)
+        colors.push(light * (0.69 + 0.31 * t), light, light * (0.95 - 0.55 * t), 1)
       }
       section(1, 0)
       section(-1, 0)
-      section(0.67, 0.58)
-      section(-0.67, 0.58)
+      section(0.65, 0.57)
+      section(-0.65, 0.57)
       section(0, 1)
-      index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2, a + 2, a + 3, a + 4)
+      // A blade transmits light to its reverse side. Both windings share
+      // the same upward lighting normal instead of shading the back black.
+      indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2, a + 2, a + 3, a + 4)
+      indices.push(a + 2, a + 1, a, a + 2, a + 3, a + 1, a + 4, a + 3, a + 2)
     }
   }
-  const geo = new T.InstancedBufferGeometry()
-  geo.setAttribute('position', new T.Float32BufferAttribute(position, 3))
-  geo.setAttribute('shape', new T.Float32BufferAttribute(shape, 4))
-  for (const name of ['tile', 'pad']) {
-    geo.setAttribute(
-      name,
-      new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(T.DynamicDrawUsage),
-    )
+  return {
+    positions: new Float32Array(positions),
+    normals: new Float32Array(normals),
+    uvs: new Float32Array(uvs),
+    colors: new Float32Array(colors),
+    indices: new Uint16Array(indices),
   }
-  geo.setIndex(index)
-  return geo
 }
 
-const vertexShader = `
-  #include <common>
-  #include <shadowmap_pars_vertex>
-  attribute vec4 tile, pad, shape;
-  uniform vec4 rimA, rimB;
-  uniform vec3 orb;
-  uniform vec4 field;
-  varying vec2 coord;
-  centroid varying vec3 fibre;
-  float wheels(vec4 vehicle, vec2 p) {
-    vec2 d = p - vehicle.xy;
-    vec2 local = abs(vec2(dot(d,vehicle.zw),dot(d,vec2(-vehicle.w,vehicle.z))));
-    vec2 tire = (local-vec2(.54,.47))*vec2(.83,1.);
-    return 1.-smoothstep(.085,.29,length(tire));
-  }
-  void main() {
-    mat2 rotation=mat2(tile.z,tile.w,-tile.w,tile.z);
-    coord=tile.xy+rotation*position.xz;
-    float dist=length(cameraPosition-vec3(coord.x,0.,coord.y));
-    float size=1.-smoothstep(.62*pad.w,pad.w,dist);
-    size*=smoothstep(pad.z,pad.z+.09,distance(coord,pad.xy));
-    // Stop before the metal apron. The back ramp narrows at the posts.
-    vec2 a=abs(coord);
-    vec2 q=max(a-field.xy+field.z,0.);
-    float strip=field.w+.25;
-    float gap=field.z-length(q)-strip;
-    if (a.x<${F.goal + 4}) gap=field.y-a.y-.03-strip*smoothstep(${F.goal},${F.goal + 4},a.x);
-    size*=smoothstep(.0,.13,gap);
-    float compression=max(wheels(rimA,coord),wheels(rimB,coord));
-    compression=max(compression,1.-smoothstep(.2,.6,length(vec3(coord.x,0.,coord.y)-orb)));
-    vec2 cut=vec2(cos(coord.x*.62+1.57),cos(coord.y*.54));
-    vec2 offset=rotation*shape.xy+smoothstep(-.1,.1,cut)*position.y*.25-position.y*.125;
-    float h=position.y*(1.-.94*compression);
-    offset*=1.+compression*.7;
-    vec3 transformed=vec3(coord.x+offset.x*size,h*size-.001,coord.y+offset.y*size);
-    vec3 transformedNormal=normalMatrix*vec3(0.,1.,0.);
-    fibre=vec3(abs(shape.z),shape.w,sign(shape.z));
-    #include <project_vertex>
-    // Compress the canopy toward its base along each screen
-    // ray. Neighbouring blades retain depth ordering and the transparent
-    // contact decals at y=.019 still sit over the tips.
-    float hAbove = max(0.,transformed.y);
-    gl_Position.z -= projectionMatrix[3][2] * (.85*hAbove) / max(.05,cameraPosition.y-.15*hAbove);
-    #include <worldpos_vertex>
-    #include <shadowmap_vertex>
-  }`
+function pressure(x, z, car, heading) {
+  if (!car || car.demoTime || car.p.y > RIDE + 0.2) return 0
+  const dx = x - car.p.x,
+    dz = z - car.p.z
+  const fore = Math.abs(dx * heading.x + dz * heading.z)
+  const side = Math.abs(dx * heading.z - dz * heading.x)
+  return 1 - smoothstep(Math.hypot(fore - 0.54, side - 0.47), 0.13, 0.72)
+}
 
+const key = (i, j) => i * 256 + j
 export function turf(scene, floor, pads, rand) {
-  const geo = tuftGeometry(rand)
-  // Pad locations stay fixed as their cooldowns change. Only four or
-  // nine tiles around a given pad can intersect its footprint.
-  const exclusions = new Map()
-  const key = (i, j) => i * 256 + j
-  for (const p of pads) {
-    const ix = Math.floor(p.x / tileSize),
-      iz = Math.floor(p.z / tileSize)
-    const limit = radius + (p.big ? 1.27 : 0.66) + 0.09
-    for (let i = ix - 1; i <= ix + 1; i++) {
-      for (let j = iz - 1; j <= iz + 1; j++) {
-        const d = Math.hypot((i + 0.5) * tileSize - p.x, (j + 0.5) * tileSize - p.z)
-        if (d < limit) exclusions.set(key(i, j), p)
-      }
-    }
+  const root = group(scene)
+  root.name = 'Cut grass'
+  root.visible = false
+  const material = paint(0xffffff, 0, 0.97, { map: floor.map })
+  material.color.multiplyScalar(1.85)
+  const base = blades(rand, 1)
+  const hubs = [blades(rand, 2, 0.66), blades(rand, 4, 1.27)]
+  function patch(geometry, size) {
+    const part = mesh(root, geometry, material)
+    part.visible = false
+    part.receiveShadow = true
+    part.uvTransform = [size / (2 * F.x), size / (2 * F.z), 0, 0]
+    return part
   }
-  const rimA = new T.Vector4(),
-    rimB = new T.Vector4(),
-    orb = new T.Vector3()
-  const material = new T.ShaderMaterial({
-    vertexShader,
-    fragmentShader: floor.fragmentShader,
-    lights: true,
-    defines: { BLADES: 1 },
-    side: T.DoubleSide,
-    depthWrite: true,
-    uniforms: {
-      ...floor.uniforms,
-      rimA: { value: rimA },
-      rimB: { value: rimB },
-      orb: { value: orb },
-      field: { value: new T.Vector4(F.x, F.z, F.corner, F.curve) },
-    },
+  const tiles = Array.from({ length: span * span }, () => patch(base, 1))
+  const skipped = new Set()
+  const cutouts = pads.map(({ x, z, big }) => {
+    const size = big ? 4 : 2
+    for (let i = x - size / 2; i < x + size / 2; i++)
+      for (let j = z - size / 2; j < z + size / 2; j++) skipped.add(key(i, j))
+    return { part: patch(hubs[+big], size), x, z, size }
   })
-  const mesh = new T.Mesh(geo, material)
-  mesh.name = 'Cut grass'
-  // Draw over the pitch after opaque objects have filled the depth buffer.
-  mesh.renderOrder = 2
-  mesh.receiveShadow = true
-  mesh.frustumCulled = false
-  mesh.visible = false
-  scene.add(mesh)
-  const heading = new T.Vector3()
-  function track(target, car) {
-    if (!car || car.demoTime > 0 || car.p.y > RIDE + 0.2) return target.set(1e4, 1e4, 1, 0)
-    heading.set(0, 0, -1).applyQuaternion(car.q)
-    target.set(car.p.x, car.p.z, heading.x, heading.z)
-  }
-
-  const frustum = new T.Frustum(),
-    vp = new T.Matrix4(),
-    bounds = new T.Sphere(new T.Vector3(), radius)
-  const { tile, pad } = geo.attributes
-  const rotations = [1, 0, -1, 0]
+  const inv = new Quaternion(),
+    local = new Vector3()
+  const headings = Array.from({ length: 8 }, () => new Vector3())
   return (camera, cars, ball) => {
     const eye = camera.position
-    if (eye.y > reaches[0]) {
-      mesh.visible = false
-      geo.instanceCount = 0
+    if (eye.y >= reach) {
+      root.visible = false
       return
     }
-    track(rimA, cars[0])
-    track(rimB, cars[1])
-    orb.copy(ball.p)
-    orb.y = Math.max(0, orb.y - BALL) * 2
-    frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-    const ix = Math.floor(eye.x / tileSize),
-      iz = Math.floor(eye.z / tileSize)
-    let n = 0
+    root.visible = true
+    for (let i = 0; i < cars.length; i++) if (cars[i]) headings[i].set(0, 0, -1).applyQuaternion(cars[i].q)
+    inv.copy(camera.quaternion).invert()
+    const tanY = Math.tan(camera.fovY / 2)
+    const tanX = tanY * camera.aspect
+    const side = Math.hypot(tanX, 1),
+      high = Math.hypot(tanY, 1)
+    function place(part, x, z, size) {
+      part.visible = false
+      const radius = size * Math.SQRT1_2 + 0.12
+      local.set(x - eye.x, 0.04 - eye.y, z - eye.z)
+      const distance = local.length()
+      if (distance > reach + radius) return
+      local.applyQuaternion(inv)
+      if (
+        local.z > radius ||
+        Math.abs(local.x) > -local.z * tanX + radius * side ||
+        Math.abs(local.y) > -local.z * tanY + radius * high
+      )
+        return
+      const ax = Math.abs(x),
+        az = Math.abs(z)
+      const dx = Math.max(0, ax - F.x + F.corner),
+        dz = Math.max(0, az - F.z + F.corner)
+      const border =
+        ax < F.goal + 4
+          ? F.z - az - (F.curve + 0.25) * smoothstep(ax, F.goal, F.goal + 4)
+          : F.corner - Math.hypot(dx, dz) - F.curve - 0.25
+      if (border < 0.25) return
+      const orb = Math.hypot(ball.p.x - x, ball.p.z - z, 2 * Math.max(0, ball.p.y - BALL))
+      let crush = 1 - smoothstep(orb, 0.15, 0.83)
+      for (let j = 0; j < cars.length; j++) crush = Math.max(crush, pressure(x, z, cars[j], headings[j]))
+      const height = (1 - smoothstep(distance - radius * 0.45, 6, reach)) * (1 - 0.59 * crush)
+      if (height < 0.02) return
+      part.visible = true
+      part.position.set(x, -0.001, z)
+      part.scale.y = height
+      part.uvTransform[2] = 0.5 + (x - size / 2) / (2 * F.x)
+      part.uvTransform[3] = 0.5 + (z - size / 2) / (2 * F.z)
+    }
+    const ix = Math.floor(eye.x),
+      iz = Math.floor(eye.z)
     for (let i = ix - extent; i <= ix + extent; i++) {
-      const x = (i + 0.5) * tileSize
-      if (Math.abs(x) > F.x - F.curve + radius) continue
       for (let j = iz - extent; j <= iz + extent; j++) {
-        const z = (j + 0.5) * tileSize
-        if (Math.abs(z) > F.z + radius) continue
-        bounds.center.set(x, 0.04, z)
-        if (!frustum.intersectsSphere(bounds)) continue
-        const dx = Math.max(0, Math.abs(x - eye.x) - tileSize / 2 - 0.02)
-        const dz = Math.max(0, Math.abs(z - eye.z) - tileSize / 2 - 0.02)
-        const dist = Math.sqrt(dx * dx + dz * dz + eye.y * eye.y)
-        if (dist > reaches[0]) continue
-        // At this tile scale no two pickup bases can intersect one tile.
-        const hub = exclusions.get(key(i, j))
-        for (let l = 0; l < reaches.length && dist < reaches[l]; l++) {
-          const angle = ((Math.imul(key(i, j), 0x9e3779b1) >>> 30) + l) & 3
-          tile.setXYZW(n, x, z, rotations[angle], rotations[(angle + 3) & 3])
-          pad.setXYZW(n, hub?.x ?? 1000, hub?.z ?? 1000, hub?.big ? 1.27 : 0.66, reaches[l])
-          n++
-        }
+        const slot = (((i % span) + span) % span) * span + (((j % span) + span) % span)
+        const part = tiles[slot]
+        if (skipped.has(key(i, j))) part.visible = false
+        else place(part, i + 0.5, j + 0.5, 1)
       }
     }
-    mesh.visible = n > 0
-    geo.instanceCount = n
-    tile.needsUpdate = pad.needsUpdate = true
+    for (const { part, x, z, size } of cutouts) place(part, x, z, size)
   }
 }

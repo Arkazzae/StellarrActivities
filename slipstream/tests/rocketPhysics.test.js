@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Vector3 } from 'three'
+import { Vector3 } from '../src/math.js'
 import { car, drive } from '../src/drive.js'
 import { STEP, RIDE, GRAVITY, MAX_SPEED, FIELD, BALL } from '../src/field.js'
 import {

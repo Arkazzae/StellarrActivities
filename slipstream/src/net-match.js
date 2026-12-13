@@ -1,4 +1,4 @@
-import { Quaternion, Vector3 } from 'three'
+import { Quaternion, Vector3 } from './math.js'
 import { Match, FIELD, STEP } from './game.js'
 
 const phases = ['ready', 'play', 'goal', 'end']

@@ -1,5 +1,5 @@
 import { collideCars } from './bumps.js'
-import { Vector3 as V, Quaternion, MathUtils } from 'three'
+import { Vector3 as V, Quaternion, MathUtils } from './math.js'
 import { FIELD, STEP, CHASSIS, BALL, UNITS_PER_METRE, KICKOFF, RIDE } from './field.js'
 import { rules, serve } from './modes.js'
 import { updatePads } from './pads.js'
