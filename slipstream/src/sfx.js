@@ -9,6 +9,14 @@ const sources = {
   touch: ['./ball-touch.ogg'],
   turf: ['./ball-turf.ogg'],
   crash: ['./car-crash.ogg'],
+  explosion: [
+    './goal-explosion.ogg',
+    './goal-explosion-alt.ogg',
+    './goal-explosion-alt2.ogg',
+  ],
+  click: ['./ui-click.ogg'],
+  paint: ['./paint-spray.ogg'],
+  thruster: ['./boost-loop.ogg'],
 }
 
 export function makeSamples(ctx) {
@@ -45,5 +53,7 @@ export function makeSamples(ctx) {
     source.start()
     return true
   }
-  return { trigger }
+  // The thruster bed loops one buffer continuously, so it asks for the
+  // raw buffer instead of firing a one-shot.
+  return { trigger, buffer: (kind) => loaded.get(kind)?.list[0] ?? null }
 }

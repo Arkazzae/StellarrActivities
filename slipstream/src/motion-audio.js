@@ -14,7 +14,7 @@ const jets = {
   plasma: [175, 1090, 172, 8],
 }
 
-function makeThruster(kit, dest) {
+function makeThruster(kit, dest, sfx) {
   const { line, cue } = kit
   const body = kit.pair(dest, 200, 0.61),
     exhaust = kit.pair(dest, 1500, 0.86)
@@ -23,6 +23,19 @@ function makeThruster(kit, dest) {
   let previous = '',
     start = 0,
     release = 0
+  // The generated thruster bed replaces the synthesized exhaust layers once
+  // its buffer arrives; the style and release punctuation stays either way.
+  let bed, bedLevel
+  function ensureBed() {
+    const buffer = bed ? null : sfx?.buffer('thruster')
+    if (!buffer) return
+    bedLevel = gain(dest, 0)
+    bed = dest.context.createBufferSource()
+    bed.buffer = buffer
+    bed.loop = true
+    bed.connect(bedLevel)
+    bed.start()
+  }
   return (style, speed, silent = false) => {
     if (!style && !previous) return
     const t = dest.context.currentTime
@@ -42,6 +55,12 @@ function makeThruster(kit, dest) {
       edge(hz, hz * 0.32, 0.36, 0.05)
     }
     previous = style
+    ensureBed()
+    if (bed) {
+      bedLevel.gain.setTargetAtTime(style ? 0.5 : 0, t, style ? 0.06 : 0.09)
+      bed.playbackRate.setTargetAtTime(0.88 + 0.24 * speed, t, 0.05)
+      return
+    }
     const phase = (t - start) * pulse * Math.PI * 2
     const flutter = Math.sin(phase)
     const power = style
@@ -55,7 +74,7 @@ function makeThruster(kit, dest) {
   }
 }
 
-export function makeMotion(kit, engine, effects, impacts) {
+export function makeMotion(kit, engine, effects, impacts, sfx) {
   const { line, cue } = kit
   const side = new Vector3(),
     forward = new Vector3(),
@@ -67,7 +86,7 @@ export function makeMotion(kit, engine, effects, impacts) {
   const skid = kit.pair(effects, 1450, 0.64),
     rubber = line(effects, 940, 'noise', 25),
     squeal = line(effects, 1230, 'noise', 39)
-  const boost = makeThruster(kit, effects)
+  const boost = makeThruster(kit, effects, sfx)
   let fast = false,
     nextBoom = 0
 
@@ -88,7 +107,7 @@ export function makeMotion(kit, engine, effects, impacts) {
     const motorLevel = gain(opponent)
     const jetLevel = gain(thruster)
     const motor = makeEngine(ctx, motorLevel, kit)
-    const jet = makeThruster(kit, jetLevel)
+    const jet = makeThruster(kit, jetLevel, sfx)
     return {
       thruster,
       update(car, look, level, pitch) {

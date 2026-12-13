@@ -155,7 +155,7 @@ Plik `benchmarks/traces.json` zawiera pary zapisów dla każdego manewru. Każdy
 - `src/menu.js` i `src/profile.js` obsługują menu, ustawienia oraz lokalny zapis kariery.
 - `src/hangar.js`, `src/models.js` i `src/liveries.js` rysują platformę, nadwozia, koła oraz wzory lakieru.
 - `src/afterburner.js` i `src/effects.js` tworzą dopalacze, smugi, cząstki i eksplozje bramek.
-- `src/audio.js` łączy mikser z grą i garażem. `src/music.js` odtwarza utwory w kolejce. `src/engine-audio.js`, `src/motion-audio.js` i `src/crowd-audio.js` tworzą odgłosy jazdy i trybun. `src/cues.js` i `src/sound-kit.js` odpowiadają za krótkie efekty i pogłos, a `src/sfx.js` odtwarza próbki najczęstszych uderzeń. `src/signals.js` synchronizuje sygnały z zegarem i stanem meczu.
+- `src/audio.js` łączy mikser z grą i garażem. `src/music.js` odtwarza utwory w kolejce. `src/engine-audio.js`, `src/motion-audio.js` i `src/crowd-audio.js` tworzą odgłosy jazdy i trybun. `src/cues.js` i `src/sound-kit.js` odpowiadają za krótkie efekty i pogłos, a `src/sfx.js` odtwarza próbki uderzeń, interfejsu i dopalacza. `src/signals.js` synchronizuje sygnały z zegarem i stanem meczu.
 - `src/game.js`, `src/teams.js` i `src/modes.js` sterują symulacją 120 Hz, decyzjami bota i zasadami trybów.
 - `src/field.js` definiuje skalę świata i powierzchnie kolizji.
 - `src/drive.js` i `src/rocketPhysics.js` obsługują gaz, dopalacz, skoki, salta i obrót w locie.

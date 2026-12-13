@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Najczęstsze dźwięki poszerzyły się o próbki: wybuch gola, klik interfejsu, spray w garażu i ciągła warstwa thrustera dopalacza.
+
 ## 0.1.1
 
 - Rozgrywaj mecze od 1v1 do 4v4 na kanale głosowym lub z botami. Wybierz czas gry i zasady dopalacza.

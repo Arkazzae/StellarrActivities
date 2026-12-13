@@ -78,9 +78,9 @@ export function makeAudio(profile) {
       mix = mixer(ctx, profile, volume)
       if (ctx.createMediaElementSource) music = soundtrack(ctx, mix.master, profile)
       engine = makeEngine(ctx, mix.engine, mix.kit)
-      motion = makeMotion(mix.kit, mix.engine, mix.track, mix.impacts)
-      stands = makeCrowd(ctx, mix.crowd)
       sfx = makeSamples(ctx)
+      motion = makeMotion(mix.kit, mix.engine, mix.track, mix.impacts, sfx)
+      stands = makeCrowd(ctx, mix.crowd)
     }
     music?.(place)
     if (ctx.state === 'suspended' || ctx.state === 'interrupted') ctx.resume()
@@ -131,9 +131,13 @@ export function makeAudio(profile) {
     mix.track.gain.setTargetAtTime(level * 0.81 * (1 - depth * 0.55), t, glide)
   }
   function goal(against) {
-    if (blast) blast.gain.setTargetAtTime(0, ctx.currentTime, 0.024)
-    blast = gain(mix.impacts, 0.75)
-    explosion(mix.kit, blast, profile.fx, against)
+    // The generated blast carries the celebration; the procedural
+    // explosion stays as the fallback while samples load or go missing.
+    if (!sfx?.trigger('explosion', 0.7, 0, 1, mix.impacts)) {
+      if (blast) blast.gain.setTargetAtTime(0, ctx.currentTime, 0.024)
+      blast = gain(mix.impacts, 0.75)
+      explosion(mix.kit, blast, profile.fx, against)
+    }
     stands.cheer(true)
   }
   function play(event, match, replay) {
@@ -229,10 +233,15 @@ export function makeAudio(profile) {
       if (next === 'crowdVolume' && changed) stands.cheer(false)
     }
   }
+  // Navigation clicks and the garage spray ride on samples; the special
+  // panel sounds stay synthesized until their own samples arrive.
+  const specialized = new Set(['model', 'pause', 'resume', 'back', 'camera', 'launch'])
   function choice(action) {
     if (!audible()) return
     if (action === 'model') audition('engineVolume')
-    buttonSound(mix.kit, mix.ui, action)
+    const kind = action === 'paint' ? 'paint' : specialized.has(action) ? '' : 'click'
+    if (!kind || !sfx?.trigger(kind, kind === 'paint' ? 0.35 : 0.3, 0, 1, mix.ui))
+      buttonSound(mix.kit, mix.ui, action)
   }
   function finish(won) {
     musicScene('results')
