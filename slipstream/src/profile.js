@@ -40,6 +40,8 @@ const initial = {
   engineVolume: 75,
   effectsVolume: 85,
   crowdVolume: 55,
+  musicVolume: 45,
+  musicInGame: false,
   lowPower: false,
   ballCam: true,
   replays: true,

@@ -102,6 +102,7 @@ function startDuel(duel, rivalName) {
   enterMatch()
 }
 function enterMatch() {
+  audio.menu(false)
   view.lineup(match)
   audio.stop()
   audio.choice('launch')
@@ -141,6 +142,7 @@ function leave(interrupted = false) {
   paused = false
   inHub = true
   view.lineup()
+  audio.menu(true)
   menu.show()
   if (interrupted) menu.open('duel', true)
 }

@@ -18,7 +18,11 @@ const html = read('dist/index.html')
     return '<style>' + css + '</style>'
   })
   .replace(/<script type="module"[^>]+src="([^"]+)"[^>]*><\/script>/, (_, path) => {
-    const source = read(resolve('dist', path)).replaceAll('./solstice.png', data('solstice.png', 'image/png'))
+    const source = read(resolve('dist', path))
+      .replaceAll('./solstice.png', data('solstice.png', 'image/png'))
+      .replace(/\.\/(euphoric-ascent|where-the-colors-change)\.ogg/g, (_, name) =>
+        data(name + '.ogg', 'audio/ogg'),
+      )
     return '<script type="module">' + source.replaceAll('</script', '<\\/script') + '</script>'
   })
   .replaceAll('./icon.png', data('icon.png', 'image/png'))

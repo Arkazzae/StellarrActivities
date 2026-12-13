@@ -1,3 +1,4 @@
+import { soundtrack } from './music.js'
 import { MathUtils, Vector3 } from './math.js'
 import { FIELD, MAX_SPEED } from './field.js'
 import { makeCrowd } from './crowd-audio.js'
@@ -50,6 +51,14 @@ export function makeAudio(profile) {
   const right = new Vector3(),
     relative = new Vector3()
   let ctx, mix, engine, motion, stands, blast
+  let music,
+    place = 'menu',
+    previewing = false
+  function musicScene(next) {
+    place = next
+    previewing = false
+    music?.(place, false)
+  }
   let volume = 1
   let scene = '',
     duckStart = -1,
@@ -66,10 +75,12 @@ export function makeAudio(profile) {
     if (!ctx) {
       ctx = new AudioContext()
       mix = mixer(ctx, profile, volume)
+      if (ctx.createMediaElementSource) music = soundtrack(ctx, mix.master, profile)
       engine = makeEngine(ctx, mix.engine, mix.kit)
       motion = makeMotion(mix.kit, mix.engine, mix.track, mix.impacts)
       stands = makeCrowd(ctx, mix.crowd)
     }
+    music?.(place)
     if (ctx.state === 'suspended' || ctx.state === 'interrupted') ctx.resume()
   }
   function audible() {
@@ -94,6 +105,7 @@ export function makeAudio(profile) {
   }
   function configure() {
     mix?.configure()
+    music?.(place)
     if (!audible()) stop()
   }
   function setVolume(value) {
@@ -125,10 +137,11 @@ export function makeAudio(profile) {
   function play(event, match, replay) {
     const { type, p, team, force } = event
     const t = ctx.currentTime
-    const local = match.localTeam ?? 0
-    if (type === 'goal') return goal(match.scorer !== local)
-    if (type === 'pad' && team !== local) return
-    const id = type + (team ?? '')
+    const local = match.localSlot ?? match.localTeam ?? 0
+    const source = event.slot ?? team
+    if (type === 'goal') return goal(match.scorer !== (match.localTeam ?? 0))
+    if (type === 'pad' && source !== local) return
+    const id = type + (source ?? '')
     if (t - last.get(id) < (type === 'scrape' ? 0.11 : 0.041)) return
     last.set(id, t)
     relative.subVectors(p, match.cars[local].p)
@@ -141,15 +154,15 @@ export function makeAudio(profile) {
     if (profile.effectsVolume === 0) return
     if (ball) dip(level * (0.13 + 0.41 * smoothstep(force, 4, 21)))
     else if (type === 'demo' || type === 'bump') dip(0.39 * level)
-    else if (team === local && (type === 'land' || type === 'jump' || type === 'flip')) dip(0.21)
+    else if (source === local && (type === 'land' || type === 'jump' || type === 'flip')) dip(0.21)
     contact(mix.kit.cue(mix.impacts, level, pan, rate), type, force, event.material)
   }
-  function update(match, camera) {
-    signals(match, signal)
+  function update(match, camera, countdown) {
+    signals(match, signal, countdown)
     if (!audible()) return
     const replay = match.phase === 'replay'
     enter(replay ? 'replay' : 'match')
-    const car = match.cars[match.localTeam ?? 0],
+    const car = match.cars[match.localSlot ?? match.localTeam ?? 0],
       speed = car.v.length()
     const scoring = match.phase === 'goal'
     const attacking = smoothstep(Math.abs(match.ball.p.z), FIELD.z * 0.48, FIELD.z)
@@ -170,7 +183,7 @@ export function makeAudio(profile) {
   }
 
   function audition(key) {
-    if (!audible()) return
+    if (!audible() || key === 'musicVolume') return
     const t = ctx.currentTime
     if (key === 'engineVolume' || key === 'crowdVolume') {
       sample = key
@@ -185,6 +198,10 @@ export function makeAudio(profile) {
     const elapsed = ctx.currentTime - sampleAt
     if (mode || elapsed > 1.15) sample = ''
     const next = mode || sample
+    if (previewing !== !!next) {
+      previewing = !!next
+      music?.(place, previewing)
+    }
     const changed = next !== scene
     enter(next)
     if (!next) return
@@ -206,7 +223,19 @@ export function makeAudio(profile) {
     buttonSound(mix.kit, mix.ui, action)
   }
   function finish(won) {
+    musicScene('results')
     if (audible()) resultSound(mix.kit, mix.ui, won)
   }
-  return { init, configure, setVolume, stop, update, preview, audition, choice, finish }
+  return {
+    init,
+    menu: (active) => musicScene(active ? 'menu' : 'match'),
+    configure,
+    setVolume,
+    stop,
+    update,
+    preview,
+    audition,
+    choice,
+    finish,
+  }
 }
