@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { makeRoom } from '../src/duel.js'
-import { BALL, FIELD } from '../src/game.js'
+import { BALL, FIELD, MAX_SPEED, STEP } from '../src/game.js'
 import { colors } from '../src/profile.js'
 
 const blue = { model: 'pulsar', color: colors.Kobalt, skin: 'rally', fx: 'ion' }
@@ -33,7 +33,7 @@ function observable(value) {
   }
 }
 
-// A frame lasts 50 ms (six physics ticks). Both peers run first; even a
+// A frame defaults to 50 ms (six physics ticks). Both peers run first; even a
 // response generated while draining the queue waits for the next frame.
 function channel(initialSeats = ['a', 'b']) {
   let time = 0
@@ -96,11 +96,11 @@ function channel(initialSeats = ['a', 'b']) {
     const receiver = { a, b }[to]
     if (receiver.connection.get() === 'connected') receiver.handlers.get(kind)(data, { from })
   }
-  function frame(inputA, inputB, accept = () => true) {
-    time += 50
+  function frame(inputA, inputB, accept = () => true, ms = 50) {
+    time += ms
     for (const p of [a, b]) p.room.pulse()
-    a.label = a.room.tick(0.05, { ...neutral, ...inputA })
-    b.label = b.room.tick(0.05, { ...neutral, ...inputB })
+    a.label = a.room.tick(ms / 1000, { ...neutral, ...inputA })
+    b.label = b.room.tick(ms / 1000, { ...neutral, ...inputB })
     const packets = queue.splice(0)
     for (const packet of packets) if (accept(packet)) deliver(packet)
     return packets
@@ -566,4 +566,60 @@ test('a reloaded host can advertise defaults under the same seat id', () => {
   c.run(10)
   assert.equal(c.b.room.info().players.length, 2)
   c.start()
+})
+
+test('both seats move on every display frame at 144 Hz between authoritative packets', () => {
+  const c = channel()
+  c.start()
+  const { a, b } = c
+  for (const p of [a, b]) p.match.unlimitedBoost = true
+  for (const [i, car] of a.match.cars.entries()) {
+    car.p.x = i ? 18 : -18
+    car.v.z = i ? MAX_SPEED : -MAX_SPEED
+  }
+  const input = { throttle: 1, boost: true }
+  const distances = [[], []]
+  let last = 0
+  for (let frame = 1; frame <= 288; frame++) {
+    const now = Math.round((frame * 10000) / 144) / 10
+    c.frame(input, input, undefined, now - last)
+    last = now
+    for (const p of [a, b]) {
+      const view = p.room.sample()
+      assert.equal(view.localSlot, p.match.localSlot)
+      assert.notEqual(view.cars[view.localSlot], p.match.cars[view.localSlot])
+      if (frame > 72) distances[view.localSlot].push(view.cars[view.localSlot].p.z)
+    }
+  }
+  for (const [i, positions] of distances.entries()) {
+    for (let k = 1; k < positions.length; k++) {
+      const speed = (i ? 1 : -1) * 144 * (positions[k] - positions[k - 1])
+      assert.ok(speed > 15 && speed < 65, `slot ${i} moved at ${speed} u/s`)
+    }
+  }
+})
+
+test('an immediate correction or a reconnect never interpolates through a stale guest prediction', () => {
+  const c = channel()
+  c.start()
+  const { a, b } = c
+  const scene = b.room.sample()
+  const car = a.match.cars[1]
+  car.p.x = 24
+  car.v.z = 16
+  c.frame()
+  b.room.tick(0, neutral)
+  assert.equal(scene, b.room.sample())
+  assert.deepEqual(scene.cars[1].p, car.p)
+  assert.ok(Math.abs(scene.elapsed - b.match.elapsed) <= STEP + 1e-9)
+  assert.notEqual(scene.ball.p, b.match.ball.p)
+  b.connection.set('disconnected')
+  c.frame()
+  assert.equal(scene.elapsed, b.match.elapsed)
+  b.connection.set('connected')
+  car.p.x = -20
+  c.frame()
+  b.room.tick(STEP * 0.5, neutral)
+  assert.deepEqual(scene.cars[1].p, car.p)
+  assert.ok(scene.elapsed <= b.match.elapsed)
 })
