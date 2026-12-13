@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Vector3 } from '../src/math.js'
-import { FIELD, MAX_SPEED, Match, RIDE, boundary } from '../src/game.js'
+import { FIELD, MAX_SPEED, Match, RIDE, STEP, boundary } from '../src/game.js'
+import { drive } from '../src/drive.js'
 import { ChaseRig } from '../src/camera.js'
 
 function scene() {
@@ -192,4 +193,119 @@ test('an inverted car meeting a nearby ball from below keeps the goal in front',
     match.events.filter((e) => ['reset', 'flip', 'hit', 'goal'].includes(e.type)).map((e) => e.type),
     ['reset', 'flip', 'hit', 'goal'],
   )
+})
+
+test('end-wall corners never pull the boom into the goal pocket', () => {
+  for (const fps of [30, 60, 120])
+    for (const tracking of [false, true]) {
+      const { match, car, camera, rig } = scene()
+      const up = new Vector3(0, 1, 0)
+      const roll = car.q.clone().setFromAxisAngle(new Vector3(0, 0, 1), Math.PI / 2)
+      const radius = FIELD.corner - RIDE
+      const speed = 22
+      const offset = new Vector3()
+      match.ball.p.set(4, 9, -43)
+      for (let frame = -fps; frame < 2 * fps; frame++) {
+        const t = Math.max(0, frame / fps)
+        const angle = Math.min((t * speed) / radius, Math.PI / 2)
+        const run = t * speed - angle * radius
+        car.normal.set(-Math.cos(angle), 0, Math.sin(angle))
+        car.p
+          .set(FIELD.x - FIELD.corner - run, 10, FIELD.corner - FIELD.z)
+          .addScaledVector(car.normal, -radius)
+        car.q.setFromAxisAngle(up, angle).multiply(roll)
+        car.v.set(0, 0, -speed).applyQuaternion(car.q)
+        const before = camera.quaternion.clone()
+        rig.update(match, 1 / fps, tracking)
+        const boom = camera.position.clone().sub(car.p)
+        if (frame >= 0) {
+          visible(camera, car.p)
+          assert.ok(boom.distanceTo(offset) * fps < 18)
+          assert.ok(before.angleTo(camera.quaternion) * fps < 4)
+        }
+        offset.copy(boom)
+      }
+    }
+})
+
+test('wall turn through vertical and takeoff keep a steady view with steering control', () => {
+  for (const fps of [30, 60, 120])
+    for (const side of [-1, 1]) {
+      const { match, car, camera, rig } = scene()
+      const up = new Vector3(0, 1, 0)
+      const roll = car.q.clone().setFromAxisAngle(new Vector3(0, 0, 1), (side * Math.PI) / 2)
+      car.normal.set(-side, 0, 0)
+      for (let frame = -fps; frame < 2 * fps; frame++) {
+        const t = Math.max(0, frame / fps)
+        const air = Math.max(0, t - 1)
+        const angle = Math.min(t, 1) * Math.PI
+        car.p.set(
+          side * (FIELD.x - RIDE - 10 * air),
+          8 + (1 - Math.cos(angle)) * 4 - 4 * air ** 2,
+          -4 * Math.sin(angle) + air * 13,
+        )
+        car.q.setFromAxisAngle(up, side * (angle - 0.6 * air)).premultiply(roll)
+        car.onGround = t < 1
+        car.v.set(0, 0, -13).applyQuaternion(car.q)
+        if (air) car.v.x = -side * 10
+        const before = camera.quaternion.clone()
+        rig.update(match, 1 / fps, false)
+        if (frame < 0) continue
+        visible(camera, car.p)
+        assert.ok(before.angleTo(camera.quaternion) * fps < 5)
+      }
+      const nose = new Vector3(0, 0, -1).applyQuaternion(car.q)
+      assert.ok(nose.dot(camera.getWorldDirection(new Vector3())) > 0.8)
+    }
+})
+
+test('live approaches to a wall, corner, post and goal keep the lens moving continuously', () => {
+  const up = new Vector3(0, 1, 0)
+  const runs = [
+    ['corner', 46, 10, -0.54, 420],
+    ['wall jump', 46, 10, -1.14, 340],
+    ['post', FIELD.goal - 0.75, -59, 0, 220],
+    ['arch', FIELD.goal + 9, -59, Math.atan(0.5), 220],
+    ['goal line', 8, 0.6 - FIELD.z, Math.PI / 2, 162],
+    ['net', 0, -59, 0, 190],
+  ]
+  for (const [name, x, z, yaw, ticks] of runs)
+    for (const tracking of [false, true])
+      for (const boost of [false, true]) {
+        const { match, car, camera, rig } = scene()
+        car.boost = 100
+        car.p.set(x, RIDE, z)
+        car.q.setFromAxisAngle(up, yaw)
+        car.v.set(0, 0, boost ? -MAX_SPEED : -19.8).applyQuaternion(car.q)
+        for (let i = 0; i < 120; i++) rig.update(match, STEP, tracking)
+        const arm = camera.position.clone().sub(car.p)
+        let jump = Infinity
+        for (let i = 0; i < ticks; i++) {
+          if (name === 'wall jump' && car.p.y > 3.7) jump = Math.min(jump, i)
+          const air = i - jump
+          drive(
+            car,
+            {
+              throttle: 1,
+              boost,
+              jump: air === 0,
+              held: air >= 0 && air < 22,
+              roll: air >= 0 && air < 79 ? 0.9 : 0,
+              pitch: air > 18 && air < 62 ? -0.33 : 0,
+              steer: air >= 7 && air < 90 ? 0.75 : 0,
+            },
+            STEP,
+            () => {},
+          )
+          const before = camera.quaternion.clone()
+          rig.update(match, STEP, tracking)
+          const next = camera.position.clone().sub(car.p)
+          assert.ok(before.angleTo(camera.quaternion) < 7 * STEP, name)
+          assert.ok(next.distanceTo(arm) < 65 * STEP, name)
+          assert.ok(boundary(camera.position, new Vector3()) > 0.1, name)
+          visible(camera, car.p)
+          arm.copy(next)
+        }
+        if (name === 'wall jump') assert.ok(jump < ticks)
+      }
 })
