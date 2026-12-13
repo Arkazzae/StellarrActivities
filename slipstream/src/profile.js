@@ -1,6 +1,26 @@
+import { t } from './i18n.js'
+
+// Keep the saved keys independent of the displayed language.
+function names(entries) {
+  const values = {}
+  for (const [id, [pl, en]] of Object.entries(entries))
+    Object.defineProperty(values, id, { enumerable: true, get: () => t(pl, en) })
+  return values
+}
+
 export const bodies = { pulsar: 'Pulsar', vector: 'Vector', atlas: 'Atlas' }
-export const paints = { stock: 'Fabryczny', rally: 'Rajdowy', circuit: 'Obwód', nova: 'Supernowa' }
-export const finishes = { ion: 'Jony', solar: 'Słońce', prism: 'Pryzmat', plasma: 'Plazma' }
+export const paints = names({
+  stock: ['Fabryczny', 'Factory'],
+  rally: ['Rajdowy', 'Rally'],
+  circuit: ['Obwód', 'Circuit'],
+  nova: ['Supernowa', 'Supernova'],
+})
+export const finishes = names({
+  ion: ['Jony', 'Ion'],
+  solar: ['Słońce', 'Solar'],
+  prism: ['Pryzmat', 'Prism'],
+  plasma: ['Plazma', 'Plasma'],
+})
 export const colors = {
   Kobalt: 0x075aff,
   Lód: 0x00ceff,
@@ -14,19 +34,33 @@ export const colors = {
   Grafit: 0x202c44,
 }
 export const games = {
-  match: ['Klasyczny', '5 min · Pojedynek z Viperem', 'ball'],
-  rush: ['Turbo', '90 s · Nieskończony boost', 'bolt'],
-  golden: ['Złoty gol', 'Pierwszy gol kończy mecz', 'trophy'],
-  striker: ['Napastnik', '60 s · Strzel jak najwięcej goli', 'aim'],
+  get match() {
+    return [t('Klasyczny', 'Classic'), t('Czas i boost do wyboru', 'Set time and boost'), 'ball']
+  },
+  get rush() {
+    return ['Turbo', t('90 s · Boost bez limitu', '90 s · Unlimited boost'), 'bolt']
+  },
+  get golden() {
+    return [t('Złoty gol', 'Golden Goal'), t('Pierwszy gol wygrywa', 'First goal wins'), 'trophy']
+  },
+  get striker() {
+    return [t('Napastnik', 'Striker'), t('60 s · Strzelaj gole', '60 s · Score goals'), 'aim']
+  },
 }
-export const levels = { easy: 'Łatwy', normal: 'Normalny', hard: 'Trudny' }
-export const drills = [
-  ['Swobodny', 'Puste boisko i pełny boost', 'ball'],
-  ['Prowadzenie', 'Utrzymaj piłkę na masce', 'car'],
-  ['Podanie', 'Przyjmij piłkę i uderz na bramkę', 'aim'],
-  ['Lob', 'Przechwyć wysoką piłkę w locie', 'bolt'],
-]
 export const teamSizes = [1, 2, 3, 4]
+export const matchDurations = [120, 180, 300, 600]
+export const levels = names({
+  easy: ['Łatwy', 'Easy'],
+  normal: ['Normalny', 'Normal'],
+  hard: ['Trudny', 'Hard'],
+})
+export const locales = { auto: 'Auto', pl: 'PL', en: 'EN' }
+export const drills = () => [
+  [t('Swobodny', 'Free Play'), t('Puste boisko i pełny boost', 'Empty field and unlimited boost'), 'ball'],
+  [t('Prowadzenie', 'Dribbling'), t('Utrzymaj piłkę na masce', 'Balance the ball on your hood'), 'car'],
+  [t('Podanie', 'Passing'), t('Przyjmij piłkę i uderz na bramkę', 'Control the pass and shoot'), 'aim'],
+  ['Lob', t('Przechwyć wysoką piłkę w locie', 'Intercept a high ball in the air'), 'bolt'],
+]
 export const storageKey = 'slipstream.profile.v1'
 const initial = {
   model: 'pulsar',
@@ -35,6 +69,10 @@ const initial = {
   fx: 'ion',
   difficulty: 'normal',
   mode: 'match',
+  locale: 'auto',
+  teamSize: 1,
+  duration: 300,
+  unlimitedBoost: false,
   muted: false,
   masterVolume: 80,
   engineVolume: 75,
@@ -62,6 +100,8 @@ export function readProfile(storage) {
       if (typeof value === 'boolean' && typeof data[key] === 'boolean') profile[key] = data[key]
       if (typeof value === 'number' && Number.isSafeInteger(data[key]) && data[key] >= 0) {
         if (key.endsWith('Volume') && data[key] > 100) continue
+        if (key === 'teamSize' && !teamSizes.includes(data[key])) continue
+        if (key === 'duration' && !matchDurations.includes(data[key])) continue
         profile[key] = data[key]
       }
     }
@@ -71,6 +111,7 @@ export function readProfile(storage) {
       fx: finishes,
       difficulty: levels,
       mode: games,
+      locale: locales,
     })) {
       if (typeof data[key] === 'string' && Object.hasOwn(allowed, data[key])) profile[key] = data[key]
     }
