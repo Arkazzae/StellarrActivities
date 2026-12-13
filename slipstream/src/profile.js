@@ -82,6 +82,8 @@ const initial = {
   musicInGame: false,
   lowPower: false,
   ballCam: true,
+  comfortCamera: true,
+  cameraPace: 85,
   replays: true,
   still: false,
   goals: 0,
@@ -100,6 +102,7 @@ export function readProfile(storage) {
       if (typeof value === 'boolean' && typeof data[key] === 'boolean') profile[key] = data[key]
       if (typeof value === 'number' && Number.isSafeInteger(data[key]) && data[key] >= 0) {
         if (key.endsWith('Volume') && data[key] > 100) continue
+        if (key === 'cameraPace' && (data[key] < 60 || data[key] > 100)) continue
         if (key === 'teamSize' && !teamSizes.includes(data[key])) continue
         if (key === 'duration' && !matchDurations.includes(data[key])) continue
         profile[key] = data[key]

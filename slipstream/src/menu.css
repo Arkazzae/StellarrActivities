@@ -1546,7 +1546,7 @@
     grid-row: 2 / span 5;
     margin-bottom: 0;
   }
-  #hub[data-page='settings'] #panel > :is(.setting, .launch) {
+  #hub[data-page='settings'] #panel > :is(.setting, .launch, .pace-row) {
     grid-column: 2;
     min-height: 2.45em;
   }
@@ -1589,3 +1589,11 @@
     min-height: 2.28em;
   }
 }
+
+.pace-row {
+  grid-template-columns: 7em minmax(0, 1fr) 2.9em;
+  background: #102e52;
+  border-radius: 0 0 3px 3px;
+  margin-bottom: .35em;
+}
+#pause-mixer .pace-row {margin-bottom:0}
