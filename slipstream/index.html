@@ -176,14 +176,44 @@
         </div>
       </div>
     </div>
-    <dialog id="menu">
-      <div class="micro">SLIPSTREAM &nbsp; / &nbsp; ORBITAL 07</div>
-      <h1 id="title">Pauza</h1>
-      <div id="scoreline"></div>
-      <div class="commands"></div>
-      <button id="resume">Wznów</button>
-      <div class="choices"><button id="again">Nowy mecz</button><button id="practice">Trening</button></div>
-      <button id="leave">Menu główne</button>
+    <dialog id="menu" aria-labelledby="title">
+      <header class="pause-head">
+        <div class="pause-mark"><img src="./icon.png" alt="">SLIPSTREAM</div>
+        <div class="pause-venue"></div>
+        <button id="pause-sound"></button>
+        <button id="pause-screen"></button>
+      </header>
+      <div class="pause-layout">
+        <section class="pause-actions">
+          <h1 id="title"></h1>
+          <div id="compact-score"></div>
+          <nav>
+            <button id="resume"></button>
+            <button id="pause-board"></button>
+            <button id="pause-settings"></button>
+            <button id="pause-controls"></button>
+            <button id="again"></button>
+            <button id="practice"></button>
+            <button id="leave"></button>
+          </nav>
+        </section>
+        <section id="pause-pane" aria-labelledby="pause-heading">
+          <div class="pause-caption">
+            <button id="pause-back"></button>
+            <h2 id="pause-heading"></h2>
+            <div id="pause-options"></div>
+          </div>
+          <div id="pause-body">
+            <div id="pause-summary"></div>
+            <div id="pause-mixer" hidden></div>
+            <div id="pause-guide" hidden><div class="commands"></div></div>
+          </div>
+        </section>
+      </div>
+      <footer class="pause-foot">
+        <div id="pause-keys"></div>
+        <button id="pause-track"></button>
+      </footer>
     </dialog>
     <div id="load"><img id="key-art" src="./cover.webp" alt="" /><img src="./icon.png" alt="" /><strong>SLIPSTREAM</strong><small>ORBITAL 07</small></div>
     <script type="module" src="/src/main.js"></script>

@@ -1,6 +1,7 @@
-import { activePad, analog, controls, padLabels, padType, stickDirection } from './gamepad.js'
-import { t as tr, onLocaleChange, setLocale } from './i18n.js'
 import { FrameInterpolator } from './interpolate.js'
+import { makePause } from './pause.js'
+import { activePad, analog, padLabels, padType, stickDirection } from './gamepad.js'
+import { t as tr, onLocaleChange, setLocale } from './i18n.js'
 import './style.css'
 import { makeMenu } from './menu.js'
 import { games, readProfile, saveProfile, recordResult } from './profile.js'
@@ -55,77 +56,24 @@ function pause(help = false) {
   paused = true
   audio.stop()
   release()
-  describePause(help)
-  if (!$('#menu').open) $('#menu').showModal()
-  $('#resume').focus()
-}
-let showHelp = false
-function describePause(help) {
-  showHelp = help
-  const team = match.localTeam ?? 0,
-    won = match.score[team] > match.score[1 - team]
-  const end = match.phase === 'end',
-    solo = match.mode === 'striker'
-  if (!end && !$('#menu').open && document.hasFocus()) audio.choice('pause')
-  if (end && !finished) {
-    audio.finish(solo || won)
+  if (match.phase === 'end' && !finished) {
+    const team = match.localTeam ?? 0
+    audio.finish(match.mode === 'striker' || match.score[team] > match.score[1 - team])
     reward = recordResult(profile, match)
     persist(true)
     finished = true
-  }
-  $('#title').textContent = end
-    ? solo
-      ? tr('Koniec próby', 'Attempt complete')
-      : won
-        ? tr('Wygrana!', 'Victory!')
-        : tr('Przegrana', 'Defeat')
-    : help
-      ? tr('Sterowanie', 'Controls')
-      : match.duel
-        ? tr('Mecz trwa', 'Match in progress')
-        : tr('Pauza', 'Paused')
-  const score =
-    match.teamSize > 1
-      ? match.teamSize +
-        'v' +
-        match.teamSize +
-        tr('   /   Niebiescy  ', '   /   Blue  ') +
-        match.score[0] +
-        ' – ' +
-        match.score[1] +
-        tr('  Pomarańczowi', '  Orange')
-      : match.duel
-        ? tr('Ty  ', 'You  ') + match.score[team] + ' – ' + match.score[1 - team] + '  ' + match.rivalName
-        : match.training
-          ? drillTitle(match.drill)
-          : solo
-            ? tr('Gole: ', 'Goals: ') + match.score[0] + tr('  ·  Rekord: ', '  ·  Best: ') + profile.best
-            : games[match.mode][0] +
-              tr('   /   Ty  ', '   /   You  ') +
-              match.score[0] +
-              ' – ' +
-              match.score[1] +
-              '  Viper'
-  $('#scoreline').textContent = score + (end ? '   ·   +' + reward + tr(' PD', ' XP') : '')
-  $('#resume').textContent = end
-    ? match.duel
-      ? tr('Wróć do lobby', 'Back to lobby')
-      : tr('Zagraj ponownie', 'Play again')
-    : tr('Wróć do gry', 'Resume')
-  $('#again').hidden = end || match.duel
-  $('#practice').hidden = !!match.duel
-  $('#leave').textContent =
-    match.duel && !end ? tr('Opuść pojedynek', 'Leave match') : tr('Menu główne', 'Main menu')
-  $('#again').textContent = match.training
-    ? tr('Nowy mecz', 'New match')
-    : solo
-      ? tr('Nowa próba', 'Try again')
-      : tr('Nowy mecz', 'New match')
-  $('#practice').textContent = match.training
-    ? tr('Ustaw piłkę od nowa', 'Reset ball')
-    : tr('Trening', 'Training')
-  document.querySelectorAll('#menu .training').forEach((el) => (el.hidden = !match.training))
+  } else if (document.hasFocus()) audio.choice('pause')
+  pauseMenu.open(match, reward, help)
 }
+const pauseMenu = makePause(profile, {
+  save,
+  resume,
+  start: startMatch,
+  leave,
+  audio,
+  drivers: () => view.drivers(),
+  refresh: () => view.resize(),
+})
 function startMatch(mode, drill = 0) {
   match = new Match(mode, profile.difficulty, false, profile)
   if (drill) match.kickoff(drill)
@@ -148,7 +96,7 @@ function enterMatch() {
   $('#overlay').dataset.side = match.localTeam ?? ''
   $('#race-count').textContent = ''
   $('#callout').textContent = ''
-  $('#menu').close()
+  pauseMenu.close()
   paused = inHub = finished = false
   release()
   hud()
@@ -163,13 +111,13 @@ function resume() {
   audio.choice('resume')
   paused = false
   release()
-  $('#menu').close()
+  pauseMenu.close()
 }
 function leave(interrupted = false) {
   if (match.duel) {
     if (!interrupted) room.cancel()
   }
-  $('#menu').close()
+  pauseMenu.close()
   $('#overlay').hidden = true
   release()
   audio.stop()
@@ -199,14 +147,6 @@ function finishReplay() {
 $('#skip').onclick = finishReplay
 $('#pause').onclick = toggle
 $('#guide').onclick = () => pause(true)
-$('#menu').oncancel = (e) => {
-  e.preventDefault()
-  resume()
-}
-$('#resume').onclick = () => resume()
-$('#again').onclick = () => startMatch(match.training ? 'match' : match.mode)
-$('#practice').onclick = () => startMatch('practice')
-$('#leave').onclick = () => leave()
 function save() {
   persist()
   ballCam = profile.ballCam
@@ -238,6 +178,10 @@ window.addEventListener('keydown', (e) => {
     }
     return
   }
+  if (paused && e.code === 'KeyM') {
+    $('#pause-sound').click()
+    return
+  }
   if (e.code === 'Escape' && paused) return
   if (e.code === 'Escape' || e.code === 'KeyP') {
     e.preventDefault()
@@ -245,7 +189,7 @@ window.addEventListener('keydown', (e) => {
     return
   }
   if (e.code === 'KeyH') {
-    if (paused) resume()
+    if (paused) $('#pause-controls').click()
     else pause(true)
     return
   }
@@ -339,12 +283,12 @@ function pollPad() {
   } else if (tapped(9)) toggle()
   else if (paused) {
     if (tapped(0)) document.activeElement?.click()
-    else if (tapped(1)) resume()
-    else if (navigate || tapped(12) || tapped(13) || tapped(14) || tapped(15)) {
-      const buttons = [...document.querySelectorAll('#menu button:not([hidden])')]
-      const dir = tapped(12) || tapped(14) || direction === 'ArrowUp' || direction === 'ArrowLeft' ? -1 : 1
-      buttons[(buttons.indexOf(document.activeElement) + dir + buttons.length) % buttons.length].focus()
-    }
+    else if (tapped(1)) pauseMenu.back()
+    else if (navigate) pauseMenu.move(direction)
+    else
+      for (const [i, code] of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].entries()) {
+        if (tapped(12 + i)) pauseMenu.move(code)
+      }
   } else if (!paused) {
     if (tapped(3)) $('#cam').click()
     if (tapped(0)) {
@@ -426,9 +370,8 @@ function localize() {
     .map((row) => '<div>' + row.join(' ') + '</div>')
     .join('')
   $('.touch [data-code="Space"]').textContent = tr('Skok', 'Jump')
-  $('#menu .commands').innerHTML = controls(type)
   $('#callout').textContent = ''
-  if (paused) describePause(showHelp)
+  if (paused) pauseMenu.localize()
 }
 function hud() {
   const time = match.overtime ? Math.floor(match.time) : Math.ceil(match.time)
@@ -590,6 +533,7 @@ async function start() {
       match.events.length = 0
       if (match.phase === 'end') pause()
     }
+    if (paused) pauseMenu.tick()
     requestAnimationFrame(loop)
   }
   loop(last)

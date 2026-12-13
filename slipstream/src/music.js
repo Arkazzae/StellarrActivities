@@ -19,6 +19,7 @@ export function soundtrack(ctx, master, profile) {
   let place = 'menu',
     ducked = false,
     index = -1
+  let inGame = false
   let playing = false,
     timer,
     request = 0
@@ -38,7 +39,8 @@ export function soundtrack(ctx, master, profile) {
 
   function update(next = place, preview = ducked) {
     const match = next === 'match'
-    if (next !== place && (next === 'results' || (match && profile.musicInGame))) select(1)
+    if ((next === 'results' && place !== next) || (match && profile.musicInGame && !inGame)) select(1)
+    inGame = match && profile.musicInGame
     place = next
     ducked = preview
     const play =

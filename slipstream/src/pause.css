@@ -1,0 +1,670 @@
+/* Keep the frozen pitch visible between the action list and the team sheet.
+   The native dialog owns focus and Escape, even while the online clock runs. */
+body:has(#menu[open]) #overlay {
+  visibility: hidden;
+}
+#menu {
+  --acid: #5af4ff;
+  --text: #b8cfea;
+  --line: #9edbff38;
+  --pane: #071d3ae6;
+  --inset: clamp(22px, 5.25vw, 120px);
+  --row: clamp(40px, 6.65vh, 72px);
+  --edge: clamp(16px, 4.7vh, 68px);
+  position: fixed;
+  inset: 0 0 var(--dock, 0px);
+  margin: 0;
+  padding: var(--edge) var(--inset) calc(var(--edge) * 0.6);
+  width: 100%;
+  max-width: none;
+  height: calc(100% - var(--dock, 0px));
+  max-height: none;
+  border: none;
+  background: linear-gradient(90deg, #01091cf9, #04112ad9 22%, #04112a23 51%, #03132a9e 88%),
+    linear-gradient(0deg, #020b20e8, transparent 36%, transparent 65%, #04102cb8);
+  color: white;
+  font:
+    600 clamp(14px, min(1.2vw, 2vh), 23px) / 1.2 Barlow,
+    sans-serif;
+  overflow: hidden;
+  touch-action: pan-y;
+}
+#menu::backdrop {
+  background: #0109233b;
+}
+#menu[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 1em;
+}
+#menu button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.72em;
+  transition:
+    background-color 0.12s,
+    color 0.12s;
+}
+#menu button:focus-visible,
+html[data-pad]:not([data-pad='']) #menu :focus {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
+#menu svg {
+  width: 1.42em;
+  height: 1.42em;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.85;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+.pause-head,
+.pause-mark,
+.pause-venue,
+.pause-foot,
+.pause-caption,
+#pause-keys {
+  display: flex;
+  align-items: center;
+}
+.pause-mark {
+  font: italic 900 clamp(26px, min(3vw, 5.6vh), 65px) / 1 Barlow;
+  letter-spacing: -0.04em;
+  gap: 0.22em;
+  transform: skewX(-4deg);
+  text-shadow: 0 3px 14px #061838aa;
+}
+.pause-mark img {
+  width: 1.5em;
+}
+.pause-head {
+  gap: 0.6em;
+}
+.pause-venue {
+  margin-left: auto;
+  gap: 0.5em;
+  letter-spacing: 0.045em;
+  font: italic 700 1.24em 'Barlow Condensed';
+  text-transform: uppercase;
+  margin-right: 0.65em;
+}
+.pause-venue svg {
+  color: var(--acid);
+}
+.pause-head button,
+#pause-back {
+  width: 2.55em;
+  height: 2.55em;
+  background: #071834cb;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  flex: none;
+}
+.pause-head button:hover,
+#pause-back:hover {
+  background: #1b4070;
+}
+.pause-layout {
+  display: grid;
+  min-height: 0;
+  grid-template-columns: min(33%, 25em) min(42%, 33em);
+  justify-content: space-between;
+  align-items: center;
+}
+.pause-actions {
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+  min-height: 0;
+}
+#title {
+  margin: 0 0 0.24em;
+  font: italic 900 clamp(40px, min(5.3vw, 9vh), 105px) / 1 Barlow;
+  letter-spacing: -0.04em;
+  text-transform: uppercase;
+  text-shadow: 0 2px 12px #05112488;
+}
+#menu[data-state='live'] #title,
+#menu[data-state='results'] #title {
+  font-size: clamp(34px, min(4.05vw, 7.2vh), 82px);
+}
+.pause-actions nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4em;
+  padding: 4px;
+  margin: 0 -4px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+#menu nav button,
+#menu .practice-list button {
+  position: relative;
+  justify-content: flex-start;
+  flex: none;
+  min-height: var(--row);
+  padding: 0 1.1em 0 0.96em;
+  border-radius: 3px;
+  background: linear-gradient(107deg, #102f59ed, #0a2245db);
+  border: 1px solid var(--line);
+  text-align: left;
+}
+#menu nav button span {
+  font: italic 700 1.5em/1.05 'Barlow Condensed';
+  text-transform: uppercase;
+  letter-spacing: 0.012em;
+}
+#menu nav svg:first-child {
+  color: #a7cef5;
+}
+#menu nav svg:last-child,
+#menu .practice-list svg:last-child {
+  width: 1.05em;
+  margin-left: auto;
+}
+#menu nav #resume {
+  height: calc(var(--row) * 1.17);
+  margin-bottom: 0.2em;
+  background: linear-gradient(110deg, #56f5ff 0%, #36cee7 90%, #64f0ff 90.3%);
+  color: #021c39;
+  border: 0;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 1em) 100%, 0 100%);
+  padding-right: 1.6em;
+}
+#menu #resume svg:first-child {
+  fill: currentColor;
+  color: inherit;
+  width: 1.6em;
+}
+#menu #resume span {
+  font-size: 1.85em;
+}
+#menu #resume:is(:focus-visible, :hover) {
+  background: #c9fcff;
+}
+#menu nav #leave {
+  margin-top: 0.45em;
+  background: #081631ae;
+}
+#menu nav button:is(:hover, :focus-visible, [aria-expanded='true']),
+#menu .practice-list button:is(:hover, :focus-visible, [aria-pressed='true']) {
+  color: white;
+  background: #1453a4;
+  border-color: #83dfff;
+}
+#menu nav button[aria-expanded='true'] svg:first-child {
+  color: var(--acid);
+}
+#menu nav #leave:is(:hover, :focus-visible) {
+  background: #892f49;
+  border-color: #ffc1bb;
+}
+#menu #pause-board,
+#compact-score {
+  display: none;
+}
+#pause-pane {
+  display: flex;
+  flex-direction: column;
+  align-self: center;
+  min-height: 0;
+  max-height: 100%;
+  background: linear-gradient(110deg, #051732f5, #061731ed);
+  border: 1px solid var(--line);
+  border-radius: 0.35em;
+  box-shadow: 0 12px 40px #02091e38;
+}
+.pause-caption {
+  gap: 0.72em;
+  padding: 0.95em 1.16em;
+  flex: none;
+}
+#pause-heading {
+  margin: 0;
+  font: italic 700 1.78em/1 'Barlow Condensed';
+  text-transform: uppercase;
+}
+#pause-options {
+  margin-left: auto;
+}
+#pause-body {
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+#scoreline {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.match-strip {
+  display: grid;
+  grid-template-columns: 1fr 0.85fr 1fr;
+  height: 4.7em;
+  background: #030d23;
+}
+.match-strip div,
+.match-strip time {
+  display: flex;
+  justify-content: space-evenly;
+  align-items: center;
+  font: italic 900 2.85em/1 Barlow;
+}
+.match-strip time {
+  font: 700 2.15em/1 'Barlow Condensed';
+  font-variant-numeric: tabular-nums;
+}
+.match-strip div:first-child {
+  background: linear-gradient(115deg, #0652ed, #139bff);
+  padding-right: 10%;
+  clip-path: polygon(0 0, 100% 0, 89% 100%, 0 100%);
+}
+.match-strip div:last-child {
+  background: linear-gradient(115deg, #ff8814, #f64105);
+  padding-left: 10%;
+  flex-direction: row-reverse;
+  clip-path: polygon(11% 0, 100% 0, 100% 100%, 0 100%);
+}
+#menu .match-strip svg {
+  width: 1.05em;
+  height: 1em;
+  stroke: none;
+  fill: white;
+}
+.team-lists {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 0.9em 1.3em 1.2em;
+  gap: 1.7em;
+}
+.team-lists h3 {
+  color: #62c5ff;
+  margin: 0;
+  font: italic 700 1.25em 'Barlow Condensed';
+  text-transform: uppercase;
+}
+.team-lists section + section h3 {
+  color: #ff984b;
+}
+.team-lists section > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4em;
+  margin-top: 0.62em;
+  padding-top: 0.59em;
+  border-top: 1px solid var(--line);
+}
+.team-lists b {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.team-lists small {
+  color: var(--text);
+  font-size: 0.77em;
+  white-space: nowrap;
+}
+.team-lists .mine b {
+  color: var(--acid);
+}
+.earned {
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+  padding: 1.1em 1.3em;
+  color: #ffe397;
+  background: #233357;
+}
+.earned span {
+  margin-left: auto;
+}
+.earned progress {
+  accent-color: #ffd36d;
+  width: 27%;
+  height: 0.65em;
+}
+.attempt {
+  display: flex;
+  text-align: center;
+  justify-content: space-around;
+  background: #0e3662;
+  padding: 1em 0;
+}
+.attempt strong {
+  display: block;
+  font: italic 900 2em Barlow;
+  margin-bottom: 0.1em;
+}
+.practice-list {
+  display: grid;
+  padding: 0 1em 1em;
+  gap: 0.4em;
+}
+#menu .practice-list button {
+  padding: 0.76em;
+  min-height: unset;
+}
+.practice-list span {
+  font-size: 1.12em;
+}
+.practice-list small {
+  display: block;
+  margin-top: 0.14em;
+  color: var(--text);
+}
+#pause-pane .select-list {
+  display: flex;
+  gap: 0.3em;
+}
+#pause-pane .select-list button {
+  flex: 0 0 auto;
+  min-width: 2.6em;
+  min-height: 2.25em;
+  font-size: 0.95em;
+  padding: 0 0.55em;
+  background: #153257;
+  color: var(--text);
+  border-radius: 3px;
+  border: 1px solid var(--line);
+}
+#pause-pane .select-list button[aria-pressed='true'] {
+  background: #164769;
+  color: var(--acid);
+  border-color: var(--acid);
+}
+#pause-mixer {
+  padding: 0 1em 1em;
+}
+#pause-mixer .mixer {
+  background: #102e52;
+  margin: 0 0 0.46em;
+}
+#pause-mixer .setting {
+  width: 100%;
+  padding: 0.55em 1em;
+  min-height: 2.62em;
+  text-align: left;
+  background: #102e52;
+  border-bottom: 1px solid var(--line);
+}
+#pause-mixer .setting:hover,
+#pause-mixer .setting:focus-visible {
+  background: #214c7a;
+  color: white;
+}
+#pause-mixer .setting i {
+  flex: none;
+}
+#pause-mixer .mixer button:last-child {
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+}
+#pause-mixer .mix-row input {
+  height: 2.35em;
+}
+#pause-guide {
+  padding: 0 1.15em 1em;
+}
+#pause-guide .commands {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  margin: 0;
+  gap: 0;
+  align-items: stretch;
+  color: #dcf0ff;
+  font-size: 0.97em;
+}
+#pause-guide .commands > * {
+  padding: 0.77em 0.28em;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+}
+#pause-guide b {
+  justify-content: flex-end;
+  color: var(--acid);
+  font-weight: 600;
+}
+.pause-foot {
+  border-top: 1px solid var(--line);
+  justify-content: space-between;
+  gap: 1em;
+  min-height: 2.95em;
+  padding-top: 0.6em;
+  font-size: 0.95em;
+}
+#pause-keys {
+  gap: 0.5em;
+  color: var(--text);
+}
+#pause-keys kbd {
+  min-width: 2em;
+  padding: 0.2em 0.45em;
+  margin-left: 0.72em;
+  background: #122d52;
+  border: 1px solid #6182a899;
+  border-radius: 4px;
+  text-align: center;
+  color: #fff;
+  font: 700 1em 'Barlow Condensed';
+}
+#pause-keys kbd:first-child {
+  margin: 0;
+}
+#pause-track svg {
+  color: var(--acid);
+}
+#pause-track {
+  padding: 0.45em 0.2em;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #menu[open]:not(.still) .pause-layout {
+    animation: open-pause 0.17s ease-out;
+  }
+}
+@keyframes open-pause {
+  from {
+    opacity: 0.55;
+    transform: translateX(-0.6em);
+  }
+}
+@media (max-width: 1050px) {
+  .pause-layout {
+    grid-template-columns: 37% 54%;
+  }
+  #menu {
+    --inset: 4vw;
+  }
+}
+@media (max-height: 630px) {
+  #menu {
+    --edge: 2.5vh;
+    --row: clamp(32px, 7.35vh, 45px);
+    font-size: 13px;
+  }
+  #menu[open] {
+    gap: 0.65em;
+  }
+  .pause-mark {
+    font-size: 24px;
+  }
+  #title {
+    font-size: clamp(28px, 7.6vh, 42px);
+  }
+  .pause-caption {
+    padding: 0.56em 0.8em;
+  }
+  .pause-actions nav {
+    gap: 0.3em;
+  }
+  #menu nav button span {
+    font-size: 1.3em;
+  }
+  #menu #resume span {
+    font-size: 1.55em;
+  }
+  .pause-foot {
+    min-height: 2.2em;
+    padding: 0;
+  }
+  .team-lists {
+    gap: 1em;
+    padding: 0.7em;
+  }
+  .team-lists section > div {
+    margin-top: 0.4em;
+    padding-top: 0.4em;
+  }
+}
+@media (max-height: 470px) {
+  #menu {
+    --row: clamp(32px, 8.7vh, 41px);
+    --edge: 2.4vh;
+  }
+  .pause-foot {
+    display: none;
+  }
+  #menu[open] {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .pause-layout {
+    grid-template-columns: 35% 61%;
+  }
+  .pause-caption {
+    padding: 0.5em 0.8em;
+  }
+  .pause-mark {
+    font-size: 22px;
+  }
+  .pause-venue {
+    font-size: 1em;
+  }
+  .pause-head button,
+  #pause-back {
+    width: 2.3em;
+    height: 2.3em;
+  }
+}
+@media (max-width: 730px) and (min-height: 471px), (max-width: 620px) {
+  #menu {
+    --inset: 5vw;
+    --edge: 3.3vh;
+    --row: clamp(39px, 6.3vh, 59px);
+    font-size: clamp(13px, 3.8vw, 16px);
+    background: linear-gradient(90deg, #020b22f2, #03132bab),
+      linear-gradient(0deg, #020617a6, transparent 85%);
+  }
+  .pause-layout {
+    display: flex;
+    justify-content: center;
+  }
+  .pause-actions,
+  #pause-pane {
+    width: min(100%, 29em);
+  }
+  #menu[data-page='main'] #pause-pane,
+  #menu:not([data-page='main']) .pause-actions,
+  #pause-keys,
+  .pause-venue {
+    display: none;
+  }
+  #menu #pause-board {
+    display: flex;
+  }
+  #compact-score {
+    display: block;
+    white-space: pre-wrap;
+    color: var(--acid);
+    margin: 0.25em 0 0.85em;
+    font-size: 1em;
+  }
+  .pause-mark {
+    font-size: clamp(20px, 7vw, 32px);
+    margin-right: auto;
+  }
+  .pause-foot {
+    justify-content: center;
+  }
+  #pause-heading {
+    font-size: 1.32em;
+  }
+  .pause-caption {
+    padding: 0.6em 0.7em;
+    gap: 0.38em;
+  }
+  #pause-pane .select-list button {
+    font-size: 0.87em;
+    min-width: 2em;
+  }
+  #pause-back {
+    width: 2.15em;
+    height: 2.15em;
+  }
+  #pause-guide .commands {
+    grid-template-columns: 1fr 1fr;
+  }
+  .team-lists {
+    padding: 1em;
+    gap: 1em;
+  }
+  .team-lists section > div {
+    align-items: start;
+    flex-direction: column;
+  }
+  #pause-mixer {
+    padding: 0 0.55em 0.6em;
+  }
+  #pause-mixer .mix-row input {
+    height: 2.7em;
+  }
+}
+@media (max-width: 385px) {
+  #pause-options .select-list {
+    gap: 0.16em;
+  }
+  #pause-heading {
+    font-size: 1.2em;
+  }
+  #pause-pane .select-list button {
+    padding: 0 0.38em;
+  }
+}
+
+@media (max-width: 385px) {
+  #menu[data-page='controls'] .pause-caption {
+    flex-wrap: wrap;
+  }
+  #menu[data-page='controls'] #pause-options {
+    width: 100%;
+  }
+  #menu[data-page='controls'] .select-list button {
+    flex: 1 1 auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #menu button,
+  #menu .setting i::before {
+    transition: none;
+  }
+}
+#menu.still button,
+#menu.still .setting i::before {
+  transition: none;
+}
+
+@media (min-height: 631px) and (max-height: 790px) {
+  #pause-mixer .setting {
+    min-height: 2.45em;
+    padding-block: 0.42em;
+  }
+  #pause-mixer .mix-row input {
+    height: 2.22em;
+  }
+}
