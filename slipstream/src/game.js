@@ -1,20 +1,17 @@
-import { collideCars } from './bumps.js'
-import { Vector3 as V, Quaternion, MathUtils } from 'three'
-import { FIELD, STEP, CHASSIS, BALL, UNITS_PER_METRE, KICKOFF, RIDE } from './field.js'
+import { collideRoster } from './bumps.js'
+import { Vector3 as V, Quaternion, MathUtils } from './math.js'
+import { FIELD, STEP, CHASSIS, BALL, UNITS_PER_METRE, RIDE } from './field.js'
 import { rules, serve } from './modes.js'
 import { updatePads } from './pads.js'
-import { UU } from './rocketPhysics.js'
-import { car, drive } from './drive.js'
+import { fillBots, kickoffCars, respawn } from './teams.js'
+import { drive } from './drive.js'
 import { moveBall, touchCars, BALL_CONTACT_MARGIN } from './ball.js'
 export * from './field.js'
-const { x: X, z: Z, goal: G, bar: H } = FIELD
+const { z: Z, goal: G, bar: H } = FIELD
 const { clamp } = MathUtils
 const GOAL_DURATION = 2.65
 const STRIKER_CELEBRATION = 1.1
-const f = new V(),
-  v = new V(),
-  FORWARD = new V(0, 0, -1),
-  UP = new V(0, 1, 0)
+const v = new V()
 function pickups() {
   const pads = []
   function add(x, z, big = false) {
@@ -36,23 +33,6 @@ function pickups() {
     add(s * 24, 0)
   }
   return pads
-}
-
-function stepCar(c, input, dt, emit, round) {
-  if (c.demoTime > 0) {
-    c.demoTime = Math.max(0, c.demoTime - dt)
-    if (c.demoTime > 1e-9) return
-    const direction = c.team ? -1 : 1
-    const slot = (round + c.team + c.demos) % 4
-    const x = [-2304, -2688, 2304, 2688][slot]
-    const demos = c.demos + 1
-    Object.assign(c, car(c.team), { demos })
-    c.p.set(x * UU, RIDE, direction * 4608 * UU)
-    if (c.team) c.q.setFromAxisAngle(UP, Math.PI)
-    emit('respawn', c)
-    return
-  }
-  drive(c, input, dt, emit)
 }
 
 function startsRound(input) {
@@ -77,60 +57,10 @@ function driverInput(input) {
   }
 }
 
-function bot(c, b, dt, difficulty) {
-  const easy = difficulty === 'easy',
-    hard = difficulty === 'hard'
-  const distance = c.p.distanceTo(b.p)
-  const speed = c.v.length()
-  // Beginners follow the ball. A stronger rival leads it according to
-  // closing speed and takes a more direct route towards the shot.
-  const lead = easy ? 0 : hard ? Math.min(1, distance / Math.max(19, speed)) : Math.min(0.78, distance / 35)
-  const tx = clamp(b.p.x + b.v.x * lead, -X + 2, X - 2)
-  const tz = clamp(b.p.z + b.v.z * lead, -Z + 2, Z - 2)
-  const aim = v.set(-tx, 0, Z + 1 - tz).normalize()
-  const behind = c.p.z < tz - 1
-  const setup = behind ? clamp((distance - 3) * (hard ? 0.25 : 0.35), 0, 4) : Math.min(8, distance + 2)
-  let targetX = tx - aim.x * setup
-  let targetZ = tz - aim.z * setup
-  if (!behind && Math.abs(c.p.x - tx) < 3 && tz > -Z + 6) targetX += (c.p.x > tx ? 1 : -1) * 4.3
-  if (tz < -Z + 7) {
-    targetZ = tz
-    targetX = tx
-  }
-  const angle = Math.atan2(clamp(targetX, -X + 2, X - 2) - c.p.x, c.p.z - clamp(targetZ, -Z + 1, Z - 1))
-  f.copy(FORWARD).applyQuaternion(c.q)
-  const diff = angle - Math.atan2(f.x, -f.z)
-  const error = Math.atan2(Math.sin(diff), Math.cos(diff))
-  const turn = Math.abs(error)
-  c.stuckTime = speed < 2 || c.normal.y < 0.85 ? c.stuckTime + dt : 0
-  if (c.stuckTime > 0.6 || (Math.abs(c.p.z) > Z + 0.5 && c.reverseTime < -0.8)) {
-    c.reverseTime = 0.65
-    c.stuckTime = 0
-  }
-  c.reverseTime -= dt
-  const reverse = c.reverseTime > 0
-  const jump =
-    c.resting > 0.23 ||
-    (!easy && distance < (hard ? 8 : 6) && b.p.y > 2.4 && b.p.y < 5.3 && turn < 0.45 && c.onGround)
-  return {
-    steer: clamp(error * (easy ? 1.4 : hard ? 3 : 2), -1, 1) * (reverse ? -1 : 1),
-    throttle: !c.onGround ? 0 : reverse ? -1 : turn > 1.3 && speed > 11 ? -0.4 : easy ? 0.65 : 1,
-    drift: turn > 0.89,
-    boost:
-      !easy &&
-      !reverse &&
-      turn < (hard ? 0.32 : 0.21) &&
-      distance > (hard ? 5 : 12) &&
-      speed < 31 &&
-      c.boost > 1,
-    jump,
-    held: true,
-  }
-}
-
 export class Match {
-  constructor(mode = 'match', difficulty = 'normal', duel = false) {
-    Object.assign(this, rules(mode, difficulty))
+  constructor(mode = 'match', difficulty = 'normal', duel = false, config = {}) {
+    Object.assign(this, rules(mode, difficulty, config))
+    this.localTeam = 0
     if (duel && this.mode === 'match') {
       this.duel = true
       this.roundId = 0
@@ -140,25 +70,22 @@ export class Match {
     this.overtime = false
     this.events = []
     this.emit = (type, body, force = 0, material) =>
-      this.events.push({ type, p: body.p.clone(), team: body.team, force, material })
+      this.events.push({ type, p: body.p.clone(), team: body.team, slot: body.slot, force, material })
     this.kickoff()
   }
+  get localSlot() {
+    return this._localSlot ?? this.localTeam ?? 0
+  }
+  set localSlot(slot) {
+    if (!Number.isInteger(slot) || slot < 0 || slot >= this.cars.length) return
+    this._localSlot = slot
+    this.localTeam = slot % 2
+  }
   kickoff(drill = 0) {
-    this.cars = this.training || this.mode === 'striker' ? [car(0)] : [car(0), car(1)]
-    if (this.unlimitedBoost) for (const c of this.cars) c.boost = 100
-    const rival = this.cars[1]
-    if (this.duel) {
-      this.roundId++
-      rival.p.set(0, RIDE, -KICKOFF)
-      rival.q.set(0, 1, 0, 0)
-    } else if (rival) {
-      // Alternate the opponent's approach to the centre after each point.
-      const round = (this.score[0] + this.score[1] + Number(this.overtime)) % 6
-      const x = [30, -25, 10, -22, 35, -15][round]
-      const z = [46, 40, 49, 36, KICKOFF, 46][round]
-      rival.p.set(x, RIDE, -z)
-      rival.q.setFromAxisAngle(UP, Math.PI - Math.atan2(x, z))
-    }
+    this.cars = kickoffCars(this)
+    this.inputs = new Array(this.cars.length)
+    this.roles = new Array(this.cars.length)
+    if (this.duel) this.roundId++
     this.ball = { p: new V(0, BALL, 0), v: new V(), q: new Quaternion(), spin: new V(), owner: -1 }
     this.drill = this.training ? drill : 0
     if (this.mode === 'striker') {
@@ -186,6 +113,8 @@ export class Match {
     this.pads = pickups()
     this.phase = 'ready'
     this.goalTime = 0
+    this.reviewTicks = 0
+    this.restartTime = null
     this.elapsed = 0
   }
   advanceChallenge(dt) {
@@ -205,41 +134,68 @@ export class Match {
     this.elapsed = elapsed
     this.phase = 'play'
   }
+  finishGoal() {
+    const decided = (this.overtime || this.time <= 0) && this.score[0] !== this.score[1]
+    if (this.mode === 'golden' || decided) {
+      this.phase = 'end'
+      return
+    }
+    this.kickoff()
+    // The online room schedules its countdown on the shared SDK clock.
+    if (!this.duel && (this.mode === 'match' || this.mode === 'rush')) this.restartTime = 3
+  }
+  get countdown() {
+    if (this.restartTime > 0) return String(Math.ceil(this.restartTime - 1e-9))
+    return this.restartTime === 0 && this.phase === 'play' && this.elapsed < 0.65 ? 'START!' : ''
+  }
   step(input, dt = STEP, otherInput) {
     if (this.phase === 'end') return
-    if (this.duel) {
-      input = driverInput(input)
-      otherInput = driverInput(otherInput)
+    if (this.reviewTicks) {
+      // Clients can seek their playback but only the host ends the break.
+      if (this.predicting) this.reviewTicks = Math.max(1, this.reviewTicks - 1)
+      else if (--this.reviewTicks === 0) this.finishGoal()
+      return
     }
+    if (this.restartTime > 0) {
+      this.restartTime -= dt
+      if (this.restartTime <= 1e-9) {
+        this.restartTime = 0
+        this.phase = 'play'
+      }
+      return
+    }
+    const { inputs, cars } = this
+    if (inputs.length !== cars.length) inputs.length = this.roles.length = cars.length
+    if (this.duel) {
+      // A null seat is deliberately filled by AI. Missing packets are
+      // neutral input, never a request to take over someone's car.
+      const roster = Array.isArray(input)
+      for (let i = 0; i < cars.length; i++) {
+        const raw = roster ? input[i] : i === 0 ? input : i === 1 ? otherInput : undefined
+        inputs[i] = roster && raw === null ? null : driverInput(raw)
+      }
+    } else {
+      inputs.fill(null)
+      inputs[this.localSlot] = input ?? {}
+    }
+    const bots = inputs.includes(null)
     if (this.phase === 'ready') {
-      if (!startsRound(input) && !(this.duel && startsRound(otherInput))) return
+      if (!inputs.some((c) => c && startsRound(c)) && !(this.duel && bots)) return
       this.phase = 'play'
     }
-    const [player, rival] = this.cars
     this.elapsed += dt
     const striker = this.mode === 'striker'
-    const round = this.score[0] + this.score[1]
-    stepCar(player, input, dt, this.emit, round)
-    if (rival) {
-      let controls = otherInput
-      if (!this.duel) {
-        controls = bot(rival, this.ball, dt, this.difficulty)
-        // A hard bot saves its limited fuel for the faster part of the run.
-        const boostDelay = this.difficulty === 'hard' ? (this.unlimitedBoost ? 0 : 0.35) : 0.27
-        if (this.elapsed < boostDelay) controls.boost = false
-      }
-      stepCar(rival, controls, dt, this.emit, round)
-      if (!player.demoTime && !rival.demoTime) {
-        collideCars(player, rival, this.emit)
-        for (const c of this.cars) {
-          if (!c.demoTime) continue
-          c.v.setScalar(0)
-          c.spin.setScalar(0)
-          c.boosting = c.supersonic = c.onGround = false
-          c.throttle = 0
-        }
+    if (bots) fillBots(this, dt)
+    else this.roles.fill(undefined)
+    for (const c of cars) {
+      if (c.demoTime > 0) {
+        c.demoTime = Math.max(0, c.demoTime - dt)
+        if (c.demoTime <= 1e-9) respawn(this, c)
+      } else {
+        drive(c, inputs[c.slot], dt, this.emit)
       }
     }
+    if (cars.length > 1) collideRoster(cars, this.emit)
     if (this.unlimitedBoost) for (const c of this.cars) c.boost = 100
     if (this.phase === 'goal') {
       this.goalTime -= dt
@@ -251,9 +207,10 @@ export class Match {
       }
       if (striker) return this.advanceChallenge(dt)
       if (this.goalTime <= 0) {
-        const decided = (this.overtime || this.time <= 0) && this.score[0] !== this.score[1]
-        if (this.mode === 'golden' || decided) this.phase = 'end'
-        else this.kickoff()
+        if (this.duel && this.replay?.ticks) {
+          this.goalTime = STEP
+          this.reviewTicks = this.replay.ticks
+        } else this.finishGoal()
       }
       return
     }

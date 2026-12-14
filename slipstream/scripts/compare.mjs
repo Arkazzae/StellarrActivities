@@ -13,7 +13,7 @@ const result = await build({
 const output = result[0].output
 const js = output.find((part) => part.type === 'chunk').code
 const css = output.find((part) => part.fileName.endsWith('.css')).source
-const licenses = ['three', '@fontsource/barlow', '@fontsource/barlow-condensed']
+const licenses = ['zorzajs', '@fontsource/barlow', '@fontsource/barlow-condensed']
   .map((name) => read('node_modules/' + name + '/LICENSE'))
   .concat(read('public/licenses/RocketSim.txt'))
   .join('\n\n')

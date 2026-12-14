@@ -1,6 +1,6 @@
 // Adapted from btVehicleRL::rayCast and updateSuspension in RocketSim
 // (ZealanL, MIT). The mounts follow the axles of the Slipstream car.
-import { MathUtils, Vector3 } from 'three'
+import { MathUtils, Vector3 } from './math.js'
 import { boundary, INERTIA_BOX, RIDE, CAR_SCALE, GRAVITY, BALL } from './field.js'
 import { HUB_X, FRONT_Z, REAR_Z } from './tyres.js'
 import { UU } from './rocketPhysics.js'
@@ -39,6 +39,17 @@ function spring(z, scale) {
 }
 const frontSpring = spring(front, 35.75),
   rearSpring = spring(rear, 54.265)
+
+// RocketSim Car::_UpdateAutoRoll, projected into the chassis axes.
+// Under throttle a loaded shoulder pushes back against the body. The
+// torque comes from the current tilt, never a prescribed orientation.
+export function contactLoad(c, dt, up, forward, right, surface) {
+  const pitch = forward.dot(surface)
+  const roll = 1 - clamp(up.dot(surface), 0, 1)
+  c.spin.x -= pitch * Math.abs(pitch) * 80 * dt
+  c.spin.z -= Math.sign(right.dot(surface)) * roll * 80 * dt
+  c.v.addScaledVector(surface, -100 * UU * dt)
+}
 
 // Resolve the part of a landing where the axles are loaded unequally.
 // With all four wheels planted, drive.js constrains ride height to the
@@ -90,6 +101,7 @@ export function wheelContact(c, gas, drift, dt, up, forward, right) {
   side.crossVectors(forward, average).normalize()
   along.crossVectors(average, side)
   driveWheels(c, gas, drift, dt, along, side, heights)
+  if (count < 4 && c.throttle) contactLoad(c, dt, up, forward, right, average)
   const sticky = gas || Math.abs(c.v.dot(forward)) > 25 * UU
   const downforce = 0.5 + (sticky ? 1 - Math.abs(average.y) : 0)
   c.v.add(delta).addScaledVector(average, -GRAVITY * downforce * dt)

@@ -1,4 +1,6 @@
-import * as T from 'three'
+import * as shape from 'zorzajs/geometry'
+import { MathUtils } from './math.js'
+import { patch } from './art.js'
 import { V, TAU, random, basic, paint, texture, mesh, group, ring, bake, shadow } from './art.js'
 import { BALL } from './field.js'
 
@@ -135,10 +137,10 @@ export function gameBall(scene) {
     hot = basic(0xff9a32)
   light.color.multiplyScalar(3.2)
   hot.color.multiplyScalar(2.6)
-  const seed = new T.IcosahedronGeometry(1, 0).getAttribute('position')
+  const seed = shape.icosahedron(1, 0)
   const corners = new Map()
-  const at = (i) => V().fromBufferAttribute(seed, i)
-  mesh(shell, new T.SphereGeometry(BALL * 0.965, 64, 32), carbon)
+  const at = (i) => V().fromArray(seed.positions, seed.indices[i] * 3)
+  mesh(shell, shape.sphere(BALL * 0.965, 64, 32), carbon)
   function panel(path, m) {
     const center = path.reduce((sum, p) => sum.add(p), V()).normalize()
     const pos = [],
@@ -160,8 +162,8 @@ export function gameBall(scene) {
             nextAngle = (TAU * (j + 1)) / path.length
           const radiusUV = 0.475 * layers[i]
           uv.push(
-            0.5 + radiusUV * T.MathUtils.lerp(Math.cos(angle), Math.cos(nextAngle), l / 5),
-            0.5 + radiusUV * T.MathUtils.lerp(Math.sin(angle), Math.sin(nextAngle), l / 5),
+            0.5 + radiusUV * MathUtils.lerp(Math.cos(angle), Math.cos(nextAngle), l / 5),
+            0.5 + radiusUV * MathUtils.lerp(Math.sin(angle), Math.sin(nextAngle), l / 5),
           )
           const k = pos.length / 3 - 1,
             n = path.length * 5,
@@ -170,16 +172,12 @@ export function gameBall(scene) {
         }
       }
     }
-    const geo = new T.BufferGeometry()
-    geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
-    geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
-    geo.setIndex(index)
-    geo.computeVertexNormals()
-    m.side = T.DoubleSide
+    const geo = patch(pos, uv, index)
+    m.doubleSided = true
     mesh(shell, geo, m)
     return center
   }
-  for (let i = 0; i < seed.count; i += 3) {
+  for (let i = 0; i < seed.indices.length; i += 3) {
     const tri = [at(i), at(i + 1), at(i + 2)]
     const path = []
     for (let j = 0; j < 3; j++) {
@@ -214,30 +212,23 @@ export function gameBall(scene) {
 
     ring(hub, carbon, 0.247, 0.037, 0, 0, -0.009, 40)
     ring(hub, alloy, 0.251, 0.021, 0, 0, 0.003, 40)
-    mesh(hub, new T.CircleGeometry(0.235, 40), carbon, 0, 0, 0.018)
+    mesh(hub, shape.circle(0.235, 40), carbon, 0, 0, 0.018)
     ring(hub, alloy, 0.134, 0.014, 0, 0, 0.028, 32)
     ring(hub, light, 0.11, 0.008, 0, 0, 0.035, 32)
-    mesh(hub, new T.CircleGeometry(0.097, 32), alloy, 0, 0, 0.036)
+    mesh(hub, shape.circle(0.097, 32), alloy, 0, 0, 0.036)
     ring(hub, carbon, 0.048, 0.014, 0, 0, 0.038, 12)
-    mesh(hub, new T.CircleGeometry(0.032, 8), hot, 0, 0, 0.04)
+    mesh(hub, shape.circle(0.032, 8), hot, 0, 0, 0.04)
     for (let i = 0; i < 12; i++) {
       const sweep = TAU / 12
-      mesh(hub, new T.RingGeometry(0.156, 0.218, 5, 1, sweep * i + 0.044, sweep - 0.088), light, 0, 0, 0.033)
-      mesh(hub, new T.RingGeometry(0.176, 0.204, 5, 1, sweep * i + 0.056, sweep - 0.112), hot, 0, 0, 0.034)
+      mesh(hub, shape.ring(0.156, 0.218, 5, 1, sweep * i + 0.044, sweep - 0.088), light, 0, 0, 0.033)
+      mesh(hub, shape.ring(0.176, 0.204, 5, 1, sweep * i + 0.056, sweep - 0.112), hot, 0, 0, 0.034)
     }
     // Recessed amber running lights on the outer edge of the socket.
     for (let i = 0; i < 5; i++) {
       const center = (i * TAU) / 5
-      mesh(hub, new T.RingGeometry(0.285, 0.351, 9, 1, center - 0.3, 0.6), carbon, 0, 0, 0.004)
+      mesh(hub, shape.ring(0.285, 0.351, 9, 1, center - 0.3, 0.6), carbon, 0, 0, 0.004)
       for (let j = -1; j <= 1; j++) {
-        mesh(
-          hub,
-          new T.RingGeometry(0.298, 0.334, 3, 1, center + j * 0.156 - 0.055, 0.11),
-          light,
-          0,
-          0,
-          0.006,
-        )
+        mesh(hub, shape.ring(0.298, 0.334, 3, 1, center + j * 0.156 - 0.055, 0.11), light, 0, 0, 0.006)
       }
     }
   }
@@ -245,11 +236,11 @@ export function gameBall(scene) {
   const contact = shadow(scene, 4.8, 4.8, 0.89)
   const marker = group(scene)
   const track = basic(0xeefaff, { transparent: true, opacity: 0.83, depthWrite: false })
-  mesh(marker, new T.RingGeometry(BALL * 0.973, BALL * 1.013, 72), track)
+  mesh(marker, shape.ring(BALL * 0.973, BALL * 1.013, 72), track)
   const step = TAU / 8
   for (let i = 0; i < 8; i++) {
-    mesh(marker, new T.RingGeometry(BALL * 0.875, BALL * 0.89, 12, 1, step * i + 0.069, step - 0.138), track)
-    mesh(marker, new T.RingGeometry(BALL * 0.84, BALL * 0.93, 2, 1, step * i - 0.018, 0.036), track)
+    mesh(marker, shape.ring(BALL * 0.875, BALL * 0.89, 12, 1, step * i + 0.069, step - 0.138), track)
+    mesh(marker, shape.ring(BALL * 0.84, BALL * 0.93, 2, 1, step * i - 0.018, 0.036), track)
   }
   bake(marker)
   marker.rotation.x = -Math.PI / 2
@@ -262,6 +253,6 @@ export function gameBall(scene) {
     marker.position.set(b.p.x, 0.041, b.p.z)
     const height = Math.max(0, b.p.y - BALL)
     contact.material.opacity = 0.85 / (1 + height * 0.31)
-    track.opacity = 0.52 + 0.36 * T.MathUtils.smoothstep(height, 0, 3)
+    track.opacity = 0.52 + 0.36 * MathUtils.smoothstep(height, 0, 3)
   }
 }

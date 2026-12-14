@@ -1,6 +1,6 @@
 // Adapted from RocketSim c2baacb (MIT), Arena::_BtCallback_OnCarCarCollision
 // and RLConst.h. See public/licenses/RocketSim.txt.
-import { MathUtils, Quaternion, Vector3 as V } from 'three'
+import { MathUtils, Quaternion, Vector3 as V } from './math.js'
 import { CHASSIS, MAX_SPEED, INERTIA_BOX } from './field.js'
 import { ANGULAR_LIMIT, UU, curve } from './rocketPhysics.js'
 
@@ -187,4 +187,19 @@ export function collideCars(a, b, event) {
   apply(b, second, 1)
   if (Math.max(speedA, speedB, closing) > 6)
     event('bump', speedA >= speedB ? a : b, Math.max(speedA, speedB, closing))
+}
+
+// Eight cars mean at most 28 pairs. collideCars rejects distant pairs
+// before constructing either contact frame and ignores demolished cars.
+export function collideRoster(cars, emit) {
+  for (let i = 0; i < cars.length; i++) {
+    for (let j = i + 1; j < cars.length; j++) collideCars(cars[i], cars[j], emit)
+  }
+  for (const c of cars) {
+    if (!c.demoTime) continue
+    c.v.setScalar(0)
+    c.spin.setScalar(0)
+    c.boosting = c.supersonic = c.onGround = false
+    c.throttle = 0
+  }
 }

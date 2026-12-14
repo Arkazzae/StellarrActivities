@@ -1,5 +1,5 @@
-import { MathUtils, Vector3 as V, Quaternion } from 'three'
-import { GRAVITY, BALL, CHASSIS, FIELD, INERTIA_BOX, MAX_SPEED, boundary } from './field.js'
+import { MathUtils, Vector3 as V, Quaternion } from './math.js'
+import { GRAVITY, BALL, CHASSIS, FIELD, INERTIA_BOX, MAX_SPEED, boundary, goalGap } from './field.js'
 import { ballSupportsCar } from './suspension.js'
 import { ANGULAR_LIMIT, UU, curve } from './rocketPhysics.js'
 
@@ -181,21 +181,24 @@ function contact(c, b, event, dt) {
   return normal
 }
 
-// Both cars see the same incoming ball. Equal opposing touches cancel
-// horizontally, rather than awarding the challenge to the last car.
-function solve(a, rival, b, event) {
+// All cars see the same incoming ball. Sum the impulses before moving it,
+// so a contested hit has the same result regardless of the driver order.
+export function touchCars(cars, b, event) {
   impulse.setScalar(0)
   separation.setScalar(0)
   spinChange.setScalar(0)
   extra.setScalar(0)
   const dt = b.motionStep ?? 0
   b.motionStep = 0
-  const hitA = contact(a, b, event, dt)
-  const hitB = rival ? contact(rival, b, event, dt) : -1
-  if (hitA < 0 && hitB < 0) return
-  if (Math.max(hitA, hitB) > 0) {
-    b.owner = Math.abs(hitA - hitB) < 1e-6 ? -1 : hitA > hitB ? a.team : rival.team
+  let blue = -1,
+    orange = -1
+  for (const c of cars) {
+    const hit = contact(c, b, event, dt)
+    if (c.team === 0) blue = Math.max(blue, hit)
+    else orange = Math.max(orange, hit)
   }
+  if (blue < 0 && orange < 0) return
+  if (Math.max(blue, orange) > 0) b.owner = Math.abs(blue - orange) < 1e-6 ? -1 : blue > orange ? 0 : 1
   b.p.add(separation)
   const turn = spinChange.length()
   if (dt && turn > 1e-8) {
@@ -212,11 +215,7 @@ function solve(a, rival, b, event) {
 }
 
 export function touch(c, b, event) {
-  solve(c, null, b, event)
-}
-
-export function touchCars(cars, b, event) {
-  solve(cars[0], cars[1], b, event)
+  touchCars([c], b, event)
 }
 
 // Use the contact point, not the ball centre. A glancing shot can reach
@@ -228,7 +227,7 @@ function bounceMaterial(p, normal) {
   if (depth < -lip) return 'wall'
   const x = Math.abs(p.x - BALL * normal.x)
   const y = p.y - BALL * normal.y
-  const rim = Math.max(x - FIELD.goal, y - FIELD.bar)
+  const rim = -goalGap(x, y)
   if (depth > lip && rim <= lip) return 'net'
   return Math.abs(rim) <= lip ? 'post' : 'wall'
 }
@@ -263,9 +262,68 @@ export function resolveBallBoundary(b, event) {
   b.spin.clampLength(0, SPIN_LIMIT)
 }
 
+const probe = new V()
+
+// A rolling ball may already be touching the floor. Keep the floor out of
+// the side-impact query without moving the simulated body.
+function distanceAt(b, t, discreteFloor) {
+  probe.copy(b.p).addScaledVector(b.v, t)
+  if (discreteFloor) probe.y = Math.max(BALL, probe.y)
+  return boundary(probe, wall)
+}
+
+function rotateBall(b, dt) {
+  const speed = b.spin.length()
+  if (speed > 1e-5)
+    b.q.premultiply(rotation.setFromAxisAngle(axis.copy(b.spin).normalize(), speed * dt)).normalize()
+}
+
+// At maximum shot speed the ball travels 0.71 scene units per tick. Resolve
+// new board and frame contacts at the crossing, including a second face in
+// the net, then carry the rebound through the remainder of this tick.
+// Preserve the 120 Hz drop solver on flat turf unless a hard slam would
+// embed the ball by more than an eighth of its radius in one step.
+function travel(b, dt, event) {
+  let remaining = dt
+  for (let i = 0; i < 3; i++) {
+    const discreteFloor = -b.v.y * remaining <= BALL / 8
+    let safe = 0,
+      hit = remaining
+    if (distanceAt(b, remaining, discreteFloor) >= BALL) {
+      // Only a convex lip can be crossed twice in one straight segment.
+      // Test the closest approach to the rim even if both endpoints clear it.
+      if (Math.abs(Math.abs(b.p.z) - FIELD.z) > BALL + 1 || Math.abs(b.p.x) > FIELD.goal + 1) break
+      const rim = goalGap(b.p.x, b.p.y, wall)
+      const rate = wall.dot(b.v)
+      const depth = Math.abs(b.p.z) - FIELD.z
+      const vz = Math.sign(b.p.z) * b.v.z
+      const speed2 = rate * rate + vz * vz
+      if (speed2 < 1e-8) break
+      hit = -(rim * rate + depth * vz) / speed2
+      if (hit <= 0 || hit >= remaining) break
+      if (distanceAt(b, hit, discreteFloor) >= BALL) break
+    }
+    // Thirteen subdivisions locate the hit within 0.0001 scene units.
+    for (let j = 0; j < 13; j++) {
+      const t = (safe + hit) * 0.5
+      if (distanceAt(b, t, discreteFloor) < BALL) hit = t
+      else safe = t
+    }
+    distanceAt(b, hit, discreteFloor)
+    if (b.v.dot(wall) >= -1e-6) break
+    b.p.addScaledVector(b.v, safe)
+    rotateBall(b, safe)
+    bounce(b, event, 0)
+    remaining -= safe
+  }
+  // A bumper test can reconstruct the final straight segment from b.v.
+  b.motionStep = remaining
+  b.p.addScaledVector(b.v, remaining)
+  rotateBall(b, remaining)
+}
+
 export function moveBall(b, dt, event) {
   b.tick = (b.tick ?? 0) + 1
-  b.motionStep = dt
   b.v.multiplyScalar((1 - BALL_DRAG) ** dt)
   b.v.y -= GRAVITY * dt
   // Evaluate the contact at the start of the step. The split impulse
@@ -280,10 +338,7 @@ export function moveBall(b, dt, event) {
     }
     bounce(b, event, GRAVITY * dt)
   }
-  b.p.addScaledVector(b.v, dt)
-  const speed = b.spin.length()
-  if (speed > 1e-5)
-    b.q.premultiply(rotation.setFromAxisAngle(axis.copy(b.spin).normalize(), speed * dt)).normalize()
+  travel(b, dt, event)
   b.v.clampLength(0, BALL_SPEED_LIMIT)
   b.spin.clampLength(0, SPIN_LIMIT)
 }

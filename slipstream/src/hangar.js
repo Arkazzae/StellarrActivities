@@ -1,83 +1,17 @@
-import * as T from 'three'
-import { Reflector } from 'three/addons/objects/Reflector.js'
+import * as shape from 'zorzajs/geometry'
+import { MathUtils, PerspectiveCamera } from './math.js'
 import { V, TAU, random, mesh, group, basic, paint, box, cyl, beam, glow, bake, shadow } from './art.js'
-import { cosmos } from './space.js'
 import { car } from './drive.js'
 import { RIDE, CAR_SCALE } from './field.js'
 import { FRONT_Z, REAR_Z, HUB_X } from './tyres.js'
-import { effects } from './effects.js'
 
-// A static studio light rig, captured once. The softboxes show up in the
-// car's clear coat and glass without requiring another shadow pass per lamp.
-function showroom(renderer) {
-  const stage = new T.Scene()
-  stage.background = new T.Color(0x101a35)
-  const origin = V()
-  function panel(x, y, z, width, height, color, intensity) {
-    const material = basic(color)
-    material.color.multiplyScalar(intensity)
-    const card = mesh(stage, new T.PlaneGeometry(width, height), material, x, y, z)
-    card.lookAt(origin)
-  }
-  panel(0, -3, 0, 18, 19, 0x6a83ad, 0.28)
-  panel(0, 0.1, -6, 19, 4, 0x5790df, 0.74)
-  panel(-2, 3.8, 2.1, 5, 1.52, 0xfff3e5, 2.75)
-  panel(0.1, 3.5, -2.6, 6.8, 0.43, 0xe4f8ff, 5.8)
-  panel(0.1, 3.94, -2.05, 6.8, 0.115, 0xccedff, 3.6)
-  panel(-4.4, 1.92, -1.7, 5.5, 0.86, 0x78baff, 4.2)
-  panel(5.4, 1.78, -1.2, 6.8, 1.18, 0xbcefff, 3.9)
-  panel(4.2, -0.6, 1.72, 4.8, 0.17, 0x69caff, 2.1)
-  panel(2.2, 2.3, 4.8, 0.83, 3.5, 0xc3deff, 2.1)
-  panel(3, 2.3, 4.55, 0.12, 3.5, 0x83aaff, 1.69)
-  panel(-4.3, 0.24, 2.86, 0.34, 2, 0xff9859, 2.3)
-  const pmrem = new T.PMREMGenerator(renderer)
-  const map = pmrem.fromScene(stage, 0, 0.1, 30, { size: 128 })
-  pmrem.dispose()
-  for (const card of stage.children) {
-    card.geometry.dispose()
-    card.material.dispose()
-  }
-  return map.texture
-}
-
-// The turntable reflects the moving vehicle. A slightly blurred reflection,
-// brushed grooves and occlusion keep it visually separate from the tyres.
 function turntable(scene) {
-  const shader = Reflector.ReflectorShader
-  const mirror = new Reflector(new T.CircleGeometry(1.62, 128), {
-    textureWidth: 768,
-    textureHeight: 448,
-    multisample: 0,
-    shader: {
-      ...shader,
-      vertexShader: 'varying vec2 deck;\n' + shader.vertexShader.replace('vUv =', 'deck=position.xy; vUv ='),
-      fragmentShader: `
-        uniform sampler2D tDiffuse;
-        varying vec4 vUv;
-        varying vec2 deck;
-        void main(){
-          float r=length(deck);
-          float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
-          vec2 uv=vUv.xy/vUv.w;
-          vec2 dx=vec2(.0013,.005)*(grain+.5);
-          vec3 shine=texture2D(tDiffuse,uv).rgb*.26;
-          for(int i=1;i<=3;i++){
-            vec2 off=dx*float(i);
-            shine+=.062*(texture2D(tDiffuse,uv+off).rgb+texture2D(tDiffuse,uv-off).rgb+
-                       texture2D(tDiffuse,uv+vec2(-off.x,off.y)).rgb+texture2D(tDiffuse,uv+vec2(off.x,-off.y)).rgb);
-          }
-          vec3 metal=vec3(.025,.045,.089)*(.83+.16*grain+.03*sin(r*345.));
-          float edge=smoothstep(.85,1.63,r);
-          vec3 color=metal+shine*(.22+.07*edge);
-          color+=vec3(.007,.032,.08)*edge;
-          color*=.39+.61*smoothstep(.17,1.25,r);
-          gl_FragColor=vec4(color,1.);
-          #include <colorspace_fragment>
-        }`,
-    },
-  })
-  mirror.rotation.x = -Math.PI / 2
-  scene.add(mirror)
+  const deck = mesh(
+    scene,
+    shape.circle(1.62, 128),
+    paint(0x243b62, 0.78, 0.22, { clearcoat: 1, clearcoatRoughness: 0.18 }),
+  )
+  deck.rotation.x = -Math.PI / 2
   const base = group(scene)
   const gun = paint(0x202e4c, 0.76, 0.53),
     black = paint(0x070c19, 0.71, 0.54),
@@ -94,13 +28,8 @@ function turntable(scene) {
   disc(black, 1.81, 0.045, -0.284)
   disc(steel, 1.84, 0.04, -0.313)
   const arc = (m, r, w, a = 0, len = TAU, y = 0.001) => {
-    mesh(
-      base,
-      new T.RingGeometry(r, r + w, Math.max(3, Math.ceil(len * 32)), 1, a, len),
-      m,
-      0,
-      y,
-    ).rotation.x = -Math.PI / 2
+    mesh(base, shape.ring(r, r + w, Math.max(3, Math.ceil(len * 32)), 1, a, len), m, 0, y).rotation.x =
+      -Math.PI / 2
   }
   arc(black, 1.43, 0.017)
   arc(faint, 1.454, 0.002)
@@ -128,7 +57,6 @@ function turntable(scene) {
   }
   bake(base)
   shadow(scene, 2.85, 2.85, 0.78).position.y = 0.006
-  return mirror
 }
 
 // The outer docks share a single draw call, including each lit cabin.
@@ -151,7 +79,7 @@ function docks(scene) {
       const scale = (4 - z) / 28
       const x = u * scale,
         w = step * (0.49 + rand() * 0.72) * scale
-      const shoulder = T.MathUtils.smoothstep(Math.abs(u + 0.75), 2.8, 6.4)
+      const shoulder = MathUtils.smoothstep(Math.abs(u + 0.75), 2.8, 6.4)
       const roof = 1.1 - scale * (2.34 + 0.26 * layer - shoulder * 0.78 - rand() * 0.89)
       const level = 0.111 * scale
       const section = (dx, dy, width, height, color, dz = 0) =>
@@ -221,18 +149,16 @@ function docks(scene) {
     part(0.069, 0.467, 0.047, 0.043, 0xff7947)
     glow(scene, 0xff5d2e, x + 0.069 * scale, y + 0.467 * scale, z + 0.14, 0.39, 0.25, 0.94)
   }
-  const city = new T.InstancedMesh(new T.BoxGeometry(), basic(0xffffff), blocks.length)
-  const transform = new T.Object3D(),
-    color = new T.Color()
-  blocks.forEach(({ x, y, z, width, height, depth, tint, tilt }, i) => {
-    transform.position.set(x, y, z)
-    transform.scale.set(width, height, depth)
-    transform.rotation.z = tilt
-    transform.updateMatrix()
-    city.setMatrixAt(i, transform.matrix)
-    city.setColorAt(i, color.setHex(tint))
-  })
-  scene.add(city)
+  const city = shape.createModel()
+  const blockGeo = shape.box()
+  for (const { x, y, z, width, height, depth, tint, tilt } of blocks)
+    city.add(blockGeo, {
+      position: [x, y, z],
+      scale: [width, height, depth],
+      rotation: [0, 0, tilt],
+      color: tint,
+    })
+  mesh(scene, city.toMeshInput('docks'), basic(0xffffff))
 }
 
 function structure(scene) {
@@ -277,32 +203,10 @@ function structure(scene) {
     glow(scene, j % 3 === 1 ? 0xff7733 : 0x178fff, j * 2.35 - 1.16, 0.3, -6.27, 2.4, 0.62, 0.65)
 }
 
-export function makeHangar(tex, env, actor, player, renderer) {
-  const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(33, 1, 0.04, 1900)
-  const sky = group(scene)
-  const space = cosmos(sky, tex)
-  sky.rotation.order = 'XYZ'
-  sky.rotation.y = 0.29
-  sky.rotation.x = -0.185
-  scene.environment = renderer.extensions.has('EXT_color_buffer_float') ? showroom(renderer) : env
-  scene.environmentIntensity = 0.94
-  const mirror = turntable(scene)
+export function makeHangar(scene, actor, player, space, fx) {
+  const camera = new PerspectiveCamera(33, 1, 0.04, 1900)
+  turntable(scene)
   structure(scene)
-  const key = new T.DirectionalLight(0xfff1de, 2.42)
-  key.position.set(-4, 7, 3)
-  key.castShadow = true
-  key.shadow.mapSize.set(1024, 1024)
-  Object.assign(key.shadow.camera, { left: -1.55, right: 1.55, bottom: -1.55, top: 1.55, near: 6.4, far: 11 })
-  key.shadow.camera.updateProjectionMatrix()
-  key.shadow.normalBias = 0.0031
-  key.shadow.bias = -0.0002
-  key.shadow.radius = 3.2
-  const rim = new T.DirectionalLight(0x94eaff, 2.97)
-  rim.position.set(1, 1.52, -4)
-  const fill = new T.DirectionalLight(0xc8cbff, 1.04)
-  fill.position.set(4, 1, 3)
-  scene.add(key, fill, rim, new T.HemisphereLight(0xd7e9ff, 0x405a93, 0.86))
   const footprints = group(scene)
   const patch = shadow(footprints, 0.41, 0.59, 0.93)
   for (const side of [-1, 1])
@@ -311,7 +215,6 @@ export function makeHangar(tex, env, actor, player, renderer) {
       tyre.position.set(side * HUB_X * CAR_SCALE, 0.013, axle * CAR_SCALE)
       footprints.add(tyre)
     }
-  const fx = effects(scene, player)
   const target = V(0, 0.334, 0),
     up = V(0, 1, 0)
   const c = car(0)
@@ -352,7 +255,7 @@ export function makeHangar(tex, env, actor, player, renderer) {
     fx.reset()
   }
   function orientation(t, dt, profile) {
-    yaw = T.MathUtils.damp(yaw, angle + (auto && !profile.still ? 0.095 * Math.sin(t * 0.34) : 0), 10, dt)
+    yaw = MathUtils.damp(yaw, angle + (auto && !profile.still ? 0.095 * Math.sin(t * 0.34) : 0), 10, dt)
     return yaw
   }
   function draw(t, dt, render, profile) {
@@ -361,7 +264,7 @@ export function makeHangar(tex, env, actor, player, renderer) {
     const area = stage.getBoundingClientRect(),
       width = innerWidth,
       height = innerHeight
-    previewBlend = T.MathUtils.damp(previewBlend, inPreview ? 1 : 0, 9, dt)
+    previewBlend = MathUtils.damp(previewBlend, inPreview ? 1 : 0, 9, dt)
     const span =
       Math.max((1.79 * height) / area.height, (2.56 * height) / area.width) * (1 + 0.67 * previewBlend)
     const dist = span / (2 * Math.tan((camera.fov * Math.PI) / 360))
@@ -370,22 +273,18 @@ export function makeHangar(tex, env, actor, player, renderer) {
     camera.setViewOffset(width, height, offsetX, offsetY, width, height)
     camera.position.set(0, target.y + dist * 0.196, dist * 0.981)
     camera.lookAt(target)
-    mirror.visible = !profile.lowPower
     c.q.setFromAxisAngle(up, orientation(t, dt, profile))
     footprints.quaternion.copy(c.q)
     c.boosting = inPreview
     player.update(c, profile.still && !inPreview ? 0 : t)
     if (inPreview) fx.preview(c, camera, dt, t)
-    render(0, scene, camera)
+    render(0, camera)
   }
   return {
     draw,
     orientation,
     rotate,
     preview,
-    select(id) {
-      fx.select(id)
-    },
     reset() {
       preview(false)
       angle = 2.21

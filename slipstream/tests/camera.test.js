@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { PerspectiveCamera, Vector3 } from 'three'
+import { PerspectiveCamera, Vector3 } from '../src/math.js'
 import { Match, FIELD, STEP, CHASSIS, BALL, MAX_SPEED } from '../src/game.js'
 import { ChaseRig } from '../src/camera.js'
 

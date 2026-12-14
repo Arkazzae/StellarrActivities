@@ -1,240 +1,171 @@
-import * as T from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { glowTex, paint } from './art.js'
+import { box, circle, createModel, icosahedron, lathe, plane, torus } from 'zorzajs/geometry'
+import { basic, Color, glowTex, group, mesh, paint, TAU } from './art.js'
 
-// Both sizes use the same normalized housing. Only its footprint changes,
-// keeping the flanges below the bumper and inside the turf cutout.
-function lathe(profile, sides = 24) {
-  return new T.LatheGeometry(
-    profile.map(([r, y]) => new T.Vector2(r, y)),
-    sides,
-  )
-}
-function colorize(geometry, tint) {
-  const count = geometry.attributes.position.count
-  const colors = new Float32Array(count * 3)
-  const color = new T.Color(tint)
-  for (let i = 0; i < count; i++) color.toArray(colors, i * 3)
-  geometry.setAttribute('color', new T.BufferAttribute(colors, 3))
-  return geometry
-}
+// Both pickup sizes share the same housing; the height always clears the bumper.
 function housing() {
-  const shell = lathe(
-    [
-      [1, 0],
-      [1, 0.037],
-      [0.94, 0.073],
-      [0.8, 0.061],
-      [0, 0.061],
-    ],
-    20,
+  const shell = createModel()
+  shell.add(
+    lathe(
+      [
+        [1, 0],
+        [1, 0.037],
+        [0.94, 0.073],
+        [0.8, 0.061],
+        [0, 0.061],
+      ],
+      20,
+    ),
+    { color: 0x182338 },
   )
-  const parts = [colorize(shell, 0x182338)]
-  const rim = lathe(
-    [
-      [0.979, 0.053],
-      [0.912, 0.082],
-    ],
-    20,
+  shell.add(
+    lathe(
+      [
+        [0.979, 0.053],
+        [0.912, 0.082],
+      ],
+      20,
+    ),
+    { color: 0x65819a },
   )
-  parts.push(colorize(rim, 0x65819a))
   for (let i = 0; i < 4; i++) {
-    const angle = ((i + 0.5) * Math.PI) / 2
-    const lug = new T.BoxGeometry(0.23, 0.076, 0.32).translate(0, 0.072, 0.84)
-    const bolt = new T.CircleGeometry(0.057, 6).rotateX(-Math.PI / 2).translate(0, 0.112, 0.867)
-    const slot = new T.PlaneGeometry(0.067, 0.019).rotateX(-Math.PI / 2).translate(0, 0.114, 0.867)
-    parts.push(colorize(lug.rotateY(angle), 0x364761))
-    parts.push(colorize(bolt.rotateY(angle), 0xc3cad3))
-    parts.push(colorize(slot.rotateY(angle), 0x080f1c))
+    const lug = shell.group({ rotation: [0, ((i + 0.5) * TAU) / 4, 0] })
+    lug.add(box(0.23, 0.076, 0.32), { position: [0, 0.072, 0.84], color: 0x364761 })
+    lug.add(circle(0.057, 6), {
+      position: [0, 0.112, 0.867],
+      rotation: [-Math.PI / 2, 0, 0],
+      color: 0xc3cad3,
+    })
+    lug.add(plane(0.067, 0.019), {
+      position: [0, 0.114, 0.867],
+      rotation: [-Math.PI / 2, 0, 0],
+      color: 0x080f1c,
+    })
   }
-  return mergeGeometries(parts)
+  return shell.toMeshInput('pickup base')
+}
+
+function tinted(geometry, sample) {
+  const colors = new Float32Array((geometry.positions.length / 3) * 4)
+  for (let i = 0; i < colors.length / 4; i++) {
+    const tint = sample(i)
+    tint.toArray(colors, 4 * i)
+    colors[4 * i + 3] = 1
+  }
+  return { ...geometry, colors }
 }
 
 function rotor(radius, inner) {
-  const hoop = new T.TorusGeometry(radius, 0.048, 5, 24)
-  colorize(hoop, inner ? 0xffbb33 : 0xe77808)
-  const { color, uv } = hoop.attributes
-  const gold = new T.Color(0xffdf77)
-  const copper = new T.Color(0x7d3511)
-  for (let i = 0; i < color.count; i++) {
-    const mark = Math.round(uv.getX(i) * 24) % 6
-    if (mark === 0 || mark === 1) color.setXYZ(i, copper.r, copper.g, copper.b)
-    else if (mark === 2 || mark === 5) color.setXYZ(i, gold.r, gold.g, gold.b)
-  }
-  if (!inner) return hoop
-  const gem = new T.IcosahedronGeometry(0.4).scale(0.94, 1.27, 0.94)
-  const position = gem.attributes.position
-  const tint = new T.BufferAttribute(new Float32Array(position.count * 3), 3)
-  gem.setAttribute('color', tint)
-  for (let i = 0; i < tint.count; i++) {
-    // Deeper copper at the tips with a band of luminous honey through the centre.
-    const facet = 1 - Math.abs(position.getY(i)) * 1.8
-    tint.setXYZ(i, 1.6 + facet, (0.13 + facet * 0.64) * (i % 3 === 0 ? 1.2 : 0.83), 0.04 * facet)
-  }
-  return mergeGeometries([hoop.toNonIndexed(), gem])
+  const hoop = torus(radius, 0.048, 5, 24)
+  const base = new Color(inner ? 0xffbb33 : 0xe77808)
+  const gold = new Color(0xffdf77)
+  const copper = new Color(0x7d3511)
+  const ring = tinted(hoop, (i) => {
+    const mark = Math.round(hoop.uvs[i * 2] * 24) % 6
+    return mark < 2 ? copper : mark === 2 || mark === 5 ? gold : base
+  })
+  if (!inner) return ring
+  const gem = icosahedron(0.4)
+  const crystal = tinted(gem, (i) => {
+    const hot = 1 - Math.abs(gem.positions[i * 3 + 1]) * 2.28
+    return base.setRGB(1, (0.13 + hot * 0.64) * (i % 3 === 0 ? 1.2 : 0.83), 0.04 * hot)
+  })
+  return createModel()
+    .add(ring)
+    .add(crystal, { scale: [0.94, 1.27, 0.94] })
+    .toMeshInput('charge')
 }
 
-// The twelve lit sectors and the recessed lens have a single material.
-// A spent pad shows only the portion of the perimeter already recharged.
-function dial(charge) {
-  const ring = lathe([
-    [0.824, 0.06],
-    [0.76, 0.123],
-    [0.602, 0.123],
-    [0.56, 0.06],
-  ])
-  const lens = lathe(
-    [
-      [0.44, 0.06],
-      [0.36, 0.108],
-      [0, 0.114],
-    ],
-    12,
+// The renderer instances equal shapes. Each sector has its own tint, so
+// neither the ring geometry nor a texture needs to be uploaded on cooldown.
+function dialShape(profile, angles) {
+  const lathed = lathe(
+    profile.map(([r, y]) => [r, y]),
+    ...angles,
   )
-  const geo = mergeGeometries([ring, lens])
-  geo.setAttribute('charge', charge)
-  const material = new T.ShaderMaterial({
-    vertexShader: `
-      attribute float charge;
-      varying vec3 local;
-      varying float fill;
-      void main(){
-        local=position;
-        fill=charge;
-        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
-      }`,
-    fragmentShader: `
-      varying vec3 local;
-      varying float fill;
-      void main(){
-        float r=length(local.xz);
-        vec3 dark=vec3(.008,.015,.029);
-        vec3 amber=vec3(1.,.32,.006);
-        vec3 col=dark;
-        if(r>.5){
-          float angle=atan(local.x,-local.z)*.15915494+.5;
-          float d=abs(fract(angle*12.)-.5);
-          float seam=1.-smoothstep(.392,.44,d);
-          float shine=.25+.75*smoothstep(.07,.12,local.y);
-          if(fill>=1.){
-            vec3 led=mix(amber,vec3(1.34,.73,.11),smoothstep(.706,.76,r));
-            col=mix(dark,led*shine,seam);
-          }else{
-            float lit=1.-step(fill,angle);
-            col=mix(dark,mix(vec3(.045,.07,.092),vec3(.06,.53,.78),lit)*shine,seam);
-          }
-        }else{
-          float rim=smoothstep(.3,.36,r);
-          float facet=smoothstep(.062,.11,local.y);
-          col=mix(dark,vec3(.075,.106,.145),facet*.5+rim*.36);
-          float trace=1.-smoothstep(.006,.019,abs(r-.255));
-          col*=1.-trace*.6;
-          if(fill>=1.) {
-            vec3 lens=mix(vec3(1.3,.77,.1),amber,smoothstep(.02,.26,r));
-            col=mix(amber*.17,lens,facet*(1.-rim*.66))*(1.-trace*.57);
-          }
-        }
-        gl_FragColor=vec4(col,1.);
-        #include <colorspace_fragment>
-      }`,
-  })
-  return new T.InstancedMesh(geo, material, charge.count)
+  const palette = profile.map(([, , color]) => new Color(color))
+  return tinted(lathed, (i) => palette[i % profile.length])
 }
-
-function halos(charge, time) {
-  const geo = new T.PlaneGeometry()
-  geo.setAttribute('charge', charge)
-  const material = new T.ShaderMaterial({
-    transparent: true,
-    blending: T.AdditiveBlending,
-    depthWrite: false,
-    uniforms: { sprite: { value: glowTex }, time },
-    vertexShader: `
-      attribute float charge;
-      uniform float time;
-      varying vec2 coord;
-      varying float strength;
-      void main(){
-        float radius=instanceMatrix[0].x;
-        vec4 mv=modelViewMatrix*instanceMatrix[3];
-        mv.y+=radius>.9 ? .84 : .17;
-        coord=uv;
-        float farView=smoothstep(6.,21.,-mv.z);
-        strength=step(1.,charge)*(.16+.56*farView+.05*sin(time*3.+float(gl_InstanceID)));
-        mv.xy+=position.xy*vec2(3.3,2.4)*radius;
-        gl_Position=projectionMatrix*mv;
-      }`,
-    fragmentShader: `
-      varying vec2 coord;
-      varying float strength;
-      uniform sampler2D sprite;
-      void main(){
-        gl_FragColor=vec4(1.,.36,.008,texture2D(sprite,coord).a*strength);
-        #include <colorspace_fragment>
-      }`,
-  })
-  return new T.InstancedMesh(geo, material, charge.count)
-}
+const active = new Color(0xffbb2e),
+  charging = new Color(0x4bd5ff),
+  empty = new Color(0x435067)
+const warm = new Color(0xffe256),
+  cold = new Color(0x465373)
 
 export function pads(scene, list) {
-  const capacity = list.filter((pad) => pad.big).length
-  const base = new T.InstancedMesh(
-    housing(),
-    paint(0xffffff, 0.62, 0.44, { vertexColors: true }),
-    list.length,
+  const shell = housing()
+  const trim = paint(0xffffff, 0.62, 0.44)
+  const arc = TAU / 12
+  const sector = dialShape(
+    [
+      [0.824, 0.06, 0x8a8684],
+      [0.76, 0.123, 0xffffff],
+      [0.68, 0.123, 0xe9e5db],
+      [0.602, 0.123, 0xd3cabe],
+      [0.56, 0.06, 0x655959],
+    ],
+    [3, arc * 0.06, arc * 0.88],
   )
-  base.receiveShadow = true
-  const charge = new T.InstancedBufferAttribute(new Float32Array(list.length).fill(1), 1)
-  charge.setUsage(T.DynamicDrawUsage)
-  const time = { value: 0 }
-  const lights = dial(charge),
-    haze = halos(charge, time)
-  const alloy = paint(0xffffff, 0.48, 0.29, {
-    vertexColors: true,
-    emissive: 0xff6800,
-    emissiveIntensity: 0.3,
-  })
-  const inner = new T.InstancedMesh(rotor(0.602, true), alloy, capacity)
-  const outer = new T.InstancedMesh(rotor(0.775, false), alloy, capacity)
-  for (const layer of [inner, outer]) {
-    layer.instanceMatrix.setUsage(T.DynamicDrawUsage)
-    // The compacted list of active pickups can change its bounds each tick.
-    layer.frustumCulled = false
-  }
-  scene.add(base, lights, haze, inner, outer)
-  const pivot = new T.Object3D()
-  list.forEach(({ x, z, big }, i) => {
+  const lens = dialShape(
+    [
+      [0.44, 0.06, 0x565152],
+      [0.36, 0.108, 0x857867],
+      [0.282, 0.11, 0xbfb5ac],
+      [0.257, 0.11, 0x786651],
+      [0.232, 0.11, 0xc0ad8e],
+      [0, 0.114, 0xffffff],
+    ],
+    [16],
+  )
+  const innerHoop = rotor(0.602, true),
+    outerHoop = rotor(0.775, false)
+  const alloy = paint(0xffffff, 0.48, 0.29, { emissive: 0xff6800, emissiveIntensity: 0.3 })
+  const flare = plane()
+  const models = list.map(({ x, z, big }) => {
     const size = big ? 1.24 : 0.64
-    const matrix = pivot.matrix.makeScale(size, 1, size).setPosition(x, 0, z)
-    for (const layer of [base, lights, haze]) layer.setMatrixAt(i, matrix)
+    const base = group(scene, x, 0, z)
+    base.scale.set(size, 1, size)
+    mesh(base, shell, trim).receiveShadow = true
+    const lights = Array.from({ length: 12 }, (_, i) => {
+      const part = mesh(base, sector, basic(active))
+      part.rotation.y = arc * i
+      return part.material
+    })
+    const center = mesh(base, lens, basic(warm))
+    const halo = mesh(
+      scene,
+      flare,
+      basic(0xff980a, { map: glowTex, additive: true, opacity: 0.36 }),
+      x,
+      big ? 0.84 : 0.17,
+      z,
+    )
+    halo.billboard = true
+    halo.scale.set(3.3 * size, 2.4 * size, 1)
+    const inner = big && mesh(scene, innerHoop, alloy, x, 0.94, z)
+    const outer = big && mesh(scene, outerHoop, alloy, x, 0.94, z)
+    return { lights, center, halo, inner, outer, level: 12 }
   })
   return (pads, t) => {
-    time.value = t
-    let dirty = false,
-      n = 0
     for (let i = 0; i < pads.length; i++) {
-      const { x, z, big, cool } = pads[i]
-      // Match updatePads in pads.js. Reserve 1.0 for a pickup that can
-      // actually be collected, even after conversion to a GPU float.
-      const progress = 1 - cool / (big ? 10 : 4)
-      const fill = cool <= 1e-9 ? 1 : Math.fround(T.MathUtils.clamp(progress, 0, 0.99999))
-      if (fill !== charge.getX(i)) {
-        charge.setX(i, fill)
-        dirty = true
+      const { big, cool } = pads[i]
+      const ready = cool <= 1e-9
+      const model = models[i]
+      const { inner, outer, center, lights, halo } = model
+      const level = ready ? 12 : Math.min(11, Math.floor(12 * (1 - cool / (big ? 10 : 4))))
+      if (level !== model.level) {
+        model.level = level
+        for (let j = 0; j < 12; j++) lights[j].color.copy(ready ? active : j < level ? charging : empty)
+        center.material.color.copy(ready ? warm : cold)
+        halo.visible = ready
+        if (big) inner.visible = outer.visible = ready
       }
-      if (!big || fill < 1) continue
+      if (!ready) continue
+      halo.material.opacity = 0.36 + 0.05 * Math.sin(t * 3 + i)
+      if (!big) continue
       const phase = t * 1.65 + i
-      pivot.position.set(x, 0.94 + Math.sin(phase * 1.37) * 0.07, z)
-      pivot.rotation.set(0.42, phase, phase * 0.33, 'YXZ')
-      pivot.updateMatrix()
-      inner.setMatrixAt(n, pivot.matrix)
-      pivot.rotation.set(0.97, -phase * 0.73, phase, 'YXZ')
-      pivot.updateMatrix()
-      outer.setMatrixAt(n, pivot.matrix)
-      n++
+      inner.position.y = outer.position.y = 0.94 + Math.sin(phase * 1.37) * 0.07
+      inner.rotation.set(0.42, phase, phase * 0.33, 'YXZ')
+      outer.rotation.set(0.97, -phase * 0.73, phase, 'YXZ')
     }
-    inner.count = outer.count = n
-    inner.instanceMatrix.needsUpdate = outer.instanceMatrix.needsUpdate = n > 0
-    if (dirty) charge.needsUpdate = true
   }
 }

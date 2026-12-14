@@ -1,3 +1,4 @@
+import { bindLocale } from './i18n.js'
 import { readProfile } from './profile.js'
 
 // The launcher supplies this module from the activity origin. No dependency
@@ -13,6 +14,7 @@ export async function connectActivity(profile, audio) {
     console.warn('Stellarr unavailable, switching to local play.', error)
     return null
   }
+  bindLocale(session)
   session.media.volume.subscribe((gain) => audio.setVolume(gain))
   session.shell?.dock?.subscribe(({ visible, height }) => {
     document.documentElement.style.setProperty('--dock', (visible ? height : 0) + 'px')

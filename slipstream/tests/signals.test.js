@@ -69,3 +69,16 @@ test('no invented countdown during drills or golden goal', () => {
     assert.deepEqual(sounds, mode === 'practice' ? [] : ['kickoff'])
   }
 })
+
+test('a restart plays three ticks and a single start cue while the round clock is frozen', () => {
+  const { sounds, sample } = recorder()
+  const match = new Match()
+  match.finishGoal()
+  sample(match)
+  for (let tick = 0; tick < 360; tick++) {
+    match.step({})
+    sample(match)
+  }
+  assert.equal(match.time, 300)
+  assert.deepEqual(sounds, ['tick', 'tick', 'tick', 'kickoff'])
+})

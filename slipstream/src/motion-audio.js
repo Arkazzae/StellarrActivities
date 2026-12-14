@@ -1,4 +1,4 @@
-import { MathUtils, Vector3 } from 'three'
+import { MathUtils, Vector3 } from './math.js'
 import { BALL, MAX_SPEED } from './field.js'
 import { makeEngine } from './engine-audio.js'
 import { gain } from './sound-kit.js'
@@ -14,7 +14,7 @@ const jets = {
   plasma: [175, 1090, 172, 8],
 }
 
-function makeThruster(kit, dest) {
+function makeThruster(kit, dest, sfx) {
   const { line, cue } = kit
   const body = kit.pair(dest, 200, 0.61),
     exhaust = kit.pair(dest, 1500, 0.86)
@@ -23,6 +23,19 @@ function makeThruster(kit, dest) {
   let previous = '',
     start = 0,
     release = 0
+  // The generated thruster bed replaces the synthesized exhaust layers once
+  // its buffer arrives; the style and release punctuation stays either way.
+  let bed, bedLevel
+  function ensureBed() {
+    const buffer = bed ? null : sfx?.buffer('thruster')
+    if (!buffer) return
+    bedLevel = gain(dest, 0)
+    bed = dest.context.createBufferSource()
+    bed.buffer = buffer
+    bed.loop = true
+    bed.connect(bedLevel)
+    bed.start()
+  }
   return (style, speed, silent = false) => {
     if (!style && !previous) return
     const t = dest.context.currentTime
@@ -42,6 +55,12 @@ function makeThruster(kit, dest) {
       edge(hz, hz * 0.32, 0.36, 0.05)
     }
     previous = style
+    ensureBed()
+    if (bed) {
+      bedLevel.gain.setTargetAtTime(style ? 0.5 : 0, t, style ? 0.06 : 0.09)
+      bed.playbackRate.setTargetAtTime(0.88 + 0.24 * speed, t, 0.05)
+      return
+    }
     const phase = (t - start) * pulse * Math.PI * 2
     const flutter = Math.sin(phase)
     const power = style
@@ -55,7 +74,7 @@ function makeThruster(kit, dest) {
   }
 }
 
-export function makeMotion(kit, engine, effects, impacts) {
+export function makeMotion(kit, engine, effects, impacts, sfx) {
   const { line, cue } = kit
   const side = new Vector3(),
     forward = new Vector3(),
@@ -67,7 +86,7 @@ export function makeMotion(kit, engine, effects, impacts) {
   const skid = kit.pair(effects, 1450, 0.64),
     rubber = line(effects, 940, 'noise', 25),
     squeal = line(effects, 1230, 'noise', 39)
-  const boost = makeThruster(kit, effects)
+  const boost = makeThruster(kit, effects, sfx)
   let fast = false,
     nextBoom = 0
 
@@ -88,7 +107,7 @@ export function makeMotion(kit, engine, effects, impacts) {
     const motorLevel = gain(opponent)
     const jetLevel = gain(thruster)
     const motor = makeEngine(ctx, motorLevel, kit)
-    const jet = makeThruster(kit, jetLevel)
+    const jet = makeThruster(kit, jetLevel, sfx)
     return {
       thruster,
       update(car, look, level, pitch) {
@@ -118,10 +137,24 @@ export function makeMotion(kit, engine, effects, impacts) {
     const closing = relative.subVectors(car.v, source.v).dot(offset) / d
     return clamp(1 + closing / 220, 0.78, 1.26)
   }
+  let nearest
   function update(match, right) {
-    const local = match.localTeam ?? 0
-    const car = match.cars[local],
-      other = match.cars[1 - local]
+    const local = match.localSlot ?? match.localTeam ?? 0
+    const car = match.cars[local]
+    // Give the closest passing engine a stereo voice. Hysteresis prevents
+    // rapid changes of timbre when several cars challenge for the ball.
+    let other,
+      closest = Infinity
+    for (const candidate of match.cars) {
+      if (candidate === car || candidate.demoTime) continue
+      const d = candidate.p.distanceToSquared(car.p) * (candidate === nearest ? 0.8 : 1)
+      if (d < closest) {
+        closest = d
+        other = candidate
+      }
+    }
+    nearest = other
+    const look = match.looks ? match.looks[other?.slot] : match.rivalLook
     const speed = car.demoTime ? 0 : car.v.length() / MAX_SPEED
     const sideways = side.set(1, 0, 0).applyQuaternion(car.q).dot(car.v)
     const lateral = Math.abs(sideways)
@@ -149,11 +182,11 @@ export function makeMotion(kit, engine, effects, impacts) {
     fast = car.supersonic
 
     if (other && !other.demoTime) {
-      if (match.rivalLook) remote ??= makeRemote()
+      if (look) remote ??= makeRemote()
       const pitch = track(other, opponent, car, right, remote?.thruster)
       const level = 1 / (1 + 0.0038 * offset.lengthSq())
-      if (match.rivalLook) {
-        remote.update(other, match.rivalLook, level, pitch)
+      if (look) {
+        remote.update(other, look, level, pitch)
         whine(0)
         rival(0)
       } else {

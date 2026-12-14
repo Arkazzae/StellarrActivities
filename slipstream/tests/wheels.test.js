@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Vector3, Quaternion } from 'three'
+import { Vector3, Quaternion } from '../src/math.js'
 import { STEP } from '../src/field.js'
 import { UU } from '../src/rocketPhysics.js'
 import { airborneWheels, driveWheels } from '../src/wheels.js'

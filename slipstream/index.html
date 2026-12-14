@@ -12,28 +12,28 @@
   </head>
   <body>
     <canvas id="game" aria-label="Slipstream. Mecz piłki samochodowej na arenie orbitalnej"></canvas>
-    <section id="hub" aria-label="Menu główne">
-      <div id="showcase" aria-label="Obróć auto przeciągnięciem"></div>
+    <section id="hub" aria-label="Menu główne" data-aria-en="Main menu">
+      <div id="showcase" aria-label="Obróć auto przeciągnięciem" data-aria-en="Drag to rotate the car"></div>
       <header class="mast">
-        <button id="wordmark" aria-label="Menu główne"><img src="./icon.png" alt="" /><span>SLIPSTREAM</span></button>
+        <button id="wordmark" aria-label="Menu główne" data-aria-en="Main menu"><img src="./icon.png" alt="" /><span>SLIPSTREAM</span></button>
         <div class="tools">
-          <button id="rank" aria-label="Kariera">
+          <button id="rank" aria-label="Kariera" data-aria-en="Career">
             <span class="rank-medal"></span
             ><span class="rank-bar"
               ><strong></strong><span><i></i></span
             ></span>
           </button>
-          <button id="volume" aria-label="Dźwięk"></button>
-          <button id="fullscreen" aria-label="Pełny ekran"></button>
+          <button id="volume" aria-label="Dźwięk" data-aria-en="Sound"></button>
+          <button id="fullscreen" aria-label="Pełny ekran" data-aria-en="Fullscreen"></button>
         </div>
       </header>
       <div id="panel"></div>
       <div id="plaque">
-        <button id="show-car" aria-label="Wyposażenie w garażu"><strong></strong><span></span></button>
+        <button id="show-car" aria-label="Wyposażenie w garażu" data-aria-en="Customize your car in the garage"><strong></strong><span></span></button>
         <div class="rotation">
-          <button id="rotateL" aria-label="Obróć auto w lewo"></button>
+          <button id="rotateL" aria-label="Obróć auto w lewo" data-aria-en="Rotate car left"></button>
           <span>OBRÓĆ</span>
-          <button id="rotateR" aria-label="Obróć auto w prawo"></button>
+          <button id="rotateR" aria-label="Obróć auto w prawo" data-aria-en="Rotate car right"></button>
         </div>
       </div>
       <footer class="hub-footer">
@@ -82,7 +82,7 @@
           <svg viewBox="0 0 24 24"><path d="M6 4h4.5v16H6zm8 0h4.5v16H14z" /></svg>
         </button>
       </div>
-      <div id="tag">VIPER</div>
+      <div id="tag" class="driver-tag">VIPER</div>
       <div id="direction">➤</div>
       <div id="callout"></div>
       <div class="camera">
@@ -176,23 +176,44 @@
         </div>
       </div>
     </div>
-    <dialog id="menu">
-      <div class="micro">SLIPSTREAM &nbsp; / &nbsp; ORBITAL 07</div>
-      <h1 id="title">Pauza</h1>
-      <div id="scoreline"></div>
-      <div class="commands">
-        <span>Jazda i skręt</span><b>W A S D &nbsp; / &nbsp; ↑ ← ↓ →</b> <span>Skok i drugi skok</span
-        ><b>Spacja &nbsp; / &nbsp; PPM</b> <span>Przewrót</span><b>Drugi skok + kierunek</b>
-        <span>Dopalacz</span><b>LPM &nbsp; / &nbsp; B</b> <span>Drift</span><b>Shift</b>
-        <span>W locie nos w górę / w dół</span><b>S &nbsp; / &nbsp; W</b> <span>Obrót w locie</span
-        ><b>Q &nbsp; / &nbsp; E</b> <span>Kamera piłki / widok wstecz</span><b>C &nbsp; / &nbsp; R</b>
-        <span class="training">Prowadzenie / podanie / lob</span><b class="training">1 / 2 / 3</b>
-        <span class="training">Ustaw piłkę od nowa</span><b class="training">T</b> <span>Dźwięk / pauza</span
-        ><b>M &nbsp; / &nbsp; Esc</b>
+    <dialog id="menu" aria-labelledby="title">
+      <header class="pause-head">
+        <div class="pause-mark"><img src="./icon.png" alt="">SLIPSTREAM</div>
+        <div class="pause-venue"></div>
+        <button id="pause-sound"></button>
+        <button id="pause-screen"></button>
+      </header>
+      <div class="pause-layout">
+        <section class="pause-actions">
+          <h1 id="title"></h1>
+          <div id="compact-score"></div>
+          <nav>
+            <button id="resume"></button>
+            <button id="pause-board"></button>
+            <button id="pause-settings"></button>
+            <button id="pause-controls"></button>
+            <button id="again"></button>
+            <button id="practice"></button>
+            <button id="leave"></button>
+          </nav>
+        </section>
+        <section id="pause-pane" aria-labelledby="pause-heading">
+          <div class="pause-caption">
+            <button id="pause-back"></button>
+            <h2 id="pause-heading"></h2>
+            <div id="pause-options"></div>
+          </div>
+          <div id="pause-body">
+            <div id="pause-summary"></div>
+            <div id="pause-mixer" hidden></div>
+            <div id="pause-guide" hidden><div class="commands"></div></div>
+          </div>
+        </section>
       </div>
-      <button id="resume">Wznów</button>
-      <div class="choices"><button id="again">Nowy mecz</button><button id="practice">Trening</button></div>
-      <button id="leave">Menu główne</button>
+      <footer class="pause-foot">
+        <div id="pause-keys"></div>
+        <button id="pause-track"></button>
+      </footer>
     </dialog>
     <div id="load"><img id="key-art" src="./cover.webp" alt="" /><img src="./icon.png" alt="" /><strong>SLIPSTREAM</strong><small>ORBITAL 07</small></div>
     <script type="module" src="/src/main.js"></script>

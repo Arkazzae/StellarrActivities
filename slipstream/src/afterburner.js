@@ -1,101 +1,131 @@
-import * as T from 'three'
+import { MathUtils, Quaternion } from './math.js'
 import { CAR_SCALE } from './field.js'
-import { TAU, V, basic } from './art.js'
+import { TAU, V, Color } from './art.js'
 
 const { sin, cos, pow } = Math
-const { smoothstep } = T.MathUtils
-const colors = {
+const { smoothstep } = MathUtils
+export const exhaustColors = {
   ion: [0x39dcff, 0x1261ff, 0xc3ffff],
   solar: [0xff903a, 0xff3106, 0xffe185],
   prism: [0x45fff2, 0xff41cf, 0x85ff36, 0x8168ff, 0xffb534, 0x2cabff],
   plasma: [0xcc79ff, 0x7735ff, 0xff44c7],
 }
 
-// Batch all strands from both engines and the goal into one draw. Each
-// 3D path has a bright spine and two transparent, camera-facing edges.
-function strands(scene) {
-  // The largest combination is Solar (24 × 28 goal points, 2 × 100 exhaust points).
-  const capacity = 1024
-  const geo = new T.BufferGeometry()
-  const position = new T.BufferAttribute(new Float32Array(capacity * 9), 3)
-  const tint = new T.BufferAttribute(new Float32Array(capacity * 12), 4)
-  const index = new T.BufferAttribute(new Uint16Array(capacity * 12), 1)
-  for (const data of [position, tint, index]) data.setUsage(T.DynamicDrawUsage)
-  geo.setAttribute('position', position)
-  geo.setAttribute('color', tint)
-  geo.setIndex(index)
-  const material = basic(0xffffff, {
-    vertexColors: true,
-    transparent: true,
-    blending: T.AdditiveBlending,
-    depthWrite: false,
-    side: T.DoubleSide,
-    forceSinglePass: true,
-    fog: false,
-  })
-  const mesh = new T.Mesh(geo, material)
-  mesh.visible = mesh.frustumCulled = false
-  scene.add(mesh)
-  const camera = V(),
-    edge = V(),
-    view = V(),
+// Zorza's line widths are in screen pixels. Group segments of the two
+// exhausts, both cars, goal arcs and trails by projected thickness. The
+// luminous core shares the path of a wider, translucent halo.
+export function trailLines(scene) {
+  const batches = [1.2, 1.95, 3.2, 5.2, 8.5, 14, 23, 38, 62].map((size) => ({
+    size,
+    count: 0,
+    positions: new Float32Array(384),
+    colors: new Float32Array(512),
+    lines: null,
+  }))
+  const eye = V(),
+    ahead = V(),
+    v = V(),
     last = V(),
-    tangent = V()
-  let vertex = 0,
-    count = 0
+    previous = new Color()
+  let focal = 1,
+    native
+  const weights = new Float32Array(batches.length)
+
+  // Integrate a soft cross-section over nested strokes. Interpolating
+  // their endpoint opacities makes tapering continuous as the camera moves.
+  function profile(width, size, glow) {
+    const x = size / width
+    const r = x * x
+    if (!glow) return 1 / (1 + r * r * r)
+    const falloff = 1 + 3.4 * r
+    return 1 / (falloff * falloff * falloff)
+  }
+  function grow(buffer) {
+    const next = new Float32Array(buffer.length * 2)
+    next.set(buffer)
+    return next
+  }
+  function reset() {
+    for (const batch of batches) {
+      batch.count = 0
+      if (batch.lines) batch.lines.visible = false
+    }
+  }
   return {
-    begin(cam) {
-      vertex = count = 0
-      camera.copy(cam.position)
+    begin(camera) {
+      if (native !== scene.native) {
+        native = scene.native
+        for (const batch of batches) batch.lines = null
+      }
+      eye.copy(camera.position)
+      ahead.set(0, 0, -1).applyQuaternion(camera.quaternion)
+      const fov = camera.fovY || ((camera.fov || 64) * Math.PI) / 180
+      focal = (scene.pixelHeight || 900) / Math.tan(fov / 2)
+      reset()
     },
-    point(p, start, width, color, strength) {
-      view.subVectors(camera, p)
-      const fade = smoothstep(view.lengthSq(), 0.64, 6.25)
-      if (start) {
-        edge.setScalar(0)
-      } else {
-        tangent.subVectors(p, last)
-        edge.crossVectors(tangent, view).normalize()
-        edge.multiplyScalar(width * fade)
-        for (let i = vertex - 3; i < vertex - 1; i++) {
-          index.setXYZ(count, i, i + 1, i + 3)
-          index.setXYZ(count + 3, i + 3, i + 1, i + 4)
-          count += 6
+    point(p, start, width, color, strength, glow = true) {
+      const depth = v.subVectors(p, eye).dot(ahead)
+      const fade = glow ? smoothstep(depth, 0.9, 3.2) : 1
+      const pixels = (width * focal * fade) / Math.max(0.9, depth)
+      const draw = !start && last.distanceToSquared(p) > 1e-10
+      const light = glow ? 3.2 : 1
+      const alpha = Math.min(1.3, Math.max(0, strength * fade)) * Math.min(1, pixels / batches[0].size)
+      let total = 1
+      for (let i = 0; i < batches.length; i++) {
+        const batch = batches[i]
+        const outside = i < batches.length - 1 ? profile(pixels, batch.size, glow) : 0
+        const a = weights[i]
+        const b = (total - outside) * alpha
+        weights[i] = b
+        total = outside
+        if (!draw || a + b < 0.025) continue
+        const k = batch.count++
+        if (k * 6 === batch.positions.length) {
+          batch.positions = grow(batch.positions)
+          batch.colors = grow(batch.colors)
         }
+        last.toArray(batch.positions, k * 6)
+        p.toArray(batch.positions, k * 6 + 3)
+        const tint = batch.colors
+        tint[k * 8] = previous.r * light
+        tint[k * 8 + 1] = previous.g * light
+        tint[k * 8 + 2] = previous.b * light
+        tint[k * 8 + 3] = Math.min(1, a)
+        tint[k * 8 + 4] = color.r * light
+        tint[k * 8 + 5] = color.g * light
+        tint[k * 8 + 6] = color.b * light
+        tint[k * 8 + 7] = Math.min(1, b)
       }
       last.copy(p)
-      for (let side = -1; side <= 1; side++) {
-        position.setXYZ(vertex, p.x + edge.x * side, p.y + edge.y * side, p.z + edge.z * side)
-        tint.setXYZW(vertex++, color.r, color.g, color.b, side === 0 ? strength * fade : 0)
-      }
+      previous.copy(color)
     },
     end() {
-      mesh.visible = !!count
-      if (!count) return
-      geo.setDrawRange(0, count)
-      for (const data of [position, tint, index]) {
-        data.clearUpdateRanges()
-        data.addUpdateRange(0, data === index ? count : vertex * data.itemSize)
-        data.needsUpdate = true
+      if (!native) return
+      for (const b of batches) {
+        if (!b.count) continue
+        const desc = {
+          kind: 'segments',
+          size: b.size,
+          positions: b.positions.subarray(0, b.count * 6),
+          colors: b.colors.subarray(0, b.count * 8),
+        }
+        if (!b.lines) b.lines = native.createLines(desc, { label: 'Vehicle trails', fog: false })
+        else b.lines.update(desc)
+        b.lines.visible = true
       }
     },
-    reset() {
-      mesh.visible = false
-    },
+    reset,
   }
 }
 
-export function afterburner(scene, model, particle) {
-  const lines = strands(scene)
+export function afterburner(lines, model, emit) {
   const p = V(),
     origin = V(),
-    scale = V(),
-    velocity = V(),
-    q = new T.Quaternion()
-  const main = new T.Color(),
-    edge = new T.Color(),
-    hot = new T.Color(),
-    color = new T.Color()
+    q = new Quaternion()
+  const main = new Color(),
+    edge = new Color(),
+    hot = new Color(),
+    color = new Color()
   const nozzle = [V(), V()]
   const tail = [0, 0]
   let style,
@@ -103,8 +133,8 @@ export function afterburner(scene, model, particle) {
     time = 0,
     remainder = 0
   function select(id) {
-    style = Object.hasOwn(colors, id) ? id : 'ion'
-    palette = colors[style]
+    style = Object.hasOwn(exhaustColors, id) ? id : 'ion'
+    palette = exhaustColors[style]
     main.setHex(palette[0])
     edge.setHex(palette[1])
     hot.setHex(palette[2])
@@ -122,7 +152,7 @@ export function afterburner(scene, model, particle) {
     for (let i = 0; i <= 24; i++) {
       const t = i / 24
       color.copy(main).lerp(edge, t)
-      point(i === 0, 0, 0, t * 2.15, (1 - t) * (0.16 + 0.025 * sin(t * 24 - time * 27)), 1.6 * (1 - t))
+      point(i === 0, 0, 0, t * 2.15, (1 - t) * (0.16 + 0.012 * sin(t * 24 - time * 27)), 1.6 * (1 - t))
     }
     for (let j = 0; j < 4; j++) {
       const t = (j + ((time * 5) % 1)) / 4
@@ -156,7 +186,7 @@ export function afterburner(scene, model, particle) {
         const t = i / 32,
           a = t * 3.1 + time * 3.7 + phase * TAU,
           r = j * (0.035 + 0.15 * sin(t * 2.4))
-        color.setHSL(0.52 + time * 0.44 + phase + j * 0.16 - t * 0.48, 1, 0.54, T.SRGBColorSpace)
+        color.setHSL(0.52 + time * 0.44 + phase + j * 0.16 - t * 0.48, 1, 0.54, 'srgb')
         point(!i, r * cos(a), r * sin(a), t * (2.15 - j * 0.29), 0.076 * (1 - t * t), 1.35 * (1 - t * t))
       }
     }
@@ -190,8 +220,9 @@ export function afterburner(scene, model, particle) {
     for (let j = 0; j < 2; j++) {
       const jet = jets?.[j]?.jet
       if (jet) {
-        jet.updateWorldMatrix(true, false)
-        jet.matrixWorld.decompose(origin, q, scale)
+        jet.getWorldPosition(origin)
+        q.identity()
+        for (let node = jet; node; node = node.parent) q.premultiply(node.quaternion)
       } else {
         q.copy(c.q)
         if (c.settle) q.premultiply(c.settle)
@@ -203,31 +234,12 @@ export function afterburner(scene, model, particle) {
       }
       nozzle[j].copy(origin)
       tail[j] =
-        style === 'prism'
-          ? color.setHSL(0.52 + time * 0.44 + j * 0.32, 1, 0.52, T.SRGBColorSpace).getHex()
-          : palette[0]
+        style === 'prism' ? color.setHSL(0.52 + time * 0.44 + j * 0.32, 1, 0.52, 'srgb').getHex() : palette[0]
       if (style === 'solar') solar(j * 3.7)
       else if (style === 'prism') prism(j * 0.32)
       else if (style === 'plasma') plasma(j * Math.PI)
       else ion()
-      for (let i = 0; i < n; i++) {
-        const spread = solarFire ? 1.95 : 0.92
-        velocity
-          .set(
-            T.MathUtils.randFloatSpread(spread),
-            T.MathUtils.randFloatSpread(spread),
-            5 + Math.random() * 7,
-          )
-          .applyQuaternion(q)
-        particle(
-          origin,
-          velocity,
-          palette[Math.floor(Math.random() * palette.length)],
-          0.11 + Math.random() * (solarFire ? 0.22 : 0.14),
-          0.05 + Math.random() * (solarFire ? 0.16 : 0.11),
-          solarFire ? -2 : 0,
-        )
-      }
+      if (n) emit('jet-' + style, origin, n, q)
     }
   }
 
@@ -259,7 +271,7 @@ export function afterburner(scene, model, particle) {
           a += t * 1.8
           r = length * (0.22 + 0.78 * u)
           depth += length * 0.25 * (1 - Math.abs(2 * u - 1))
-          color.setHSL(j / branches + u * 0.18 + t, 0.98, 0.58, T.SRGBColorSpace)
+          color.setHSL(j / branches + u * 0.18 + t, 0.98, 0.58, 'srgb')
         } else if (fire) {
           a += 0.22 * sin(4 * u + j * 2 + t * 2)
           r *= 1.24
@@ -291,14 +303,11 @@ export function afterburner(scene, model, particle) {
     get style() {
       return style
     },
-    begin(camera, dt, elapsed) {
+    begin(dt, elapsed) {
       time = elapsed ?? time + dt
-      lines.begin(camera)
     },
-    end: lines.end,
     reset() {
       remainder = 0
-      lines.reset()
     },
   }
 }

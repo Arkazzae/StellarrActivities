@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Vector3 } from 'three'
+import { Vector3 } from '../src/math.js'
 import { Match, STEP, RIDE, MAX_SPEED } from '../src/game.js'
 const heading = (car) => new Vector3(0, 0, -1).applyQuaternion(car.q)
 const up = (car) => new Vector3(0, 1, 0).applyQuaternion(car.q)

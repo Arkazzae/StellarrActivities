@@ -1,10 +1,12 @@
-import { MathUtils, Vector3 } from 'three'
+import { soundtrack } from './music.js'
+import { MathUtils, Vector3 } from './math.js'
 import { FIELD, MAX_SPEED } from './field.js'
 import { makeCrowd } from './crowd-audio.js'
 import { makeEngine } from './engine-audio.js'
 import { makeMotion } from './motion-audio.js'
 import { gain, makeSoundKit } from './sound-kit.js'
 import { buttonSound, contact, explosion, resultSound } from './cues.js'
+import { makeSamples } from './sfx.js'
 import { matchSignals, gameSound } from './signals.js'
 
 const { smoothstep } = MathUtils
@@ -49,7 +51,15 @@ function mixer(ctx, profile, volume) {
 export function makeAudio(profile) {
   const right = new Vector3(),
     relative = new Vector3()
-  let ctx, mix, engine, motion, stands, blast
+  let ctx, mix, engine, motion, stands, blast, sfx
+  let music,
+    place = 'menu',
+    previewing = false
+  function musicScene(next) {
+    place = next
+    previewing = false
+    music?.(place, false)
+  }
   let volume = 1
   let scene = '',
     duckStart = -1,
@@ -66,10 +76,13 @@ export function makeAudio(profile) {
     if (!ctx) {
       ctx = new AudioContext()
       mix = mixer(ctx, profile, volume)
+      if (ctx.createMediaElementSource) music = soundtrack(ctx, mix.master, profile)
       engine = makeEngine(ctx, mix.engine, mix.kit)
-      motion = makeMotion(mix.kit, mix.engine, mix.track, mix.impacts)
+      sfx = makeSamples(ctx)
+      motion = makeMotion(mix.kit, mix.engine, mix.track, mix.impacts, sfx)
       stands = makeCrowd(ctx, mix.crowd)
     }
+    music?.(place)
     if (ctx.state === 'suspended' || ctx.state === 'interrupted') ctx.resume()
   }
   function audible() {
@@ -94,6 +107,7 @@ export function makeAudio(profile) {
   }
   function configure() {
     mix?.configure()
+    music?.(place)
     if (!audible()) stop()
   }
   function setVolume(value) {
@@ -117,18 +131,23 @@ export function makeAudio(profile) {
     mix.track.gain.setTargetAtTime(level * 0.81 * (1 - depth * 0.55), t, glide)
   }
   function goal(against) {
-    if (blast) blast.gain.setTargetAtTime(0, ctx.currentTime, 0.024)
-    blast = gain(mix.impacts, 0.75)
-    explosion(mix.kit, blast, profile.fx, against)
+    // The generated blast carries the celebration; the procedural
+    // explosion stays as the fallback while samples load or go missing.
+    if (!sfx?.trigger('explosion', 0.7, 0, 1, mix.impacts)) {
+      if (blast) blast.gain.setTargetAtTime(0, ctx.currentTime, 0.024)
+      blast = gain(mix.impacts, 0.75)
+      explosion(mix.kit, blast, profile.fx, against)
+    }
     stands.cheer(true)
   }
   function play(event, match, replay) {
     const { type, p, team, force } = event
     const t = ctx.currentTime
-    const local = match.localTeam ?? 0
-    if (type === 'goal') return goal(match.scorer !== local)
-    if (type === 'pad' && team !== local) return
-    const id = type + (team ?? '')
+    const local = match.localSlot ?? match.localTeam ?? 0
+    const source = event.slot ?? team
+    if (type === 'goal') return goal(match.scorer !== (match.localTeam ?? 0))
+    if (type === 'pad' && source !== local) return
+    const id = type + (source ?? '')
     if (t - last.get(id) < (type === 'scrape' ? 0.11 : 0.041)) return
     last.set(id, t)
     relative.subVectors(p, match.cars[local].p)
@@ -141,15 +160,24 @@ export function makeAudio(profile) {
     if (profile.effectsVolume === 0) return
     if (ball) dip(level * (0.13 + 0.41 * smoothstep(force, 4, 21)))
     else if (type === 'demo' || type === 'bump') dip(0.39 * level)
-    else if (team === local && (type === 'land' || type === 'jump' || type === 'flip')) dip(0.21)
-    contact(mix.kit.cue(mix.impacts, level, pan, rate), type, force, event.material)
+    else if (source === local && (type === 'land' || type === 'jump' || type === 'flip')) dip(0.21)
+    // Generated samples carry the frequent impacts; force bends their rate
+    // the way the synthesized voices bend pitch. Everything else stays live.
+    let kind = ''
+    if (type === 'bump') kind = 'crash'
+    else if (type === 'hit') kind = force > 10 ? 'shot' : 'touch'
+    else if (type === 'bounce' && event.material === 'turf') kind = 'turf'
+    const played =
+      kind &&
+      sfx?.trigger(kind, level * 0.75, pan, rate * (0.84 + 0.32 * smoothstep(force, 2, 27)), mix.impacts)
+    if (!played) contact(mix.kit.cue(mix.impacts, level, pan, rate), type, force, event.material)
   }
-  function update(match, camera) {
-    signals(match, signal)
+  function update(match, camera, countdown) {
+    signals(match, signal, countdown)
     if (!audible()) return
     const replay = match.phase === 'replay'
     enter(replay ? 'replay' : 'match')
-    const car = match.cars[match.localTeam ?? 0],
+    const car = match.cars[match.localSlot ?? match.localTeam ?? 0],
       speed = car.v.length()
     const scoring = match.phase === 'goal'
     const attacking = smoothstep(Math.abs(match.ball.p.z), FIELD.z * 0.48, FIELD.z)
@@ -170,14 +198,15 @@ export function makeAudio(profile) {
   }
 
   function audition(key) {
-    if (!audible()) return
+    if (!audible() || key === 'musicVolume') return
     const t = ctx.currentTime
     if (key === 'engineVolume' || key === 'crowdVolume') {
       sample = key
       sampleAt = t
     } else if (t - (last.get('test') ?? -1) > 0.095) {
       last.set('test', t)
-      contact(mix.kit.cue(key === 'masterVolume' ? mix.master : mix.ui, 0.7), 'hit', 14)
+      const bus = key === 'masterVolume' ? mix.master : mix.ui
+      if (!sfx?.trigger('shot', 0.7, 0, 1, bus)) contact(mix.kit.cue(bus, 0.7), 'hit', 14)
     }
   }
   function preview(mode, scored) {
@@ -185,6 +214,10 @@ export function makeAudio(profile) {
     const elapsed = ctx.currentTime - sampleAt
     if (mode || elapsed > 1.15) sample = ''
     const next = mode || sample
+    if (previewing !== !!next) {
+      previewing = !!next
+      music?.(place, previewing)
+    }
     const changed = next !== scene
     enter(next)
     if (!next) return
@@ -200,13 +233,30 @@ export function makeAudio(profile) {
       if (next === 'crowdVolume' && changed) stands.cheer(false)
     }
   }
+  // Navigation clicks and the garage spray ride on samples; the special
+  // panel sounds stay synthesized until their own samples arrive.
+  const specialized = new Set(['model', 'pause', 'resume', 'back', 'camera', 'launch'])
   function choice(action) {
     if (!audible()) return
     if (action === 'model') audition('engineVolume')
-    buttonSound(mix.kit, mix.ui, action)
+    const kind = action === 'paint' ? 'paint' : specialized.has(action) ? '' : 'click'
+    if (!kind || !sfx?.trigger(kind, kind === 'paint' ? 0.35 : 0.3, 0, 1, mix.ui))
+      buttonSound(mix.kit, mix.ui, action)
   }
   function finish(won) {
+    musicScene('results')
     if (audible()) resultSound(mix.kit, mix.ui, won)
   }
-  return { init, configure, setVolume, stop, update, preview, audition, choice, finish }
+  return {
+    init,
+    menu: (active) => musicScene(active ? 'menu' : 'match'),
+    configure,
+    setVolume,
+    stop,
+    update,
+    preview,
+    audition,
+    choice,
+    finish,
+  }
 }

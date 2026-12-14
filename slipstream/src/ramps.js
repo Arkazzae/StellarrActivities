@@ -1,4 +1,4 @@
-import { Quaternion, Vector3 } from 'three'
+import { Quaternion, Vector3 } from './math.js'
 import { boundary, CHASSIS, FIELD, RIDE, UU } from './field.js'
 
 const halfLength = CHASSIS.length / 2

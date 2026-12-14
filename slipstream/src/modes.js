@@ -2,18 +2,24 @@ import { BALL, RIDE } from './field.js'
 
 const durations = { match: 300, practice: 300, golden: 0, rush: 90, striker: 60 }
 
-export function rules(mode, difficulty) {
+export function rules(mode, difficulty, config = {}) {
   // Keep the original new Match(true) training API for drills and replays.
   if (mode === true) mode = 'practice'
   if (typeof mode !== 'string' || !Object.hasOwn(durations, mode)) mode = 'match'
   if (difficulty !== 'easy' && difficulty !== 'hard') difficulty = 'normal'
+  const teams = mode !== 'practice' && mode !== 'striker'
+  const teamSize = teams && [1, 2, 3, 4].includes(config?.teamSize) ? config.teamSize : 1
+  const duration =
+    mode === 'match' && [120, 180, 300, 600].includes(config?.duration) ? config.duration : durations[mode]
   return {
     mode,
+    teamSize,
+    duration,
     difficulty,
-    time: durations[mode],
+    time: duration,
     training: mode === 'practice',
     replays: mode !== 'practice' && mode !== 'striker',
-    unlimitedBoost: mode === 'practice' || mode === 'rush' || mode === 'striker',
+    unlimitedBoost: !teams || mode === 'rush' || (mode === 'match' && config?.unlimitedBoost === true),
   }
 }
 

@@ -67,7 +67,7 @@ test('golden goal has no countdown and ends after the first goal for either team
   }
 })
 
-test('rush keeps both tanks full through scoring, restarts and sudden death', () => {
+test('rush keeps full boost and counts down after each goal except the winner', () => {
   const m = new Match('rush')
   let rivalBoosted = false
   for (let i = 0; i < 210; i++) {
@@ -78,14 +78,23 @@ test('rush keeps both tanks full through scoring, restarts and sudden death', ()
   assert.ok(rivalBoosted)
   assert.ok(Math.abs(m.time - 88.25) < 1e-8)
   assert.ok(m.pads.every((p) => p.cool === 0))
-  enterNet(m, 0)
-  const frozen = m.time
-  run(m, 330)
-  assert.equal(m.phase, 'ready')
-  assert.equal(m.time, frozen)
-  assert.ok(m.cars.every((c) => c.boost === 100))
-  enterNet(m, 1)
-  run(m, 330)
+  for (const team of [0, 1]) {
+    enterNet(m, team)
+    assert.equal(m.phase, 'goal')
+    const frozen = m.time
+    for (let i = 0; i < 330 && m.phase === 'goal'; i++) m.step({})
+    for (const label of ['3', '2', '1']) {
+      assert.equal(m.phase, 'ready')
+      assert.equal(m.countdown, label)
+      run(m, 1 / STEP, { throttle: 1, boost: true, jump: true })
+      assert.equal(m.time, frozen)
+      assert.ok(m.cars.every((c) => c.boost === 100 && !c.v.lengthSq() && c.onGround))
+    }
+    assert.equal(m.phase, 'play')
+    assert.equal(m.countdown, 'START!')
+    m.step({})
+    assert.ok(m.time < frozen)
+  }
   m.time = STEP
   m.step({ throttle: 1 })
   assert.ok(m.overtime)
@@ -94,6 +103,7 @@ test('rush keeps both tanks full through scoring, restarts and sudden death', ()
   enterNet(m, 0)
   run(m, 330)
   assert.equal(m.phase, 'end')
+  assert.equal(m.countdown, '')
   assert.deepEqual(m.score, [2, 1])
 })
 

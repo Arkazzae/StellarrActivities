@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { makeRoom } from '../src/duel.js'
-import { BALL, FIELD } from '../src/game.js'
+import { BALL, FIELD, MAX_SPEED, STEP } from '../src/game.js'
 import { colors } from '../src/profile.js'
 
 const blue = { model: 'pulsar', color: colors.Kobalt, skin: 'rally', fx: 'ion' }
@@ -33,7 +33,7 @@ function observable(value) {
   }
 }
 
-// A frame lasts 50 ms (six physics ticks). Both peers run first; even a
+// A frame defaults to 50 ms (six physics ticks). Both peers run first; even a
 // response generated while draining the queue waits for the next frame.
 function channel(initialSeats = ['a', 'b']) {
   let time = 0
@@ -75,6 +75,7 @@ function channel(initialSeats = ['a', 'b']) {
     }
     const p = { handlers, connection, starts: 0, interrupts: 0 }
     p.room = makeRoom(session, {
+      replays: () => !p.disableReplays,
       start(match, name) {
         p.starts++
         p.match = match
@@ -89,17 +90,17 @@ function channel(initialSeats = ['a', 'b']) {
     })
     return p
   }
-  const a = player('a'),
-    b = player('b')
+  let a = player('a')
+  const b = player('b')
   function deliver({ from, to, kind, data }) {
     const receiver = { a, b }[to]
     if (receiver.connection.get() === 'connected') receiver.handlers.get(kind)(data, { from })
   }
-  function frame(inputA, inputB, accept = () => true) {
-    time += 50
+  function frame(inputA, inputB, accept = () => true, ms = 50) {
+    time += ms
     for (const p of [a, b]) p.room.pulse()
-    a.label = a.room.tick(0.05, { ...neutral, ...inputA })
-    b.label = b.room.tick(0.05, { ...neutral, ...inputB })
+    a.label = a.room.tick(ms / 1000, { ...neutral, ...inputA })
+    b.label = b.room.tick(ms / 1000, { ...neutral, ...inputB })
     const packets = queue.splice(0)
     for (const packet of packets) if (accept(packet)) deliver(packet)
     return packets
@@ -113,7 +114,22 @@ function channel(initialSeats = ['a', 'b']) {
     run(70)
     for (const p of [a, b]) assert.equal(p.match?.phase, 'play')
   }
-  return { a, b, host, seats, frame, run, start, deliver }
+  function reloadHost() {
+    a = player('a')
+  }
+  return {
+    get a() {
+      return a
+    },
+    b,
+    host,
+    seats,
+    frame,
+    run,
+    start,
+    deliver,
+    reloadHost,
+  }
 }
 
 test('only seated players can ready, and both drivers wait for a shared countdown', async () => {
@@ -154,7 +170,7 @@ test('only seated players can ready, and both drivers wait for a shared countdow
     assert.equal(p.match.phase, 'play')
     assert.ok(p.match.time < 300)
     assert.ok(p.match.cars.every((c) => c.onGround))
-    assert.ok(!p.match.replays)
+    assert.ok(p.match.replays && !p.match.replay.active)
   }
 })
 
@@ -278,7 +294,7 @@ test('only the host confirms goals, a fresh kickoff and the final result', () =>
     assert.equal(p.match.scorer, 1)
     assert.equal(p.match.events.filter((e) => e.type === 'goal').length, 1)
   }
-  run(55)
+  for (let i = 0; i < 200 && a.match.phase !== 'play'; i++) frame()
   for (const p of [a, b]) {
     assert.equal(p.match.roundId, round + 1)
     assert.equal(p.match.phase, 'play')
@@ -395,4 +411,215 @@ test('a brief disconnect stalls simulation, reconnect resumes it and a timeout e
     assert.equal(p.room.info().ready, false)
     assert.ok(p.info.note)
   }
+})
+
+function enterReview(c) {
+  c.run(68)
+  c.a.match.ball.p.set(0, BALL, -FIELD.z - BALL - 0.1)
+  c.a.match.ball.v.setScalar(0)
+  c.run(56)
+}
+
+test('replays use local history, a shared goal clock and a fresh 3-2-1 countdown despite missing frames', () => {
+  const c = channel()
+  const { a, b, run, frame } = c
+  c.start()
+  run(68, { throttle: 1 }, { throttle: 1, steer: 0.3 })
+  a.match.ball.p.set(0, BALL, -FIELD.z - BALL - 0.1)
+  const frozen = a.match.time
+  run(55)
+  for (const p of [a, b]) {
+    const { replay } = p.match
+    assert.ok(replay.active && replay.size > 360)
+    assert.equal(replay.state.phase, 'replay')
+    assert.equal(replay.state.localSlot, p.match.localSlot)
+    assert.notEqual(replay.state.cars[0], p.match.cars[0])
+    assert.equal(replay.state.scorer, 0)
+    assert.ok(replay.state.progress < 0.1)
+  }
+  run(16, {}, {}, (p) => p.kind !== 'race.frame')
+  run(4)
+  assert.ok(a.match.replay.state.progress > 0.2)
+  assert.ok(Math.abs(a.match.replay.state.progress - b.match.replay.state.progress) < 0.03)
+  const labels = [new Set(), new Set()]
+  for (let i = 0; i < 145; i++) {
+    // Drop the exact transition packet. Later frames must carry the
+    // restart time, and jumps during the countdown cannot leak into play.
+    frame(
+      { jump: a.match.phase === 'ready' },
+      { jump: b.match.phase === 'ready' },
+      (p) =>
+        !(p.kind === 'race.frame' && a.match.phase === 'ready' && b.match.phase === 'goal' && i % 4 !== 0),
+    )
+    for (const [j, p] of [a, b].entries()) {
+      if (p.label) labels[j].add(p.label)
+      if (p.match.phase !== 'play') assert.equal(p.match.time, frozen)
+      if (p.match.phase === 'ready') {
+        assert.ok(!p.match.replay.active)
+        assert.ok(p.match.cars.every((c) => c.onGround && !c.v.lengthSq()))
+      }
+    }
+    if (a.label === 'START!' && b.label === 'START!') break
+  }
+  for (const [i, p] of [a, b].entries()) {
+    assert.deepEqual([...labels[i]], ['3', '2', '1', 'START!'])
+    assert.equal(p.match.phase, 'play')
+    assert.ok(p.match.cars.every((c) => c.onGround && !c.jumps))
+    assert.ok(p.match.time < frozen)
+    assert.deepEqual(p.match.score, [1, 0])
+  }
+  assert.equal(a.match.time, b.match.time)
+})
+
+test('skip hides playback locally and the host restarts only after all votes for this goal arrive', () => {
+  const c = channel()
+  const { a, b, frame, run } = c
+  c.start()
+  enterReview(c)
+  assert.ok(a.match.replay.active && b.match.replay.active)
+  b.room.skipReplay()
+  frame({}, {}, () => false)
+  run(5)
+  assert.ok(!b.match.replay.active)
+  assert.ok(a.match.replay.active)
+  assert.equal(b.match.phase, 'goal')
+  assert.equal(a.match.phase, 'goal')
+  a.room.skipReplay()
+  run(3)
+  for (const p of [a, b]) {
+    assert.equal(p.match.phase, 'ready')
+    assert.equal(p.label, '3')
+  }
+  run(64)
+  enterReview(c)
+  a.room.skipReplay()
+  run(4)
+  assert.ok(b.match.replay.active)
+  assert.equal(a.match.phase, 'goal')
+  b.room.skipReplay()
+  run(4)
+  assert.equal(a.match.phase, 'ready')
+  assert.equal(a.match.roundId, 3)
+})
+
+test('a disabled local replay votes to skip but the other driver can still watch the winning goal', () => {
+  const c = channel()
+  c.start()
+  c.a.match.overtime = true
+  c.a.disableReplays = true
+  enterReview(c)
+  assert.equal(c.a.match.phase, 'goal')
+  assert.ok(!c.a.match.replay.active && c.b.match.replay.active)
+  c.b.room.skipReplay()
+  c.run(5)
+  for (const p of [c.a, c.b]) {
+    assert.equal(p.match.phase, 'end')
+    assert.equal(p.label, '')
+    assert.ok(!p.match.replay.active)
+    assert.deepEqual(p.match.score, [1, 0])
+  }
+})
+
+test('a delayed first countdown can bind its verified roster after the last grid beacon expired', () => {
+  const c = channel()
+  c.a.room.ready(blue)
+  c.b.room.ready(orange)
+  c.run(51, {}, {}, (p) => p.kind !== 'race.frame')
+  assert.equal(c.b.starts, 0)
+  c.run(25)
+  assert.equal(c.b.starts, 1)
+  assert.equal(c.b.match.phase, 'play')
+  assert.equal(c.b.match.time, c.a.match.time)
+})
+
+test('all eight drivers appear in the replay but only occupied seats vote on skipping', () => {
+  const c = channel()
+  c.a.room.configure({ teamSize: 4, duration: 180, unlimitedBoost: true })
+  c.run(2)
+  c.start()
+  enterReview(c)
+  for (const p of [c.a, c.b]) {
+    assert.ok(p.match.replay.active)
+    const scene = p.match.replay.state
+    assert.equal(scene.cars.length, 8)
+    assert.equal(scene.cars[7].slot, 7)
+    assert.equal(scene.localSlot, p.match.localSlot)
+    assert.equal(scene.teamSize, 4)
+    assert.ok(scene.cars[7].p.distanceTo(p.match.cars[7].p) > 1)
+    p.room.skipReplay()
+  }
+  c.run(3)
+  for (const p of [c.a, c.b]) {
+    assert.equal(p.match.phase, 'ready')
+    assert.equal(p.match.roundId, 2)
+    assert.equal(p.label, '3')
+  }
+})
+
+test('a reloaded host can advertise defaults under the same seat id', () => {
+  const c = channel()
+  c.run(5)
+  c.a.room.configure({ teamSize: 4, duration: 180, unlimitedBoost: true })
+  c.run(10)
+  assert.equal(c.b.room.info().players.length, 8)
+  c.reloadHost()
+  c.run(10)
+  assert.equal(c.b.room.info().players.length, 2)
+  c.start()
+})
+
+test('both seats move on every display frame at 144 Hz between authoritative packets', () => {
+  const c = channel()
+  c.start()
+  const { a, b } = c
+  for (const p of [a, b]) p.match.unlimitedBoost = true
+  for (const [i, car] of a.match.cars.entries()) {
+    car.p.x = i ? 18 : -18
+    car.v.z = i ? MAX_SPEED : -MAX_SPEED
+  }
+  const input = { throttle: 1, boost: true }
+  const distances = [[], []]
+  let last = 0
+  for (let frame = 1; frame <= 288; frame++) {
+    const now = Math.round((frame * 10000) / 144) / 10
+    c.frame(input, input, undefined, now - last)
+    last = now
+    for (const p of [a, b]) {
+      const view = p.room.sample()
+      assert.equal(view.localSlot, p.match.localSlot)
+      assert.notEqual(view.cars[view.localSlot], p.match.cars[view.localSlot])
+      if (frame > 72) distances[view.localSlot].push(view.cars[view.localSlot].p.z)
+    }
+  }
+  for (const [i, positions] of distances.entries()) {
+    for (let k = 1; k < positions.length; k++) {
+      const speed = (i ? 1 : -1) * 144 * (positions[k] - positions[k - 1])
+      assert.ok(speed > 15 && speed < 65, `slot ${i} moved at ${speed} u/s`)
+    }
+  }
+})
+
+test('an immediate correction or a reconnect never interpolates through a stale guest prediction', () => {
+  const c = channel()
+  c.start()
+  const { a, b } = c
+  const scene = b.room.sample()
+  const car = a.match.cars[1]
+  car.p.x = 24
+  car.v.z = 16
+  c.frame()
+  b.room.tick(0, neutral)
+  assert.equal(scene, b.room.sample())
+  assert.deepEqual(scene.cars[1].p, car.p)
+  assert.ok(Math.abs(scene.elapsed - b.match.elapsed) <= STEP + 1e-9)
+  assert.notEqual(scene.ball.p, b.match.ball.p)
+  b.connection.set('disconnected')
+  c.frame()
+  assert.equal(scene.elapsed, b.match.elapsed)
+  b.connection.set('connected')
+  car.p.x = -20
+  c.frame()
+  b.room.tick(STEP * 0.5, neutral)
+  assert.deepEqual(scene.cars[1].p, car.p)
+  assert.ok(scene.elapsed <= b.match.elapsed)
 })
