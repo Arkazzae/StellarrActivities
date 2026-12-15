@@ -21,7 +21,13 @@ Wybierz **Free demolition** i pojedź z **Hotel Square** na wschód, za **Fish M
 | Słońce i lampy | Trzy kaskady map cieni obejmują plac. Latarka ma własny stożek światła i cień. Oprawy powiązane z wokselami gasną po zniszczeniu ostatniego świecącego elementu. Dodatkowe światła obsługują rozgrzane miejsce i płomienie. |
 | Materiały | [Paleta](src/materials.js) ustala kolor bazowy. Shader wylicza między innymi kierunek słojów, spoiny cegieł, ubytki farby i zabrudzenia u podstawy ściany. Chropowatość i metaliczność różnicują blachę, drewno i szkło. |
 | Roślinność | [Drzewa](src/trees.js), [ogrody](src/garden.js) i [rośliny nabrzeża](src/dunes.js) powstają z wokseli. Światło rozjaśnia liście od tyłu, zależnie od kierunku słońca i widoczności nieba. Plamki światła przesuwają się po koronie bez zmiany położenia gałęzi. Kora brzozy ma poziome pręgi, a pozostałych drzew pionowe bruzdy. |
-| Kamera i obraz końcowy | Pięć promieni wokół celownika wyznacza medianę odległości dla opcjonalnej głębi ostrości. Zorza obsługuje adaptację ekspozycji, mapowanie tonów ACES, poświatę, winietę, ziarno i TAA tam, gdzie jest dostępne. Interfejs HTML jest rysowany nad sceną. |
+| Kamera i obraz końcowy | Pięć promieni wokół celownika wyznacza medianę odległości dla opcjonalnej głębi ostrości. Zorza obsługuje adaptację ekspozycji, mapowanie tonów ACES, AgX lub Neutral, poświatę, winietę, ziarno i TAA tam, gdzie jest dostępne. Interfejs HTML jest rysowany nad sceną. |
+
+### Zmiana jakości w trakcie gry
+
+[Panel ustawień](src/settings.js) przekazuje preferencje do [renderera](src/render.js). [Konfiguracja kamery i efektów](src/graphics.js) uwzględnia możliwości aktywnego urządzenia. Przy zmianie jakości cieni gra wybiera światła rzucające cień. Rozdzielczość map cieni pozostaje stała. Szczegóły tła, odbić i wody zmieniają się bez przebudowy miasta. Przy mniejszej liczbie cząstek gra ogranicza widoczne odłamki, kurz i opady, zachowując ten sam krok fizyki.
+
+Kiedy bryła się rozpada, jej poprzednia siatka pozostaje widoczna do chwili, gdy silnik opublikuje siatki obu części lub nowy kształt gruzu. Dzięki temu klatka pośrednia podczas przesyłania geometrii do GPU nie pokazuje pustego miejsca.
 
 ## Widoczność za ścianą
 

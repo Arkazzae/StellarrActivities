@@ -4,6 +4,8 @@ import { layout, boxes, chunkCenter, localChunkMesh, emptyChunk, clusterMesh, GL
 import { Occlusion } from './occlusion.js'
 import { handFinish, paint as buildPaint, quay as buildQuay, sea, sky } from './shaders.js'
 import { SCALE } from './world.js'
+import { WEST } from './geography.js'
+import { configureLens, graphicsDefaults, graphicsSupport, horizonRange, lightingCode, particleDensity, waterDetail } from './graphics.js'
 import { buildHorizon, distantHook } from './horizon.js'
 import { beach } from './coast.js'
 import { buildUnderground, underground, bay } from './undercroft.js'
@@ -73,7 +75,7 @@ function fixtureCells(world, {x,y,z}) {
   return cells
 }
 
-export async function makeView(canvas, game, progress) {
+export async function makeView(canvas, game, progress, preferences=graphicsDefaults) {
   const {world, level} = game
   const {chunkCount:CHUNKS} = world
   const width = world.width/SCALE, depth = world.depth/SCALE
@@ -83,13 +85,12 @@ export async function makeView(canvas, game, progress) {
   const options = new URLSearchParams(location.search)
   const backend = options.get('backend') || 'auto'
   const engine = await createEngine(canvas,{tier:'high',backend})
-  const camera = engine.createCamera({near:0.025,fovY:68*Math.PI/180})
-  Object.assign(engine.post, {
-    aperture:.006,maxBlur:.003,
-    toneMapper:'aces', bloom:0.083, bloomRadius:0.88, vignette:0.28, grain:0.021,
-    autoExposure:true, autoExposureMin:-.22,autoExposureMax:.6, exposureCompensation:.35,
-    adaptBrighter:1.55, adaptDarker:2.1, taa:engine.caps.taa,taaBlend:.25,
-  })
+  const camera = engine.createCamera({near:0.025})
+  const support = graphicsSupport(engine)
+  const graphics = {...graphicsDefaults}
+  const controls = Object.keys(graphics)
+  for (const id of controls) graphics[id] = preferences[id] ?? graphics[id]
+  const exposure = configureLens(engine,camera,graphics,support)
   const pixels = new Uint8Array(atlasWidth*atlasHeight*4)
   writePalette(pixels,atlas)
   const fleet=game.fleet
@@ -170,7 +171,7 @@ export async function makeView(canvas, game, progress) {
   })
   progress(96)
   scene.envIntensity = 0.21
-  scene.exposure = 1.15
+  scene.exposure = exposure
   const precipitation = createWeather(scene,world)
   const fire = createCombustion(scene,game,lights.length)
   const contact = createContact(scene,hotLight)
@@ -226,13 +227,17 @@ export async function makeView(canvas, game, progress) {
       position[2]+arm[2]*scale,...partRotation,scale)
   }
   const powder = scene.particles.addEmitter('dust'), hot = scene.particles.addEmitter('sparks')
+  let density = particleDensity[graphics.particles]
+  function fracture(point,id,count,landing) {
+    clouds.burst(point,id,count,landing,density)
+  }
   function impact(point, id, count, cut) {
-    if(count>135) clouds.burst(point,id,count,false)
+    if(count>135) fracture(point,id,count,false)
     scene.particles.setEmitterPosition(powder,...point)
-    scene.particles.burst(powder,Math.min(66,Math.ceil(Math.sqrt(count)*2.5)))
+    scene.particles.burst(powder,Math.ceil(density*Math.min(66,Math.sqrt(count)*2.5)))
     if (cut || [M.Iron,M.Steel,M.Tin,M.Roof].includes(id)) {
       scene.particles.setEmitterPosition(hot,...point)
-      scene.particles.burst(hot,cut?22:9)
+      scene.particles.burst(hot,Math.ceil(density*(cut?22:9)))
     }
   }
   // Mesh replacements and reflection tiles publish in the same scene edit.
@@ -247,17 +252,24 @@ export async function makeView(canvas, game, progress) {
     scene.setTransform(id,obj.x,obj.y,obj.z,...rotation,scale)
   }
   function updateField(eye) {
+    let retired
     for (const [body, slot] of clusterSlots) {
-      if (!world.clusters.includes(body)) {
-        if (slot.handle) scene.despawn(slot.handle)
+      if (slot.handle) place(slot.handle,body)
+      if (!busy && !world.clusters.includes(body)) {
+        // A fractured wall remains on screen while the child meshes or
+        // settled cells upload. The edit can reuse its slot, since the mesh
+        // replacement and the instance switch publish between frames.
+        retired ??= []
+        retired.push(slot.handle)
         clusterSlots.delete(body)
         free.push(slot.index)
-      } else if (slot.handle) place(slot.handle,body)
+      }
     }
     const parts = world.particles
-    while (chips.length > parts.length) scene.despawn(chips.pop())
-    while (chips.length < parts.length) chips.push(scene.spawn('chip',{castShadows:false}))
-    for (let i=0;i<parts.length;i++) {
+    const count = Math.ceil(parts.length*density)
+    while (chips.length > count) scene.despawn(chips.pop())
+    while (chips.length < count) chips.push(scene.spawn('chip',{castShadows:false}))
+    for (let i=0;i<count;i++) {
       const p = parts[i]
       place(chips[i],p,p.size)
       scene.setTint(chips[i],...colors[p.id],1)
@@ -265,7 +277,7 @@ export async function makeView(canvas, game, progress) {
     if (busy) return
     const moving = game.driving ?? nearest(eye[0],eye[2])
     const changed = cars.filter(c=>c.body.revision!==c.version)
-    if (!world.dirty.size && !world.earth.dirty.size && clusterSlots.size === world.clusters.length &&
+    if (!retired && !world.dirty.size && !world.earth.dirty.size && clusterSlots.size === world.clusters.length &&
         !changed.length && reflected===moving) return
     const edit = scene.edit()
     const commitUnderground=updateUnderground(edit)
@@ -298,6 +310,7 @@ export async function makeView(canvas, game, progress) {
     }
     busy = true
     edit.commit().then(() => {
+      if (retired) for (const handle of retired) scene.despawn(handle)
       commitUnderground()
       reflected=moving
       occlusion?.committed()
@@ -325,15 +338,27 @@ export async function makeView(canvas, game, progress) {
   }
 
   let flash = 0, previousTool = -1, climate, hotPoint = [0,0,0], heat = 0
+  function applyGraphics(config) {
+    if (!controls.some(id=>config[id]!=null && config[id]!==graphics[id])) return support
+    for (const id of controls) graphics[id] = config[id] ?? graphics[id]
+    scene.exposure = configureLens(engine,camera,graphics,support)
+    density = particleDensity[graphics.particles]
+    // Re-publish the light descriptors and hook parameters on the next
+    // draw, including when a flashlight is already on in a paused scene.
+    climate = undefined
+    flash = -1
+    return support
+  }
   function draw(state,weather='clear',dt=0) {
     const {eye,dir,yaw,pitch,tool,showTool,torch} = state
     if (climate !== weather) {
       climate = weather
       const clear = weather === 'clear'
       const dusk = weather === 'dusk'
-      scene.setLight(0,clear?lights[0]:dusk?
+      const sun=clear?lights[0]:dusk?
         {...lights[0],intensity:1.74,direction:[.2,-.168,1],color:[1,.34,.12]}:
-        {...lights[0],intensity:1.45,color:[.74,.83,1]})
+        {...lights[0],intensity:1.45,color:[.74,.83,1]}
+      scene.setLight(0,{...sun,castShadows:graphics.shadows!=='off'})
       scene.fog.density = clear?.0094:dusk?.014:weather==='rain'?.023:.033
       scene.fog.color.set(clear?[.93,.75,.52]:dusk?[.245,.145,.17]:[.57,.65,.71])
       scene.ambient.intensity = dusk?.42:.85
@@ -344,15 +369,16 @@ export async function makeView(canvas, game, progress) {
       scene.setHookParam(terrain.sky,'overcast',clear?0:1)
       scene.setHookParam(terrain.distant,'dusk',dusk?1:0)
       scene.setHookParam(terrain.sky,'dusk',dusk?1:0)
-      scene.setHookParam(terrain.ground,'climate',dusk?1:weather==='rain'?-1:0)
-      scene.setHookParam(terrain.weathered,'dusk',dusk?1:0)
-      scene.setHookParam(GLASS_MATERIAL,'dusk',dusk?1:0)
+      const lighting=lightingCode(weather,graphics)
+      for (const id of [terrain.ground,terrain.weathered,GLASS_MATERIAL])
+        scene.setHookParam(id,'lighting',lighting)
       scene.setHookParam(terrain.water,'dusk',dusk?1:0)
       scene.setHookParam(terrain.water,'overcast',clear||dusk?0:1)
+      scene.setHookParam(terrain.water,'detail',waterDetail[graphics.water])
       engine.cut()
     }
-    horizon(eye)
-    precipitation(weather,eye,dt*scene.particles.timeScale)
+    horizon(eye,horizonRange[graphics.horizon])
+    precipitation(weather,eye,dt*scene.particles.timeScale,density)
     fire.update(eye,dt*scene.particles.timeScale,yaw,pitch)
     const burning = game.fire.cells
     const front = burning[0]
@@ -399,7 +425,7 @@ export async function makeView(canvas, game, progress) {
     const power = torch ? Math.min(24,.16+distance*distance*.83) : 0
     if (Math.abs(power-flash)>.12 || (!power && flash)) {
       flash = power
-      scene.setLight(1,{...lights[1],intensity:flash})
+      scene.setLight(1,{...lights[1],intensity:flash,castShadows:graphics.shadows==='high'})
     }
     if (torch) {
       const advance=Math.min(.48,distance*.3)
@@ -464,6 +490,6 @@ export async function makeView(canvas, game, progress) {
     heat = 0
     wheelAngle = 0
   }
-  return {engine,scene,camera,impact,fracture:clouds.burst,draw,resize,reset,
+  return {engine,scene,camera,impact,fracture,draw,resize,reset,applyGraphics,
     get revision(){return revision}, get culledChunks(){return occlusion?.culled ?? 0}}
 }
