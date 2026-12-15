@@ -1,10 +1,14 @@
-# Breakwater · Stocznia Północna i Dzielnica Młyńska
+# Breakwater · Mill District
 
-![Breakwater · ilustracja hali 07 podczas rozbiórki](public/cover.webp)
+![Breakwater · rozbiórka w Hall 07](public/cover.webp)
 
-Prom czeka przy nabrzeżu. Trzy skrzynie zostały w hali remontowej, magazynie i bosmanacie. Zanim podniesiesz pierwszą, masz czas na zwiad i przygotowanie skrótów. Po jej zabraniu zostaje **90 sekund** na zebranie pozostałych i powrót do miejsca startu.
+Zaczynasz na **Hotel Square**. Na zachodzie przez pagórki parku wije się gruntowa droga. Na wschodzie za **Fish Market** znajdziesz bramę PORT prowadzącą do stoczni [North Shipyard](#north-shipyard).
+
+Park, miasto i stocznia tworzą jedną mapę. Wybierz **Free demolition** i graj we własnym tempie, samodzielnie lub z ekipą do czterech osób na kanale głosowym Stellarr.
 
 [Wszystkie aktywności](../README.md) · [Historia zmian](CHANGELOG.md) · [Renderowanie](RENDERING.md) · [Fizyka budynków](PHYSICS.md) · [Licencje](public/licenses/)
+
+**[Zagraj w publiczne demo solo](https://breakwater-zorza-solo.vercel.app/)**
 
 ## Uruchomienie
 
@@ -15,29 +19,144 @@ pnpm install --frozen-lockfile
 pnpm run dev
 ```
 
-Otwórz [grę na localhost](http://localhost:5189/). W stopce menu zobaczysz, z którego interfejsu graficznego korzysta silnik. Możesz też wymusić [WebGL 2](http://localhost:5189/?backend=webgl2) albo [WebGPU](http://localhost:5189/?backend=webgpu). Przy spadkach płynności wybierz **Ustawienia → Rozdzielczość → 75%**.
+Otwórz [grę na localhost](http://localhost:5189/). Interfejs gry jest po angielsku. W stopce menu zobaczysz, z którego interfejsu graficznego korzysta silnik. Możesz też wymusić [WebGL 2](http://localhost:5189/?backend=webgl2) albo [WebGPU](http://localhost:5189/?backend=webgpu). Przy spadkach płynności wybierz **Settings → Resolution → 75%**.
 
-W Stellarr gra działa jako aktywność osobista na komputerze. Suwak dźwięku gry w Stellarr reguluje jej głośność. Do uruchomienia lokalnego wystarczy serwer Vite.
+| Sposób uruchomienia | Liczba graczy |
+| --- | --- |
+| Vite lub aktywność osobista Stellarr | 1 osoba |
+| Kanał głosowy Stellarr | Od 1 do 4 osób we wspólnym świecie |
 
-## Dzielnica Młyńska
+### Gra z ekipą
 
-W menu wybierz **Mapa · Dzielnica Młyńska** albo [wejdź bezpośrednio na plac Hotelowy](http://localhost:5189/?map=city). Ta mapa działa w trybie **Swobodna rozbiórka**. Podejdź do żółtego pulpitu przed sobą, naciśnij **E** i spójrz na ogród zimowy pod szyldem hotelu. Drugi pulpit, po prawej stronie placu, obsługuje wieżę ciśnień. Przytrzymaj **Tab**, żeby znaleźć oba urządzenia.
+Uruchom aktywność na kanale głosowym. Po przydzieleniu miejsca i synchronizacji miasta uaktywni się przycisk **Free demolition**. Przy pełnym składzie gra czeka na zwolnienie miejsca. Przytrzymaj **Tab**, żeby zobaczyć pojazdy i pozycje pozostałych graczy. Kolory strzałek odpowiadają kamizelkom i oznaczeniom na liście ekipy.
+
+Wszyscy widzą skutki działania narzędzi, pożarów, urządzeń i pojazdów. Pauza zatrzymuje tylko Twoje sterowanie. Gdy przeglądasz ustawienia, inni gracze mogą nadal rozbierać miasto. Tylko gospodarz (**Host**) może wybrać **Restart**, co odbuduje świat dla całej ekipy.
+
+Do lokalnej próby z kilkoma graczami uruchom `pnpm run sdk:dev` w katalogu gry. Polecenie buduje aplikację i uruchamia symulator kanału głosowego z pakietu `@stellarr/sdk`. Dodaj drugiego gracza w symulatorze i dołącz do gry w obu oknach.
+
+## Mill District
+
+Podejdź do żółtego pulpitu przed sobą. Gdy zobaczysz **Retract winter garden supports**, naciśnij **E** i spójrz na ogród zimowy pod szyldem hotelu. Drugi pulpit, po prawej stronie placu, obsługuje wieżę ciśnień (**Retract water tower supports**). Przytrzymaj **Tab**, żeby znaleźć oba urządzenia.
+
+Najpierw usłyszysz trzask pękającej konstrukcji, potem huk uderzenia. Obserwuj, jak spadające fragmenty zderzają się ze sobą, obracają i przebijają niższe piętra. Jeśli chcesz obejrzeć zawalenie bez drgań kamery, wyłącz **Settings → Camera motion**.
+
+Główny licznik pokazuje bezpośrednio usunięte woksele. Przy większych zawaleniach **voxels displaced** zlicza woksele w oderwanych fragmentach i wyłomach po uderzeniu gruzu. Żeby przywrócić budynki, ugasić ogień i odstawić pojazdy na miejsce, naciśnij **Esc** i wybierz **Restart**.
+
+### Drzwi i bramy
+
+Podejdź do drzwi z dowolnej strony i naciśnij **E**. W hotelu przeszklone skrzydła rozsuną się na boki, a drzwi pokoi otworzą się na zawiasach. Odsuń się od progu i ponownie naciśnij **E**, żeby je zamknąć. Po wybiciu szyby możesz nadal otwierać drzwi. Otwór zostanie w skrzydle.
+
+W mieście znajdziesz 131 ruchomych drzwi i bram. Każda z trzech bram remizy działa osobno. Otwórz ją pieszo, zanim wjedziesz do środka. Jeśli przy wejściu jest też przełącznik, wyceluj w niego lub w same drzwi i sprawdź podpowiedź przy celowniku.
+
+| Wejście do hotelu | Bramy remizy |
+| --- | --- |
+| ![Przeszklone drzwi do holu](../docs/breakwater/drzwi.webp) | ![Trzy czerwone bramy z numerami stanowisk](../docs/breakwater/bramy.webp) |
+
+### Kamienice i hotel
 
 | Kamienice przy torowisku | Hol hotelu |
 | --- | --- |
 | ![Kawiarnia, piekarnia i sklep z płytami](../docs/breakwater/kamienice.webp) | ![Schody, klucze i lada recepcji](../docs/breakwater/recepcja.webp) |
 
-Schodami w hotelu wejdziesz na dach, a z parterów sklepów do mieszkań. Klawiszem **E** zgasisz światła w hotelu, zaparzysz kawę w FIKA i włączysz gramofon w sklepie z płytami. W stoczni wyłącznik światła znajdziesz w hali. Zniszczone przełączniki przestają działać.
+Schodami w hotelu wejdziesz na dach, a z parterów sklepów do mieszkań. Klawiszem **E** zgasisz światła w hotelu, zaparzysz kawę pod szyldem CAFE i włączysz gramofon w sklepie VINYL. Żółte romby na planie wskazują urządzenia. Po zniszczeniu przełącznika znika też jego oznaczenie.
 
-[Opis zawalania się budynków ze zdjęciami i testami](PHYSICS.md)
+W hotelowej czytelni podejdź do pianina i naciśnij **E**. Wybij kilka klawiszy i zagraj jeszcze raz. W melodii usłyszysz przerwy w miejscach brakujących dźwięków. Na piętrach zajrzyj do sześciu pokoi gościnnych. W jednym z nich malarz zostawił na sztaludze niedokończony obraz wieży ciśnień.
 
-## Pierwsze zlecenie w stoczni
+| Balkony od strony placu | Pokój malarza |
+| --- | --- |
+| ![Markizy i skrzynki z kwiatami na fasadzie hotelu](../docs/breakwater/hotel.webp) | ![Obraz wieży i puszki z farbą przy oknie](../docs/breakwater/malarz.webp) |
 
-Wybierz **Rozpocznij zlecenie** i przytrzymaj **Tab**. Żółte romby wskazują skrzynie, turkusowy symbol oznacza wózek widłowy, a biała strzałka pokazuje Twoją pozycję i kierunek patrzenia. Mapa aktualizuje się po rozbiórce. Zegar biegnie również podczas oglądania mapy.
+| Plan miasta | Market Square |
+| --- | --- |
+| ![Mapa z sygnaturami pojazdów i urządzeń](../docs/breakwater/plan.webp) | ![Stoliki, latarnie i pierzeja przy rynku](../docs/breakwater/rynek.webp) |
+| **Nawa kościoła** | **Suchy dok** |
+| ![Organy i witraże](../docs/breakwater/organy.webp) | ![Trawler na podporach przy hali montażowej](../docs/breakwater/doki.webp) |
 
-Do każdej skrzyni da się dojść pieszo. Wypróbuj skrót przez boczną ścianę hali 07, przy łodzi. Gdy celownik zmieni się w pierścień, narzędzie dosięgnie przeszkody. Do skrzyni podejdź na piechotę i naciśnij **E**, gdy zobaczysz podpowiedź. Kolejność zbierania jest dowolna. Po zabraniu trzeciej skrzyni na mapie pojawi się zielony znacznik powrotu.
+| Nazwa na mapie | Co można zrobić |
+| --- | --- |
+| Power Plant | Wejdź między turbiny, zgaś światło na pulpicie przy wejściu i przejdź schodami na dwie galerie. |
+| Cinema | Zajrzyj za ladę z popcornem. Z holu wejdź po schodach do kabiny operatora, skąd można wyłączyć projektor. |
+| Market Hall i Fountain Square | Przejdź między straganami do schodów na antresolę z kawiarnią. Po drugiej stronie ulicy znajdziesz fontannę z żaglem. |
+| PHONE | W budkach przy Hotel Square, Arena 94 i Clinic użyj **E**, żeby zadzwonić do kolejnej budki. Jeśli ktoś uszkodził przycisk w drugiej budce, usłyszysz sygnał zajętości. |
+| Station i Tram | Wejdź do stojącego tramwaju i uruchom dzwonek przy stanowisku motorniczego. |
+| Park i Auto Shop | Obejrzyj kiosk i pawilon w parku. W warsztacie zwolnij wciągnik, żeby zrzucić podwieszony silnik. |
+| [Church i Market Square](src/oldtown.js) | Przejdź główną nawą kościoła i naciśnij **E** przy klawiaturze organów. Po drugiej stronie ulicy znajdziesz rynek z piekarnią i stolikami pod parasolami. |
+| Windmill i Conservatory | Wejdź po dwóch ciągach schodów na piętro z przekładnią wiatraka. Przez każdą z trzech naw oranżerii można przejść na wylot. |
+| [Dock 5 i Fish Market](src/shipyard.js) | Obejrzyj wręgi łodzi w hali montażowej. Po drugiej stronie ulicy znajdziesz trawler na podporach (**Trawler**) i żółty pulpit żurawia (**Crane**), którym zwolnisz kontener. |
+| [Arena 94 i Fire Station](src/campus.js) | Z trybuny widać tablicę wyników. Podejdź do niej od strony ulicy i użyj żółtego pulpitu, żeby zwolnić obie podpory. W remizie zajrzyj do garażu i sypialni strażaków na piętrze. |
+| Supply Yard i Clinic | Przejdź od kas między regałami do placu załadunkowego. W przychodni schody łączą trzy kondygnacje. |
 
-W trybie **Swobodna rozbiórka** nie ma skrzyń ani limitu czasu. Główny licznik pokazuje bezpośrednio usunięte woksele. Przy większych zawaleniach druga liczba podaje, ile wokseli wprawiono w ruch. W obu trybach opcja **Pauza → Zacznij od nowa** przywraca budynki, gasi ogień i odstawia wózek na miejsce.
+### Drzewa i ogrody
+
+Na zachodnim skraju mapy poszukaj wiaty **Hilltop Shelter** i sosnowego grzbietu **Pine Ridge**. Zejdź z gruntowej drogi i przejdź między pagórkami nad brzeg morza. Na planie odnajdziesz zatokę **Birch Bay** i wydmy **Dunes**. W parku przy wieży ciśnień między ławkami znajdziesz świerki, lipy i klony. Przy przychodni kwitną wiśnie, a na nabrzeżu między sosnami i brzozami rosną kępy traw, paprocie i stokrotki. W oranżerii przejdź wzdłuż grządek ze strelicjami i opuncjami.
+
+![Wzgórza w parku na zachodnim skraju dzielnicy](../docs/breakwater/wzgorza.webp)
+
+| Park przy wieży ciśnień | Wiśnie przed przychodnią |
+| --- | --- |
+| ![Świerki i klony przy ławkach](../docs/breakwater/park.webp) | ![Różowe korony wiśni nad chodnikiem](../docs/breakwater/sad.webp) |
+| **Świerki na nabrzeżu** | **Conservatory** |
+| ![Świerki nad wodą i kwiaty pod gałęziami](../docs/breakwater/swierki.webp) | ![Strelicje pod szklanym dachem](../docs/breakwater/oranzeria.webp) |
+
+Żeby [przewrócić drzewo](PHYSICS.md#drzewa), uderz młotem w pień pod najniższymi gałęziami. Gdy przetniesz cały przekrój, korona pociągnie za sobą pień. Leżące drewno i gałęzie możesz dalej rozbijać.
+
+### Kopalnia i kanały
+
+Wybierz **Jackhammer** klawiszem **3**. Skieruj wzrok w dół i przytrzymaj lewy przycisk myszy, żeby przebić nawierzchnię. Pod brukiem trafisz na żwir, glinę, kamień i łupek. Najniższa warstwa skały **Bedrock** zatrzyma narzędzie na głębokości 7,875 m. Klawisz **R** przenosi Cię spod ziemi na powierzchnię przy Hotel Square i zachowuje wszystkie zmiany świata.
+
+| Otwór w jezdni | Widok z dna wykopu |
+| --- | --- |
+| ![Wykop przy zaparkowanym aucie](../docs/breakwater/wykop.webp) | ![Światło wpadające do szybu przez otwór w jezdni](../docs/breakwater/szyb.webp) |
+
+1. Przy przystanku na wschód od hotelu znajdź schody **Sewer Steps** z napisem DOWN. Zejdź 4,5 m pod ulicę i idź do pierwszej komory.
+2. Skręć za znakiem **GROTTO** na zachód. W grocie **Crystal Grotto** przejdź obok niebieskich kryształów i torów kopalni do wyjścia **Mine Entrance** przy polnej drodze.
+3. Na wschodzie kanał prowadzi do wyjścia **East Drain** przy przystani. Na skrzyżowaniu **Central Junction** możesz też skręcić do jednej z dwóch pompowni.
+
+| Wejście na zboczu | Grota kryształów |
+| --- | --- |
+| ![Drewniany portal wejścia do kopalni](../docs/breakwater/kopalnia.webp) | ![Kamienne sklepienie i świecące kryształy](../docs/breakwater/krysztaly.webp) |
+| Kanał pod miastem | Plan podziemi |
+| ![Główny kanał z łukami i rurociągiem](../docs/breakwater/scieki.webp) | ![Droga z kopalni do pompowni i wyjść](../docs/breakwater/podziemia.webp) |
+
+Poniżej 1 m głębokości **Tab** pokazuje plan podziemi. Turkus oznacza korytarze, bursztyn otwory na powierzchnię, a szaroniebieski kolor miejsca z niskim stropem. Plan obejmuje również Twoje wykopy.
+
+### Pojazdy
+
+Możesz poprowadzić **13 pojazdów**. Do wyboru masz cztery kompakty (**Hatchback**), cztery pickupy (**Pickup**), trzy furgony (**Van**) i dwa wózki widłowe (**Forklift**). Jeden z wózków znajdziesz w mieście, drugi w stoczni. Podejdź do wolnej kabiny, naciśnij **E** i zostaw miejsce na wysiadanie. Każdy pojazd ma jedno miejsce dla gracza. Tramwaj i samochód na podnośniku są częścią zabudowy.
+
+Wśród aut znajdziesz taksówkę, kompakt z bagażnikiem dachowym i pickupy przewożące ładunki. Półki w furgonach, skrzynki i deski na pakach też można zniszczyć.
+
+W czasie jazdy mysz obraca kamerę wokół pojazdu. Po chwili wraca ona za jadące auto. Światła słabną, gdy wybijesz reflektory. Uszkodzony silnik zaczyna dymić.
+
+Kompakt jest najszybszy, a wózek skręca inaczej niż samochody. Uderzenia w budynki i inne auta, spadające fragmenty oraz narzędzia mogą uszkodzić pojazd. Po uszkodzeniu koła maszyna traci moc i może ściągać na bok. Dwa uszkodzone koła lub poważne zniszczenie podwozia albo silnika unieruchamiają pojazd. Restart przywraca całą flotę.
+
+| Pickup przy warsztacie | Ten sam pickup po rozbiciu przodu |
+| --- | --- |
+| ![Pickup i jego odbicie na jezdni](../docs/breakwater/pickup.webp) | ![Uszkodzony silnik dymi, w odbiciu widać ubytek karoserii](../docs/breakwater/rozbity.webp) |
+
+[Widok podczas jazdy](../docs/breakwater/jazda.webp) · [Opis zawalania się budynków ze zdjęciami i testami](PHYSICS.md)
+
+## North Shipyard
+
+Z **Hotel Square** kieruj się wzdłuż torów na północ. Na skrzyżowaniu skręć na wschód w stronę **Dock 5**. Za targiem **Fish Market** droga zwęża się i prowadzi przez bramę **PORT**. Całą trasę możesz pokonać pieszo albo przejechać autem. Przytrzymaj **Tab**, żeby sprawdzić drogę.
+
+| Wjazd od strony targu | Hall 07 |
+| --- | --- |
+| ![Brama PORT przy wjeździe do North Shipyard](../docs/breakwater/wjazd.webp) | ![Widok na Hall 07 z placu stoczni](../docs/breakwater/stocznia.webp) |
+
+Za bramą zajrzyj do magazynu **Warehouse** i przejdź pod żurawiem. Na lewym filarze przy podnoszonej bramie **Hall 07** znajdziesz zielony przełącznik światła. Gdy zobaczysz **Turn off Hall 07 lights**, naciśnij **E**, żeby zgasić lampy, i włącz latarkę klawiszem **F**. Przy łodzi spróbuj wybić przejście przez boczną ścianę. Gdy celownik zmieni się w pierścień, narzędzie dosięgnie przeszkody.
+
+Na drugim końcu placu wejdź do bosmanatu **Dock Office**. Naciśnij **E** przy pulpicie syreny portowej (**Sound the harbor horn**), żeby nadać dwa długie sygnały. Na planie oba przełączniki mają oznaczenia **HALL LIGHTS** i **HARBOR HORN**.
+
+## Ferry Landing
+
+Za bramą PORT skręć w prawo. Jezdnia zwęża się między magazynem i placem stoczni. Dalej biegnie wzdłuż wody obok dźwigu, przystani **Ferry Landing** i remizy. Za kliniką łuk wyprowadza z powrotem do miasta. Z nadbrzeżną drogą łączą się trzy ulice. Na jednej z nich, przy dworcu, stoi wózek z kwiatami pod pasiastą markizą.
+
+Po drugiej stronie przejścia dla pieszych znajdziesz kasę **TICKETS**, zadaszoną poczekalnię i ławki. Wiatę, lampy, barierki i urządzenia przeładunkowe możesz rozbierać. Dwupokładowy prom **Tern** czeka na wodzie poza zasięgiem gracza.
+
+| Droga wzdłuż nabrzeża | Przystań promowa |
+| --- | --- |
+| ![Widok z góry na nadbrzeżną drogę i prom](../docs/breakwater/bulwar.webp) | ![Kasa biletowa, wiata i prom Tern](../docs/breakwater/prom.webp) |
 
 ## Sterowanie
 
@@ -48,34 +167,82 @@ W trybie **Swobodna rozbiórka** nie ma skrzyń ani limitu czasu. Główny liczn
 | Skok i kucanie | Spacja oraz C lub Ctrl |
 | Wybór narzędzia | 1–5 lub rolka myszy |
 | Użycie narzędzia | Lewy przycisk myszy, przytrzymaj dla pracy ciągłej |
-| Podniesienie skrzyni, obsługa urządzenia, wejście do wózka lub wyjście | E |
-| Jazda wózkiem | W i S do jazdy, A i D do skrętu, Shift do przyspieszenia, Spacja do hamowania |
+| Otwieranie i zamykanie drzwi lub bram, obsługa urządzeń, wsiadanie i wysiadanie | E |
+| Jazda | W i S do jazdy, A i D do skrętu, Shift do przyspieszenia, Spacja do hamowania |
 | Latarka | F |
-| Mapa | Przytrzymaj Tab |
+| Powrót spod ziemi na powierzchnię | R |
+| Mapa | Przytrzymaj Tab. Kółko myszy zmienia powiększenie, a strzałki przesuwają plan. |
 | Dźwięk | M |
 | Pauza | Esc lub P |
 
 Jeśli przeglądarka blokuje przechwytywanie kursora, przytrzymaj prawy przycisk myszy i przeciągaj, żeby się rozglądać.
 
-**Młot** (1) wykuwa przejścia w lekkich ścianach. **Przecinarka** (2) usuwa węższy pas materiału, a **młot hydrauliczny** (3) wybija największe otwory. **Palnik** (4) zapala odsłonięte powierzchnie łatwopalnych materiałów. **Gaśnica** (5) gasi ogień i na krótko chroni ugaszone miejsce przed ponownym zapłonem.
+| Klawisz | Narzędzie w grze | Zastosowanie |
+| --- | --- | --- |
+| 1 | Sledgehammer | Młotem wykujesz przejścia w lekkich ścianach. |
+| 2 | Circular saw | Przecinarka usuwa wąski pas materiału. |
+| 3 | Jackhammer | Młot hydrauliczny wybija największe otwory. |
+| 4 | Blowtorch | Palnik zapala odsłonięte powierzchnie łatwopalnych materiałów. Przytrzymaj go przez chwilę w jednym miejscu, żeby przeciąć blachę lub karoserię. |
+| 5 | Extinguisher | Gaśnica tłumi ogień i na krótko chroni ugaszone miejsce przed ponownym zapłonem. |
+
+| Uderzenie młotem we wrota hali | Palnik przy krawędzi wyłomu |
+| --- | --- |
+| ![Drewniane odłamki i obuch w chwili odbicia](../docs/breakwater/mlot.webp) | ![Niebieska struga palnika, iskry i ogień na deskach](../docs/breakwater/palnik.webp) |
+
+## Widok za linią brzegową
+
+| Miasto ze wzgórz | Widok z dachu |
+| --- | --- |
+| ![Widok przez park na wieżę ciśnień i dworzec](../docs/breakwater/panorama.webp) | ![Warsztat, stadion i doki na tle wzgórz](../docs/breakwater/dachy.webp) |
+
+Z zachodniego brzegu parku widać czerwono-białą latarnię na zalesionej wyspie. Ze stoczni spójrz na wschód, w stronę portu po drugiej stronie wody. Wyspy, dalsze nabrzeża i wiadukt kolejowy to [dekoracje poza granicami mapy](RENDERING.md#linia-brzegowa-i-odległe-wybrzeże). Nie można tam dotrzeć ani rozbierać tych obiektów.
+
+| Wyspa z latarnią | Port za stocznią |
+| --- | --- |
+| ![Czerwono-biała latarnia na zalesionej wyspie](../docs/breakwater/latarnia-morska.webp) | ![Odległy port widziany ze stoczni](../docs/breakwater/port-tlo.webp) |
+
+| Kamienice za kanałem | Wiadukt na południu |
+| --- | --- |
+| ![Północne nabrzeże z wieżą zegarową i jachtami](../docs/breakwater/kanal.webp) | ![Pociąg i łuk mostu widoczne od strony miasta](../docs/breakwater/wiadukt.webp) |
 
 ## Zakres symulacji
 
-Gra zawiera dwie mapy i dwa tryby dla jednej osoby. Ustawienia grafiki, pogody, myszy i dźwięku zapisują się lokalnie, jeśli przeglądarka na to pozwala. Powrót do menu lub przeładowanie strony kończy rozgrywkę. Stan zniszczeń nie przechodzi do następnej sesji.
+Mapa obejmuje **240 × 144 m**. W środku znajduje się miasto o wymiarach **144 × 144 m**. Od zachodu przylega do niego pagórkowaty park z nieregularną linią brzegową, a na wschód wysuwa się stocznia o wymiarach **48 × 48 m**. Na południe od stoczni wzdłuż miasta biegnie nabrzeże o szerokości 13 m. Pozostały obszar zajmuje morze. Siatka sięga 20 m ponad poziom ulicy i 8 m pod nim. Woksel ma bok 12,5 cm.
 
-Każda mapa zajmuje obszar 48 × 48 m. Wysokość edytowalnej części świata wynosi 20 m. Woksel ma bok 12,5 cm. Po wycięciu otworu gra sprawdza, czy sąsiednie fragmenty nadal łączą się z podłożem przez ściany wokseli. Oderwane części spadają i po uderzeniu tworzą gruz. Symulacja upraszcza duże zawalenia do maksymalnie 64 jednocześnie spadających brył. Drobne odłamki z czasem znikają. Płyta nabrzeża i odległy krajobraz pozostają stałe.
+Po wycięciu otworu lub podkopaniu filaru gra sprawdza, co nadal łączy się z podłożem. Część stropu może pęknąć, choć sąsiednie pomieszczenie wciąż ma podparcie. Znaczenie mają rozstaw i materiał pozostałych podpór, wytrzymałość stropu oraz ciężar tego, co się nad nim znajduje.
 
-[Zorza.js 0.7.1](https://github.com/Arkazzae/zorza.js) odpowiada za renderowanie, cząstki i odmierzanie kroków symulacji. Kod gry w [src/](src/) buduje mapę, oblicza kolizje i obsługuje zniszczenia. [Opis renderowania](RENDERING.md) wyjaśnia, jak zmiany geometrii wpływają na obraz. Przy projektowaniu efektów wykorzystano jako punkty odniesienia [analizę renderera Juana Diego Montoyi](https://juandiegomontoya.github.io/teardown_breakdown.html) i [oficjalny zwiastun Teardown](https://www.youtube.com/watch?v=ttwBelIlLv8). Obie lokalizacje, modele i zasady zlecenia powstały na potrzeby Breakwater.
+Jednocześnie mogą spadać **64 bryły**. Pozostałe fragmenty czekają w widocznej części budynku. Po krótkim upadku rama lub półka może osiąść w całości. Mocne uderzenie rozrzuca gruz, który możesz dalej rozbijać. Drobne odłamki znikają. [Opis fizyki](PHYSICS.md) wyjaśnia, jak gra dzieli konstrukcje i jakie uproszczenia stosuje przy zderzeniach.
+
+Ustawienia grafiki, pogody, myszy i dźwięku zapisują się lokalnie, jeśli przeglądarka na to pozwala. W grze solo powrót do menu lub przeładowanie strony kończy rozgrywkę. W sesji głosowej powrót do menu pozostawia wspólne miasto w ruchu.
+
+### Synchronizacja i ograniczenia sesji
+
+[Manifest](public/stellarr.json) przydziela cztery miejsca i wskazuje gospodarza jako osobę zarządzającą sesją. [Gra osadzona w Stellarr](src/main.js) łączy się z udostępnionym przez aplikację modułem `/_stellarr/sdk/v1.js`. Korzysta z listy uczestników, miejsc, zegara, komunikatów i stanu pokoju. Uwzględnia też głośność aktywności i rozmiar dolnego panelu. W zwykłej karcie przeglądarki działa samodzielnie.
+
+[Gospodarz](src/coop.js) ustala kolejność poleceń i krok symulacji, w którym mają zadziałać. Każdy komputer odtwarza tę samą historię. Pozycje postaci i kierunek patrzenia są przesyłane oddzielnie. Późniejsze dołączenie wymaga odtworzenia dotychczasowych zdarzeń, więc w długiej sesji synchronizacja może potrwać. Po utracie połączenia z gospodarzem gra czeka na wznowienie transmisji lub wybór następcy przez Stellarr.
+
+Co około 5 sekund gospodarz próbuje zapisać [zakodowany dziennik](src/codec.js) w stanie pokoju. W protokole `breakwater.v5` jedno zdarzenie zajmuje w zapisie binarnym 18 bajtów. Współrzędne początku promienia narzędzia mają krok 1/384 m.
+
+Dziennik mieści do 10 500 zdarzeń, o ile zapis ma mniej niż 260 000 bajtów i obejmuje najwyżej 256 różnych identyfikatorów graczy w całej historii. Po przekroczeniu limitu działająca sesja nadal wymienia pełną historię w częściach. Jeśli po rozłączeniu zabraknie jej aktualnej kopii, gra może wrócić do wcześniejszego zapisu. Nie ma trwałego zapisu miasta pomiędzy pokojami.
+
+### Silnik i symulacja
+
+[Zorza.js 0.7.1](https://github.com/Arkazzae/zorza.js) odpowiada za renderowanie, cząstki i zegar gry. [Zorza Physics](src/rigid.js) oblicza ruch i wzajemne zderzenia swobodnie spadających brył w stałym kroku 1/180 s. Breakwater sprawdza kontakt z [aktualną siatką wokseli](src/world.js), ocenia [nośność stropów](src/structure.js) i wyznacza [przebieg pęknięć](src/fracture.js).
+
+[Opis renderowania](RENDERING.md) wyjaśnia, jak zmiany geometrii wpływają na obraz. Przy projektowaniu efektów wykorzystano jako punkty odniesienia [analizę renderera Juana Diego Montoyi](https://juandiegomontoya.github.io/teardown_breakdown.html) i [oficjalny zwiastun Teardown](https://www.youtube.com/watch?v=ttwBelIlLv8). Układ ulic, budynki, modele i dźwięki powstały na potrzeby Breakwater.
 
 ## Testy i wydanie
 
 | Polecenie w katalogu `breakwater` | Wynik |
 | --- | --- |
-| `pnpm test` | Testy świata, podparcia konstrukcji, przejść do skrzyń, ognia, wózka i zlecenia |
+| `pnpm run build:demo` | Wersja solo w `.cache/demo`. Także po osadzeniu w ramce działa bez połączenia z SDK. |
+| `pnpm test` | Testy świata, [pękania konstrukcji i zderzeń](PHYSICS.md#co-i-jak-sprawdzić), przejść, pożarów, pojazdów, mapy i synchronizacji |
 | `pnpm run build` | Wersja produkcyjna w `dist/` |
 | `pnpm run preview` | Podgląd wersji produkcyjnej na [porcie 4189](http://localhost:4189/) |
 | `pnpm run test:browser` | Test przez interfejs gry w zainstalowanym Google Chrome, po zbudowaniu `dist/` |
 | `BACKEND=webgl2 pnpm run test:browser` | Ten sam scenariusz z wymuszonym WebGL 2 |
-| `pnpm run sdk:validate` | Sprawdzenie manifestu i plików w `dist/` po instalacji zależności w katalogu głównym repozytorium |
+| `pnpm run sdk:dev` | Budowanie gry i uruchomienie lokalnego symulatora Stellarr w trybie głosowym |
+| `pnpm run test:coop` | Budowanie gry i scenariusz z dwoma graczami w symulatorze Stellarr i Chrome |
+| `pnpm run sdk:validate` | Sprawdzenie manifestu i gotowej paczki w `dist/` narzędziem Stellarr SDK |
 
-Test przeglądarkowy zapisuje zrzuty w `.cache/shots/`. Sprawdza ekran ładowania, logo w menu, ustawienia po odświeżeniu, pogodę, oba tryby, mapę, zmianę narzędzi, pauzę, wyburzenie ściany, użycie palnika i gaśnicy, zmianę mapy, zawalenie ogrodu zimowego oraz restart. Pełną kontrolę paczki Stellarr uruchom z katalogu głównego repozytorium poleceniem `bash scripts/check-activity.sh breakwater` po wykonaniu tam `pnpm install --frozen-lockfile`.
+Test przeglądarkowy zapisuje zrzuty w `.cache/shots/`. Sprawdza między innymi ekran ładowania, menu, ustawienia po odświeżeniu, powiększanie mapy, jazdę, wysiadanie, pauzę, zawalenie ogrodu zimowego i restart. Pełną kontrolę paczki Stellarr uruchom z katalogu głównego repozytorium poleceniem `bash scripts/check-activity.sh breakwater` po wykonaniu tam `pnpm install --frozen-lockfile`.
