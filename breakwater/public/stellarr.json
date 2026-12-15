@@ -3,7 +3,7 @@
   "id": "breakwater",
   "name": "Breakwater",
   "description": "Demolish the Mill District from Hotel Square to the North Shipyard. Play solo or with up to four players in a voice channel.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "icon": "icon.png",
   "cover": "cover.webp",
   "launchModes": ["voice", "personal"],

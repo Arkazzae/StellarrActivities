@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.1
+
+### Rozbiórka
+
+- Większe fragmenty ścian i stropów zachowują kształt podczas spadania. Gdy płyta zahaczy o krawędź, może się na niej obrócić. Przy mocnym uderzeniu materiał, punkt podparcia i kształt przekroju wpływają na przebieg pęknięcia.
+- Po pęknięciu obie części poruszają się dalej. Podparte kawałki osiadają w miejscu uderzenia i można je dalej rozbijać. Oderwane fragmenty mogą spadać na kolejne piętra.
+- Poprawiono zawalanie wieży i ogrodu zimowego. Element czekający na odłączenie może ruszyć po uderzeniu innej bryły. Poprzedni kształt pozostaje widoczny, aż gra przygotuje geometrię odłamków.
+
+### Ustawienia grafiki
+
+- W **Settings** wybierz **Low**, **Medium** lub **High** albo dobierz jakość ręcznie. Przytrzymaj **H** lub **Hold to preview**, aby obejrzeć scenę bez menu. Licznik FPS pokazuje także czas klatki.
+- Ustaw stałą skalę obrazu od 50 do 100% albo włącz dynamiczną rozdzielczość. Osobno dostosujesz wyostrzanie, cienie, odbicia, wodę, odległe wybrzeże i cząstki.
+- Dodano ustawienia ekspozycji, mapowania tonów, TAA, cieniowania narożników, poświaty, ziarna i winiety. Dostępne opcje zależą od urządzenia.
+- Preferencje zapisują się lokalnie, jeśli przeglądarka na to pozwala. **Reset graphics** przywraca domyślną grafikę, pogodę i pole widzenia, zachowując czułość myszy, ruch kamery i dźwięk.
+
 ## 0.1.0
 
 ### Rozgrywka
