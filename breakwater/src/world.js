@@ -1,5 +1,7 @@
 import { hinge, isTree, turnTree } from './topple.js'
 import { M, foliage, density } from './materials.js'
+import { settle } from './rubble.js'
+import { crack, fragments } from './impact.js'
 import { partition } from './fracture.js'
 import { Structure } from './structure.js'
 import { DebrisSpace, STEP } from './rigid.js'
@@ -321,7 +323,9 @@ export class World {
                  (region.length <= 1350 && instant++ < 6 && this.clusters.length < MAX_BODIES)) {
         this.drop(region,normal)
       } else {
-        const pieces=yield* partition(this,region,normal)
+        // Release larger connected panels. The first collision, rather
+        // than the initial cut, determines their smaller fracture lines.
+        const pieces=yield* partition(this,region,normal,2.4)
         this.waiting.push(...pieces)
       }
       stack.length = region.length = 0
@@ -331,20 +335,26 @@ export class World {
 
   drop(cells,normal,tree=false) {
     const voxels = []
-    let x = 0, y = 0, z = 0, mass = 0
-    let lowY = HEIGHT, footX = 0, footZ = 0, feet = 0
     for (const i of cells) {
       this.marks[i] = 0
       const id = this.data[i]
       if (!id) continue
       const a = i % this.width, b = Math.floor(i/this.plane), c = (i%this.plane-a)/this.width
       this.set(a,b,c,0)
+      voxels.push([a,b,c,id])
+    }
+    this.launch(voxels,normal,tree)
+  }
+
+  launch(voxels,normal,tree,parent) {
+    let x = 0, y = 0, z = 0, mass = 0
+    let lowY = HEIGHT, footX = 0, footZ = 0, feet = 0
+    for(const [a,b,c,id] of voxels) {
       const m = density[id]
       x += a*m
       y += b*m
       z += c*m
       mass += m
-      voxels.push([a,b,c,id])
       // A hanging branch can reach below the cut. Only woody cells
       // can locate the pivot, even when the lowest needle is metres away.
       if (tree && flexible.has(id)) continue
@@ -389,7 +399,12 @@ export class World {
       const foot=[x-dx,(lowY+.5)/SCALE,z-dz]
       body.hinge=hinge(body,foot,normal,density,GRAVITY)
     }
-    if (count >= 24) this.onFracture?.([x,y,z],voxels[0][3],count,tree)
+    if(parent) {
+      const b=this.clusters.at(-1)
+      b.generation=(parent.generation??0)+1
+      b.vy=Math.min(0,parent.vy)*.5
+      b.vx+=parent.vx*.5; b.vz+=parent.vz*.5
+    } else if (count >= 24) this.onFracture?.([x,y,z],voxels[0][3],count,tree)
   }
 
   topple(body,h) {
@@ -432,6 +447,7 @@ export class World {
           }
           continue
         }
+        b.age=(b.age??0)+h
         const next=b.next
         const rotationNext=rotation(next)
         if (this.contact(b.contacts,next,rotationNext) === -1) {
@@ -462,6 +478,10 @@ export class World {
             b.wx*=.6; b.wy*=.6; b.wz*=.6
           }
           this.space.rewind(b)
+        } else if (contact>=0 && this.marks[contact]>=3 && this.freeSupport(contact,b)) {
+          // The support is part of the same collapse. Wake it before
+          // solving the contact, so both pieces can move together.
+          this.space.rewind(b)
         } else if (b.vy > 0) {
           b.vy=0
           this.space.rewind(b)
@@ -469,13 +489,15 @@ export class World {
           b.voxels.length >= 96 && contact > 6*this.plane && this.crush(contact,b)) {
           this.crushDelay = 0.045
           this.space.rewind(b)
-        } else if (this.bounce(b,down)) {
-          continue
         } else {
-          this.space.remove(b)
-          const upper = this.breakOnImpact(b,player)
-          if (upper) this.clusters[i] = upper
-          else {
+          const support=this.support(b,down)
+          const parts=this.breakOnImpact(b,support)
+          if(parts) {
+            this.space.remove(b)
+            this.clusters[i]=parts[0]
+            this.clusters.push(parts[1])
+          } else if (!this.rock(b,support,h)) {
+            this.space.remove(b)
             this.land(b,player)
             this.clusters.splice(i,1)
           }
@@ -523,31 +545,90 @@ export class World {
     return -1
   }
 
-  // Distinguish a flat landing from an edge strike. Use the centre of
-  // the actual support patch, including basement floors and isolated beams.
-  bounce(body,down) {
-    const speed=-body.vy, n=body.voxels.length
-    body.impactSpeed=Math.max(body.impactSpeed??0,speed)
-    if(body.split || n>1350 || (body.bounces??0)>=3 || speed<.65 ||
-      (n>=240 && speed>=4.8)) return false
+  freeSupport(contact,body) {
+    if(this.clusters.length<MAX_BODIES) {
+      const k=this.waiting.findIndex(part=>part.cells.includes(contact))
+      if(k>=0) {
+        const [part]=this.waiting.splice(k,1)
+        this.drop(part.cells,part.normal,part.tree && isTree(part.cells,this.data))
+        return true
+      }
+    }
+    // A partition may still be under construction. Do not deadlock if
+    // all rigid slots are in use and the debris queue is saturated.
+    return !!this.search && body.age<.25
+  }
+
+  // Distinguish a flat landing from an edge strike. Use the actual contact
+  // patch, including basement floors, projecting trim and isolated beams.
+  support(body,down) {
     const r=rotation(body)
-    let x=0,y=0,z=0,count=0
+    const floor=this.earth ? (1-this.earth.depth)/SCALE : HALF
+    let x=0,y=0,z=0,count=0,foot
+    let left=Infinity,right=-Infinity,front=Infinity,back=-Infinity
     for(const v of body.contacts) {
       const b=down.y+dot(r,3,v)
       const a=down.x+dot(r,0,v), c=down.z+dot(r,6,v)
-      if(!this.get(Math.floor(a*SCALE),Math.floor(b*SCALE),Math.floor(c*SCALE)) &&
-        b>=(this.earth?(1-this.earth.depth)/SCALE:HALF)) continue
+      if(b>=floor && !this.get(Math.floor(a*SCALE),Math.floor(b*SCALE),Math.floor(c*SCALE))) continue
       x+=a; y+=b; z+=c
       count++
+      foot??=v
+      left=Math.min(left,a); right=Math.max(right,a)
+      front=Math.min(front,c); back=Math.max(back,c)
     }
-    if(!count) return false
     const point=[x/count,y/count-HALF,z/count]
-    const arm=Math.hypot(point[0]-body.x,point[2]-body.z)
-    const metal=sheet.has(body.voxels[0][3])
-    const restitution=metal?.26:.14
-    if(arm<.12 && speed*restitution<.5) return false
-    this.space.rebound(body,point,restitution)
-    body.bounces=(body.bounces??0)+1
+    const dx=Math.max(left-body.x,Math.min(right-body.x,0))
+    const dz=Math.max(front-body.z,Math.min(back-body.z,0))
+    return {r,point,foot,dx,dz,arm:Math.hypot(dx,dz)}
+  }
+
+  // Inelastic contact does not imply the piece can be retired. A slab on
+  // one corner can pivot even when its centre has almost stopped falling.
+  rock(b,hit,h) {
+    const {point,arm,dx,dz}=hit
+    const speed=-b.vy, n=b.voxels.length
+    b.impactSpeed=Math.max(b.impactSpeed??0,speed)
+    const restitution=sheet.has(hit.foot[3])?.26:.14
+    if((b.bounces??0)<3 && speed>=.65 && (arm>.12 || speed*restitution>=.5)) {
+      this.space.rebound(b,point,restitution)
+      b.bounces=(b.bounces??0)+1
+      return true
+    }
+    if(n<36) return false
+    const rolling=arm>HALF*1.25
+    b.contactTime=(b.contactTime??0)+h
+    const t=b.contactTime
+    if(t>.48 || (t>.08 && !rolling && Math.hypot(b.wx,b.wz)<.55)) return false
+    const {next}=b
+    // Integrate the gravity torque about the edge of the support patch.
+    // The correction at the pivot lets the far end swing downward.
+    const vertical=b.y-point[1]
+    const torque=rolling ? GRAVITY*h/(.14+vertical*vertical+arm*arm) : 0
+    const drag=rolling?.99:.86
+    b.wx=(b.wx-dz*torque)*drag
+    b.wz=(b.wz+dx*torque)*drag
+    b.wy*=.91
+    b.vx*=.88; b.vz*=.88
+    const r=rotation(next)
+    const lift=dot(hit.r,3,hit.foot)-dot(r,3,hit.foot)
+    next.x=b.x+b.vx*h; next.z=b.z+b.vz*h
+    next.y=b.y+Math.max(-.035,Math.min(.035,lift))
+    let clear=this.contact(b.contacts,next,r)===-1
+    if(!clear) {
+      // Another corner may be lower than the original pivot. Never
+      // climb a wall to force a rotation through an obstacle.
+      next.x=b.x; next.z=b.z
+      next.y=b.y+Math.max(0,lift)+.002
+      clear=this.contact(b.contacts,next,r)===-1
+    }
+    if(clear && Math.abs(next.y-b.y)<.045) {
+      b.vy=Math.min(0,(next.y-b.y)/h)
+      Object.assign(b,next)
+    } else {
+      b.vy=0
+      b.wx*=.6; b.wz*=.6
+    }
+    this.space.rewind(b)
     return true
   }
 
@@ -555,8 +636,9 @@ export class World {
   // its joints. Snap only near an axis-aligned orientation and require a
   // stable footprint. Never stamp over the player, walls or a parked car.
   restWhole(body,r,bottom,player) {
-    if(body.hinge || body.split || body.impactSpeed>4.65 || body.voxels.length>1350) return false
-    const axes=r.map(v=>Math.abs(v)>.88?Math.sign(v):0)
+    if(body.hinge || body.impactSpeed>4.65) return false
+    const alignment=body.voxels.length>240 ? .994 : .88
+    const axes=r.map(v=>Math.abs(v)>alignment?Math.sign(v):0)
     if(axes.reduce((sum,v)=>sum+Math.abs(v),0)!==3) return false
     const cells=[]
     let descent=HEIGHT, minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity
@@ -623,64 +705,26 @@ export class World {
     return true
   }
 
-  // A tall wall buckles at the foot before its top reaches the street.
-  // Split once, in world height, and reuse the same moving-body slot.
-  breakOnImpact(b,player) {
-    if (b.split || b.voxels.length < 240 || b.vy > -4.8) return
-    const r = rotation(b)
-    let low = Infinity, high = -Infinity
-    for (const v of b.voxels) {
-      const h = dot(r,3,v)
-      low = Math.min(low,h)
-      high = Math.max(high,h)
-    }
-    if (high-low < 1.8) return
-    const lower = [], upper = []
-    // Find a weak band in the lower half. Thin window piers and gaps
-    // give before a solid lintel or a reinforced slab.
-    const layers=new Float64Array(Math.floor((high-low)*SCALE)+2)
-    for(const v of b.voxels) {
-      const id=v[3]
-      const stiffness=id===M.Glass || id===M.Glow ? .14 : density[id]
-      layers[Math.round((dot(r,3,v)-low)*SCALE)]+=stiffness
-    }
-    let seam=low+.42*(high-low), weakest=Infinity
-    for(let i=Math.ceil(layers.length*.23);i<layers.length*.63;i++) {
-      const strength=(layers[i-1]+2*layers[i]+layers[i+1])*(1+Math.abs(i/layers.length-.42))
-      if(strength<weakest) { weakest=strength; seam=low+i/SCALE }
-    }
-    const center = [0,0,0]
-    let mass = 0
-    for (const v of b.voxels) {
-      const h = dot(r,3,v)
-      if (h < seam+.18*Math.sin(v[0]*4+v[2]*2)) {
-        lower.push(v)
-        continue
-      }
-      const m = density[v[3]]
-      for (let a=0;a<3;a++) center[a] += v[a]*m
-      mass += m
-      upper.push(v)
-    }
-    if (lower.length < 48 || upper.length < 48) return
-    for (let a=0;a<3;a++) center[a] /= mass
-    const dx = dot(r,0,center), dy = dot(r,3,center), dz = dot(r,6,center)
-    // Recentring in local space and shifting by the rotated offset keeps
-    // every remaining voxel in place on the exact frame the seam opens.
-    const voxels = upper.map(v => [v[0]-center[0],v[1]-center[1],v[2]-center[2],v[3]])
-    this.land({...b,voxels:lower},player)
-    const kick = Math.min(1.7,-b.vy*.15)/Math.max(.5,Math.hypot(dx,dz))
-    return {...b,voxels,contacts:samples(voxels,this.width),mass,split:true,extent:undefined,impacts:undefined,impactSpeed:0,
-      x:b.x+dx,y:b.y+dy,z:b.z+dz,
-      vx:b.vx+b.wy*dz-b.wz*dy+dx*kick,vy:(b.vy+b.wz*dx-b.wx*dz)*.48,
-      vz:b.vz+b.wx*dy-b.wy*dx+dz*kick,
-      wx:b.wx+dz*kick,wz:b.wz-dx*kick}
+  breakOnImpact(b,hit) {
+    if(this.clusters.length>=MAX_BODIES || b.voxels.length<216 ||
+        (b.generation && b.age<.14)) return
+    const {r,point,arm}=hit
+    // A long unsupported lever eventually bends apart under its own
+    // weight, even after a slow landing on a ledge.
+    const bending=(b.contactTime??0)>.16 && arm>.65
+    if(!bending && b.vy> -3.6) return
+    const speed=bending ? Math.max(-b.vy,Math.sqrt(2*GRAVITY*arm)) : -b.vy
+    const parts=crack(b,r,point,speed,SCALE)
+    if(!parts) return
+    const children=fragments(b,r,parts,point,speed)
+    for(const child of children) child.contacts=samples(child.voxels,this.width)
+    this.onStrike?.(point,hit.foot[3],parts[0].length,false,speed)
+    return children
   }
 
   land(body,player) {
-    // At impact the section crumples into rubble. Deposit from the bottom
-    // up, letting fast impacts scatter material down steep faces. This keeps
-    // a dropped pillar from simply rebuilding itself standing upright.
+    // Keep sound joints and bridged spans. Only debris that has actually
+    // broken loose goes through the individual chip and scree pass.
     const bottom=this.earth ? 1-this.earth.depth : 0
     const r = rotation(body)
     const speed=Math.max(body.impactSpeed??0,Math.abs(body.vy))
@@ -701,7 +745,15 @@ export class World {
     const spread = Math.min(19,Math.round((0.6+energy)*Math.cbrt(cells.length)))
     const chipChance = Math.min(.09,22/cells.length)
     const point = [body.x,Math.max(bottom/SCALE+.15,(cells[0][1]+1)/SCALE),body.z]
-    for (let [x,y,z,id] of cells) {
+    let landed=cells.length
+    const detach=group=>{
+      if(this.clusters.length>=MAX_BODIES || body.generation>=3) return false
+      this.launch(group,[0,1,0],false,body)
+      landed-=group.length
+      return true
+    }
+    const loose = body.hinge ? cells : settle(this,cells,bottom,speed,player,SCALE,unpowered,detach)
+    for (let [x,y,z,id] of loose) {
       // Fold the compressed boughs onto the surface as the trunk settles.
       if (body.hinge && y<0) y=0
       if (y<bottom || !this.inside(x,Math.max(0,y),z) || !this.onLand((x+.5)/SCALE,(z+.5)/SCALE)) continue
@@ -733,7 +785,10 @@ export class World {
           z = c
         }
       }
-      if (y > height) continue
+      // Filling the rotated surface can bury a loose voxel. Keep it on
+      // top if the very next cell is free, without tunnelling through
+      // an existing wall or stamping on a neighbour.
+      if (y > height && (y>=HEIGHT || this.get(x,y,z))) continue
       for (let roll = 0; roll < 3 && y >= 2; roll++) {
         const start = Math.floor(this.random()*4)
         const before = y
@@ -756,7 +811,7 @@ export class World {
       this.set(x,y,z,id)
       if (this.random() < chipChance) this.chip(x,y+1,z,id,[0,.28,0],1.85+3.45*energy)
     }
-    this.onImpact?.(point,cells[0][3],cells.length,!!body.hinge,speed)
+    if(landed) this.onImpact?.(point,cells[0][3],landed,!!body.hinge,speed)
   }
 }
 

@@ -36,7 +36,7 @@ export class Game {
       this.view?.fracture?.(point,id,count,false)
       if(count>140) sound.collapse?.(count,id,point,this.player)
     }
-    this.world.onImpact = (point,id,count,tree,impactSpeed=8) => {
+    this.world.onStrike = this.world.onImpact = (point,id,count,tree,impactSpeed=8) => {
       if (this.coop) this.overlap = true
       if (this.replaying) return
       // Express kinetic energy as the equivalent number of ordinary cells

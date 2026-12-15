@@ -129,3 +129,67 @@ test('reset between substeps discards collision history along with the dynamic b
   w.step(.5)
   assert.ok(Math.abs(b.y-((80+1.5)/SCALE-1.25))<1e-8)
 })
+
+test('a broad slab survives a gentle landing as one editable plate',()=>{
+  const w=new World(96,96)
+  const slab=drop(w,24,3,24,40,1,40,M.Concrete)
+  w.step(2)
+  assert.equal(w.clusters.length,0)
+  assert.ok(slab.impactSpeed<3)
+  for(let x=24;x<64;x++) for(let z=24;z<64;z++) assert.equal(w.get(x,0,z),M.Concrete)
+  const ray=w.ray([5,2,5],[0,-1,0])
+  assert.equal(ray.id,M.Concrete)
+  assert.ok(w.hit(ray,0)>0)
+})
+
+test('a ledge catches one corner of a plate without moving it straight to the ground',()=>{
+  const w=new World(96,96)
+  w.box(24,0,24,2,64,2,M.Iron)
+  const slab=drop(w,24,64,24,24,2,24,M.Concrete)
+  w.step(.1)
+  assert.equal(w.clusters[0],slab)
+  assert.equal(w.get(40,0,40),0)
+  w.step(.7)
+  assert.ok(slab.y>5 && slab.y<8)
+  assert.ok(slab.rz<-.15 && slab.rx>.15)
+  w.step(5)
+  assert.equal(w.clusters.length,0)
+  assert.equal(w.data.filter(id=>id===M.Concrete).length,1152)
+})
+
+test('a queued section touching the falling mass wakes up before contact can pulverise it',()=>{
+  const w=new World(96,96)
+  const cells=[]
+  w.box(24,70,24,16,2,16,M.Brick)
+  for(let x=24;x<40;x++) for(let y=70;y<72;y++) for(let z=24;z<40;z++) {
+    const i=w.index(x,y,z)
+    cells.push(i)
+    w.marks[i]=3
+  }
+  w.waiting.push({cells,normal:[0,-1,0]})
+  w.dropDelay=1
+  const slab=drop(w,24,72,24,16,6,16,M.Concrete)
+  w.step(.3)
+  assert.equal(w.waiting.length,0)
+  assert.equal(w.clusters.length,2)
+  assert.ok(w.clusters.includes(slab) && slab.y>8 && slab.vy<0)
+  assert.ok(!w.data.includes(M.Brick) && !w.data.includes(M.Concrete))
+  w.step(6)
+  assert.equal(w.clusters.length,0)
+  assert.equal(w.marks.some(Boolean),false)
+})
+
+test('a full impact splits masonry sooner than steel and does not depend on frame rate',()=>{
+  function run(id,rate) {
+    const w=new World(96,96), strikes=[]
+    drop(w,24,23,24,24,2,24,id)
+    w.onStrike=(p,m,n)=>strikes.push([p,m,n])
+    for(let i=0;i<rate*4;i++) w.step(1/rate)
+    assert.equal(w.clusters.length,0)
+    return {strikes,data:w.data,seed:w.seed}
+  }
+  const brick=run(M.Brick,40)
+  assert.ok(brick.strikes.length)
+  assert.deepEqual(run(M.Brick,144),brick)
+  assert.equal(run(M.Steel,40).strikes.length,0)
+})
