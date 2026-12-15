@@ -40,7 +40,7 @@ export function createDust(scene,world) {
     }
   }
   let steam=fx.addEmitter('steam')
-  function burst(point,id,weight,landing) {
+  function burst(point,id,weight,landing,density=1) {
     if (weight < 28) return
     const [x,y,z]=point
     const hard=clean.includes(id)
@@ -50,13 +50,14 @@ export function createDust(scene,world) {
     if (bursts >= (landing ? scale>.8 ? 8 : 6 : 4)) return
     const emitter=slots[cursor++%slots.length]
     fx.setEmitterPosition(emitter,x,y,z)
-    fx.burst(emitter,Math.ceil(scale*23))
+    fx.burst(emitter,Math.ceil(scale*23*density))
     bursts++
     if (scale<.32) return
     const color=hard ? [.28,.302,.323] : brick.includes(id) ? [.40,.235,.159] :
       masonry.includes(id) ? [.43,.415,.375] : [.37,.30,.21]
-    const room=Math.min(capacity-clouds.length,landing ? capacity : splitLimit-splitCount)
-    const n=Math.min(room,Math.ceil(scale*(landing?10:4)))
+    const room=Math.min(Math.ceil(capacity*density)-clouds.length,landing ? capacity : Math.ceil(splitLimit*density)-splitCount)
+    if (room<=0) return
+    const n=Math.min(room,Math.ceil(scale*density*(landing?10:4)))
     if(!landing) splitCount+=n
     // Stable positions and spin for the same impact in each player's view.
     let seed=Math.imul(x*8,73856093)^Math.imul(z*8,19349663)^Math.imul(y*8,83492791)^id

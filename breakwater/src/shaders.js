@@ -89,11 +89,14 @@ fn liftHit(pos: vec3f, rd: vec3f, vehicle: vec4f) -> vec4f {
   }
   return vec4f(0.0,0.0,0.0,1000.0);
 }
-fn bounced(pos: vec3f, rd: vec3f, vehicle: vec4f, dusk: f32) -> vec3f {
-  let mobile = liftHit(pos,rd,vehicle);
+fn bounced(pos: vec3f, rd: vec3f, vehicle: vec4f, dusk: f32, quality: i32) -> vec3f {
+  if (quality == 0) { return vec3f(0.0); }
+  var mobile = vec4f(0.0,0.0,0.0,1000.0);
+  if (quality == 2) { mobile = liftHit(pos,rd,vehicle); }
   let tint = mix(vec3f(1.0),vec3f(0.38,0.19,0.24),dusk);
   var t = 0.19;
   for (var j = 0; j < 72; j++) {
+    if (quality == 1 && j >= 24) { break; }
     if (mobile.w <= t) { return mobile.rgb*tint; }
     let at = pos + rd*t;
     if (at.x < 0.0 || at.x >= ${world.width/SCALE}.0 || at.z < 0.0 || at.z >= ${world.depth/SCALE}.0 || at.y >= ${HEIGHT/SCALE}.0) { break; }
@@ -113,11 +116,15 @@ fn bounced(pos: vec3f, rd: vec3f, vehicle: vec4f, dusk: f32) -> vec3f {
 `
 }
 export const paint = world => ({
-  name:'weathered', castShadows:true, textures:['yardField'],params:{eyePos:'vec3f',dusk:'f32',hotSpot:'vec4f',vehicle:'vec4f'},
+  name:'weathered', castShadows:true, textures:['yardField'],params:{eyePos:'vec3f',lighting:'f32',hotSpot:'vec4f',vehicle:'vec4f'},
   wgsl: noise + trace(world) + /* wgsl */ `
 fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
   var o = s;
   let m = i32(round(s.uv.x));
+  let lighting = i32(s.params.lighting);
+  let dusk = select(0.0,1.0,lighting%4==1);
+  let rays = (lighting/4)%4;
+  let ao = lighting>=16;
   let p = (s.world - s.normal*0.004)*8.0;
   let q = floor(p);
   let tile = q.xz + vec2f(19.0,3.0)*q.y;
@@ -127,7 +134,7 @@ fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
   o.base = s.base * (0.694 + 0.225*fleck + 0.37*wear + 0.12*grain);
   let patina = 1.0-smoothstep(0.05,0.65+wear*0.68,s.world.y);
   o.base = o.base * (1.0-patina*(0.15+0.29*wear));
-  o.occlusion = s.uv.y;
+  o.occlusion = select(1.0,s.uv.y,ao);
   if (m == ${M.Brick}) {
     let course = floor(p.y*0.67);
     let bond = fract(vec2f((p.x+p.z)*0.27+0.5*course,p.y*0.67));
@@ -144,7 +151,7 @@ fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
     let ripple = sin(dot(q,vec3f(0.28,0.19,0.13))+1.8*s.time+wear*4.0);
     let edge = (0.32*grain+0.68*fleck-0.45)*0.43;
     o.base = o.base*(1.12+edge+ripple*sky*0.055);
-    o.emissive = o.base*vec3f(1.0,1.12,0.74)*(0.065+sky*(0.14+behind*0.23))*(1.0-0.78*s.params.dusk);
+    o.emissive = o.base*vec3f(1.0,1.12,0.74)*(0.065+sky*(0.14+behind*0.23))*(1.0-0.78*dusk);
     o.roughness = 0.82;
   }
   if (m == ${M.Turf}) {
@@ -177,7 +184,7 @@ fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
     let rim = pow(1.0-clamp(abs(dot(incident,s.normal)),0.0,1.0),4.0);
     let scatter = vec3f(grain-0.5,wear-0.5,fleck-0.5)*select(0.15,0.008,glassy);
     let reflected = normalize(incident-2.0*dot(incident,s.normal)*s.normal+scatter);
-    let sampleColour = bounced(s.world+s.normal*0.18,reflected,s.params.vehicle,s.params.dusk);
+    let sampleColour = bounced(s.world+s.normal*0.18,reflected,s.params.vehicle,dusk,rays);
     o.emissive = sampleColour*select(0.082,0.39,glassy)*(0.58+rim*0.72);
     if (glassy) {
       o.alpha = 0.31+0.46*rim+0.18*wear;
@@ -190,10 +197,12 @@ fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
     let backlight = 0.83+0.33*wear+0.14*fleck;
     o.emissive = o.base * select(1.42*backlight,8.5,m == ${M.Lamp});
   } else {
-    let gather = nearbyLight(s.world,s.normal);
-    o.occlusion = o.occlusion*(1.0-0.65*gather.w);
-    o.base = o.base*(1.0-0.18*gather.w);
-    o.emissive = o.emissive+gather.rgb*o.base*0.93;
+    if (ao) {
+      let gather = nearbyLight(s.world,s.normal);
+      o.occlusion = o.occlusion*(1.0-0.65*gather.w);
+      o.base = o.base*(1.0-0.18*gather.w);
+      o.emissive = o.emissive+gather.rgb*o.base*0.93;
+    }
     let heat = s.params.hotSpot;
     let r = length(s.world-heat.xyz);
     let scorch = (1.0-smoothstep(0.045,0.22+grain*0.085,r))*heat.w;
@@ -277,7 +286,7 @@ fn strand(z: f32) -> f32 {
 }
 `
 export const quay = world => ({
-  name:'tidemark', textures:['yardField'], params:{eyePos:'vec3f',climate:'f32',firePos:'vec4f',vehicle:'vec4f'},
+  name:'tidemark', textures:['yardField'], params:{eyePos:'vec3f',lighting:'f32',firePos:'vec4f',vehicle:'vec4f'},
   wgsl: noise + trace(world) + coast + /* wgsl */ `
 fn ripple(p: vec2f,time: f32) -> vec2f {
   let cell = floor(p);
@@ -291,11 +300,16 @@ fn ripple(p: vec2f,time: f32) -> vec2f {
 }
 fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
   var o = s;
+  let lighting = i32(s.params.lighting);
+  let rain = lighting%4==2;
+  let dusk = select(0.0,1.0,lighting%4==1);
+  let rays = (lighting/4)%4;
+  let ao = lighting>=16;
   let p = s.world.xz-vec2f(${WEST}.0,0.0);
   let quant = floor(p*16.0)/16.0;
   let grit = hashP(quant);
   let n = fractalP(quant*0.44);
-  var slick = smoothstep(0.48,0.69,n+grit*0.055+max(-s.params.climate,0.0)*0.09);
+  var slick = smoothstep(0.48,0.69,n+grit*0.055+select(0.0,0.09,rain));
   let chip = hashP(floor(p*58.0));
   let concrete = vec3f(0.171,0.157,0.141)*(0.55+grit*0.34+chip*0.17+valueP(quant*2.0)*0.43);
   let slab = abs(fract((p+vec2f(0.01*grit))/4.0)-vec2f(0.5));
@@ -411,25 +425,29 @@ fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
     let pavement = select(walk,worn,route);
     o.base = mix(pavement,enamel,ink)*(1.0-0.59*slick);
   }
-  let gather = nearbyLight(s.world,vec3f(0.0,1.0,0.0));
-  let relative = liftSpace(s.world.xz-s.params.vehicle.xy,s.params.vehicle);
-  let cab = max(abs(relative-vec2f(0.13,0.0))-vec2f(1.62,0.95),vec2f(0.0));
-  let underbody = 1.0-0.67*exp(-dot(cab,cab)*5.0);
-  o.base = o.base*(1.0-0.46*gather.w)*underbody;
-  o.occlusion = (1.0-0.88*gather.w)*underbody;
-  o.emissive = o.base*gather.rgb;
+  if (ao) {
+    let gather = nearbyLight(s.world,vec3f(0.0,1.0,0.0));
+    let relative = liftSpace(s.world.xz-s.params.vehicle.xy,s.params.vehicle);
+    let cab = max(abs(relative-vec2f(0.13,0.0))-vec2f(1.62,0.95),vec2f(0.0));
+    let underbody = 1.0-0.67*exp(-dot(cab,cab)*5.0);
+    o.base = o.base*(1.0-0.46*gather.w)*underbody;
+    o.occlusion = (1.0-0.88*gather.w)*underbody;
+    o.emissive = o.base*gather.rgb;
+    let occupied = readYard(s.world+vec3f(0.0,0.3,0.0));
+    if (occupied.w > 0.0) { o.occlusion = 0.18; }
+  }
   if (slick > 0.02) {
     let incoming = normalize(s.world-s.params.eyePos);
     var wave = vec2f(valueP(p*7.0),valueP(p*12.0))-vec2f(0.5);
-    if (max(-s.params.climate,0.0) > 0.0) {
+    if (rain) {
       wave = wave + 12.0*(ripple(p*1.6,s.time*1.54)+ripple(p*2.35+vec2f(1.43),s.time*1.95));
     }
     o.normal = normalize(vec3f(wave.x*0.04,1.0,wave.y*0.04));
     let bounceDir = normalize(vec3f(incoming.x+wave.x*0.026,max(0.018,-incoming.y+wave.y*0.031),incoming.z));
     let fresnel = 0.065+0.45*pow(1.0-abs(incoming.y),4.0);
-    o.emissive = o.emissive + bounced(s.world,bounceDir,s.params.vehicle,max(s.params.climate,0.0))*slick*fresnel;
+    o.emissive = o.emissive + bounced(s.world,bounceDir,s.params.vehicle,dusk,rays)*slick*fresnel;
     let fire = s.params.firePos;
-    if (fire.w > 0.0 && probe(s.world+vec3f(0.0,0.27,0.0)).w < 0.5) {
+    if (rays>0 && fire.w > 0.0 && probe(s.world+vec3f(0.0,0.27,0.0)).w < 0.5) {
       let lightDir = fire.xyz-s.world;
       let dist = dot(bounceDir,lightDir);
       let error = length(lightDir-bounceDir*dist);
@@ -437,18 +455,19 @@ fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
       o.emissive = o.emissive+vec3f(2.45,0.76,0.084)*glint*slick*fresnel;
     }
   }
-  let occupied = readYard(s.world+vec3f(0.0,0.3,0.0));
-  if (occupied.w > 0.0) { o.occlusion = 0.18; }
   return o;
 }`,
 })
 export const sea = {
-  name:'current',params:{eyePos:'vec3f',dusk:'f32',overcast:'f32'},
+  name:'current',params:{eyePos:'vec3f',dusk:'f32',overcast:'f32',detail:'f32'},
   wgsl: noise + coast + /* wgsl */ `
 fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
   var o = s;
   let p = s.world.xz;
-  let v = fractalP(p * vec2f(1.35,5.0)+vec2f(0.32*s.time,0.58*s.time))-0.5;
+  let drift = p * vec2f(1.35,5.0)+vec2f(0.32*s.time,0.58*s.time);
+  var v = 0.0;
+  if (s.params.detail>1.5) { v = fractalP(drift)-0.5; }
+  else { v = 0.7*(valueP(drift)-0.5); }
   let w = valueP(p*vec2f(0.86,3.2)-vec2f(0.47*s.time,0.13*s.time))-0.5;
   o.base = vec3f(0.046,0.168,0.205)*(1.0+v*0.8);
   let start = strand(clamp(p.y,0.0,${DEPTH}.0))-1.0;
@@ -457,7 +476,10 @@ fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
   let pier = length(max(max(vec2f(${EAST}.0,0.0)-p,p-vec2f(${WIDTH}.0,${QUAY}.0)),vec2f(0.0)));
   let shore = min(main,pier);
   o.base = mix(vec3f(0.073,0.273,0.235),o.base,smoothstep(0.0,4.0,shore));
-  let surge = fractalP(p*3.1+vec2f(0.41,-0.26)*s.time);
+  let crest = p*3.1+vec2f(0.41,-0.26)*s.time;
+  var surge = 0.42;
+  if (s.params.detail>1.5) { surge = fractalP(crest); }
+  else if (s.params.detail>0.5) { surge = valueP(crest)*0.8+0.1; }
   let edgeFoam = (1.0-smoothstep(0.08,0.96,shore))*smoothstep(0.37,0.65,surge+v*0.51);
   let whitecaps = smoothstep(0.82,1.0,surge+v*0.6);
   o.base = mix(o.base,vec3f(0.83,0.86,0.79),max(edgeFoam,whitecaps));

@@ -5,6 +5,7 @@ import { makeView } from './render.js'
 import { YardMap } from './map.js'
 import { Coop } from './coop.js'
 import { jackets } from './crew.js'
+import { bindSettings } from './settings.js'
 
 const el = id => document.getElementById(id)
 const write = (id,text) => { if (el(id).textContent !== text) el(id).textContent = text }
@@ -14,8 +15,8 @@ const voice = session?.context.launchMode === 'voice'
 const game = new Game(sound,notify,fail)
 const map = new YardMap(el('map'),game.world)
 const names = ['Sledgehammer','Circular saw','Jackhammer','Blowtorch','Extinguisher']
-const config = {sens:100,fov:68,scale:1,weather:'clear',motion:true,focus:false,sound:true}
 let view, screen = 'load', back = 'home', hadLock = false
+const {config,refresh} = bindSettings(applySettings)
 let toastTime = 0, drag = false, dockVolume = 1
 const playing = () => screen === 'play'
 const showMap = () => playing() && game.keys.has('Tab')
@@ -40,44 +41,16 @@ function fail(error) {
 }
 el('retry').onclick = () => location.reload()
 
-function applySettings() {
-  sound.setMuted(!config.sound)
-  el('mute').classList.toggle('off',!config.sound)
+function applySettings(config) {
+  const muted = !config.sound
+  if (sound.muted!==muted) sound.setMuted(muted)
+  el('mute').classList.toggle('off',muted)
   el('mute').ariaLabel = config.sound ? 'Mute sound' : 'Unmute sound'
-  write('sensValue',config.sens+'%')
-  write('fovValue',config.fov+'°')
-  if (view) {
-    view.engine.post.renderScale = config.scale
-    view.engine.post.depthOfField = config.focus && view.engine.knobs.depthOfField
-    view.camera.fovY = config.fov*Math.PI/180
-  }
-  for (const [id,value] of Object.entries(config)) {
-    if (typeof value === 'boolean') el(id).checked = value
-    else el(id).value = value
-  }
-  try { localStorage.setItem('breakwater.settings',JSON.stringify(config)) } catch { /* opaque-origin iframe */ }
-}
-function settings() {
-  let prefs
-  try { prefs = JSON.parse(localStorage.getItem('breakwater.settings')) } catch { /* defaults */ }
-  for (const [id,defaultValue] of Object.entries(config)) {
-    const field = el(id)
-    const value = prefs?.[id]
-    if (typeof value === typeof defaultValue) {
-      if (field.type === 'checkbox') config[id] = value
-      else if (field.type === 'range' ? value >= +field.min && value <= +field.max :
-        [...field.options].some(o => o.value === String(value))) config[id] = value
-    }
-    field.oninput = () => {
-      config[id] = field.type === 'checkbox' ? field.checked :
-        typeof defaultValue === 'number' ? Number(field.value) : field.value
-      applySettings()
-    }
-  }
-  applySettings()
+  return view?.applyGraphics(config)
 }
 
 function transition(next) {
+  const fromSettings = screen==='options'
   screen = next
   game.keys.clear()
   map.reset()
@@ -85,10 +58,20 @@ function transition(next) {
   el('load').hidden = true
   el('menu').hidden = playing()
   el('menu').classList.toggle('dim',next!=='home')
+  el('menu').classList.toggle('settings',next==='options')
+  el('menu').classList.remove('preview')
   el('hud').hidden = !playing()
   el('chart').hidden = true
   el('controls').hidden = next !== 'options' && next !== 'pause'
   for (const id of ['home','pause','options']) el(id).hidden = next !== id
+  if (next==='options') {
+    el('optionsGrid').append(el('controls'))
+    el('optionsGrid').scrollTop = 0
+    el('preset').focus({preventScroll:true})
+  } else if (fromSettings) {
+    el('options').after(el('controls'))
+    el(back).querySelector('[data-options]').focus({preventScroll:true})
+  }
   if (playing()) {
     sound.start()
     sound.engine?.setMasterVolume(dockVolume*.78,0)
@@ -99,7 +82,8 @@ function transition(next) {
     hadLock = false
   }
   sound.setPaused(!playing())
-  view.scene.particles.timeScale = playing() || next === 'home' ? 1 : 0
+  // Preview weather and particles without advancing the solo simulation.
+  view.scene.particles.timeScale = next === 'pause' ? 0 : 1
   view.engine.cut()
 }
 function lock() {
@@ -119,7 +103,6 @@ function pause() { if (playing()) transition('pause') }
 el('play').onclick = start
 el('resume').onclick = () => transition('play')
 el('back').onclick = () => transition(back)
-el('mute').onclick = () => { config.sound = !config.sound; applySettings() }
 el('full').hidden = !document.fullscreenEnabled
 el('full').onclick = async () => {
   try {
@@ -150,7 +133,12 @@ document.addEventListener('visibilitychange',()=>{ if (document.hidden) pause() 
 document.addEventListener('keydown',e=>{
   if (screen === 'load' || e.metaKey || e.altKey) return
   const k = e.code
-  if (!e.repeat && k === 'KeyM') el('mute').click()
+  if (k === 'KeyM') {
+    if (e.ctrlKey) return
+    e.preventDefault()
+    if (!e.repeat) el('mute').click()
+    return
+  }
   if (k === 'Escape' && !e.repeat) {
     if (screen === 'options') transition(back)
     else pause()
@@ -300,7 +288,6 @@ function remoteFrame(dt) {
 }
 
 async function boot() {
-  settings()
   session?.media.volume.subscribe(gain=>{
     dockVolume = gain
     sound.engine?.setMasterVolume(gain*.78,.05)
@@ -309,12 +296,23 @@ async function boot() {
     document.documentElement.style.setProperty('--dock',(visible?height:0)+'px')
   })
   if (voice) joinRoom()
-  view = game.view = await makeView(canvas,game,progress=>document.querySelector('progress').value=progress)
-  applySettings()
-  el('focus').closest('label').hidden = !view.engine.knobs.depthOfField
+  view = game.view = await makeView(canvas,game,progress=>document.querySelector('progress').value=progress,config)
+  refresh()
   write('build','Zorza.js  /  '+view.engine.backend.toUpperCase())
-  let ready = false
+  write('renderInfo',view.engine.backend.toUpperCase())
+  let ready = false, windowMs = 0, frames = 0
   function render(dt,time) {
+    const elapsed = view.engine.clock.frameMs
+    if (elapsed>0 && elapsed<1000) {
+      frames++
+      windowMs += elapsed
+      if (windowMs>=500) {
+        const stats = Math.round(1000*frames/windowMs)+' FPS · '+(windowMs/frames).toFixed(1)+' ms'
+        write('performance',stats)
+        write('frameMeter',stats)
+        frames = windowMs = 0
+      }
+    }
     if (voice) remoteFrame(dt)
     if (playing()) game.tick(dt)
     const home = screen==='home' || screen==='load' || screen==='options' && back==='home'

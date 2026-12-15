@@ -152,19 +152,29 @@ test('an overhanging beam tips toward its heavy end when it breaks free', () => 
   assert.ok(b.rz<-.05)
 })
 
-test('the foot of a tall falling wall breaks first and the upper panel continues to descend', () => {
-  const w = new World(), hits = []
+test('both ends of a broken wall keep moving before they settle independently', () => {
+  const w = new World(), hits = [], strikes = []
+  w.onStrike = (point,id,n) => strikes.push({point,id,n})
   w.onImpact = (point,id,n) => hits.push(n)
   w.box(70,50,80,16,30,2,M.Brick)
   w.release([index(71,49,81)],[0,-1,0])
-  for (let i=0;i<300 && !hits.length;i++) w.step(1/180)
-  assert.equal(hits.length,1)
-  assert.equal(w.clusters.length,1)
-  const upper = w.clusters[0]
-  assert.ok(upper.split && upper.vy<0 && upper.y>1)
-  assert.equal(hits[0]+upper.voxels.length,16*30*2)
-  w.step(2)
+  const parent=w.clusters[0]
+  for (let i=0;i<300 && !strikes.length;i++) w.step(1/180)
+  assert.equal(strikes.length,1)
+  assert.equal(hits.length,0)
+  assert.equal(w.clusters.length,2)
+  const [foot,upper]=w.clusters
+  assert.ok(foot.vy>0 && upper.vy<0 && upper.y>foot.y+1)
+  assert.equal(foot.voxels.length,strikes[0].n)
+  assert.equal(foot.voxels.length+upper.voxels.length,16*30*2)
+  for(const axis of ['x','y','z']) {
+    const center=(foot[axis]*foot.mass+upper[axis]*upper.mass)/parent.mass
+    assert.ok(Math.abs(center-parent[axis])<1e-8)
+  }
+  w.step(.1)
+  assert.equal(w.clusters.length,2)
+  w.step(3)
   assert.equal(w.clusters.length,0)
-  assert.equal(hits.length,2)
-  assert.equal(hits[0]+hits[1],16*30*2)
+  assert.ok(hits.length>=2)
+  assert.equal(hits.reduce((sum,n)=>sum+n,0),16*30*2)
 })

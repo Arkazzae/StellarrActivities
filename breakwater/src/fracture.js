@@ -35,7 +35,7 @@ function sites(samples, count, flat, width, plane) {
   return anchors
 }
 
-export function* partition(world, region, normal) {
+export function* partition(world, region, normal, cohesion=1) {
   if (!region.length) return []
   const {data,marks,plane,width,depth}=world
   const samples=new Int32Array(Math.min(maxParts*8,Math.ceil(region.length/96))).fill(-1)
@@ -51,7 +51,7 @@ export function* partition(world, region, normal) {
     if (!--remaining) { yield; remaining=budget }
   }
   const flat=max-min<16
-  const count=Math.max(1,Math.min(maxParts,Math.round(region.length/(flat?800:1950))))
+  const count=Math.max(1,Math.min(maxParts,Math.round(region.length/(cohesion*(flat?800:1950)))))
   const parts=[]
   // All edge weights are integers in [2,16]. A short circular queue
   // therefore visits competing fronts in distance order without a heap.

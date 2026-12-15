@@ -19,7 +19,7 @@ pnpm install --frozen-lockfile
 pnpm run dev
 ```
 
-Otwórz [grę na localhost](http://localhost:5189/). Interfejs gry jest po angielsku. W stopce menu zobaczysz, z którego interfejsu graficznego korzysta silnik. Możesz też wymusić [WebGL 2](http://localhost:5189/?backend=webgl2) albo [WebGPU](http://localhost:5189/?backend=webgpu). Przy spadkach płynności wybierz **Settings → Resolution → 75%**.
+Otwórz [grę na localhost](http://localhost:5189/). Interfejs gry jest po angielsku. W stopce menu zobaczysz, z którego interfejsu graficznego korzysta silnik. Możesz też wymusić [WebGL 2](http://localhost:5189/?backend=webgl2) albo [WebGPU](http://localhost:5189/?backend=webgpu). Przy spadkach płynności włącz **Settings → Dynamic resolution** lub wypróbuj **Graphics preset → Medium**.
 
 | Sposób uruchomienia | Liczba graczy |
 | --- | --- |
@@ -33,6 +33,21 @@ Uruchom aktywność na kanale głosowym. Po przydzieleniu miejsca i synchronizac
 Wszyscy widzą skutki działania narzędzi, pożarów, urządzeń i pojazdów. Pauza zatrzymuje tylko Twoje sterowanie. Gdy przeglądasz ustawienia, inni gracze mogą nadal rozbierać miasto. Tylko gospodarz (**Host**) może wybrać **Restart**, co odbuduje świat dla całej ekipy.
 
 Do lokalnej próby z kilkoma graczami uruchom `pnpm run sdk:dev` w katalogu gry. Polecenie buduje aplikację i uruchamia symulator kanału głosowego z pakietu `@stellarr/sdk`. Dodaj drugiego gracza w symulatorze i dołącz do gry w obu oknach.
+
+## Ustawienia grafiki
+
+Otwórz **Settings** w menu głównym lub po wstrzymaniu gry. Przytrzymaj **H** albo przycisk **Hold to preview**, żeby ocenić zmiany bez zasłaniającego obraz menu. Odczyt przy nazwie renderera pokazuje klatki na sekundę i czas klatki. Włącz **FPS counter**, aby widzieć go także w grze.
+
+![Panel ustawień grafiki w wersji 0.1.1](../docs/breakwater/settings.webp)
+
+| Sekcja | Co możesz zmienić |
+| --- | --- |
+| Display | Wybierz **Low**, **Medium** lub **High**. Po ręcznej zmianie jakości zobaczysz **Custom**. Możesz ustawić stałą skalę obrazu od 50 do 100% albo włączyć automatyczną regulację w zakresie 75–100%. Przy skalowaniu dostępne jest wyostrzanie. |
+| World detail | Zmień pogodę, cienie słońca i latarki, odbicia w szybach i kałużach, wodę, szczegóły odległego wybrzeża i liczbę wyświetlanych cząstek. Te opcje nie wpływają na wynik rozbiórki. |
+| Image | Wybierz ACES, AgX lub Neutral, dostosuj ekspozycję i jej automatyczną regulację. Możesz przełączać cieniowanie narożników, poświatę, głębię ostrości, ziarno i winietę. |
+| Camera & sound | Ustaw pole widzenia, czułość myszy, ruch kamery i dźwięk. |
+
+Dostępność TAA, głębi ostrości, automatycznej ekspozycji i poświaty zależy od możliwości urządzenia. **Reset graphics** przywraca domyślną jakość, pogodę i pole widzenia. Zachowuje czułość myszy, ruch kamery i dźwięk.
 
 ## Mill District
 
@@ -211,7 +226,7 @@ Mapa obejmuje **240 × 144 m**. W środku znajduje się miasto o wymiarach **144
 
 Po wycięciu otworu lub podkopaniu filaru gra sprawdza, co nadal łączy się z podłożem. Część stropu może pęknąć, choć sąsiednie pomieszczenie wciąż ma podparcie. Znaczenie mają rozstaw i materiał pozostałych podpór, wytrzymałość stropu oraz ciężar tego, co się nad nim znajduje.
 
-Jednocześnie mogą spadać **64 bryły**. Pozostałe fragmenty czekają w widocznej części budynku. Po krótkim upadku rama lub półka może osiąść w całości. Mocne uderzenie rozrzuca gruz, który możesz dalej rozbijać. Drobne odłamki znikają. [Opis fizyki](PHYSICS.md) wyjaśnia, jak gra dzieli konstrukcje i jakie uproszczenia stosuje przy zderzeniach.
+Jednocześnie mogą spadać **64 bryły**. Pozostałe fragmenty czekają w widocznej części budynku. Płyta zaczepiona o krawędź może obrócić się na podporze. Po mocnym uderzeniu obie części pękniętej ściany poruszają się dalej. Podparte kawałki zachowują kształt i można je ponownie rozbijać. Drobne odłamki znikają. [Opis fizyki](PHYSICS.md) wyjaśnia, jak gra dzieli konstrukcje i jakie uproszczenia stosuje przy zderzeniach.
 
 Ustawienia grafiki, pogody, myszy i dźwięku zapisują się lokalnie, jeśli przeglądarka na to pozwala. W grze solo powrót do menu lub przeładowanie strony kończy rozgrywkę. W sesji głosowej powrót do menu pozostawia wspólne miasto w ruchu.
 

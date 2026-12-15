@@ -75,11 +75,11 @@ export function buildHorizon(meshes,material) {
     for(const s of sectors) {
       s.handles=s.names.map(name=>scene.spawn(name,{position:s.position,castShadows:false,visible:false}))
     }
-    return ([x,,z])=>{
+    return ([x,,z],range=84)=>{
       for(const s of sectors) {
         const dx=Math.max(s.min[0]-x,0,x-s.max[0])
         const dz=Math.max(s.min[2]-z,0,z-s.max[2])
-        const radius=s.active===0?94:84
+        const radius=range && s.active===0 ? range+10 : range
         const lod=dx*dx+dz*dz<radius*radius?0:1
         if(lod===s.active) continue
         if(s.active!==undefined) scene.setVisible(s.handles[s.active],false)

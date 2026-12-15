@@ -56,7 +56,7 @@ export function createWeather(scene, world) {
     if (type === 'rain') for (let i = 0; i < 4; i++) splashes.push(fx.addEmitter('splash'))
   }
 
-  return function weather(type, eye, dt) {
+  return function weather(type, eye, dt, density=1) {
     if (type !== 'rain' && type !== 'snow') type = 'clear'
     // Sample diagonally so the narrow utility wires above the road do not
     // turn the weather off for a single frame when crossing under them.
@@ -68,7 +68,7 @@ export function createWeather(scene, world) {
     if (type === 'clear' || !(dt > 0)) return
 
     const rain = type === 'rain'
-    const step = Math.min(dt, .067)
+    const step = Math.min(dt, .067)*density
     amount += step * (rain ? 3800 : 850) / patches
     const count = Math.floor(amount)
     amount -= count
