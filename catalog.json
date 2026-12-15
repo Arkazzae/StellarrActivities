@@ -88,5 +88,8 @@
   },
   "slipstream": {
     "build": "dist"
+  },
+  "breakwater": {
+    "build": "dist"
   }
 }

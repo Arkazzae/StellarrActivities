@@ -1,0 +1,145 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { World, SIZE, DEPTH, HEIGHT, SCALE } from '../src/world.js'
+import { Player } from '../src/player.js'
+import { M } from '../src/materials.js'
+
+const walk = (world,person,buttons,frames=60) => {
+  const keys = new Set(buttons)
+  for (let i = 0; i < frames; i++) person.step(world,keys,1/60)
+}
+
+test('clipped writes and dirty faces across X, Z and Y chunk boundaries', () => {
+  const world = new World()
+  assert.equal(world.dirty.size,60*36*(HEIGHT/32))
+  world.dirty.clear()
+  world.set(31,31,31,M.Teal)
+  assert.deepEqual(world.dirty,new Set([0,1,60,2160]))
+  world.box(-1,-1,-1,3,3,3,M.Brick)
+  assert.equal(world.get(0,0,0),M.Brick)
+  assert.equal(world.get(1,1,1),M.Brick)
+  assert.equal(world.get(2,1,1),0)
+  world.set(SIZE,0,0,M.Glow)
+  world.set(0,0,DEPTH,M.Glow)
+  assert.equal(world.get(0,0,1),M.Brick)
+  assert.equal(world.get(0,1,0),M.Brick)
+  assert.equal(world.data.length,SIZE*DEPTH*HEIGHT)
+})
+
+test('DDA returns first surface and correct normal, including clipped and axis-parallel rays', () => {
+  const world = new World()
+  world.box(8,0,8,8,16,8,M.Wood)
+  world.box(8,0,0,8,16,3,M.Brick)
+  assert.deepEqual(world.ray([1.5,1,5],[0,0,-1],3),
+    { id:M.Wood, point:[1.5,1,2], normal:[0,0,1], distance:3 })
+  assert.equal(world.ray([1.5,1,5],[0,0,-1],2.999),null)
+  assert.equal(world.ray([2.5,1,5],[0,0,-1],10),null)
+  assert.equal(world.ray([1.5,17,1.5],[0,-3,0],17).distance,15)
+  assert.deepEqual(world.ray([-1,1,1.5],[1,0,0],4).normal,[-1,0,0])
+  assert.equal(world.ray([1.5,1,1.5],[1,0,0],1).distance,0)
+  assert.equal(world.ray([1.5,1,1.5],[0,0,0],1),null)
+})
+
+test('different cutting footprints, brittle windows and hard support materials', () => {
+  const world = new World()
+  const carve = (material,tool) => {
+    world.box(0,0,5,50,45,1,material)
+    return world.hit(world.ray([3,3,4],[0,0,-1],5),tool)
+  }
+  const broad = carve(M.Wood,2)
+  const small = carve(M.Wood,1)
+  const normal = carve(M.Wood,0)
+  assert.ok(broad > normal && normal > small)
+  assert.ok(carve(M.Iron,0) < normal)
+  assert.ok(carve(M.Glass,0) > normal)
+  assert.equal(world.clusters.length,0)
+  assert.ok(world.particles.length > 0 && world.particles.length <= 480)
+  world.step(4)
+  assert.equal(world.particles.length,0)
+})
+
+test('severing the second support releases the bridge, which falls, turns and becomes editable rubble', () => {
+  const world = new World()
+  world.box(40,0,40,1,24,1,M.Iron)
+  world.box(70,0,40,1,24,1,M.Iron)
+  world.box(40,24,40,31,2,3,M.Red)
+  const clip = x => world.hit(world.ray([(x+0.5)/SCALE,1.5,6],[0,0,-1],3),1)
+  clip(40)
+  assert.equal(world.clusters.length,0)
+  assert.equal(world.get(40,24,40),M.Red)
+  clip(70)
+  assert.equal(world.get(40,24,40),0)
+  assert.equal(world.clusters.length,1)
+  const section = world.clusters[0]
+  assert.equal(section.voxels.filter(v => v[3] === M.Red).length,186)
+  const y = section.y
+  world.step(0.2)
+  assert.ok(section.y < y)
+  assert.notEqual(section.rx,0)
+  let landed = 0
+  world.onImpact = (point,id,count) => { landed += count }
+  world.step(3)
+  assert.equal(world.clusters.length,0)
+  assert.equal(landed,section.voxels.length)
+  assert.ok(world.data.includes(M.Red))
+  assert.equal(world.marks.some(Boolean),false)
+  let hit
+  for (let x = 35; !hit && x <= 75; x++)
+    for (let z = 35; !hit && z <= 55; z++) {
+      const row = world.ray([(x+0.5)/SCALE,6,(z+0.5)/SCALE],[0,-1,0],6)
+      if (row?.id === M.Red) hit = row
+    }
+  assert.ok(hit)
+  assert.ok(world.hit(hit,0))
+})
+
+test('player cannot tunnel through a wall, but can walk through a breach', () => {
+  const world = new World()
+  const p = new Player({x:4,z:6})
+  world.box(0,0,27,64,40,3,M.Brick)
+  walk(world,p,['KeyW','ShiftLeft'])
+  assert.ok(p.z > 3.75 && p.z < 4.1)
+  assert.ok(p.grounded)
+  const hit = world.ray([4,1,p.z],p.dir,3)
+  world.hit(hit,2)
+  walk(world,p,['KeyW'],36)
+  assert.ok(p.z < 2.5)
+  assert.equal(p.y,0)
+})
+
+test('jump clears a low obstacle, one input gives one jump, stairs auto-step and crouching fits under a beam', () => {
+  const world = new World()
+  const p = new Player({x:3,z:8})
+  world.box(0,0,51,60,5,2,M.Brick)
+  walk(world,p,['Space','KeyW'],20)
+  assert.ok(p.y > 0.9 && !p.grounded)
+  walk(world,p,['Space','KeyW'],40)
+  assert.ok(p.z < 5 && p.grounded)
+  world.box(0,0,20,60,3,8,M.Tin)
+  walk(world,p,['KeyW'],15)
+  assert.equal(p.y,3/SCALE)
+  const q = new Player({x:5,z:14})
+  world.box(0,10,89,80,2,12,M.Tin)
+  walk(world,q,['KeyW'],36)
+  assert.ok(q.z > 12.62)
+  walk(world,q,['KeyC','KeyW'],30)
+  assert.ok(q.z < 12.62)
+  walk(world,q,[],15)
+  assert.ok(q.crouched)
+  walk(world,q,['KeyW'],50)
+  assert.equal(q.crouched,false)
+})
+
+test('the initial mesh skips untouched sky but later debris can occupy an empty region',()=>{
+  const w=new World(96,96)
+  w.box(5,0,5,4,8,4,M.Bark)
+  w.track()
+  const trunk=w.chunk(6,7,6), sky=w.chunk(72,73,71)
+  assert.ok(w.built.has(trunk))
+  assert.ok(!w.built.has(sky) && !w.edits.has(sky))
+  w.set(72,73,71,M.Spruce)
+  assert.ok(w.edits.has(sky))
+  w.restore()
+  assert.equal(w.get(72,73,71),M.Air)
+  assert.ok(w.built.has(trunk) && !w.built.has(sky))
+})

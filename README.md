@@ -142,6 +142,25 @@ Play **1v1, 2v2, 3v3 or 4v4** in a voice channel or against bots. The host choos
 
 ---
 
+## [Breakwater](breakwater/) · First-person demolition in the Mill District
+
+[![Breakwater at the North Shipyard](breakwater/public/cover.webp)](breakwater/)
+
+[Play the single-player demo](https://breakwater-zorza-solo.vercel.app/). Choose **Free demolition** to start in Hotel Square. Use the yellow panel to retract the supports under the hotel's winter garden. Head west along the winding dirt road through the hills, or drive east past the Fish Market and through the PORT gate to reach the North Shipyard. The park, city and shipyard share one continuous map.
+
+- Undermine a foundation or cut through a loaded floor. As the load shifts, cracks spread through the structure. Falling sections can knock into each other and break through the floor below.
+- Open doors and gates with **E**. Damage stays visible as the panels move, even in a shared session.
+- Dig through the pavement with the jackhammer or enter the sewers at the bus stop. Follow the galleries to the mine, the crystal grotto or the waterfront. Press **Tab** for the underground map and **R** to resurface.
+- Play the organ in the old town, drop a container from the dockside crane or sound the horn in the Dock Office. Five handheld tools let you cut through walls, start fires and put them out.
+- Drive **13 vehicles**, including two forklifts, four hatchbacks, four pickups and three vans. Damage to tyres, chassis and engine affects handling.
+- Explore and demolish at your own pace, solo or with up to four players in a Stellarr voice channel. The host can rebuild the district for everyone.
+- Look out to sea for the striped lighthouse and the distant port. Scenery beyond the playable shoreline has no collisions or destruction physics.
+- The desktop game has an English interface and uses [Zorza.js](https://github.com/Arkazzae/zorza.js) on WebGPU or WebGL 2.
+
+**[Controls, local setup, rendering and physics notes →](breakwater/)**
+
+---
+
 ## [Iron Bastion](iron-bastion/): Four-faction 16px tank war
 
 [![Iron Bastion live battlefield](iron-bastion/cover.webp)](iron-bastion/)
@@ -187,8 +206,8 @@ A 3D programming game about automating a farm with code-driven drones. Write Pyt
 ## Add an activity to Stellarr
 
 1. Open **Cockpit → Activities** on your Stellarr instance and paste `https://github.com/Arkazzae/StellarrActivities`.
-2. Pick a published activity (`SyncTube`, `Whiteboard`, `Arcade Chess`, `Doodle Drift`, `Gif Me a Break`, `Slipstream` or `Pyre`), review its version, download size and permissions, and select **Install and enable**.
-3. Start a shared session from a voice channel. For solo play, open **Add a server and more → Solo activities** in the left rail for **Whiteboard**, **Arcade Chess**, **Doodle Drift**, **Slipstream** or **Pyre**.
+2. Pick a published activity (`SyncTube`, `Whiteboard`, `Arcade Chess`, `Doodle Drift`, `Gif Me a Break`, `Slipstream`, `Pyre` or `Breakwater`), review its version, download size and permissions, and select **Install and enable**.
+3. Start a shared session from a voice channel. For solo play, open **Add a server and more → Solo activities** in the left rail for **Whiteboard**, **Arcade Chess**, **Doodle Drift**, **Slipstream**, **Pyre** or **Breakwater**.
 
 **Iron Bastion**, **Pixel Deity** and **Farm it!** are listed in `catalog.json` and appear in Cockpit once their first release is tagged. **Kings Reigns** (`kings-reigns/`) and **Terminal Breach** (`terminal-breach/activity/`) are not in the catalog yet and run directly from this repository for local preview with `@stellarr/sdk`.
 
