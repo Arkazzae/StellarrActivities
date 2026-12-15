@@ -1,10 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { frame } from '../src/harbour.js'
+import { Doors } from '../src/doors.js'
 import { hotel } from '../src/hotel.js'
 import { M } from '../src/materials.js'
 import { Player } from '../src/player.js'
-import { SCALE, SIZE, World } from '../src/world.js'
+import { SCALE, SIZE, DEPTH, World } from '../src/world.js'
 
 function build() {
   const world = new World(), lights = []
@@ -38,6 +39,9 @@ test('the lobby, all four staircases and rooftop are walkable without jumping', 
 
 test('the light switch can be reached from under the entrance canopy', () => {
   const { world, lights } = build()
+  const doors = new Doors(world)
+  assert.equal(doors.items.length,15)
+  assert.ok(doors.items.every(d=>d.cells.size===d.w*d.h))
   assert.ok(lights.length > 0 && lights.length <= 11)
   const p = new Player({ x: 254.5 / SCALE, z: 121 / SCALE })
   const toward = [0, 12 / SCALE - p.eyeHeight, 109.5 / SCALE - p.z]
@@ -46,10 +50,11 @@ test('the light switch can be reached from under the entrance canopy', () => {
 
 test('the four pillars carry the glazed wing independently of the hotel', () => {
   const { world } = build()
+  new Doors(world)
   const cut = []
   for (const x of [211, 262]) for (const z of [114, 134]) {
     for (let dx = 0; dx < 4; dx++) for (let dz = 0; dz < 4; dz++) {
-      const i = x + dx + SIZE * (z + dz + SIZE * 11)
+      const i = x + dx + SIZE * (z + dz + DEPTH * 11)
       assert.equal(world.data[i], M.Brick)
       world.set(x + dx, 11, z + dz, M.Air)
       cut.push(i)
@@ -59,6 +64,26 @@ test('the four pillars carry the glazed wing independently of the hotel', () => 
   while (world.search) world.resolve()
   const falling = world.waiting.flatMap(part => part.cells)
   assert.ok(falling.length > 40000)
-  assert.ok(falling.every(i => Math.floor(i / SIZE) % SIZE >= 111))
-  assert.ok(falling.some(i => Math.floor(i / (SIZE * SIZE)) >= 125), 'the HOTEL sign falls with the wing')
+  assert.ok(falling.every(i => Math.floor(i / SIZE) % DEPTH >= 111))
+  assert.ok(falling.some(i => Math.floor(i / (SIZE * DEPTH)) >= 125), 'the HOTEL sign falls with the wing')
+})
+
+test('all four furnished balconies can be reached from the upstairs hall on foot', () => {
+  const {world}=build()
+  for(const y of [28,84]) for(const east of [false,true]) {
+    const p=new Player({x:(east?262:217)/SCALE,y:y/SCALE,z:67/SCALE})
+    function walk(axis,to) {
+      const positive=to>p[axis]*SCALE
+      const keys=new Set([axis==='x'?(positive?'KeyD':'KeyA'):(positive?'KeyS':'KeyW')])
+      const remaining=()=> (to-p[axis]*SCALE)*(positive?1:-1)
+      for(let i=0;i<220 && remaining()>0;i++) p.step(world,keys,1/90)
+      assert.ok(remaining()<=0, 'blocked on floor '+y+' at '+[p.x*SCALE,p.z*SCALE]+' toward '+axis+'='+to)
+      p.vx=p.vz=0
+    }
+    walk('x',east?306.4:194)
+    walk('z',101)
+    walk('x',east?298:183)
+    walk('z',112)
+    assert.equal(p.y*SCALE,y)
+  }
 })

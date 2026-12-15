@@ -30,7 +30,6 @@ body { overflow: hidden }
   outline: 0;
 }
 #view { display: block }
-#chart { display: grid; place-content: center; justify-items: center; gap: 20px; background: var(--ink); z-index: 4 }
 #load {
   z-index: 4;
   background: #0b1722;
@@ -112,6 +111,12 @@ h3 { font-size: clamp(30px,3vw,52px); margin-bottom: 20px }
   text-shadow: 0 1px 5px #000b;
   text-wrap: pretty;
 }
+#home .route {
+  margin-top: 12px;
+  font-size: clamp(14px,1.14vw,18px);
+  color: #f0f3f0e0;
+}
+#home kbd { color: var(--paper); margin-inline: 1px; font-size: .92em }
 nav { display: grid; margin-top: clamp(20px,4.4vh,58px); gap: 7px }
 button {
   background: transparent;
@@ -168,7 +173,7 @@ footer {
   color: #fffbf1db;
 }
 footer span { display: flex; gap: 10px; align-items: center }
-#controls { width: min(32vw,390px); padding: 28px 0 }
+#controls { width: min(36vw,390px); padding: 28px 0 }
 dl { display: grid; grid-template-columns: 1fr auto; line-height: 2; column-gap: 16px }
 dd { font: 700 17px/2 var(--display); text-align: right; text-transform: uppercase; letter-spacing: .06em; color: var(--gold) }
 #options { width: min(395px,85vw) }
@@ -181,7 +186,7 @@ select { background: var(--ink); padding: 5px 10px; font: inherit; border: 1px s
 #options .primary { margin-top: 8px }
 #hud, #chart { pointer-events: none; text-shadow: 0 1px 4px #000e,0 1px 1px #0008 }
 #hud { font: 700 18px var(--display); background: linear-gradient(180deg,#12141638,transparent 16%,transparent 84%,#080b104f) }
-#aim, #marker, #toast, #prompt, #held, #time, #compass {
+#aim, #toast, #prompt, #held {
   position: absolute;
   left: 50%;
   transform: translate(-50%,-50%);
@@ -189,13 +194,11 @@ select { background: var(--ink); padding: 5px 10px; font: inherit; border: 1px s
 #aim { top: 50%; width: 6px; height: 6px; border-radius: 50%; background: white; box-shadow: 0 0 3px #000 }
 #aim.reach { width: 13px; height: 13px; border: 2px solid white; background: #0002 }
 #aim.hit { outline: 1px solid var(--gold); outline-offset: 4px }
-#contract { position: absolute; top: 4vh; left: 3vw }
+#stats { position: absolute; top: 4vh; left: 3vw }
 #task { font-size: 15px }
-#contract i { width: 20px; height: 11px }
+#stats i { width: 20px; height: 11px }
 #counter { display: block; font-weight: 700; font-size: clamp(21px,1.9vw,33px); line-height: 1.2; margin-top: 3px }
 #hint { font: 500 16px Barlow; display: block; margin-top: 5px }
-#time { top: 7%; font-size: 46px; font-variant-numeric: tabular-nums }
-#time.urgent { color: #ff713e }
 #held { bottom: calc(3.3vh + var(--dock)); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; font-size: 18px; letter-spacing: .035em; text-transform: uppercase; white-space: nowrap }
 #held strong { font-weight: 700 }
 #slot:not(:empty) { font-size: 14px; color: var(--gold) }
@@ -205,19 +208,34 @@ kbd:first-child { margin-left: 0 }
 #toast { top: 21%; color: var(--gold); font-size: 24px }
 #prompt { top: 60%; background: #101615b0; padding: 9px 16px; border-radius: 2px }
 #prompt:empty { display: none }
-#marker { white-space: nowrap; text-align: center; font-size: 16px }
-#marker::before { content:''; display: block; background: var(--gold); margin: auto auto 7px; transform: rotate(45deg); width: 10px; height: 10px; box-shadow: 0 0 0 2px #33260c99 }
-#marker.exit::before { background: #76edbf }
-#compass { top: 50%; font-size: 26px; color: var(--gold) }
-#chart { background: #0b151ce8; backdrop-filter: blur(7px); gap: 12px }
+.driving #prompt {
+  top: auto; right: 3vw; bottom: calc(3.3vh + var(--dock)); left: auto;
+  transform: none; padding: 0; background: none; font-size: 16px;
+}
+.driving #held { font-variant-numeric: tabular-nums }
+@media (max-width: 555px) {
+  .driving #held { left: 3vw; transform: none; font-size: 15px }
+}
+#chart {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding-bottom: var(--dock);
+  background: #0b151ce8;
+  backdrop-filter: blur(7px);
+  z-index: 4;
+  --map-height: calc(100vh - var(--dock) - 112px);
+}
 #chart h3 { margin: 0 }
-#map { width: min(78vh,85vw); height: auto }
+#map { width: min(94vw, var(--map-height) * 5 / 3); aspect-ratio: 5 / 3; height: auto }
 .legend { gap: 25px; font-size: 16px }
 .legend span:nth-child(2) { color: var(--gold) }
 .legend span:nth-child(3) { color: #4bd7d1 }
+#mapLow { color: #a4bbcd }
 @media (max-width: 890px) {
   #menu { --edge: 4vw }
-  #controls { width: 38vw; font-size: 15px }
+  #controls { width: 40vw; font-size: 15px }
   dd { font-size: 15px }
   #keys { display: none }
 }
@@ -234,5 +252,27 @@ kbd:first-child { margin-left: 0 }
   #actions { top: 12px; right: 12px }
   .primary { min-height: 45px; min-width: 270px; font-size: 19px }
   #hint { max-width: 200px; font-size: 13px }
-  #time { left: auto; right: 2%; font-size: 28px; transform: translateY(-50%) }
+}
+#room, #team {
+  font: 700 17px/1.45 var(--display);
+  text-transform: uppercase;
+  letter-spacing: .055em;
+  color: var(--gold);
+}
+#room { margin-top: 16px }
+#room:not([hidden]) + nav { margin-top: 12px }
+#team { position: absolute; top: 4vh; right: 3vw; text-align: right; max-width: 32vw }
+#team div { color: white; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; overflow: hidden }
+#team div::after { content: ''; display: inline-block; margin-left: 9px; width: 8px; height: 12px; background: var(--coat); transform: skewX(-15deg) }
+button:disabled { opacity: .48; cursor: wait }
+@media (max-height: 460px) {
+  #chart { gap: 5px; --map-height: calc(100vh - var(--dock) - 60px) }
+  #chart h3 { font-size: 21px }
+  #chart .legend { font-size: 13px; gap: 15px }
+}
+
+#mapHelp { font-size: .9em; color: #b7c8c8 }
+@media (max-width: 640px) {
+  #chart .legend { gap: 11px; font-size: 13px }
+  #mapHelp { display: none }
 }

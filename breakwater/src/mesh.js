@@ -1,20 +1,33 @@
 import { buildMesh, createModel, geometry } from 'zorzajs'
 import { colors, M } from './materials.js'
 import { forkBounds } from './harbour.js'
-import { CHUNK, SIZE, HEIGHT } from './world.js'
+import { CHUNK, HEIGHT, PORT, SCALE } from './world.js'
 
 // The shadow cast by a contact is evaluated per corner. The wider sky
 // visibility is evaluated per face, on the air side of the surface.
-const stride = [1, 384 * 384, 384]
-const limits = [SIZE,HEIGHT,SIZE]
-export const chunkCount = (SIZE/CHUNK)**2*(HEIGHT/CHUNK)
+const layouts = new WeakMap()
+export function layout(world) {
+  if (layouts.has(world)) return layouts.get(world)
+  const {width,depth,plane,columns,chunkCount} = world
+  const stride = [1,plane,width], limits = [width,HEIGHT,depth]
+  const across = width>PORT?96:48, paletteRow = Math.ceil(chunkCount/across)*32, liftRow=paletteRow+1
+  const result = {
+    stride, limits, sides:makeSides(stride,limits),
+    vehicleWidth:width>PORT?52:forkBounds.w,
+    vehicleOrigin:width>PORT?20.5:13.5,
+    across, paletteRow, liftRow, atlasWidth:across*32, atlasHeight:liftRow+forkBounds.d,
+    tileXY: key => ({ x:(key%across)*32, y:Math.floor(key/across)*32, width:32, height:32 }),
+  }
+  layouts.set(world,result)
+  return result
+}
 const occlusion = [1, 0.81, 0.63, 0.45]
 const levels = 48
 export const GLASS_MATERIAL = 8
 
 // A small cone of oblique rays catches light slipping under a lintel or
 // through a breach. Take short steps near the face and wider ones outside.
-function skyRays(d, normal) {
+function skyRays(d, normal, stride) {
   const rays = []
   for (let k = 0; k < 4; k++) {
     const sign = k & 1 ? -1 : 1
@@ -31,7 +44,7 @@ function skyRays(d, normal) {
     const ray = []
     for (const step of [1,2,3,4,6,9,13,18,24,32]) {
       const x = Math.round(dx*step), z = Math.round(dz*step)
-      ray.push({x,z,offset:x+384*z+stride[1]*Math.round(dy*step), weight:20/(20+step)})
+      ray.push({x,z,offset:x+stride[2]*z+stride[1]*Math.round(dy*step), weight:20/(20+step)})
     }
     rays.push(ray)
   }
@@ -39,7 +52,8 @@ function skyRays(d, normal) {
 }
 
 function skyVisibility(data, i, f, x, y, z) {
-  if (x < 0 || z < 0 || x >= 384 || z >= 384 || y >= HEIGHT) return levels
+  const {limits,stride} = f
+  if (x < 0 || z < 0 || x >= limits[0] || z >= limits[2] || y >= HEIGHT) return levels
   const down = f.n[1] < 0
   let overhead = 1
   if (!down) {
@@ -57,7 +71,7 @@ function skyVisibility(data, i, f, x, y, z) {
     for (const s of ray) {
       // Array bounds clip Y. Clip X and Z explicitly so the address never
       // wraps onto the next row or layer at the edge of the harbour.
-      if (x+s.x < 0 || x+s.x >= 384 || z+s.z < 0 || z+s.z >= 384) break
+      if (x+s.x < 0 || x+s.x >= limits[0] || z+s.z < 0 || z+s.z >= limits[2]) break
       const id = data[i+s.offset]
       if (!id) continue
       if (id !== M.Glow && id !== M.Lamp) visibility -= (id === M.Glass ? 0.09 : 0.25)*s.weight
@@ -70,7 +84,7 @@ function skyVisibility(data, i, f, x, y, z) {
 
 // Face tangent followed by bitangent gives the outward normal. Each basis
 // tilts only toward open convex edges. The engine normalizes both streams.
-function makeSides(steps) {
+function makeSides(steps,limits) {
   return Array.from({length:6}, (_, side) => {
     const d = side >> 1, sign = side % 2 ? -1 : 1
     const u = (d + (sign > 0 ? 1 : 2)) % 3, v = 3-d-u
@@ -85,10 +99,9 @@ function makeSides(steps) {
       tangent[d] = -sign*normal[u]
       basis.push({ normal, tangent })
     }
-    return {d,sign,u,v,n,side,basis,rays:skyRays(d,n),offset:steps[d]*sign,du:steps[u],dv:steps[v]}
+    return {d,sign,u,v,n,side,basis,limits,stride:steps,rays:skyRays(d,n,steps),offset:steps[d]*sign,du:steps[u],dv:steps[v]}
   })
 }
-const sides = makeSides(stride)
 const mobileSides = makeSides([1,1024,1024*1024])
 
 // Two bits of contact occlusion and an index into the 3×3 normal table.
@@ -110,10 +123,11 @@ class Surface {
     this.uvs = []
     this.p = [0,0,0]
     this.runs = []
+    this.corners = []
   }
 
   face(x, y, z, id, f, field, i, mobile = false) {
-    const {d,sign,u,v,n,du,dv} = f
+    const {d,sign,u,v,n,du,dv,limits} = f
     const p = this.p
     p[0] = x
     p[1] = y
@@ -122,7 +136,7 @@ class Surface {
     if (field) {
       // For the outermost layer use an out-of-range address for each
       // missing side, including when two offsets are added at a corner.
-      const absent = -33554432
+      const absent = -0x40000000
       const l = !mobile && p[u] === 0 ? absent : -du
       const r = !mobile && p[u]*8 === limits[u]-1 ? absent : du
       const bottom = !mobile && p[v] === 0 ? absent : -dv
@@ -152,6 +166,7 @@ class Surface {
       if (j === 3) p[u] -= 0.125
       const code = j === 0 ? a : j === 1 ? b : j === 2 ? c : e
       const {normal,tangent} = f.basis[code >> 2]
+      if(!mobile) this.corners.push((id<<16)|(sky<<10)|(f.side<<6)|code)
       this.positions.push(p[0],p[1],p[2])
       this.normals.push(normal[0],normal[1],normal[2])
       this.tangents.push(tangent[0],tangent[1],tangent[2],1)
@@ -170,11 +185,11 @@ class Surface {
   extend(f,i,id,sky,a,b,c,e) {
     const axis = f.d === 0 ? 2 : 0, alongU = f.u === axis
     if (alongU ? a !== b || e !== c : a !== e || b !== c) return false
-    const slot = axis === 2 ? 2*((i%384)&31)+f.side : 64+f.side
+    const slot = axis === 2 ? 2*(i&31)+f.side : 64+f.side
     const run = this.runs[slot] ??= { next:-1, key:0, first:0 }
     const key = id | sky<<8 | a<<14 | c<<20
     const match = run.next === i && run.key === key
-    run.next = i+stride[axis]
+    run.next = i+f.stride[axis]
     if (match) {
       this.positions[run.first] += 0.125
       this.positions[run.first+3] += 0.125
@@ -185,9 +200,34 @@ class Surface {
     return match
   }
 
+  // Weld only corners with exactly the same material, face direction,
+  // tangent, normal, contact shade and sky visibility. A chunk spans at
+  // most 33 positions on each axis, so six bits per coordinate suffice.
+  weld() {
+    const ids=new Map(), compressed=new Uint32Array(this.corners.length)
+    const streams=[[this.positions,3],[this.normals,3],[this.tangents,4],[this.colors,4],[this.uvs,2]]
+    for(let i=0;i<compressed.length;i++) {
+      const p=this.positions
+      const cell=(p[i*3]*8&63)|((p[i*3+1]*8&63)<<6)|((p[i*3+2]*8&63)<<12)
+      const key=cell*0x1000000+this.corners[i]
+      const prev=ids.get(key)
+      if(prev!==undefined) { compressed[i]=prev; continue }
+      const to=ids.size
+      compressed[i]=to
+      ids.set(key,to)
+      if(i!==to) for(const [data,n] of streams) {
+        for(let j=0;j<n;j++) data[to*n+j]=data[i*n+j]
+      }
+    }
+    for(const [data,n] of streams) data.length=ids.size*n
+    for(const indices of [this.indices,this.glass]) {
+      for(let j=0;j<indices.length;j++) indices[j]=compressed[indices[j]]
+    }
+  }
+
   build(name) {
     // Keep an empty slot replaceable with identical layout and submesh count.
-    if (!this.positions.length) this.face(0,-100,0,M.Black,sides[2])
+    if (!this.positions.length) this.face(0,-100,0,M.Black,mobileSides[2])
     // Keep the ranges even when a window is entirely gone. Replacing a
     // Zorza mesh may resize ranges but may not change their materials.
     // A degenerate triangle keeps empty draw ranges valid on both backends.
@@ -202,12 +242,38 @@ class Surface {
   }
 }
 
-export function chunkMesh(data, key) {
-  const x0 = (key % 12)*32, z0 = (Math.floor(key/12) % 12)*32, y0 = Math.floor(key/144)*32
+export function emptyChunk(key) {
+  return new Surface().build('dock'+key)
+}
+
+// Keep the instance origin fixed across edits, even when only a single
+// corner survives. Every visible vertex stays within half a chunk per axis.
+export function chunkCenter({columns, rows, layer}, key) {
+  const size = CHUNK / SCALE
+  return [
+    (key % columns + 0.5) * size,
+    (Math.floor(key / layer) + 0.5) * size,
+    (Math.floor(key / columns) % rows + 0.5) * size,
+  ]
+}
+
+export function chunkMesh(world, key, weld = false) {
+  return buildChunk(world, key, weld, false)
+}
+
+export function localChunkMesh(world, key) {
+  return buildChunk(world, key, true, true)
+}
+
+function buildChunk(world, key, weld, local) {
+  const {data} = world
+  const {sides,limits} = layout(world)
+  const [cx, cy, cz] = chunkCenter(world, key)
+  const x0 = cx*SCALE - CHUNK/2, y0 = cy*SCALE - CHUNK/2, z0 = cz*SCALE - CHUNK/2
   const mesh = new Surface()
-  for (let y = y0; y < y0+32; y++) for (let z = z0; z < z0+32; z++) {
-    let i = x0+384*(z+384*y)
-    for (let x = x0; x < x0+32; x++, i++) {
+  for (let y = y0; y < y0+CHUNK; y++) for (let z = z0; z < z0+CHUNK; z++) {
+    let i = world.index(x0,y,z)
+    for (let x = x0; x < x0+CHUNK; x++, i++) {
       const id = data[i]
       if (!id) continue
       for (const f of sides) {
@@ -217,8 +283,19 @@ export function chunkMesh(data, key) {
         const j = i + f.offset
         if (adjacent >= 0 && adjacent < limits[f.d] && data[j] &&
           (data[j] !== M.Glass || id === M.Glass)) continue
-        mesh.face(x/8,y/8,z/8,id,f,data,i)
+        mesh.face(x/SCALE,y/SCALE,z/SCALE,id,f,data,i)
       }
+    }
+  }
+  if(weld && mesh.corners.length) mesh.weld()
+  // Sample neighbours and lighting in world space. Recenter before Zorza
+  // calculates bounds and before build() inserts the empty-slot marker.
+  if (local) {
+    const p = mesh.positions
+    for (let i = 0; i < p.length; i += 3) {
+      p[i] -= cx
+      p[i+1] -= cy
+      p[i+2] -= cz
     }
   }
   return mesh.build('dock'+key)
@@ -239,16 +316,22 @@ export function clusterMesh(cells, slot) {
   return mesh.build('fall'+slot)
 }
 
-// Downsample 2³ cells to one texel. Each 4 m chunk occupies one 64² tile
-// (4×4 layers of 16² texels). A hit only uploads the affected tiles.
-export const atlasWidth = 1536
-export const liftRow = Math.ceil(chunkCount/24)*64
-export const atlasHeight = liftRow + forkBounds.d
-// The last rows contain the forklift in model space at full resolution.
-// Each Y slice occupies a strip, so driving only changes a transform.
-export function writeLift(voxels,pixels) {
+// Each reflection texel holds the material indices of four successive
+// height slices. The colour and light response come from a single palette
+// row. The vehicle below that row retains full resolution and RGB.
+export function writePalette(pixels,{paletteRow,atlasWidth}) {
+  for (let id=1; id<colors.length; id++) {
+    const i=4*(paletteRow*atlasWidth+id)
+    const c=colors[id]
+    pixels[i]=c[0]*255
+    pixels[i+1]=c[1]*255
+    pixels[i+2]=c[2]*255
+    pixels[i+3]=id===M.Glow || id===M.Lamp ? 255 : 128
+  }
+}
+export function writeVehicle(voxels,pixels,{atlasWidth,liftRow,vehicleOrigin,vehicleWidth}) {
   for (const [x,y,z,id] of voxels) {
-    const u = Math.floor(x*8+13.5) + Math.floor(y*8)*forkBounds.w
+    const u = Math.floor(x*8+vehicleOrigin) + Math.floor(y*8)*vehicleWidth
     const v = liftRow + Math.floor(z*8+forkBounds.d/2)
     const i = 4*(u+v*atlasWidth)
     const c = colors[id]
@@ -258,25 +341,19 @@ export function writeLift(voxels,pixels) {
     pixels[i+3] = id === M.Lamp || id === M.Tail ? 255 : 128
   }
 }
-export function reflectionTile(data, key, pixels, stride = 64, offset = 0) {
-  const base = (key%12)*32 + 384*((Math.floor(key/12)%12)*32 + 384*Math.floor(key/144)*32)
+export function reflectionTile(world, key, pixels, stride = 32, offset = 0) {
+  const {data,width,columns,rows,layer,plane} = world
+  const base = world.index(key%columns*CHUNK,Math.floor(key/layer)*CHUNK,(Math.floor(key/columns)%rows)*CHUNK)
   for (let y = 0; y < 16; y++) for (let z = 0; z < 16; z++) {
-    let dest = offset + 4*((16*(y>>2)+z)*stride+16*(y%4))
-    let i = base+768*(z+384*y)
+    let dest = offset + 4*((16*(y>>3)+z)*stride+16*((y>>2)&1))+(y&3)
+    let i = base+2*width*z+2*plane*y
     for (let x = 0; x < 16; x++, dest+=4, i+=2) {
-      const j = i+147456
-      const id = data[j] || data[j+1] || data[j+384] || data[j+385] ||
-                 data[i] || data[i+1] || data[i+384] || data[i+385]
-      const c = colors[id]
-      pixels[dest] = c[0]*255
-      pixels[dest+1] = c[1]*255
-      pixels[dest+2] = c[2]*255
-      pixels[dest+3] = !id ? 0 : (id === M.Glow || id === M.Lamp ? 255 : 128)
+      const j = i+plane
+      const id = data[j] || data[j+1] || data[j+width] || data[j+width+1] ||
+                 data[i] || data[i+1] || data[i+width] || data[i+width+1]
+      pixels[dest] = id
     }
   }
-}
-export function tileXY(key) {
-  return {x:(key%24)*64, y:Math.floor(key/24)*64, width:64, height:64}
 }
 export function boxes(name, parts, material = 1) {
   const model = createModel()
@@ -284,18 +361,4 @@ export function boxes(name, parts, material = 1) {
     model.add(geometry.box(w,h,d), {position:[x,y,z], color, material})
   }
   return model.build(name, {wideIndices:true})
-}
-
-export function caseModel() {
-  const parts = [[0,0,0,0.64,0.41,0.42,0xffb20d], [0,0.13,0,0.66,0.035,0.44,0x262625],
-    [0,0.27,0,0.26,0.04,0.055,0x343936]]
-  for (const s of [-1,1]) {
-    parts.push([s*0.1,0.23,0,0.04,0.08,0.055,0x383934])
-    for (const z of [-1,1]) {
-      parts.push([s*0.28,0,z*0.18,0.09,0.44,0.08,0x37352a],
-        [s*0.18,0.12,z*0.22,0.055,0.105,0.02,0xcacbc3])
-    }
-    parts.push([0,-0.01,s*0.214,0.18,0.12,0.012,0x222522],[0,-0.01,s*0.224,0.085,0.033,0.012,0xffcd39])
-  }
-  return boxes('case', parts)
 }

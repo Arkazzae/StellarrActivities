@@ -2,11 +2,14 @@
   "protocol": 1,
   "id": "breakwater",
   "name": "Breakwater",
-  "description": "Odzyskaj trzy skrzynie w stoczni albo wybierz swobodną rozbiórkę. W Dzielnicy Młyńskiej czekają hotel, kamienice i wieża ciśnień.",
+  "description": "Demolish the Mill District from Hotel Square to the North Shipyard. Play solo or with up to four players in a voice channel.",
   "version": "0.1.0",
   "icon": "icon.png",
   "cover": "cover.webp",
-  "launchModes": ["personal"],
+  "launchModes": ["voice", "personal"],
+  "permissions": ["input.pointerLock"],
+  "authority": "host",
+  "seats": 4,
   "devices": ["desktop"],
   "categories": ["games"]
 }

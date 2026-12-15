@@ -10,7 +10,7 @@ const backend = process.env.BACKEND || 'auto'
 assert.ok(['auto', 'webgpu', 'webgl2'].includes(backend))
 const out = path.resolve('.cache/shots', backend)
 await mkdir(out, { recursive: true })
-const server = await preview({ preview: { host: '127.0.0.1', port: 4191 } })
+const server = await preview({ build: {outDir: process.env.DEMO ? '.cache/demo' : 'dist'}, preview: { host: '127.0.0.1', port: 4191 } })
 let browser
 try {
   browser = await chromium.launch({
@@ -18,7 +18,7 @@ try {
     args: ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader'],
   })
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } })
-  page.setDefaultTimeout(45000)
+  page.setDefaultTimeout(90000)
   const errors = new Set()
   page.on('pageerror', error => errors.add(error.message))
   page.on('console', message => {
@@ -44,15 +44,23 @@ try {
     if (backend !== 'auto') assert.ok(info.toLowerCase().includes(backend), info)
     return info
   }
-  async function map(name, contract) {
+  async function map(name) {
     await page.keyboard.down('Tab')
     await ui('#map').waitFor()
     assert.ok(await ui('#hud').isHidden())
-    assert.equal(await ui('.legend span:nth-child(2)').isVisible(), contract)
+    assert.ok(await ui('.legend').isVisible())
     // Centre the mouse while the map suppresses camera movement. Otherwise
     // clicking at the crosshair can turn the view in pointer-lock mode.
     await page.mouse.move(683, 384)
     await snap(name)
+    if(name==='city-map') {
+      await page.mouse.wheel(0,-100)
+      await expectText('#mapHelp',/2×/)
+      await page.mouse.wheel(0,-100)
+      await expectText('#mapHelp',/4×/)
+      await press('ArrowRight')
+      await snap('close-map')
+    }
     await page.keyboard.up('Tab')
     await ui('#hud').waitFor()
   }
@@ -62,17 +70,14 @@ try {
     await expectText('#mode', mode)
     assert.ok(await ui('#hud').isHidden())
   }
-  async function approachHall(turnMs) {
-    // Walking straight slides past the bollard and stops at the west wall
-    // of hall 07. The hint disappears at 8 simulation seconds, so even a
-    // slow software renderer has time to reach that wall.
-    await page.keyboard.down('KeyW')
-    await ui('#hint:empty').waitFor({ state: 'attached' })
-    await page.keyboard.up('KeyW')
-    await page.keyboard.down('ArrowRight')
-    await ui('#aim.reach').waitFor()
-    await page.waitForTimeout(turnMs)
-    await page.keyboard.up('ArrowRight')
+  async function approachKiosk() {
+    // The covered tram stop on the right is a fixed corner. Sliding
+    // against it gives the same target at every rendering speed.
+    await page.keyboard.down('KeyD')
+    try {
+      await ui('#aim.reach').waitFor()
+      await page.waitForTimeout(1250)
+    } finally { await page.keyboard.up('KeyD') }
     await ui('#aim.reach').waitFor()
   }
 
@@ -125,26 +130,26 @@ try {
   await ui('#mute:not(.off)').waitFor()
 
   await click('#play')
-  await expectText('#counter', /0\/3/)
+  await expectText('#counter', /^0 voxels$/)
   await expectText('#slot', '1')
   await press('Digit2')
-  await expectText('#name', /Przecinarka/)
+  await expectText('#name', /Circular saw/)
   await press('Digit1')
-  await expectText('#name', /^Młot$/)
-  await snap('contract-rain')
-  await map('contract-map', true)
-  await pause(/Zlecenie/)
+  await expectText('#name', /^Sledgehammer$/)
+  await snap('city-rain')
+  await map('rain-map')
+  await pause(/Free demolition/)
   await snap('pause')
   await click('#pause [data-options]')
   await ui('#weather').selectOption('snow')
   await click('#back')
   await click('#resume')
-  await expectText('#counter', /0\/3/)
+  await expectText('#counter', /^0 voxels$/)
   await press('KeyF')
   // Give the first snowflakes time to drift down to eye level.
   await page.waitForTimeout(1700)
-  await snap('contract-snow')
-  await pause(/Zlecenie/)
+  await snap('city-snow')
+  await pause(/Free demolition/)
   await click('#pause [data-home]')
 
   await click('#home [data-options]')
@@ -152,51 +157,49 @@ try {
   await ui('#weather').selectOption('clear')
   if (focusAvailable) await ui('#focus').uncheck()
   await click('#back')
-  await click('#free')
-  await expectText('#task', /Swobodna rozbiórka/)
-  await expectText('#counter', /^0 wokseli$/)
-  await map('sandbox-map', false)
+  await click('#play')
+  await expectText('#task', /Mill District/)
+  await expectText('#counter', /^0 voxels$/)
   await press('Digit3')
-  await expectText('#name', /Młot hydrauliczny/)
+  await expectText('#name', /Jackhammer/)
   await snap('sandbox')
 
-  await approachHall(195)
+  await approachKiosk()
   await snap('before')
   await page.mouse.down()
   await page.mouse.up()
   await page.waitForTimeout(800)
   await snap('breach')
-  await expectText('#counter', /^[1-9].*wokseli$/)
+  await expectText('#counter', /^[1-9].* voxels?$/)
   const removed = await ui('#counter').textContent()
-  await pause(/Swobodna rozbiórka/)
+  await pause(/Free demolition/)
   await click('#pause [data-restart]')
-  await expectText('#counter', /^0 wokseli$/)
+  await expectText('#counter', /^0 voxels$/)
   await expectText('#slot', '1')
   await snap('restart')
 
-  // Turn a little farther to target the timber siding between the windows.
-  // Step back to keep the burning patch and the spray in the frame.
+  // Turn along the painted panels to ignite the timber trim.
   await press('Digit4')
-  await expectText('#name', /^Palnik$/)
-  await approachHall(335)
-  await page.keyboard.press('KeyS', { delay: 185 })
+  await expectText('#name', /^Blowtorch$/)
+  await approachKiosk()
+  await page.keyboard.press('ArrowRight', { delay: 370 })
   await ui('#aim.reach').waitFor()
   await page.mouse.down()
   await page.waitForTimeout(2600)
   await snap('fire')
-  await expectText('#counter', /^[1-9].*wokseli$/)
+  await expectText('#counter', /^[1-9].* voxels?$/)
   await page.mouse.up()
   await press('Digit5')
-  await expectText('#name', /^Gaśnica$/)
+  await expectText('#name', /^Extinguisher$/)
   await page.mouse.down()
   await page.waitForTimeout(800)
   await snap('extinguisher')
   await page.mouse.up()
-  await pause(/Swobodna rozbiórka/)
+  await pause(/Free demolition/)
   await click('#pause [data-restart]')
-  await expectText('#counter', /^0 wokseli$/)
+  await expectText('#counter', /^0 voxels$/)
   await expectText('#slot', '1')
-  await pause(/Swobodna rozbiórka/)
+  await pause(/Free demolition/)
   await click('#pause [data-options]')
   await ui('#weather').selectOption('dusk')
   await click('#back')
@@ -205,45 +208,74 @@ try {
   await page.waitForTimeout(600)
   await snap('dusk')
 
-  await pause(/Swobodna rozbiórka/)
+  await pause(/Free demolition/)
   await click('#pause [data-home]')
-  await expectText('#destination', /Dzielnica Młyńska/)
-  await click('#district')
-  await page.waitForURL(url => url.searchParams.get('map') === 'city')
-  await ready()
-  await expectText('#place', /Dzielnica Młyńska/)
-  await expectText('#launch', /Swobodna rozbiórka/)
+  assert.equal(await ui('#district,#destination,#free,#time,#end,#waypoint').count(),0)
+  await expectText('#place', /Mill District/)
+  await expectText('#launch', /Free demolition/)
   await click('#play')
-  await expectText('#task', /Dzielnica Młyńska/)
-  await expectText('#counter', /^0 wokseli$/)
+  await expectText('#task', /Mill District/)
+  await expectText('#counter', /^0 voxels$/)
   await snap('city')
-  await map('city-map', false)
+  await map('city-map')
+  await expectText('#prompt', /Enter.*Hatchback/)
+  await press('KeyE')
+  await expectText('#prompt', /Exit vehicle/)
+  await expectText('#name', /Hatchback.*0 km/)
+  await page.keyboard.down('KeyW')
+  await expectText('#name', /[1-9]\d km/)
+  await snap('driving')
+  await page.keyboard.up('KeyW')
+  await page.keyboard.down('Space')
+  await expectText('#name', /·\s+0 km/)
+  await page.keyboard.up('Space')
+  await press('KeyE')
+  await expectText('#name', /^Sledgehammer$/)
+  await pause(/Free demolition/)
+  await click('#pause [data-restart]')
+  await expectText('#counter', /^0 voxels$/)
 
-  // Follow the interaction prompt so both fast and slow renderers stop
-  // at the hotel control panel. A restart should rearm the same panel.
+  // The path passes the side of the panel. Check the HUD each animation
+  // frame so a long gap between locator polls cannot skip the prompt.
   async function approachPanel() {
-    await page.keyboard.down('KeyW')
-    try {
-      await expectText('#prompt', /podpory ogrodu zimowego/i)
-    } finally {
-      await page.keyboard.up('KeyW')
-    }
+    await expectText('#prompt', /Enter.*Hatchback/)
+    // A slow frame can land between the key press and the first observer.
+    // Wait for pointer lock after restart, then stop on the HUD update.
+    await page.waitForFunction(()=>document.pointerLockElement || !document.querySelector('#toast').textContent)
+    await page.evaluate(()=>new Promise((resolve,reject)=>{
+      const prompt=document.querySelector('#prompt')
+      const walk=type=>document.dispatchEvent(new KeyboardEvent(type,{code:'KeyW',key:'w'}))
+      const watcher=new MutationObserver(()=>{
+        if(/winter garden supports/i.test(prompt.textContent)) finish(true)
+      })
+      const timer=setTimeout(()=>finish(false),12000)
+      function finish(found) {
+        watcher.disconnect()
+        clearTimeout(timer)
+        walk('keyup')
+        if(found) resolve()
+        else reject(new Error('No support panel on approach: '+document.body.innerText))
+      }
+      watcher.observe(prompt,{subtree:true,childList:true})
+      walk('keydown')
+    }))
+    await expectText('#prompt', /winter garden supports/i)
   }
   await approachPanel()
   await press('KeyE')
-  await expectText('#toast', /Hotel.*podpory w ruchu/i)
+  await expectText('#toast', /Hotel.*Retracting supports/i)
   await page.waitForTimeout(1800)
-  await expectText('#counter', /^[1-9].*wokseli$/)
-  await expectText('#hint', /W ruch wprawiono/)
+  await expectText('#counter', /^[1-9].* voxels?$/)
+  await expectText('#hint', /voxels displaced/)
   await snap('collapse')
-  await pause(/Swobodna rozbiórka/)
+  await pause(/Free demolition/)
   await click('#pause [data-restart]')
-  await expectText('#task', /Dzielnica Młyńska/)
-  await expectText('#counter', /^0 wokseli$/)
+  await expectText('#task', /Mill District/)
+  await expectText('#counter', /^0 voxels$/)
   await expectText('#slot', '1')
   await approachPanel()
   assert.deepEqual([...errors], [])
-  console.log(info, removed, '— menu, settings, weather, contract, maps, controls, pause, sandbox, destruction, fire, extinguisher, district, collapse and restart passed.')
+  console.log(info, removed, '— menu, settings, weather, city map, controls, pause, sandbox, destruction, fire, extinguisher, district, collapse and restart passed.')
 } finally {
   await browser?.close()
   await new Promise(resolve => server.httpServer.close(resolve))

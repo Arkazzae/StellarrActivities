@@ -1,24 +1,29 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { atlasHeight, atlasWidth, chunkMesh, clusterMesh, liftRow, reflectionTile, tileXY, writeLift, chunkCount } from '../src/mesh.js'
+import { chunkCenter, chunkMesh, localChunkMesh, emptyChunk, clusterMesh, reflectionTile, writeVehicle, writePalette, layout } from '../src/mesh.js'
 import { forkBounds } from '../src/harbour.js'
 import { World, SCALE, HEIGHT } from '../src/world.js'
 import { colors, M } from '../src/materials.js'
 
 test('reflection uploads do not overwrite the moving lift and a broken light clears its texel', () => {
-  const world = new World(), pixels = new Uint8Array(4*atlasHeight*atlasWidth)
+  const world = new World(384,384)
+  const {atlasHeight,atlasWidth,tileXY,liftRow} = layout(world)
+  const pixels = new Uint8Array(4*atlasHeight*atlasWidth)
   const {w,d,h} = forkBounds
-  const key = chunkCount-1, tile = tileXY(key)
+  const key = world.chunkCount-1, tile = tileXY(key)
   const offset = 4*(tile.x+tile.y*atlasWidth)
   const front = 4*((liftRow+d-1)*atlasWidth+w*h-1)
   const first = 4*liftRow*atlasWidth
-  writeLift([[(-13)/8,1/16,(.5-d/2)/8,M.Lamp],[(w-14)/8,(h-.5)/8,(d/2-.5)/8,M.Steel]],pixels)
-  world.set(383,HEIGHT-1,383,M.Lamp)
-  reflectionTile(world.data,key,pixels,atlasWidth,offset)
-  assert.equal(pixels[first-1],255)
-  world.set(383,HEIGHT-1,383,M.Air)
-  reflectionTile(world.data,key,pixels,atlasWidth,offset)
-  assert.equal(pixels[first-1],0)
+  const last = offset+4*(31+31*atlasWidth)+3
+  writePalette(pixels,layout(world))
+  assert.equal(pixels[4*((liftRow-1)*atlasWidth+M.Lamp)+3],255)
+  writeVehicle([[(-13)/8,1/16,(.5-d/2)/8,M.Lamp],[(w-14)/8,(h-.5)/8,(d/2-.5)/8,M.Steel]],pixels,layout(world))
+  world.set(world.width-1,HEIGHT-1,world.depth-1,M.Lamp)
+  reflectionTile(world,key,pixels,atlasWidth,offset)
+  assert.equal(pixels[last],M.Lamp)
+  world.set(world.width-1,HEIGHT-1,world.depth-1,M.Air)
+  reflectionTile(world,key,pixels,atlasWidth,offset)
+  assert.equal(pixels[last],0)
   assert.equal(pixels[first+3],255)
   assert.deepEqual([...pixels.slice(front,front+4)],[...colors[M.Steel].map(c=>Math.floor(c*255)),128])
 })
@@ -51,7 +56,7 @@ test('flat runs merge without removing faces, bridging gaps or blending two mate
   w.box(2,2,3,24,2,16,M.Teal)
   w.box(12,2,3,14,2,16,M.Red)
   w.box(9,2,3,2,2,16,M.Air)
-  const mesh = chunkMesh(w.data,0)
+  const mesh = chunkMesh(w,0)
   const points = vertices(mesh)
   const area = 2*(2*22+16*22+2*16*2)
   assert.ok(mesh.vertexCount/4 < area*0.6)
@@ -77,7 +82,7 @@ test('a corner next to an overhang keeps a flat normal and receives contact shad
   const w = new World()
   w.set(10,2,10,M.White)
   w.set(11,3,10,M.Timber)
-  const top = vertices(chunkMesh(w.data,0)).filter(({n,id}) => n[1] > 0.97 && id === M.White)
+  const top = vertices(chunkMesh(w,0)).filter(({n,id}) => n[1] > 0.97 && id === M.White)
   const open = top.find(({p}) => p[0] === 10)
   const covered = top.find(({p}) => p[0] === 11)
   assert.equal(covered.n[1],1)
@@ -88,7 +93,7 @@ test('a corner next to an overhang keeps a flat normal and receives contact shad
 test('an opening in a solid roof admits more light, with some lateral occlusion remaining', () => {
   const w = new World()
   w.set(15,1,16,M.White)
-  const light = () => vertices(chunkMesh(w.data,0)).find(({id,n}) => id === M.White && n[1] > 0.97).ambient
+  const light = () => vertices(chunkMesh(w,0)).find(({id,n}) => id === M.White && n[1] > 0.97).ambient
   const sky = light()
   w.box(1,8,1,30,1,30,M.Roof)
   const covered = light()
@@ -101,9 +106,9 @@ test('an opening in a solid roof admits more light, with some lateral occlusion 
 test('outer faces do not pick up occlusion wrapped from a different row', () => {
   const w = new World()
   w.set(0,8,10,M.White)
-  const before = chunkMesh(w.data,0)
-  w.box(382,8,8,2,25,5,M.Concrete)
-  const after = chunkMesh(w.data,0)
+  const before = chunkMesh(w,0)
+  w.box(w.width-2,8,8,2,25,5,M.Concrete)
+  const after = chunkMesh(w,0)
   assert.deepEqual(before.vertices,after.vertices)
   assert.deepEqual(before.uvMin,after.uvMin)
 })
@@ -119,11 +124,89 @@ test('glass keeps its own draw range as windows break and preserves the opaque f
   const w = new World()
   w.set(5,9,10,M.Iron)
   w.set(5,9,11,M.Glass)
-  const window = chunkMesh(w.data,0)
+  const window = chunkMesh(w,0)
   assert.equal(window.submeshes[0].indexCount,36)
   assert.equal(window.submeshes[1].indexCount,30)
   w.set(5,9,11,M.Air)
-  const breach = chunkMesh(w.data,0)
+  const breach = chunkMesh(w,0)
   assert.deepEqual(window.submeshes.map(s=>s.material),breach.submeshes.map(s=>s.material))
   assert.equal(breach.submeshes[1].indexCount,3)
+})
+
+test('the full city atlas retains four materials per texel and fits a 4096 texture',()=>{
+  const world=new World()
+  const {atlasWidth,atlasHeight,tileXY}=layout(world)
+  assert.ok(Math.max(atlasWidth,atlasHeight)<=4096)
+  const k=world.chunkCount-1, rect=tileXY(k)
+  assert.ok(rect.x+rect.width<=atlasWidth && rect.y+rect.height<=atlasHeight)
+  const buffer=new Uint8Array(32*32*4)
+  const ids=[M.Tin,M.Lamp,M.Red,M.Glass]
+  for(let y=0;y<16;y++) world.set(world.width-1,HEIGHT-32+y*2,world.depth-1,ids[y%4])
+  reflectionTile(world,k,buffer)
+  for(const x of [15,31]) for(const y of [15,31]) {
+    const start=(x+y*32)*4
+    assert.deepEqual([...buffer.slice(start,start+4)],ids)
+  }
+})
+
+test('welding shared corners changes neither triangle attributes nor materials',()=>{
+  const world=new World()
+  world.box(2,0,2,18,18,18,M.Brick)
+  world.box(3,3,2,14,7,1,M.Glass)
+  const original=chunkMesh(world,0), welded=chunkMesh(world,0,true)
+  assert.ok(welded.vertexCount<original.vertexCount)
+  assert.equal(welded.indices.length,original.indices.length)
+  assert.deepEqual(welded.submeshes,original.submeshes)
+  const a=vertices(original),b=vertices(welded)
+  const stream=m=>new Uint16Array(m.indices.buffer,m.indices.byteOffset,m.indices.byteLength/2)
+  const before=stream(original), after=stream(welded)
+  for(let i=0;i<before.length;i++) assert.deepEqual(a[before[i]],b[after[i]])
+})
+
+test('local chunks reconstruct welded world positions, shading and glass at the far corner', () => {
+  const world = new World(96,128)
+  const key = world.chunkCount - 1
+  const center = chunkCenter(world,key)
+  assert.deepEqual(chunkCenter(world,0),[2,2,2])
+  assert.deepEqual(chunkCenter(world,world.chunk(40,71,100)),[6,10,14])
+  assert.deepEqual(center,[10,18,14])
+  world.box(62,128,96,23,14,16,M.Brick)
+  world.box(68,131,96,12,8,1,M.Glass)
+  world.set(95,159,127,M.Roof)
+  const original = chunkMesh(world,key,true)
+  const local = localChunkMesh(world,key)
+  assert.deepEqual(local.aabbMin,[-2,-2,-2])
+  assert.deepEqual(local.aabbMax,[2,2,2])
+  assert.deepEqual(local.submeshes,original.submeshes)
+  assert.deepEqual(local.indices,original.indices)
+  assert.deepEqual(local.vertices,original.vertices)
+  const points = vertices(local)
+  for (const {p} of points) for (let i=0; i<3; i++) p[i] += center[i]*SCALE
+  assert.deepEqual(points,vertices(original))
+
+  // Zorza's dynamic culling sphere includes the offset from the instance
+  // transform to the centre of its box, in addition to the half-diagonal.
+  function radius({aabbMin:lo,aabbMax:hi}) {
+    const midpoint = hi.map((v,i) => (v+lo[i])/2)
+    const half = hi.map((v,i) => (v-lo[i])/2)
+    return Math.hypot(...midpoint) + Math.hypot(...half)
+  }
+  assert.equal(radius(local),Math.hypot(2,2,2))
+  assert.ok(radius(original) > 20)
+})
+
+test('shared faces stay culled across local chunks and negative heights remain visible until empty', () => {
+  const world = new World(64,32)
+  const left = world.chunk(31,32,8), right = world.chunk(32,32,8)
+  world.box(31,32,8,2,1,1,M.Teal)
+  for (const key of [left,right]) {
+    const mesh = localChunkMesh(world,key)
+    assert.ok(mesh.aabbMax[1] < 0 && mesh.aabbMax[1] > -10)
+    assert.equal(mesh.submeshes[0].indexCount,5*6)
+  }
+  world.set(32,32,8,M.Air)
+  assert.equal(localChunkMesh(world,left).submeshes[0].indexCount,6*6)
+  const empty = localChunkMesh(world,right)
+  assert.ok(empty.aabbMax[1] < -10)
+  assert.deepEqual(empty,emptyChunk(right))
 })

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { World, SIZE, HEIGHT, SCALE } from '../src/world.js'
+import { World, SIZE, DEPTH, HEIGHT, SCALE } from '../src/world.js'
 import { Player } from '../src/player.js'
 import { M } from '../src/materials.js'
 
@@ -11,19 +11,19 @@ const walk = (world,person,buttons,frames=60) => {
 
 test('clipped writes and dirty faces across X, Z and Y chunk boundaries', () => {
   const world = new World()
-  assert.equal(world.dirty.size,12*12*(HEIGHT/32))
+  assert.equal(world.dirty.size,60*36*(HEIGHT/32))
   world.dirty.clear()
   world.set(31,31,31,M.Teal)
-  assert.deepEqual(world.dirty,new Set([0,1,12,144]))
+  assert.deepEqual(world.dirty,new Set([0,1,60,2160]))
   world.box(-1,-1,-1,3,3,3,M.Brick)
   assert.equal(world.get(0,0,0),M.Brick)
   assert.equal(world.get(1,1,1),M.Brick)
   assert.equal(world.get(2,1,1),0)
   world.set(SIZE,0,0,M.Glow)
-  world.set(0,0,SIZE,M.Glow)
+  world.set(0,0,DEPTH,M.Glow)
   assert.equal(world.get(0,0,1),M.Brick)
   assert.equal(world.get(0,1,0),M.Brick)
-  assert.equal(world.data.length,SIZE*SIZE*HEIGHT)
+  assert.equal(world.data.length,SIZE*DEPTH*HEIGHT)
 })
 
 test('DDA returns first surface and correct normal, including clipped and axis-parallel rays', () => {
@@ -128,4 +128,18 @@ test('jump clears a low obstacle, one input gives one jump, stairs auto-step and
   assert.ok(q.crouched)
   walk(world,q,['KeyW'],50)
   assert.equal(q.crouched,false)
+})
+
+test('the initial mesh skips untouched sky but later debris can occupy an empty region',()=>{
+  const w=new World(96,96)
+  w.box(5,0,5,4,8,4,M.Bark)
+  w.track()
+  const trunk=w.chunk(6,7,6), sky=w.chunk(72,73,71)
+  assert.ok(w.built.has(trunk))
+  assert.ok(!w.built.has(sky) && !w.edits.has(sky))
+  w.set(72,73,71,M.Spruce)
+  assert.ok(w.edits.has(sky))
+  w.restore()
+  assert.equal(w.get(72,73,71),M.Air)
+  assert.ok(w.built.has(trunk) && !w.built.has(sky))
 })

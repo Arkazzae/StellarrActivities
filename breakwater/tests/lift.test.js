@@ -1,15 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { World, SCALE, SIZE } from '../src/world.js'
+import { World, SCALE, PORT as SIZE } from '../src/world.js'
 import { Lift } from '../src/lift.js'
 import { Player } from '../src/player.js'
 import { buildHarbour, forkBounds } from '../src/harbour.js'
 import { M } from '../src/materials.js'
 
 function setup() {
-  const world = new World()
-  buildHarbour(world)
-  const lift = new Lift(world)
+  const world = new World(SIZE,SIZE)
+  const {fork} = buildHarbour(world)
+  const lift = new Lift(world,false,fork)
   const player = new Player({x:lift.x,z:lift.z+2})
   function drive(keys,frames) {
     const buttons = new Set(keys)
@@ -19,12 +19,12 @@ function setup() {
       world.step(1/60,player)
     }
   }
-  return {world,lift,player,drive}
+  return {world,lift,player,drive,fork}
 }
 
 test('lift becomes a dynamic model and keeps pedestrians outside its parked body', () => {
-  const {world,lift,player,drive} = setup()
-  const {x,z,w,d,h} = forkBounds
+  const {world,lift,player,drive,fork} = setup()
+  const {w,d,h} = forkBounds, {x,z} = fork
   assert.ok(lift.voxels.length > 1000)
   for (let j=0; j<h; j++) for (let k=z; k<z+d; k++) for (let i=x; i<x+w; i++)
     assert.equal(world.get(i,j,k),0)

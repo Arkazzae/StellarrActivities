@@ -12,17 +12,19 @@ function bench() {
 
 function mallet() {
   const {mesh,box} = bench()
-  // The head is a dark forged block. The shoulders taper in one step.
-  box(0, 0, 0, 133, 116, 302, 0x55585e)
+  // Forged cheeks, polished striking faces and a wedged ash haft.
+  box(0,0,0,140,124,236,0x474951)
   for (const sign of [-1,1]) {
-    box(0, 0, sign*159, 128, 112, 16, 0x62656a)
-    box(0, 0, sign*171, 120, 104, 8, 0x92979a)
-    box(0, -59, sign*56, 23, 3, 10, 0x656970)
+    box(0,0,sign*129,132,116,22,0x56595e)
+    box(0,0,sign*150,141,123,20,0x62646a)
+    box(0,0,sign*163,131,113,6,0x919495)
+    box(sign*71,1,0,3,44,55,0x55595d)
   }
-  box(0, -670, 0, 56, 1344, 64, 0xc48b53)
-  box(0, -69, 0, 65, 22, 73, 0x89502d)
-  box(0, -83, 0, 60, 6, 68, 0xa26539)
-  box(0, 61, 0, 52, 6, 58, 0x97683c)
+  box(0,-664,0,61,1328,64,0xd39855)
+  box(0,-79,0,73,34,80,0x77412b)
+  box(0,-103,0,65,14,69,0xb85a2c)
+  box(0,65,0,54,6,60,0xbe8248)
+  box(0,69,0,9,3,48,0x333333)
   return mesh
 }
 
@@ -79,22 +81,28 @@ function breaker() {
 
 function torch() {
   const {mesh,box} = bench()
-  box(0, -244, 4, 112, 288, 110, 0xd79c2b)
-  box(0, -94, 4, 91, 14, 85, 0xe1aa41)
-  box(0, -60, 4, 52, 58, 52, iron)
-  box(0, -4, 0, 76, 80, 120, 0x336267)
-  box(0, 0, 68, 50, 50, 20, coal)
-  box(0, 0, 82, 36, 36, 10, rust)
-  box(0, 6, 88, 6, 18, 3, cream)
-  box(0, 0, -78, 24, 26, 38, gold)
-  box(0, 16, -106, 24, 56, 24, gold)
-  box(0, 32, -145, 24, 24, 60, gold)
-  box(0, 32, -228, 55, 51, 108, 0x6a6661)
-  box(0, 32, -195, 59, 55, 17, 0x947049)
-  box(0, 32, -285, 58, 55, 12, 0x484145)
-  for (const z of [-227,-251]) box(-28, 32, z, 4, 16, 10, coal)
-  box(0, 32, -297, 18, 18, 22, 0x257beb)
-  box(0, 32, -315, 10, 10, 16, 0x7bebff)
+  // Enamel tank, a dark regulator with a separate moving thumb lever,
+  // and a long copper elbow. The firing axis is the centre of the bore.
+  box(0,-245,1,120,280,112,0xdc8b29)
+  box(0,-238,1,110,270,122,0xe29d37)
+  box(0,-103,1,110,15,104,0xffbc53)
+  box(0,-87,1,86,17,78,0xc88327)
+  box(0,-148,1,124,29,116,0xefe1b5)
+  box(0,-67,1,52,29,52,iron)
+  box(0,-10,0,85,87,122,0x2d555a)
+  box(0,-9,67,62,60,16,coal)
+  box(0,-10,82,42,42,17,rust)
+  box(0,-8,92,7,23,4,cream)
+  box(0,0,-68,38,38,19,iron)
+  box(0,0,-97,25,25,41,0xc47a39)
+  box(0,16,-115,25,57,25,0xdb9149)
+  box(0,32,-153,25,25,55,0xe5a44c)
+  box(0,32,-225,53,52,100,0x615b57)
+  box(0,32,-189,61,60,20,0xb58446)
+  box(0,32,-281,58,56,19,0x373c43)
+  for (const z of [-224,-247]) box(-27,32,z,4,16,10,coal)
+  box(0,32,-297,22,22,17,0x25408a)
+  box(0,32,-311,12,12,16,0x59dfff)
   return mesh
 }
 
@@ -126,7 +134,7 @@ function extinguisher() {
   return mesh
 }
 
-export const tips = { 3: [0, .032, -.323], 4: [-.087, .011, -.255] }
+export const tips = { 3: [0, .032, -.319], 4: [-.087, .011, -.255] }
 export const tools = [mallet(), cutter(), breaker(), torch(), extinguisher()]
 export const durations = [0.6, 0.155, 0.93, .26, .32]
 
@@ -134,22 +142,49 @@ export const durations = [0.6, 0.155, 0.93, .26, .32]
 export const fittings = {
   1: {parts:wheel(),pivot:[0,0,-.222]},
   2: {parts:[[0,0,-.363,.044,.044,.31,edge],[0,0,-.534,.052,.02,.032,edge]],pivot:[0,0,0]},
+  3: {parts:[[0,0,.026,.037,.021,.092,rust],[0,.008,.058,.042,.016,.03,0xe5612d]],pivot:[0,.042,-.031]},
   4: {parts:[[0,0,-.06,.042,.016,.143,rust],[0,-.009,0,.046,.026,.032,iron]],pivot:[.067,.036,.089]},
 }
 
 // Keyframes are [cycle, x, y, z, pitch, yaw, roll]. Impacts meet the
 // surface at .38. Hold the two continuous tools at .5 while spraying.
+export const contactPhase = .38
+const rest = [0,.333,-.165,-.556,-1.29,-.58,-.267]
+const strike = [contactPhase,.025,.024,-.841,-.02,.253,.73]
+// The arm draws back slowly before the head whips over the shoulder.
+// Path up to contact is independent of whether the ray will hit anything.
+const swing = [
+  rest,
+  [.075,.375,-.179,-.505,-1.36,-.63,-.376],
+  [.182,.459,.011,-.447,-1.02,-.7,-.42],
+  [.255,.401,.224,-.51,-.66,-.53,-.154],
+  [.313,.268,.209,-.666,-.34,-.143,.286],
+  strike,
+]
+// Carry velocity through an empty swing. The return tracks use a clock
+// normalised to the time remaining after contact.
+const whip = swing.at(-2)
+const impactVelocity = strike.map((v,i)=>1.28*(v-whip[i])/(contactPhase-whip[0]))
+const follow = [
+  [0,...strike.slice(1)],
+  [.175,-.176,-.229,-.786,.265,.45,1.04],
+  [.32,-.142,-.348,-.637,.165,.34,.961],
+  [.58,.192,-.313,-.468,-.814,-.375,.021],
+  [.81,.355,-.16,-.522,-1.34,-.612,-.361],
+  [1,...rest.slice(1)],
+]
+const recoil = [
+  [0,...strike.slice(1)],
+  [.065,.023,.019,-.841,-.017,.257,.733],
+  [.196,.116,.097,-.698,-.293,.15,.396],
+  [.395,.201,-.047,-.599,-.679,-.099,.203],
+  [.65,.355,-.232,-.52,-1.22,-.532,-.255],
+  [.864,.324,-.149,-.563,-1.328,-.608,-.308],
+  [1,...rest.slice(1)],
+]
+
 const arcs = [
-  [
-    [0, .366, -.213, -.632, -.925, -.433, -.263],
-    [.145, .467, -.076, -.51, -.801, -.472, -.28],
-    [.228, .36, .102, -.555, -.575, -.34, -.12],
-    [.38, .044, .017, -.918, .084, .224, .46],
-    [.425, .034, -.08, -.899, .11, .21, .5],
-    [.53, .128, -.37, -.737, -.18, .18, .41],
-    [.72, .319, -.321, -.531, -.68, -.3, -.22],
-    [.91, .372, -.197, -.624, -.966, -.453, -.277],
-  ],
+  swing,
   [
     [0, .242, -.236, -.584, .034, .28, .09],
     [.19, .239, -.226, -.596, .053, .28, .101],
@@ -165,10 +200,11 @@ const arcs = [
     [.69, .193, -.147, -.494, .26, .246, -.01],
   ],
   [
-    [0, .293, -.248, -.418, .052, .26, .09],
-    [.31, .26, -.212, -.469, .128, .29, .115],
-    [.50, .251, -.202, -.479, .151, .316, .102],
-    [.69, .26, -.212, -.469, .128, .29, .115],
+    [0,.298,-.209,-.435,.032,.277,.072],
+    [.09,.31,-.193,-.415,.135,.235,.066],
+    [.24,.223,-.135,-.478,.178,.334,.114],
+    [.35,.242,-.154,-.491,.134,.3,.052],
+    [.5,.237,-.148,-.49,.148,.312,.061],
   ],
   [
     [0, .262, -.207, -.568, .047, .28, .04],
@@ -188,31 +224,49 @@ function sample(keys, t) {
   const span = c[0] - b[0], u = (t - b[0]) / span, mix = u * u * (3 - 2 * u)
   const frame = []
   for (let j = 1; j <= 6; j++) {
-    const entry = a ? (c[j] - a[j]) / (c[0] - a[0]) : 0
-    const exit = c[0] < 1 ? (d[j] - b[j]) / (d[0] - b[0]) : 0
+    const entry = a ? (c[j] - a[j]) / (c[0] - a[0]) :
+      keys===follow ? impactVelocity[j]*(1-contactPhase) : 0
+    // Keep accelerating until contact. Only the return should ease to rest.
+    const exit = c===strike ? impactVelocity[j] :
+      c[0] < 1 ? (d[j] - b[j]) / (d[0] - b[0]) : 0
     frame.push(b[j] + mix * (c[j] - b[j]) + span * u * (1 - u) * ((1 - u) * entry - u * exit))
   }
   return frame
 }
 
+function hammer(phase,resistance) {
+  if (phase<=contactPhase) return sample(swing,phase)
+  const t=(phase-contactPhase)/(1-contactPhase)
+  const free=sample(follow,t)
+  if (!resistance) return free
+  const stop=sample(recoil,t)
+  return free.map((v,i)=>v+(stop[i]-v)*resistance)
+}
+
 export function pose(index, {
-  time = 0, phase = 0, walk = 0, speed = 0, swap = 0, swayX = 0, swayY = 0,
+  resistance = 0, time = 0, phase = 0, walk = 0, speed = 0, swap = 0, swayX = 0, swayY = 0,
 } = {}) {
-  const [x, y, z, pitch, yaw, roll] = sample(arcs[index], Math.min(1, Math.max(0, phase)))
-  const stride = Math.min(1.3, speed / 4) * (phase ? .4 : 1)
+  phase = Math.min(1, Math.max(0, phase))
+  const [x, y, z, pitch, yaw, roll] = index===0 ? hammer(phase,resistance) : sample(arcs[index],phase)
+  // Centre the striking face for contact, even during a sprint or fast turn.
+  const drift = index===0 ? Math.min(1,Math.abs(phase-contactPhase)*8) : 1
+  swayX*=drift
+  swayY*=drift
+  const stride = Math.min(1.3, speed / 4) * drift * (phase ? .4 : 1)
   const side = Math.sin(walk) * stride, lift = Math.sin(2 * walk) * stride
   const vibration = index === 1 ? Math.sin(phase * 6 * Math.PI)*.42 :
+    index === 3 ? Math.sin(phase*Math.PI)*(.38*Math.sin(time*32)+.23*Math.sin(time*53)) :
     index > 2 ? Math.sin(phase * Math.PI) * Math.sin(time * 48) * .32 : 0
   return {
     position: [
-      x + .016 * side + .003 * Math.sin(time * 1.48) - .245 * swayX + .14 * swap,
-      y + .012 * lift + .004 * Math.sin(time * 2.03) + .002 * vibration - .19 * swayY - .68 * swap,
+      x + .016 * side + .003 * drift * Math.sin(time * 1.48) - .245 * swayX + .14 * swap,
+      y + .012 * lift + .004 * drift * Math.sin(time * 2.03) + .002 * vibration - .19 * swayY - .68 * swap,
       z - .008 * lift + .066 * swap,
     ],
     rotation: [
       pitch + .017 * lift + .013 * vibration - .54 * swap - .36*swayY,
       yaw - .019 * side + .46 * swayX,
-      roll + .023 * side + .51 * swayX - .007 * Math.sin(time * 2.03) - .34 * swap,
+      roll + .023 * side + .51 * swayX - .007 * drift * Math.sin(time * 2.03) - .34 * swap,
     ],
   }
 }

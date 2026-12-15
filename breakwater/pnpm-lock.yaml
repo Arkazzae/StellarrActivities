@@ -181,6 +181,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  zorzajs@0.7.1: f3aa0abd511df70a0341654051cdea0bff60e3aedab83643e0a6c600c0a32ee9
+
 importers:
 
   .:
@@ -193,8 +196,11 @@ importers:
         version: 5.2.8
       zorzajs:
         specifier: 0.7.1
-        version: 0.7.1
+        version: 0.7.1(patch_hash=f3aa0abd511df70a0341654051cdea0bff60e3aedab83643e0a6c600c0a32ee9)
     devDependencies:
+      '@stellarr/sdk':
+        specifier: 0.6.3
+        version: 0.6.3
       playwright:
         specifier: 1.55.0
         version: 1.55.0
@@ -316,6 +322,11 @@ packages:
 
   '@rolldown/pluginutils@1.1.2':
     resolution: {integrity: sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA==}
+
+  '@stellarr/sdk@0.6.3':
+    resolution: {integrity: sha512-9KiAFp1yO5bK6+NduQrpu0KhdYkPsgUmJkpM2dVw1iQreOkhj8zJP+w2W00w3k9WaFUrOPx1FsR0ZX2SpfCTDQ==}
+    engines: {node: '>=22'}
+    hasBin: true
 
   detect-libc@2.1.2:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
@@ -566,6 +577,8 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.2': {}
 
+  '@stellarr/sdk@0.6.3': {}
+
   detect-libc@2.1.2: {}
 
   fdir@6.5.0(picomatch@4.0.7):
@@ -690,4 +703,4 @@ snapshots:
       fsevents: 2.3.3
       napi-windows-process-start-time: 0.1.0
 
-  zorzajs@0.7.1: {}
+  zorzajs@0.7.1(patch_hash=f3aa0abd511df70a0341654051cdea0bff60e3aedab83643e0a6c600c0a32ee9): {}

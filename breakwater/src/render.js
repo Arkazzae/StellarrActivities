@@ -1,13 +1,19 @@
 import { buildMesh, createEngine, geometry, lookAt } from 'zorzajs'
 import { quat, vec3 } from 'zorzajs/core'
-import { atlasHeight, atlasWidth, boxes, caseModel, chunkCount as CHUNKS, chunkMesh, clusterMesh, GLASS_MATERIAL, reflectionTile, tileXY, writeLift } from './mesh.js'
-import { handFinish, paint, quay, sea, sky } from './shaders.js'
+import { layout, boxes, chunkCenter, localChunkMesh, emptyChunk, clusterMesh, GLASS_MATERIAL, reflectionTile, writePalette, writeVehicle } from './mesh.js'
+import { Occlusion } from './occlusion.js'
+import { handFinish, paint as buildPaint, quay as buildQuay, sea, sky } from './shaders.js'
+import { SCALE } from './world.js'
+import { buildHorizon, distantHook } from './horizon.js'
+import { beach } from './coast.js'
+import { buildUnderground, underground, bay } from './undercroft.js'
 import { colors, linear, M } from './materials.js'
 import { fittings, tools, pose } from './tools.js'
 import { createWeather, weatherKinds } from './weather.js'
 import { billowMesh, billowHook } from './billows.js'
 import { drawCables } from './cables.js'
 import { createContact, contactKinds } from './contact.js'
+import { crewMeshes, drawCrew } from './crew.js'
 import { createDust, debrisKinds } from './dust.js'
 import { createCombustion, smokeVolume, combustionKinds, billows, jetHook, jetMesh } from './combustion.js'
 
@@ -25,18 +31,22 @@ const sparks = {
   color:[[0,28,12,2,1],[0.5,12,3,0.1,0.7],[1,5,0.3,0,0]],
 }
 const terrain = {
-  weathered:0, hardware:1, ground:2, water:3, sky:4, chips:5, coast:6, billow:7, hand:9, jet:10,
+  weathered:0, hardware:1, ground:2, water:3, sky:4, chips:5, distant:6, billow:7, hand:9, jet:10, soil:11,
 }
-const materials = [
-  {hook:paint.name,hookTextures:{yardField:0}}, {metallicFactor:0.29,roughnessFactor:0.48},
-  {hook:quay.name,hookTextures:{yardField:0}},
-  {hook:sea.name}, {hook:sky.name,unlit:true,doubleSided:true,fog:false},
-  {roughnessFactor:0.8}, {unlit:true, doubleSided:true,fog:false},
-  {hook:billowHook.name,alphaMode:'blend',roughnessFactor:1},
-]
-materials[GLASS_MATERIAL] = {...materials[terrain.weathered],alphaMode:'blend'}
-materials[terrain.hand] = {hook:handFinish.name}
-materials[terrain.jet] = {hook:jetHook.name,alphaMode:'blend',unlit:true,doubleSided:true}
+function surfaceMaterials(paint,quay) {
+  const materials = [
+    {hook:paint.name,hookTextures:{yardField:0}}, {metallicFactor:0.29,roughnessFactor:0.48},
+    {hook:quay.name,hookTextures:{yardField:0}},
+    {hook:sea.name}, {hook:sky.name,unlit:true,doubleSided:true,fog:false},
+    {roughnessFactor:0.8}, {hook:distantHook.name},
+    {hook:billowHook.name,alphaMode:'blend',roughnessFactor:1},
+  ]
+  materials[GLASS_MATERIAL] = {...materials[terrain.weathered],alphaMode:'blend'}
+  materials[terrain.hand] = {hook:handFinish.name}
+  materials[terrain.jet] = {hook:jetHook.name,alphaMode:'blend',unlit:true,doubleSided:true}
+  materials[terrain.soil] = {hook:underground.name}
+  return materials
+}
 function primitive(name, shape, material) {
   return buildMesh({name, ...shape, material})
 }
@@ -65,6 +75,11 @@ function fixtureCells(world, {x,y,z}) {
 
 export async function makeView(canvas, game, progress) {
   const {world, level} = game
+  const {chunkCount:CHUNKS} = world
+  const width = world.width/SCALE, depth = world.depth/SCALE
+  const atlas = layout(world), {atlasHeight,atlasWidth,tileXY} = atlas
+  const paint = buildPaint(world), quay = buildQuay(world)
+  const materials = surfaceMaterials(paint,quay)
   const options = new URLSearchParams(location.search)
   const backend = options.get('backend') || 'auto'
   const engine = await createEngine(canvas,{tier:'high',backend})
@@ -76,33 +91,65 @@ export async function makeView(canvas, game, progress) {
     adaptBrighter:1.55, adaptDarker:2.1, taa:engine.caps.taa,taaBlend:.25,
   })
   const pixels = new Uint8Array(atlasWidth*atlasHeight*4)
-  if (game.lift) writeLift(game.lift.voxels,pixels)
+  writePalette(pixels,atlas)
+  const fleet=game.fleet
+  function nearest(x,z) {
+    let closest, distance=Infinity
+    for(const car of fleet.vehicles) {
+      const d=(x-car.x)**2+(z-car.z)**2
+      if(car.voxels.length && d<distance) { closest=car; distance=d }
+    }
+    return closest ?? game.lift
+  }
+  let reflected=nearest(level.spawn.x,level.spawn.z)
+  const strip={x:0,y:atlas.liftRow,width:atlasWidth,height:atlasHeight-atlas.liftRow}
+  const stripPixels=new Uint8Array(strip.width*strip.height*4)
+  writeVehicle(reflected.voxels,pixels,atlas)
   const meshes = []
+  let nextPaint=performance.now()+95
   for (let k=0;k<CHUNKS;k++) {
-    meshes.push(chunkMesh(world.data,k))
+    if (world.built && !world.built.has(k) && !world.edits.has(k)) {
+      meshes.push(emptyChunk(k))
+      continue
+    }
+    meshes.push(localChunkMesh(world,k))
     const {x,y} = tileXY(k)
-    reflectionTile(world.data,k,pixels,atlasWidth,4*(x+y*atlasWidth))
-    if (k%108 === 107) {
+    reflectionTile(world,k,pixels,atlasWidth,4*(x+y*atlasWidth))
+    if (performance.now()>=nextPaint) {
       progress(15+Math.round(52*(k+1)/CHUNKS))
       await new Promise(resolve => requestAnimationFrame(resolve))
+      nextPaint=performance.now()+95
     }
   }
   world.dirty.clear()
   for (let i=0;i<FALLING;i++) meshes.push(clusterMesh([],i))
+  const spawnUnderground=buildUnderground(world,meshes,terrain)
   meshes.push(
-    primitive('deck',geometry.box(48,1,48),terrain.ground),
-    primitive('sea',geometry.box(900,1,900),terrain.water),
+    beach(terrain.ground,false),
+    bay(terrain.water),
     primitive('sky',geometry.sphere(620,32,20),terrain.sky),
     primitive('chip',geometry.box(),terrain.chips),
     primitive('wire',geometry.box(.079,.079,1.04),terrain.chips),
-    billowMesh(terrain.billow), jetMesh(terrain.jet), caseModel(),
+    billowMesh(terrain.billow), jetMesh(terrain.jet),
     ...tools.map((parts,i)=>boxes('tool'+i,parts,terrain.hand)),
     ...Object.entries(fittings).map(([i,f])=>boxes('fit'+i,f.parts,terrain.hardware)),
   )
-  if (game.coast) meshes.push(game.coast())
-  if (game.lift) meshes.push(clusterMesh(game.lift.voxels,'Lift'))
+  if (game.coop) meshes.push(...crewMeshes())
+  const cars=fleet.vehicles.map((body,i)=>{
+    const label='car'+i, index=meshes.length
+    meshes.push(clusterMesh(body.voxels,label))
+    return {body,index,label,version:body.revision}
+  })
+  const spawnHorizon = buildHorizon(meshes,terrain.distant)
   const lights = makeLights(level)
   const fixtures = level.lights.map(lamp=>fixtureCells(world,lamp))
+  // The lens position and beam intensity both follow the surviving lamps.
+  const beams=[]
+  for(let i=0;i<(game.coop?4:1);i++) {
+    beams.push({index:lights.length,power:0})
+    lights.push({kind:'spot',position:[0,-10,0],direction:[0,0,-1],innerAngle:.24,outerAngle:.58,
+      range:13,color:[1,.88,.68],intensity:0})
+  }
   const hotLight = lights.length
   lights.push({kind:'point',position:[0,-10,0],range:1.12,intensity:0})
   progress(76)
@@ -110,12 +157,13 @@ export async function makeView(canvas, game, progress) {
     meshes, materials, lights,
     textures:[{usage:'orm',editable:true,image:{width:atlasWidth,height:atlasHeight,data:pixels},mipmaps:false},billows()],
   },{
-    editable:true, dynamicCapacity:2600, maxLights:32, hooks:[paint,quay,sea,sky,billowHook,handFinish,jetHook],
+    editable:true, stretch:['jet'], dynamicCapacity:CHUNKS+world.layer+1900, maxLights:Math.max(32,lights.length+4),
+    hooks:[paint,quay,sea,sky,billowHook,handFinish,jetHook,distantHook,underground],
     fog:{density:0.012,color:[0.93,0.75,0.52]},
     ambient:{sky:[0.76,0.84,1],ground:[0.66,0.49,0.35],intensity:0.85},
     particles:[dust,sparks,...weatherKinds,...combustionKinds,...contactKinds,...debrisKinds],
     volumes:[{
-      position:[24,10,24],halfSize:[28,12,28],size:{width:4,height:4,depth:4},
+      position:[width/2,10,depth/2],halfSize:[width/2+4,12,depth/2+4],size:{width:4,height:4,depth:4},
       medium:{extinction:.008,scattering:[.96,.83,.68],anisotropy:.21},
       density:new Uint8Array(64).fill(255),receiveShadows:true,localLights:true,localLightSteps:4,
     },smokeVolume],
@@ -128,14 +176,21 @@ export async function makeView(canvas, game, progress) {
   const contact = createContact(scene,hotLight)
   const clouds = createDust(scene,world)
   const cables = drawCables(scene,game)
-  const coastId = game.coast && scene.spawn('coast',{castShadows:false})
-  const seaId = scene.spawn('sea',{position:[24,-1.15,24],castShadows:false})
-  const deck = scene.spawn('deck',{position:[24,-0.5,24],castShadows:false})
-  if(level.district) scene.setUser(deck,1,0,0)
-  scene.spawn('sky',{position:[24,0,24],castShadows:false})
-  const liftId = game.lift && scene.spawn('fallLift')
-  for (let i=0;i<CHUNKS;i++) scene.spawn(i)
-  const cases = level.targets.map(t => scene.spawn('case',{position:[t.x,t.y,t.z]}))
+  const crew = game.coop && drawCrew(scene,game.coop,fleet)
+  const horizon = spawnHorizon(scene)
+  const updateUnderground=spawnUnderground(scene)
+  const seaId = scene.spawn('sea',{position:[0,-.65,0],castShadows:false})
+  scene.spawn('beach',{castShadows:false})
+  scene.spawn('sky',{position:[width/2,0,depth/2],castShadows:false})
+  for(const car of cars) car.handle=scene.spawn('fall'+car.label)
+  // Empty slots stay editable, but do not submit any geometry or shadows.
+  const lots = new Map()
+  const occlusion = options.get('occlusion')==='0' ? null : new Occlusion(world)
+  // The dynamic culling sphere is centred at the instance position.
+  // Vertices stay within ±2 m of that point, even on a remote roof.
+  const occupiedChunk = mesh => mesh.aabbMax[1]>-10
+  const spawnChunk = k => lots.set(k,scene.spawn(k,{position:chunkCenter(world,k)}))
+  for (let i=0;i<CHUNKS;i++) if (occupiedChunk(meshes[i])) spawnChunk(i)
   const held = tools.map((_,i)=>scene.spawn('tool'+i,{castShadows:false,visible:false}))
   const moving = tools.map((_,i)=>fittings[i] && scene.spawn('fit'+i,{castShadows:false,visible:false}))
   const partRotation = quat.create(), arm = vec3.create()
@@ -159,6 +214,8 @@ export async function makeView(canvas, game, progress) {
       angle = wheelAngle
     } else if (i === 2) {
       arm[2] = .043*Math.max(0,1-Math.abs(t-.45)*7)*Math.sin(31*t)
+    } else if (i===3) {
+      angle = -.19+.48*t
     } else {
       angle = .16-.32*t
     }
@@ -181,7 +238,7 @@ export async function makeView(canvas, game, progress) {
   // Mesh replacements and reflection tiles publish in the same scene edit.
   // Changes arriving while an upload is in flight stay in the dirty set.
   let busy = false, revision = 0
-  const clusterSlots = new Map(), tile = new Uint8Array(64*64*4)
+  const clusterSlots = new Map(), tile = new Uint8Array(32*32*4)
   const free = Array.from({length:FALLING},(_,i)=>i)
   const chips = []
   const rotation = quat.create(), viewRotation = quat.create(), offset = vec3.create()
@@ -189,7 +246,7 @@ export async function makeView(canvas, game, progress) {
     quat.fromEuler(rotation,obj.rx,obj.ry,obj.rz)
     scene.setTransform(id,obj.x,obj.y,obj.z,...rotation,scale)
   }
-  function updateField() {
+  function updateField(eye) {
     for (const [body, slot] of clusterSlots) {
       if (!world.clusters.includes(body)) {
         if (slot.handle) scene.despawn(slot.handle)
@@ -205,11 +262,29 @@ export async function makeView(canvas, game, progress) {
       place(chips[i],p,p.size)
       scene.setTint(chips[i],...colors[p.id],1)
     }
-    if (busy || (!world.dirty.size && clusterSlots.size === world.clusters.length)) return
+    if (busy) return
+    const moving = game.driving ?? nearest(eye[0],eye[2])
+    const changed = cars.filter(c=>c.body.revision!==c.version)
+    if (!world.dirty.size && !world.earth.dirty.size && clusterSlots.size === world.clusters.length &&
+        !changed.length && reflected===moving) return
     const edit = scene.edit()
+    const commitUnderground=updateUnderground(edit)
+    for (const car of changed) {
+      edit.replaceMesh(car.index,clusterMesh(car.body.voxels,car.label))
+      car.version=car.body.revision
+    }
+    if (moving!==reflected || changed.some(c=>c.body===moving)) {
+      stripPixels.fill(0)
+      writeVehicle(moving.voxels,stripPixels,{...atlas,liftRow:0})
+      edit.writeTextureRegion(0,strip,stripPixels)
+    }
+    const lotsChanged=[]
     for (const k of world.dirty) {
-      edit.replaceMesh(k,chunkMesh(world.data,k))
-      reflectionTile(world.data,k,tile)
+      const mesh=localChunkMesh(world,k)
+      const occupied=occupiedChunk(mesh)
+      if (occupied || lots.has(k)) edit.replaceMesh(k,mesh)
+      if (occupied!==lots.has(k)) lotsChanged.push([k,occupied])
+      reflectionTile(world,k,tile)
       edit.writeTextureRegion(0,tileXY(k),tile)
     }
     world.dirty.clear()
@@ -223,6 +298,17 @@ export async function makeView(canvas, game, progress) {
     }
     busy = true
     edit.commit().then(() => {
+      commitUnderground()
+      reflected=moving
+      occlusion?.committed()
+      for(const [k,occupied] of lotsChanged) {
+        if(occupied) spawnChunk(k)
+        else {
+          if (occlusion) occlusion.hidden[k]=0
+          scene.despawn(lots.get(k))
+          lots.delete(k)
+        }
+      }
       for (const [body,slot] of pending) if (clusterSlots.get(body) === slot) {
         slot.handle = scene.spawn(CHUNKS+slot.index)
         place(slot.handle,body)
@@ -230,7 +316,7 @@ export async function makeView(canvas, game, progress) {
       revision++
       for (let i=0;i<fixtures.length;i++) {
         const lamp = lights[2+i]
-        const disabled = i<game.fixtures.channels && game.fixtures.buttons.some(b=>b.key==='light'&&b.active)
+        const disabled = game.fixtures.disabled(i)
         const on = !disabled && (!fixtures[i].length || fixtures[i].some(p=>world.get(...p)===M.Lamp))
         scene.setLight(2+i,on?lamp:{...lamp,intensity:0})
       }
@@ -238,7 +324,7 @@ export async function makeView(canvas, game, progress) {
     }).catch(game.error)
   }
 
-  let flash = false, previousTool = -1, climate, hotPoint = [0,0,0], heat = 0
+  let flash = 0, previousTool = -1, climate, hotPoint = [0,0,0], heat = 0
   function draw(state,weather='clear',dt=0) {
     const {eye,dir,yaw,pitch,tool,showTool,torch} = state
     if (climate !== weather) {
@@ -248,15 +334,15 @@ export async function makeView(canvas, game, progress) {
       scene.setLight(0,clear?lights[0]:dusk?
         {...lights[0],intensity:1.74,direction:[.2,-.168,1],color:[1,.34,.12]}:
         {...lights[0],intensity:1.45,color:[.74,.83,1]})
-      scene.fog.density = clear?.012:dusk?.016:weather==='rain'?.023:.033
+      scene.fog.density = clear?.0094:dusk?.014:weather==='rain'?.023:.033
       scene.fog.color.set(clear?[.93,.75,.52]:dusk?[.245,.145,.17]:[.57,.65,.71])
       scene.ambient.intensity = dusk?.42:.85
       scene.ambient.sky.set(dusk?[.39,.53,.98]:[.76,.84,1])
       scene.ambient.ground.set(dusk?[.43,.22,.21]:[.66,.49,.35])
       scene.envIntensity = dusk?.095:.21
-      if (coastId) scene.setTint(coastId,...(dusk?[.52,.32,.38]:[1,1,1]),1)
       scene.setTint(seaId,...(dusk?[.73,.54,.81]:[1,1,1]),1)
       scene.setHookParam(terrain.sky,'overcast',clear?0:1)
+      scene.setHookParam(terrain.distant,'dusk',dusk?1:0)
       scene.setHookParam(terrain.sky,'dusk',dusk?1:0)
       scene.setHookParam(terrain.ground,'climate',dusk?1:weather==='rain'?-1:0)
       scene.setHookParam(terrain.weathered,'dusk',dusk?1:0)
@@ -265,6 +351,7 @@ export async function makeView(canvas, game, progress) {
       scene.setHookParam(terrain.water,'overcast',clear||dusk?0:1)
       engine.cut()
     }
+    horizon(eye)
     precipitation(weather,eye,dt*scene.particles.timeScale)
     fire.update(eye,dt*scene.particles.timeScale,yaw,pitch)
     const burning = game.fire.cells
@@ -278,8 +365,10 @@ export async function makeView(canvas, game, progress) {
     else heat = Math.max(0,heat-dt*.72*scene.particles.timeScale)
     scene.setHookParam(terrain.weathered,'hotSpot',...hotPoint,heat)
     contact.update(point,dt*scene.particles.timeScale)
-    clouds.update(eye,dt*scene.particles.timeScale,yaw,pitch,game.fixtures.steam?[8.98,1.64,21.18]:null)
+    clouds.exhaust(fleet.vehicles,dt*scene.particles.timeScale)
+    clouds.update(eye,dt*scene.particles.timeScale,yaw,pitch,game.fixtures.steam?[WEST+8.98,1.64,21.18]:null)
     cables()
+    crew?.(dt)
     lookAt(camera,...eye,eye[0]+dir[0],eye[1]+dir[1],eye[2]+dir[2])
     const roll = state.roll || 0
     vec3.transformQuat(camera.up,[0,1,0],quat.fromYawPitchRoll(viewRotation,-yaw,pitch,roll))
@@ -287,8 +376,8 @@ export async function makeView(canvas, game, progress) {
     scene.setHookParam(terrain.weathered,'eyePos',...eye)
     scene.setHookParam(GLASS_MATERIAL,'eyePos',...eye)
     scene.setHookParam(terrain.water,'eyePos',...eye)
-    if (liftId) {
-      const {x,z,yaw} = game.lift
+    {
+      const {x,z,yaw} = reflected
       const sn = Math.sin(yaw), cs = Math.cos(yaw)
       for (const id of [terrain.ground,terrain.weathered,GLASS_MATERIAL])
         scene.setHookParam(id,'vehicle',x,z,sn,cs)
@@ -300,22 +389,42 @@ export async function makeView(canvas, game, progress) {
       for (let i=0;i<5;i++) {
         const a = i*2.399963, r = .012*Math.sqrt(i)
         const ray = [dir[0]+r*Math.cos(a)*Math.cos(yaw),dir[1]+r*Math.sin(a),dir[2]+r*Math.cos(a)*Math.sin(yaw)]
-        const deck = ray[1]<0 ? -eye[1]/ray[1]*Math.hypot(...ray) : 50
-        depths.push(Math.min(deck,world.ray(eye,ray,50)?.distance ?? 50))
+        depths.push(world.ray(eye,ray,50)?.distance ?? 50)
       }
       const focus = Math.max(.42,depths.sort((a,b)=>a-b)[2])
       engine.post.focusDistance += (focus-engine.post.focusDistance)*(1-Math.exp(-11*dt))
     }
-    if (torch !== flash) {
-      flash = torch
-      scene.setLight(1,{...lights[1],intensity:torch?32:0})
+    // Reduce spill off close walls and keep the held tool out of the cone.
+    const distance = torch ? world.ray(eye,dir,6)?.distance ?? 6 : 0
+    const power = torch ? Math.min(24,.16+distance*distance*.83) : 0
+    if (Math.abs(power-flash)>.12 || (!power && flash)) {
+      flash = power
+      scene.setLight(1,{...lights[1],intensity:flash})
     }
     if (torch) {
-      scene.setLightPosition(1,...eye)
+      const advance=Math.min(.48,distance*.3)
+      scene.setLightPosition(1,eye[0]+advance*dir[0],eye[1]+advance*dir[1],eye[2]+advance*dir[2])
       scene.setLightDirection(1,...dir)
     }
-    for (let i=0;i<cases.length;i++) scene.setVisible(cases[i],!level.targets[i].taken && !game.sandbox)
-    if (liftId) place(liftId,game.lift)
+    let lamp=0
+    for(const {handle,body} of cars) {
+      place(handle,body)
+      if(!body.driving || !body.power || !body.beam) continue
+      const slot=beams[lamp++], intensity=body.beam*38
+      if(intensity!==slot.power) {
+        scene.setLight(slot.index,{...lights[slot.index],intensity})
+        slot.power=intensity
+      }
+      const [f,h,r]=body.lightOrigin, [x,z]=body.point(f+.26,r)
+      scene.setLightPosition(slot.index,x,h,z)
+      scene.setLightDirection(slot.index,Math.sin(body.yaw),-.108,-Math.cos(body.yaw))
+    }
+    for(;lamp<beams.length;lamp++) {
+      const slot=beams[lamp]
+      if(!slot.power) continue
+      scene.setLight(slot.index,lights[slot.index])
+      slot.power=0
+    }
     const active = showTool ? tool : -1
     if (previousTool !== active) {
       setTool(previousTool,false)
@@ -338,7 +447,9 @@ export async function makeView(canvas, game, progress) {
       heldPart(tool,state.phase,position,rotation,k*.8,dt*scene.particles.timeScale)
       fire.jet(state,position,rotation,k*.8,dt*scene.particles.timeScale,point)
     }
-    updateField()
+    if (world.dirty.size) occlusion?.invalidate(world.dirty)
+    updateField(eye)
+    occlusion?.update(eye,lots,scene)
   }
   function resize() {
     const {clientWidth:w,clientHeight:h} = canvas
@@ -353,5 +464,6 @@ export async function makeView(canvas, game, progress) {
     heat = 0
     wheelAngle = 0
   }
-  return {engine,scene,camera,impact,fracture:clouds.burst,draw,resize,reset,get revision(){return revision}}
+  return {engine,scene,camera,impact,fracture:clouds.burst,draw,resize,reset,
+    get revision(){return revision}, get culledChunks(){return occlusion?.culled ?? 0}}
 }

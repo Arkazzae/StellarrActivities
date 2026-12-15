@@ -1,6 +1,7 @@
-import { SCALE, SIZE, HEIGHT, GRAVITY } from './world.js'
+import { SCALE, HEIGHT, GRAVITY } from './world.js'
 
-const RADIUS = 0.275, STANDING = 1.8, LOW = 1.12
+export const RADIUS = 0.275
+const STANDING = 1.8, LOW = 1.12
 const EPS = 1e-6
 const floor = v => Math.floor((v+EPS)*SCALE)
 const top = v => Math.floor((v-EPS)*SCALE)
@@ -8,7 +9,7 @@ const top = v => Math.floor((v-EPS)*SCALE)
 // The player's horizontal footprint is square. Touching a wall or standing
 // exactly on a cell face is legal, overlapping a cell by any distance is not.
 function blocked(world,x,y,z,height) {
-  if (y < -EPS || x < RADIUS || z < RADIUS || x > SIZE/SCALE-RADIUS || z > SIZE/SCALE-RADIUS) return true
+  if (y < (world.earth ? (1-world.earth.depth)/SCALE : 0)-EPS || !world.onLand(x,z,RADIUS)) return true
   const x1 = top(x+RADIUS), y1 = Math.min(HEIGHT-1,top(y+height)), z1 = top(z+RADIUS)
   for (let j = floor(y); j <= y1; j++)
     for (let k = floor(z-RADIUS); k <= z1; k++)
@@ -94,6 +95,32 @@ export class Player {
       }
       this.vy = 0
     } else this.y = y
+  }
+
+  // Co-op deposits identical rubble for all players. Resolve the local
+  // overlap afterwards so one player's position never alters the field.
+  separateFromDoor(world) {
+    if(!blocked(world,this.x,this.y,this.z,this.height)) return
+    // Leave through the nearest clear side of a moving leaf. A vertical
+    // escape alone could carry a player all the way up to the roof.
+    for(let i=1;i<=6;i++) {
+      const step=i/SCALE
+      for(const [dx,dz] of [[step,0],[-step,0],[0,step],[0,-step]]) {
+        if(blocked(world,this.x+dx,this.y,this.z+dz,this.height)) continue
+        this.x+=dx
+        this.z+=dz
+        return
+      }
+    }
+    this.escapeRubble(world)
+  }
+
+  escapeRubble(world) {
+    if (!blocked(world,this.x,this.y,this.z,this.height)) return
+    let y = Math.ceil(this.y*SCALE)
+    while (y<HEIGHT && blocked(world,this.x,y/SCALE,this.z,this.height)) y++
+    this.y = y/SCALE
+    this.vy = 0
   }
 
   slide(world,x,z) {

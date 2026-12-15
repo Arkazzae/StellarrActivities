@@ -1,3 +1,5 @@
+import { dunes } from './dunes.js'
+import { plantTrees } from './trees.js'
 import { M } from './materials.js'
 
 // All modelling dimensions are in 12.5 cm cells. Local +Z points out of a
@@ -35,7 +37,13 @@ export function frame(world, lights, ox = 0, oy = 0, oz = 0, turn = 0) {
   function sub(x, y, z, rot = 0) {
     return frame(world, lights, px(x, z), oy + y, pz(x, z), (turn + rot) % 4)
   }
-  return { box, beam, lamp, sub }
+  // Keep the doorway empty during construction. A moving leaf must never
+  // count as a load-bearing column when the floors are surveyed.
+  function door(x,y,z,w,h,style,paint) {
+    world.doors ??= []
+    world.doors.push({x:px(x,z),y:oy+y,z:pz(x,z),c,s,w,h,style,paint})
+  }
+  return { box, beam, lamp, sub, door }
 }
 
 function windowGrid({ box }, x, y, z, nx, ny, pane, trim, step = 5) {
@@ -188,7 +196,7 @@ function hall(g) {
     for (const x of [9, 39, 68, 96]) windowGrid(side, x, 12, 0, 4, 4, x === 39 ? M.Glass : M.Glow, M.Iron)
   }
   // Daylight reaches the hull through a few broken panes in the west wall.
-  for (const [x, y] of [[45, 18], [50, 23], [74, 23], [102, 18]]) {
+  for (const [x, y] of [[45, 18], [50, 23], [76, 23], [102, 18]]) {
     left.box(x, y, -1, 4, 4, 1, M.Air)
     left.box(x, y + 3, -1, 1, 1, 1, M.Glass)
     left.box(x + 2, y, -1, 2, 1, 1, M.Glass)
@@ -200,29 +208,25 @@ function hall(g) {
     f.box(68, 0, 0, 4, 35, 2, M.Cream)
     f.box(24, 34, 0, 49, 2, 3, M.Timber)
   }
-  rear.box(29, 0, -1, 39, 34, 2, M.Wood)
-  for (let x = 30; x < 68; x += 5) rear.box(x, 0, 1, 1, 34, 1, M.Plank)
-  for (const y of [4, 28]) rear.box(29, y, 1, 39, 2, 1, M.Timber)
+  // The aft gate runs between the two inside tool racks.
+  for (const x of [29, 64]) {
+    rear.box(x, 0, -1, 4, 34, 2, M.Timber)
+    rear.box(x + 1, 0, 1, 2, 34, 1, M.Plank)
+    for (const y of [4, 28]) rear.box(x, y, 1, 4, 2, 2, M.Iron)
+  }
+  rear.door(33, 0, 0, 31, 34, 'barn', M.Wood)
   windowGrid(rear, 39, 44, 0, 3, 2, M.Glass, M.Cream)
 
-  // Offset suspended doors leave room to walk in beside the boat.
+  // Fixed striped runners and inspection lamps flank the clear hoist opening.
   const b = front.box
-  b(11, 36, 0, 74, 2, 5, M.Steel)
-  b(10, 37, 1, 76, 1, 5, M.Tin)
-  for (const x of [15, 60]) {
-    b(x, 0, 3, 22, 35, 2, M.Roof)
-    for (let i = 1; i < 22; i += 4) b(x + i, 0, 5, 1, 34, 1, M.Steel)
-    for (const y of [0, 12, 31]) b(x, y, 4, 22, 2, 2, M.Iron)
-    for (const a of [x + 2, x + 17]) b(a, 33, 3, 3, 4, 3, M.Black)
-    const edge = x === 15 ? x + 20 : x
-    b(edge, 0, 4, 2, 34, 2, M.Yellow)
-    for (let y = 1; y < 31; y += 6) {
-      b(edge, y, 5, 1, 2, 1, M.Black)
-      b(edge + 1, y + 1, 5, 1, 2, 1, M.Black)
-    }
-    b(edge + (x === 15 ? -3 : 3), 8, 5, 1, 5, 2, M.Tin)
-    windowGrid(front, x + 4, 18, 5, 3, 2, M.Glass, M.Steel, 4)
+  b(24, 34, 2, 49, 4, 4, M.Steel)
+  b(23, 37, 1, 51, 1, 6, M.Tin)
+  for (const x of [25, 68]) {
+    b(x, 31, 2, 4, 4, 4, M.Iron)
+    b(x, 0, 2, 4, 9, 1, M.Yellow)
+    for (const y of [0, 5]) for (let i = 0; i < 4; i++) b(x + i, y + i, 2, 1, 1, 1, M.Black)
   }
+  front.door(29, 0, 0, 39, 34, 'gate', M.Roof)
   // Painted 07 on the gable, with square-cut corners.
   const digits = ['01110 11111', '11011 10011', '11011 00011', '11011 00110', '11011 01100', '11011 01100', '01110 01100']
   digits.forEach((row, i) => [...row].forEach((v, j) => {
@@ -235,25 +239,26 @@ function hall(g) {
   box(-10, 0, 28, 11, 78, 12, M.Brick)
   for (const y of [6, 38, 67, 74, 76]) box(-11, y, 27, 13, 2, 14, y < 74 ? M.Concrete : M.RedDark)
   box(-8, 78, 31, 7, 2, 7, M.Iron)
-  left.box(61, 0, -1, 11, 19, 3, M.Air)
-  left.box(61, 19, 0, 11, 2, 3, M.Tin)
+  left.box(64, 0, -1, 11, 19, 3, M.Air)
+  for (const x of [63, 75]) left.box(x, 0, 0, 1, 19, 2, M.Cream)
+  left.box(63, 19, 0, 13, 2, 3, M.Tin)
+  left.door(64, 0, 0, 11, 19, 'steel', M.TealDark)
   left.box(83, 3, 0, 12, 10, 5, M.Steel)
   for (let i = 4; i < 13; i += 2) left.box(84, i, 5, 10, 1, 1, M.Tin)
   left.box(80, 5, 1, 3, 2, 2, M.Iron)
   left.box(79, 5, 1, 2, 30, 2, M.Iron)
   left.box(64, 34, 1, 17, 2, 2, M.Iron)
-  fixture(left, 65, 22, 0)
+  fixture(left, 69, 22, 0)
   boat(sub(39, 0, 21))
   bench(g, 9, 5, 23)
-  bench(g, 63, 5, 24)
+  bench(g, 65, 5, 24)
   for (const z of [13, 25, 37, 82]) crate(g, 80, 0, z)
   for (const z of [78, 86, 94]) drum(g, 6, 0, z, M.Orange)
   for (let i = 0; i < 3; i++) pallet(g, 8, i * 2, 103)
   crate(g, 66, 0, 55, 11, 7, 10)
 }
 
-// A three-bay service shed facing across the yard. Bay one is open,
-// bay two has a breakable timber shutter, bay three holds spare parts.
+// The two steel shutters and the older timber gate face across the yard.
 function shed(g) {
   const { box, beam, lamp, sub } = g
   const face = sub(0, 0, 72)
@@ -288,13 +293,8 @@ function shed(g) {
     for (const z of [25, 35]) box(x + 12, 33, z, 1, 10, 1, M.Steel)
     box(x + 11, 31, 25, 3, 1, 11, M.Lamp)
     lamp(x + 12, 28, 30, 6, 0xffde9c)
-    if (x === 88) {
-      for (let i = 0; i < 24; i += 3) b(x + 2, i, 0, 32, 3, 1, i % 2 ? M.Wood : M.Timber)
-      for (const a of [x + 3, x + 31]) b(a, 0, 1, 2, 24, 1, M.Plank)
-      face.beam(x + 3, 1, 1, x + 31, 22, 1, M.Plank, 2)
-    } else {
-      for (let i = x === 4 ? 21 : 18; i <= 24; i++) b(x + 2, i, 0, 32, 1, 1, i % 2 ? M.Steel : M.Tin)
-    }
+    if (x === 88) face.door(x + 2, 0, 0, 32, 25, 'barn', M.Wood)
+    else face.door(x + 2, 0, 0, 32, 25, 'gate', x === 4 ? M.Steel : M.TealDark)
     fixture(face, x + 18, 30, 0)
     bench(g, x + 4, 5, 25)
   }
@@ -307,7 +307,7 @@ function shed(g) {
       if (z !== 35) drum(g, x - 3, 13, z, z === 25 ? M.Blue : M.Red)
     }
   }
-  for (const x of [20, 33, 46]) drum(end, x, 0, 3, M.Teal)
+  for (const x of [20, 33, 46]) drum(end, x, 0, 0, M.Teal)
   for (const z of [20, 31, 42]) crate(g, 9, 0, z)
   crate(g, 104, 0, 29, 11, 7, 10)
 }
@@ -331,6 +331,9 @@ function office(g) {
   for (let i = 0; i < 3; i++) box(52, 50 + 6 * i, 10, 12, 1, 1, M.Steel)
   box(57, 68, 10, 2, 2, 2, M.Tail)
   front.box(27, 0, -1, 13, 19, 2, M.Air)
+  for (const x of [26, 40]) front.box(x, 0, 0, 1, 19, 2, M.White)
+  front.box(26, 19, 0, 15, 1, 2, M.White)
+  front.door(27, 0, 0, 13, 19, 'glass', M.Blue)
   front.box(16, 20, 0, 35, 2, 14, M.Roof)
   for (const x of [17, 48]) front.box(x, 0, 10, 2, 20, 2, M.Blue)
   fixture(front, 33, 20, 4)
@@ -372,8 +375,25 @@ function crane({ box, beam }) {
   box(-38, 73, -6, 9, 12, 13, M.Concrete)
   box(8, 67, 5, 16, 5, 12, M.Yellow)
   box(8, 72, 5, 16, 8, 12, M.Glass)
+  // Hollow glazed cab with a sprung seat, instruments and control levers.
+  box(9,72,6,14,8,10,M.Air)
+  box(13,72,9,2,2,3,M.Iron)
+  box(11,74,8,6,1,6,M.Rubber)
+  box(11,75,8,1,4,6,M.Rubber)
+  box(20,72,7,3,4,8,M.TealDark)
+  for (const z of [8,13]) {
+    box(18,72,z,1,5,1,M.Iron)
+    box(18,77,z,1,1,1,M.Red)
+    box(20,76,z,2,1,2,M.Glow)
+  }
   for (const x of [8, 15, 22]) box(x, 72, 15, 2, 8, 2, M.Iron)
   box(7, 80, 4, 18, 2, 14, M.Cream)
+  for(const x of [-4,3]) box(x,8,8,1,56,1,M.Iron)
+  for(let y=9;y<64;y+=3) box(-4,y,8,8,1,1,M.Tin)
+  for(const z of [-11,12]) {
+    for(let x=-13;x<=7;x+=5) box(x,67,z,1,7,1,M.Yellow)
+    for(const y of [70,74]) box(-13,y,z,21,1,1,M.Yellow)
+  }
   for (const z of [-5, 4]) {
     box(-15, 79, z, 109, 2, 2, M.Yellow)
     for (let x = -14; x < 90; x += 7) beam(x, x % 2 ? 72 : 79, z, x + 7, x % 2 ? 79 : 72, z, M.Yellow, 2)
@@ -425,44 +445,6 @@ export function forklift({ box, beam }) {
 
 export const forkBounds = { x: 77, z: 222, w: 44, d: 19, h: 32 }
 
-export function pine(g, x, z, h, random) {
-  const { box, beam } = g
-  const width = .24 + random() * .075
-  const crown = Math.floor(h * (.25 + random() * .055))
-  box(x - 1, 0, z - 1, 3, crown + 3, 3, M.Bark)
-  box(x, crown, z, 2, h - crown, 2, M.Pine)
-  let angle = random() * Math.PI * 2
-  // Spiral up the trunk. Old boughs droop, while new growth turns upward.
-  for (let level = crown; level < h; level += .48 + random() * .43) {
-    angle += 2.4 + (random() - .5) * .55
-    const dx = Math.cos(angle), dz = Math.sin(angle), y = Math.floor(level)
-    const length = Math.max(1, Math.round((h - level) * width * (.67 + random() * .62)))
-    const fall = Math.round(length * (.24 + random() * .24))
-    const tipX = x + Math.round(dx * length), tipZ = z + Math.round(dz * length)
-    const color = random() < .14 ? M.Moss : M.Pine
-    beam(x, y, z, tipX, y - fall, tipZ, color, length > 3 ? 2 : 1)
-    // Alternate small, sloping sprays on either side of the main stem.
-    for (const side of [-1, 1]) {
-      const t = .38 + random() * .32
-      const a = x + Math.round(dx * length * t), b = z + Math.round(dz * length * t)
-      const base = y - Math.round(fall * t)
-      const span = Math.round(length * (.2 + random() * .16))
-      const u = a + Math.round((dx - side * dz) * span)
-      const v = b + Math.round((dz + side * dx) * span)
-      const end = base - Math.round(span * random())
-      beam(a, base, b, u, end, v, color)
-      box(u, end - 1, v, 1, 2 + Math.floor(random() * 2), 1, random() < .22 ? M.Moss : color)
-    }
-    if (length > 3) {
-      const tipY = y - fall + Math.floor(random() * 2)
-      const u = tipX + Math.round(dx * 2), v = tipZ + Math.round(dz * 2)
-      beam(tipX, tipY, tipZ, u, tipY, v, color)
-      box(u, tipY, v, 1, 2, 1, random() < .2 ? M.Moss : color)
-    }
-  }
-  box(x, h, z, 1, 3, 1, M.Pine)
-}
-
 function wires({ box, lamp }) {
   const poles = [[93, 297], [93, 180], [93, 71]]
   for (const [x, z] of poles) {
@@ -489,6 +471,7 @@ function dock(g) {
   const { box } = g
   for (let x = 16; x < 384; x += 44) {
     for (const z of [4, 374]) {
+      if (z===374 && x<104) continue // The coastal road now passes through here.
       box(x - 4, 0, z, 9, 1, 6, M.Iron)
       box(x - 2, 1, z + 1, 5, 4, 4, M.Yellow)
       box(x - 4, 5, z, 9, 2, 6, M.Yellow)
@@ -506,7 +489,7 @@ function dock(g) {
   for (let i = 0; i < 6; i++) {
     for (let j = 0; j < 5 - i / 2; j++) box(308 + j * 8 + (i % 2) * 4, 2 + i * 2, 227, 7, 2, 47, M.Plank)
   }
-  for (const [x, z] of [[193, 247], [76, 268], [277, 206], [124, 51], [34, 52], [346, 138]]) {
+  for (const [x, z] of [[193, 247], [23, 268], [277, 206], [124, 51], [34, 52], [346, 138]]) {
     for (const u of [0, 13]) pallet(g, x + u, 0, z)
     crate(g, x + 1, 2, z + 1, 10, 8, 8)
     crate(g, x + 14, 2, z, 10, 10, 9)
@@ -524,61 +507,70 @@ function dock(g) {
   }
   for (let i = 0; i < 3; i++) pallet(g, 264, i * 2, 211)
   for (const x of [135, 142, 149]) drum(g, x, 0, 117, M.Red)
-  for (const z of [252, 265, 278]) crate(g, 30, 0, z, 14, 11, 12)
+  for (const z of [260, 273, 286]) crate(g, 30, 0, z, 14, 11, 12)
 }
 
-export function buildHarbour(world) {
-  const lights = []
-  const g = frame(world, lights)
-  let seed = 12631
-  function random() {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-    return seed / 4294967296
+// Five metres of clearance over the approach from the fish market.
+function gate({box,beam}) {
+  for (const x of [0,48]) {
+    box(x-1,0,-1,6,5,6,M.Concrete)
+    box(x,5,0,4,36,4,M.TealDark)
+    for (let y=5;y<17;y+=3) box(x,y,0,4,3,4,y%2 ? M.Yellow : M.Black)
+    beam(x+1,32,1,x===0?10:41,41,1,M.TealDark,2)
+    box(x,53,0,4,2,4,M.Iron)
+    box(x+1,55,1,2,2,2,M.Tail)
   }
-  // Old paved edges have started to give way to the coastal scrub.
-  for (const [cx, cz, r] of [[31, 24, 21], [10, 256, 20], [51, 326, 38], [127, 91, 13],
-    [287, 36, 28], [344, 82, 38], [353, 175, 27], [213, 358, 24], [306, 363, 13],
-    [161, 197, 8], [91, 303, 6], [291, 212, 7], [113, 152, 5]]) {
-    // Clumps separated by bare paving, with short blades at the edges.
-    // Keep the entire fringe within the player's three-cell step height.
-    const phase = random() * Math.PI
-    for (let i = 0; i < r * r * .59; i++) {
-      const t = random() * Math.PI * 2, f = random()
-      const d = f * r * (.82 + .14 * Math.sin(3 * t + phase) + .09 * Math.cos(7 * t))
-      const x = cx + Math.round(Math.sin(t) * d), z = cz + Math.round(Math.cos(t) * d)
-      const patch = Math.sin(x * .54 + phase) + Math.cos(z * .64 - x * .2)
-      if (patch < -.94 && f > .35) continue
-      const gravel = random() < .11
-      g.box(x, 0, z, 2, 1, 2, gravel ? M.Stone : M.Moss)
-      if (!gravel) {
-        const height = f > .78 || patch < .16 ? 1 : 2
-        g.box(x, 1, z, 1, height, 1, random() < .28 ? M.Grass : M.Leaf)
-      }
-    }
+  box(-1,40,0,54,13,4,M.TealDark)
+  box(-1,40,-1,54,1,6,M.Tin)
+  box(-2,52,-1,56,1,6,M.Tin)
+  // Enamel lettering reads from the road. The yard side has exit arrows.
+  const glyphs=[[7,5,7,4,4],[7,5,5,5,7],[6,5,6,5,5],[7,2,2,2,2]]
+  for (const [k,rows] of glyphs.entries()) for (let y=0;y<5;y++) {
+    for (let i=0;i<3;i++) if (rows[y] & (4>>i)) box(11+k*8+i*2,50-y*2,4,2,2,1,M.Cream)
   }
-  for (const tree of [[25, 30, 61], [49, 18, 47], [14, 252, 46], [46, 315, 62], [64, 337, 75],
-    [23, 350, 56], [127, 89, 46], [279, 29, 66], [307, 30, 49], [330, 79, 72], [353, 99, 47],
-    [354, 164, 49], [342, 190, 62], [201, 358, 48], [223, 363, 65]]) pine(g, ...tree, random)
+  for (const x of [4,44]) for (const dy of [-1,1]) {
+    beam(x,46+dy*3,4,x+3,46,4,M.Yellow,2)
+    beam(x,46+dy*3,-2,x+3,46,-2,M.Yellow,2)
+  }
+  for (const x of [12,34]) {
+    box(x,53,1,1,3,1,M.Steel)
+    box(x,55,2,1,1,6,M.Steel)
+    box(x-1,55,7,5,1,3,M.Iron)
+    box(x,54,7,3,1,3,M.Lamp)
+  }
+}
+
+// Model the yard in its local 48 m frame. Wires and structural surveys
+// use absolute cells, whereas point lights are translated by frame().
+export function buildHarbour(world,offset=0,lights=[]) {
+  const g = frame(world,lights,offset)
+  const firstLight = lights.length
+  dunes(g)
+  plantTrees(g,'spruce',[[25,30,61],[41,311,62],[132,339,75],[23,350,56],[279,29,66],[330,79,72],[354,164,49]])
+  plantTrees(g,'pine',[[49,18,47],[14,276,46],[127,89,46],[307,30,49],[353,99,47],[342,190,62]])
+  plantTrees(g,'birch',[[201,358,48],[223,363,65]])
   hall(g.sub(176, 0, 76))
   shed(g.sub(5, 0, 210, 1))
   office(g.sub(348, 0, 284, 3))
   crane(g.sub(110, 0, 35))
-  forklift(g.sub(forkBounds.x, 0, forkBounds.z + 17, 1))
-  const cables = wires(g)
+  const fork = {x:offset+106,z:261}
+  forklift(g.sub(fork.x-offset, 0, fork.z + 17, 1))
+  const pin = ([x,y,z]) => [x+offset,y,z]
+  const cables = wires(g).map(([a,b,sag])=>[pin(a),pin(b),sag])
   dock(g)
+  gate(g.sub(23,0,211,3))
   // The roof bearings of the three sheds and the gantry deck.
-  world.building(164,0,71,115,80,134,[38])
-  world.building(0,0,77,85,49,139,[32])
-  world.building(262,0,279,92,69,79,[26])
-  world.building(72,0,23,133,95,30,[64])
-
+  world.building(offset+164,0,71,115,80,134,[38])
+  world.building(offset,0,77,85,49,139,[32])
+  world.building(offset+262,0,279,92,69,79,[26])
+  world.building(offset+72,0,23,133,95,30,[64])
   return {
-    spawn: { x: 131 / 8, z: 313 / 8, yaw: .23, pitch: .109 },
-    targets: [
-      { x: 247.5 / 8, y: 7 / 8 + .205, z: 136 / 8, name: 'Hala 07' },
-      { x: 39 / 8, y: 7 / 8 + .205, z: 101 / 8, name: 'Magazyn' },
-      { x: 304.5 / 8, y: 9 / 8 + .205, z: 308.5 / 8, name: 'Bosmanat' },
+    firstLight,lights,cables,fork,offset,
+    landmarks:[
+      {x:offset+165,z:322,title:'North Shipyard'},
+      {x:offset+225,z:120,title:'Hall 07'},
+      {x:offset+40,z:136,title:'Warehouse'},
+      {x:offset+300,z:307,title:'Dock Office'},
     ],
-    lights, cables,
   }
 }

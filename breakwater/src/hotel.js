@@ -1,3 +1,5 @@
+import { pot, ivy } from './garden.js'
+import { balconyGarden, guestRoom, housekeeping, marquee, telescope } from './hotel-details.js'
 import { M } from './materials.js'
 
 // The main block faces south. Each level has 27 clear cells and one
@@ -35,15 +37,6 @@ function balcony(g, x, y, width) {
   }
   balustrade(g, x, y, 10, width)
   for (const a of [x, x + width - 1]) balustrade(sub(a, y, 1, 3), 0, 0, 0, 10)
-}
-
-function planter({ box }, x, z, y = 0) {
-  box(x - 2, y, z - 2, 5, 5, 5, M.RedDark)
-  box(x - 2, y + 4, z - 2, 5, 1, 5, M.Plank)
-  box(x, y + 5, z, 1, 8, 1, M.Bark)
-  box(x - 2, y + 8, z - 1, 5, 4, 4, M.Pine)
-  box(x - 1, y + 10, z - 2, 3, 5, 3, M.Leaf)
-  box(x + 1, y + 11, z, 3, 2, 2, M.Moss)
 }
 
 function table({ box }, x, z, w, d, h = 6) {
@@ -101,10 +94,40 @@ function stairwell(g) {
   box(72, 20, 1, 5, 2, 1, M.Glow)
 }
 
+function suitcase({box},x,y,z,color) {
+  box(x,y,z,8,5,4,color)
+  for (const k of [1,6]) {
+    box(x+k,y,z,1,5,4,M.Timber)
+    box(x+k,y+3,z+3,1,1,1,M.Yellow)
+  }
+  box(x+3,y+5,z+1,2,1,2,M.Black)
+}
+
+function luggage({box,beam,sub}) {
+  // Brass hotel trolley with rubber wheels and a carpeted luggage tray.
+  for(const x of [1,16]) for(const z of [1,7]) {
+    box(x,0,z,2,2,1,M.Rubber)
+    box(x,1,z,1,1,1,M.Tin)
+  }
+  box(0,2,0,19,1,9,M.RedDark)
+  for(const z of [0,8]) {
+    box(0,2,z,19,1,1,M.Yellow)
+    for (const x of [0,18]) {
+      box(x,3,z,1,10,1,M.Yellow)
+      beam(x,12,z,x===0?4:14,16,z,M.Yellow)
+    }
+    box(4,16,z,11,1,1,M.Yellow)
+  }
+  box(9,16,0,1,1,9,M.Timber)
+  suitcase(sub(1,3,7,1),0,0,0,M.Teal)
+  suitcase(sub(6,3,7,1),0,0,0,M.Wood)
+  suitcase(sub(10,3,2),0,0,0,M.Blue)
+}
+
 function reception(g) {
   const { box, sub, lamp } = g
-  box(63, 0, 36, 22, 1, 44, M.RedDark)
-  for (const x of [64, 83]) box(x, 0, 36, 1, 1, 44, M.Plank)
+  box(63, 0, 36, 22, 1, 42, M.RedDark)
+  for (const x of [64, 83]) box(x, 0, 36, 1, 1, 42, M.Plank)
 
   // Key pigeonholes, brass bell, desk terminal and registration ledger.
   box(103, 0, 1, 35, 22, 2, M.Timber)
@@ -124,6 +147,19 @@ function reception(g) {
   box(107, 9, 20, 3, 1, 3, M.Yellow)
   box(108, 10, 21, 1, 1, 1, M.Tin)
   box(116, 9, 19, 6, 1, 5, M.White)
+  box(118,9,19,1,1,5,M.Timber)
+  box(121,10,20,1,1,3,M.Blue)
+  box(124,9,18,2,2,2,M.Teal)
+  for(const x of [124,125]) box(x,11,19,1,x===124?2:1,1,x===124?M.Red:M.Blue)
+  // Postcards, brass room tags and a telephone on the clerk's side.
+  for(const x of [100,102,104]) {
+    box(x,9,22,2,3,1,x===102?M.Teal:M.Blue)
+    box(x,9,23,2,1,1,M.Cream)
+  }
+  box(110,9,18,5,1,3,M.Black)
+  box(110,10,18,5,1,1,M.Iron)
+  box(112,10,19,2,1,2,M.White)
+  luggage(sub(110,0,31))
   seat(g, 118, 5, 9, M.TealDark)
   pendant(g, 111, 20, 20)
   pendant(g, 130, 20, 20)
@@ -148,10 +184,29 @@ function reception(g) {
   box(12, 8, 47, 4, 1, 19, M.White)
   for (let i = 0; i < 16; i += 2) if (i !== 4 && i !== 12) box(12, 9, 48 + i, 2, 1, 1, M.Black)
   box(11, 11, 53, 1, 5, 8, M.Cream)
+  box(12, 11, 57, 1, 5, 1, M.Timber)
+  for(const z of [54,58]) for(const y of [12,14]) box(12,y,z,1,1,2,M.Iron)
+  for(const z of [46,65]) {
+    box(6,12,z,3,1,2,M.Yellow)
+    box(7,13,z,1,3,1,M.Cream)
+    box(7,16,z,1,1,1,M.Glow)
+  }
+  for(const z of [54,56,58]) box(12,0,z,3,1,1,M.Yellow)
+  box(15,9,56,1,1,1,M.Tail)
   table(g, 19, 52, 5, 9, 4)
   seat(sub(135, 0, 69, 2), 0, 0, 23, M.RedDark)
   table(g, 116, 46, 13, 8, 4)
-  for (const x of [53, 95]) planter(g, x, 70)
+  // Tea service with a silver pot, two saucers, and folded napkins.
+  for(const x of [117,125]) {
+    box(x,5,49,3,1,3,M.White)
+    box(x+1,6,50,1,1,1,M.Wood)
+    box(x,5,47,3,1,1,M.Cream)
+  }
+  box(121,5,48,3,3,3,M.Tin)
+  box(122,8,49,1,1,1,M.Black)
+  box(120,7,49,1,1,1,M.Steel)
+  box(124,6,49,1,2,1,M.Steel)
+  for (const x of [53, 95]) pot(sub(x,0,70),x,true)
   for (const x of [49, 99]) {
     box(x, 0, 45, 4, 27, 4, M.Cream)
     box(x - 1, 21, 44, 6, 2, 6, M.White)
@@ -168,7 +223,7 @@ function reception(g) {
   lamp(74, 18, 57, 7)
 }
 
-function suite(g, color) {
+function bed(g, color, east) {
   const { box } = g
   // A double bed with two pillows and a folded coverlet.
   box(11, 0, 4, 21, 3, 22, M.Timber)
@@ -177,22 +232,58 @@ function suite(g, color) {
   box(11, 6, 21, 21, 1, 2, M.Plank)
   box(10, 0, 3, 23, 10, 2, M.Timber)
   for (const x of [13, 23]) box(x, 6, 6, 7, 1, 4, M.Cream)
-  for (const x of [4, 34]) {
+  for (const x of [4,34]) {
+    if(east && x===4) {
+      // Wall-side reading lamp clips to the headboard beside the balcony.
+      box(11,10,4,1,3,1,M.Iron)
+      box(11,12,4,1,1,4,M.Iron)
+      box(10,11,6,3,2,3,M.Glow)
+      continue
+    }
     box(x, 0, 4, 5, 6, 5, M.Wood)
-    box(x + 2, 6, 6, 1, 4, 1, M.Iron)
-    box(x + 1, 10, 5, 3, 3, 3, M.Glow)
+    box(x+2, 6, 6, 1, 4, 1, M.Iron)
+    box(x+1, 10, 5, 3, 3, 3, M.Glow)
   }
+  // Wake-up clock, slippers, towels.
+  box(34,6,8,4,2,1,M.Black)
+  box(35,7,8,2,1,1,M.Glow)
+  for(const x of [26,29]) {
+    box(x,0,26,2,1,3,M.TealDark)
+    box(x,1,26,2,1,1,M.White)
+  }
+  for(const y of [7,8]) box(13,y,18,8,1,4,y===7?M.Cream:M.White)
+}
+
+// The east rooms face the balcony with the head of the bed. Set the bed
+// back to leave a passage behind it, including on the floor without a balcony.
+function suite(g, color, room) {
+  const { box } = g
+  const east = room%2 === 1
+  guestRoom(g,room,color)
   box(7, 0, 30, 29, 1, 10, color)
   box(9, 0, 31, 25, 1, 8, M.Cream)
+  bed(g.sub(0,0,east ? 7 : 0),color,east)
   box(34, 0, 16, 9, 21, 12, M.Timber)
   box(34, 1, 17, 1, 19, 5, M.Wood)
   box(34, 9, 21, 1, 2, 2, M.Yellow)
   table(g, 4, 60, 21, 8)
   box(8, 7, 61, 8, 1, 4, M.Black)
   box(8, 8, 61, 8, 5, 1, M.Blue)
+  // A half-written letter and an open laptop, facing the desk chair.
+  box(9,9,61,6,3,1,M.TealLight)
+  box(9,8,62,6,1,2,M.Steel)
+  box(18,7,61,5,1,5,M.White)
+  for(const z of [62,64]) box(19,7,z,3,1,1,M.Tin)
+  box(23,7,62,1,1,4,M.Black)
+  box(5,7,62,2,2,2,M.Cream)
+  box(5,8,63,1,1,1,M.Wood)
+  box(7,8,62,1,1,1,M.White)
+  suitcase(g,34,0,east ? 28 : 12,color)
+  box(34,0,23,1,20,4,M.Glass)
   seat(g.sub(19, 0, 59, 2), 0, 0, 9, color)
   pendant(g, 24, 41, 22)
-  picture(g.sub(0, 0, 0, 2), -29, 13, 16)
+  if (east) picture(g.sub(45,0,0,1), -26, 12, 16)
+  else picture(g.sub(0, 0, 0, 2), -29, 13, 16)
 }
 
 function upperHall(g, floor) {
@@ -204,19 +295,29 @@ function upperHall(g, floor) {
     box(x, 0, 45, 1, 20, 1, M.Timber)
     box(x, 19, 33, 1, 1, 12, M.Timber)
     box(x, 20, 37, 1, 2, 4, M.Glow)
+    const jamb = x===46 ? sub(x,0,33,3) : sub(x,0,44,1)
+    jamb.door(0,0,0,12,19,'wood',M.Timber)
   }
-  suite(sub(1, 0, 0), suites[floor])
-  suite(sub(146, 0, 79, 2), suites[(floor + 1) % 3])
-  box(65, 0, 39, 18, 1, 40, M.RedDark)
-  for (const x of [66, 81]) box(x, 0, 39, 1, 1, 40, M.Plank)
-  for (const x of [49, 94]) planter(g, x + 1, 73)
+  suite(sub(1, 0, 0), suites[floor],floor*2)
+  suite(sub(146, 0, 79, 2), suites[(floor + 1) % 3],floor*2+1)
+  if (floor===1) housekeeping(sub(92,0,45))
+  const number=[[2,6,2,2,7],[7,1,7,4,7],[7,1,7,1,7]][floor]
+  for(const x of [59,88]) {
+    box(x-3,10,36,7,9,1,M.TealDark)
+    for (const [j,line] of number.entries()) for(let i=0;i<3;i++) {
+      if(line & (4>>i)) box(x+i-1,16-j,37,1,1,1,M.Glow)
+    }
+  }
+  box(65, 0, 39, 18, 1, 39, M.RedDark)
+  for (const x of [66, 81]) box(x, 0, 39, 1, 1, 39, M.Plank)
+  for (const x of [49, 94]) pot(sub(x+1,0,73),x+floor*29,true)
   picture(sub(46, 0, 0, 3), 51, 12, 15)
   picture(sub(101, 0, 79, 1), 8, 12, 15)
   pendant(g, 74, 55, 21)
   lamp(74, 17, 47, 7)
 }
 
-// Open doors line up across each short movement joint. No paving, window
+// Doors line up across each short movement joint. No paving, window
 // trim or handrail bridges the joint into the independent winter garden.
 function shell(g) {
   const { box, sub } = g
@@ -229,6 +330,19 @@ function shell(g) {
     for (const x of [0, width - 4]) {
       b(x, 3, 0, 4, 108, 2, M.Cream)
       for (let y = 4; y < 111; y += 6) b(x, y, 0, 4, 2, 2, M.White)
+    }
+    if (width===80) {
+      for(const [x,y,n] of [[27,55,18],[51,83,24],[28,111,12]]) ivy(side.sub(x,y,2),x+y,n)
+    }
+    if (side!==front) {
+      // Copper rain heads and broad clips stand proud of the side returns.
+      for(const x of [5,width-7]) {
+        b(x,3,2,2,107,2,M.TealDark)
+        b(x-1,108,1,4,4,4,M.Teal)
+        b(x-1,110,5,4,1,1,M.Tin)
+        for(let y=8;y<108;y+=14) b(x-1,y,1,4,1,4,M.Steel)
+        b(x,3,3,2,2,4,M.Iron)
+      }
     }
     const bays = width === 80 ? [9, 33, 57] : [9, 30, 52, 81, 103, 124]
     for (let floor = 0; floor < 4; floor++) {
@@ -246,11 +360,14 @@ function shell(g) {
   for (const x of [6, 108]) {
     balcony(front, x, 28, 33)
     balcony(front, x, 84, 33)
+    balconyGarden(front,x,28)
+    balconyGarden(front,x,84)
     for (const y of [28, 84]) {
       const a = x === 6 ? 14 : 129
       front.box(a, y, 0, 9, 17, 2, M.Air)
       front.box(a - 1, y, 0, 1, 17, 2, M.Timber)
       front.box(a + 9, y, 0, 1, 17, 2, M.Timber)
+      front.door(a,y,0,9,17,'glass',M.Timber)
     }
     for (const a of [x, x + 17, x + 32]) {
       front.box(a, 0, 1, 2, 25, 2, M.Cream)
@@ -263,6 +380,7 @@ function shell(g) {
     front.box(64, y + 19, 0, 20, 4, 1, M.Glass)
     front.box(64, y + 19, 0, 20, 1, 1, M.Timber)
     front.box(73, y + 20, 0, 2, 3, 1, M.Timber)
+    front.door(64,y,0,20,19,'glass',M.TealDark)
     for (const x of [49, 88]) sash(front, x, y + 5, 11, 17, true)
     for (const x of [62, 84]) front.box(x, y, 0, 2, 24, 2, M.Cream)
   }
@@ -307,8 +425,10 @@ function roof(g) {
   box(66, 112, 48, 16, 19, 1, M.Air)
   box(52, 135, 0, 44, 2, 51, M.TealDark)
   box(55, 137, 2, 38, 1, 46, M.Teal)
-  box(72, 130, 49, 4, 2, 1, M.Glow)
-  for (const x of [48, 96]) seat(sub(x, 112, 53), 0, 0, 9, M.TealDark)
+  box(72, 131, 49, 4, 2, 1, M.Glow)
+  g.door(66,112,48,16,19,'steel',M.TealDark)
+  telescope(sub(86,112,71))
+  for (const x of [48, 93]) seat(sub(x, 112, 53), 0, 0, 9, M.TealDark)
   balustrade(g, 45, 112, 79, 58)
   balustrade(g, 45, 112, 0, 58)
 }
@@ -380,20 +500,30 @@ function conservatory(g) {
       b(24, 5, 12, 15, 1, 7, M.Pine)
       b(34, 6, 15, 2, 1, 2, M.White)
       b(30, 6, 13, 2, 1, 2, M.Orange)
+      for(const x of [21,40]) b(x,5,10,1,1,11,M.Plank)
+      for(const x of [22,40]) for(const z of [10,20]) b(x,5,z,1,1,1,M.Black)
     } else {
       for (const x of [10, 42]) {
         table(level, x, 11, 12, 10)
         b(x, 6, 11, 12, 1, 10, M.White)
         b(x + 5, 7, 14, 2, 4, 2, M.Teal)
         b(x + 4, 11, 13, 4, 2, 4, M.Red)
+        for(const dx of [1,8]) {
+          b(x+dx,7,12,3,1,3,M.Tin)
+          b(x+dx+1,8,13,1,1,1,dx===1?M.Orange:M.Yellow)
+          b(x+dx,7,17,2,2,2,M.Glass)
+          b(x+dx,8,17,2,1,1,M.RedDark)
+          b(x+dx,7,15,3,1,1,M.Steel)
+        }
         seat(level, x + 1, 1, 9, M.Teal)
       }
     }
-    for (const x of [5, 58]) planter(level, x, 6)
+    for (const x of [5, 58]) pot(level.sub(x,0,6),x+y)
     pendant(level, 31, 14, 20)
     level.lamp(31, 17, 13, 6)
   }
   hotelSign(g)
+  marquee(g)
 }
 
 export function hotel(g, world) {

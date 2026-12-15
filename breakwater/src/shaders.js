@@ -1,6 +1,7 @@
+import { WEST, EAST, WIDTH, DEPTH, QUAY, WATERFRONT, COAST_ROAD as R } from './geography.js'
 import { M } from './materials.js'
 import { forkBounds } from './harbour.js'
-import { liftRow } from './mesh.js'
+import { layout } from './mesh.js'
 import { HEIGHT, SCALE } from './world.js'
 
 // Native Zorza material hooks. The same source goes through the engine's
@@ -24,17 +25,23 @@ fn fractalP(p: vec2f) -> f32 {
 `
 // A compact secondary visibility field, uploaded alongside each surface edit.
 // texel.rgb is linear albedo; alpha distinguishes empty / solid / emissive.
-const trace = /* wgsl */ `
+function trace(world) {
+  const {paletteRow,liftRow,across,vehicleOrigin,vehicleWidth} = layout(world)
+  return /* wgsl */ `
 fn readYard(pos: vec3f) -> vec4f {
   let a = vec3i(floor(pos*4.0));
   let c = a/vec3i(16);
   let b = a-c*16;
-  let k = c.x + 12*(c.z + 12*c.y);
-  let uvAtlas = vec2i(k%24,k/24)*64 + vec2i(b.y%4,b.y/4)*16 + b.xz;
-  return textureLoad(yardField,uvAtlas,0);
+  let k = c.x + ${world.columns}*(c.z + ${world.rows}*c.y);
+  let uvAtlas = vec2i(k%${across},k/${across})*32 + vec2i((b.y/4)%2,b.y/8)*16 + b.xz;
+  let ids = textureLoad(yardField,uvAtlas,0);
+  let pair = select(ids.xy,ids.zw,b.y%4>=2);
+  let material = i32(select(pair.x,pair.y,b.y%2==1)*255.0+0.5);
+  if (material==0) { return vec4f(0.0); }
+  return textureLoad(yardField,vec2i(material,${paletteRow}),0);
 }
 fn probe(pos: vec3f) -> vec4f {
-  if (pos.x<0.0 || pos.x>=48.0 || pos.z<0.0 || pos.z>=48.0 || pos.y>=${HEIGHT/SCALE}.0) { return vec4f(0.0); }
+  if (pos.x<0.0 || pos.x>=${world.width/SCALE}.0 || pos.z<0.0 || pos.z>=${world.depth/SCALE}.0 || pos.y>=${HEIGHT/SCALE}.0) { return vec4f(0.0); }
   if (pos.y<0.0) { return vec4f(0.16,0.135,0.105,0.5); }
   let c = readYard(pos);
   return vec4f(c.rgb*select(0.38,2.4,c.w>0.8),select(0.0,1.0,c.w>0.0));
@@ -61,9 +68,9 @@ fn liftSpace(delta: vec2f, vehicle: vec4f) -> vec2f {
 fn liftHit(pos: vec3f, rd: vec3f, vehicle: vec4f) -> vec4f {
   let origin = liftSpace(pos.xz-vehicle.xy,vehicle);
   let heading = liftSpace(rd.xz,vehicle);
-  let o = vec3f(origin.x,pos.y,origin.y)*8.0+vec3f(13.5,0.0,${forkBounds.d/2});
+  let o = vec3f(origin.x,pos.y,origin.y)*8.0+vec3f(${vehicleOrigin},0.0,${forkBounds.d/2});
   let v = vec3f(heading.x,rd.y,heading.y)*8.0;
-  let bounds = vec3f(${forkBounds.w}.0,${forkBounds.h}.0,${forkBounds.d}.0);
+  let bounds = vec3f(${vehicleWidth}.0,${forkBounds.h}.0,${forkBounds.d}.0);
   let inv = vec3f(1.0)/select(v,vec3f(0.00001),abs(v)<vec3f(0.00001));
   let a = -o*inv;
   let b = (bounds-o)*inv;
@@ -74,7 +81,7 @@ fn liftHit(pos: vec3f, rd: vec3f, vehicle: vec4f) -> vec4f {
   for (var i = 0; i < 80; i++) {
     if (t >= last) { break; }
     let c = vec3i(floor(o+v*t));
-    let sampleCell = textureLoad(yardField,vec2i(c.x+c.y*${forkBounds.w},c.z+${liftRow}),0);
+    let sampleCell = textureLoad(yardField,vec2i(c.x+c.y*${vehicleWidth},c.z+${liftRow}),0);
     if (sampleCell.w > 0.0) {
       return vec4f(sampleCell.rgb*select(0.87,4.0,sampleCell.w>0.8),t);
     }
@@ -89,7 +96,7 @@ fn bounced(pos: vec3f, rd: vec3f, vehicle: vec4f, dusk: f32) -> vec3f {
   for (var j = 0; j < 72; j++) {
     if (mobile.w <= t) { return mobile.rgb*tint; }
     let at = pos + rd*t;
-    if (at.x < 0.0 || at.x >= 48.0 || at.z < 0.0 || at.z >= 48.0 || at.y >= ${HEIGHT/SCALE}.0) { break; }
+    if (at.x < 0.0 || at.x >= ${world.width/SCALE}.0 || at.z < 0.0 || at.z >= ${world.depth/SCALE}.0 || at.y >= ${HEIGHT/SCALE}.0) { break; }
     if (at.y < 0.0) { return vec3f(0.13,0.12,0.10)*tint; }
     let h = readYard(at);
     if (h.w > 0.0) {
@@ -104,9 +111,10 @@ fn bounced(pos: vec3f, rd: vec3f, vehicle: vec4f, dusk: f32) -> vec3f {
   return mix(daySky,evening,dusk);
 }
 `
-export const paint = {
+}
+export const paint = world => ({
   name:'weathered', castShadows:true, textures:['yardField'],params:{eyePos:'vec3f',dusk:'f32',hotSpot:'vec4f',vehicle:'vec4f'},
-  wgsl: noise + trace + /* wgsl */ `
+  wgsl: noise + trace(world) + /* wgsl */ `
 fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
   var o = s;
   let m = i32(round(s.uv.x));
@@ -127,6 +135,29 @@ fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
     o.base = mix(o.base,vec3f(0.31,0.235,0.17),0.56*(1.0-smoothstep(0.02,0.09,seam)));
   }
   o.roughness = 0.69 + 0.2*fleck;
+  if (m >= ${M.Fir} && m <= ${M.Maple}) {
+    // Thin sprays transmit a little sun on their shaded side. A shared
+    // moving fleck of light passes over each clump without moving hitboxes.
+    let sky = clamp(s.uv.y,0.0,1.0);
+    let sun = normalize(vec3f(-0.74,0.56,0.38));
+    let behind = max(0.0,-dot(s.normal,sun));
+    let ripple = sin(dot(q,vec3f(0.28,0.19,0.13))+1.8*s.time+wear*4.0);
+    let edge = (0.32*grain+0.68*fleck-0.45)*0.43;
+    o.base = o.base*(1.12+edge+ripple*sky*0.055);
+    o.emissive = o.base*vec3f(1.0,1.12,0.74)*(0.065+sky*(0.14+behind*0.23))*(1.0-0.78*s.params.dusk);
+    o.roughness = 0.82;
+  }
+  if (m == ${M.Turf}) {
+    let turfMix = fractalP(p.xz*0.044);
+    let tint = mix(vec3f(0.075,0.14,0.043),vec3f(0.35,0.344,0.081),turfMix);
+    let bank = mix(vec3f(0.119,0.071,0.037),tint,smoothstep(0.26,0.7,fract(p.y)+0.2*grain));
+    o.base = select(bank,tint,s.normal.y>0.6)*(0.71+0.23*grain+0.24*fleck);
+  }
+  if (m == ${M.Birch} || m == ${M.Bark}) {
+    let grainDir = select(vec2f(2.8,0.22),vec2f(0.45,3.8),m == ${M.Birch});
+    let ridge = valueP(vec2f(p.x+p.z,p.y)*grainDir);
+    o.base = o.base*(0.7+0.58*ridge);
+  }
   if (m >= ${M.Wood} && m <= ${M.RedLight}) {
     let board = q.x + q.z;
     let streak = valueP(vec2f(board*1.83,p.y*0.092));
@@ -171,7 +202,7 @@ fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
   }
   return o;
 }`,
-}
+})
 // The stylized grain belongs to the tool. Applying it in world space would
 // make the blocks of colour slide across the head whenever the player moves.
 export const handFinish = {
@@ -236,9 +267,18 @@ fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
 }`,
 }
 
-export const quay = {
+// Shared between sand and surf. Keep in step with the quarter-metre
+// profile in geography.js, including the last submerged beach terrace.
+const coast = /* wgsl */ `
+fn strand(z: f32) -> f32 {
+  let v = (floor(z*4.0)+0.5)*0.25;
+  return round(8.0*(4.7+2.35*sin(v*0.12)+1.08*sin(v*0.31+0.7)+
+    0.61*sin(v*0.63+2.0)+0.32*sin(v*1.15)+0.15*sin(v*2.7)))*0.125;
+}
+`
+export const quay = world => ({
   name:'tidemark', textures:['yardField'], params:{eyePos:'vec3f',climate:'f32',firePos:'vec4f',vehicle:'vec4f'},
-  wgsl: noise + trace + /* wgsl */ `
+  wgsl: noise + trace(world) + coast + /* wgsl */ `
 fn ripple(p: vec2f,time: f32) -> vec2f {
   let cell = floor(p);
   let phase = fract(time+hashP(cell));
@@ -251,7 +291,7 @@ fn ripple(p: vec2f,time: f32) -> vec2f {
 }
 fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
   var o = s;
-  let p = s.world.xz;
+  let p = s.world.xz-vec2f(${WEST}.0,0.0);
   let quant = floor(p*16.0)/16.0;
   let grit = hashP(quant);
   let n = fractalP(quant*0.44);
@@ -260,22 +300,56 @@ fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
   let concrete = vec3f(0.171,0.157,0.141)*(0.55+grit*0.34+chip*0.17+valueP(quant*2.0)*0.43);
   let slab = abs(fract((p+vec2f(0.01*grit))/4.0)-vec2f(0.5));
   let joint = 1.0-0.64*smoothstep(0.494,0.499,max(slab.x,slab.y));
-  let stripe = abs(p.x-16.04)<0.085 && p.y>16.0 && p.y<39.0 && fract(p.y*0.32)<0.57;
-  let trim = abs(p.y-27.0)<0.07 && p.x>22.0 && p.x<34.0;
+  let yardX = s.world.x-${EAST}.0;
+  let stripe = abs(yardX-16.04)<0.085 && p.y>16.0 && p.y<39.0 && fract(p.y*0.32)<0.57;
+  let trim = abs(p.y-27.0)<0.07 && yardX>22.0 && yardX<34.0;
   let lane = select(vec3f(0.68,0.64,0.52),vec3f(0.89,0.46,0.04),stripe);
   o.base = mix(concrete,lane,select(0.0,0.68,stripe || trim) * smoothstep(0.26,0.53,grit))*joint*(1.0-slick*0.57);
   o.roughness = mix(0.83,0.14,slick);
-  if(s.user.x > 0.5) {
-    let distanceToRoad = abs(p.x-19.85);
-    let road = distanceToRoad < 4.45;
-    let tramRail = abs(distanceToRoad-0.82);
-    let edgePaint = abs(distanceToRoad-4.1)<0.072;
-    let crossing = abs(p.y-26.4)<1.55 && fract((p.x+0.12)*1.12)<0.49;
+  if (p.x < 0.0) {
+    // Meandering dirt lane with a surviving grassy ridge between the
+    // wheel tracks. Its two forks lead to the avenues in the town.
+    let x = s.world.x;
+    let dx = x-(24.0+5.7*sin(p.y*0.097+0.3)+2.7*sin(p.y*0.183-0.6));
+    let bend = 2.2*sin(-p.x*0.23);
+    let branch = min(abs(p.y-77.75-bend),abs(p.y-112.25+bend));
+    let r = min(abs(dx),max(-dx,branch));
+    let wear = r+0.22*(n-0.5)+0.12*(grit-0.5);
+    let rut = 1.0-smoothstep(0.13,0.39,abs(wear-0.83));
+    let laneMask = 1.0-smoothstep(1.75,2.77,wear+0.67*(n-0.55));
+    let sod = mix(vec3f(0.065,0.098,0.024),vec3f(0.29,0.34,0.085),n);
+    let soil = mix(vec3f(0.255,0.147,0.074),vec3f(0.49,0.35,0.193),n)*(1.0-rut*0.32);
+    let edge = x-strand(p.y)+0.62*n;
+    let beachMix = 1.0-smoothstep(1.2,3.8,edge);
+    let wet = 1.0-smoothstep(-0.15,1.05,edge);
+    let sand = vec3f(0.49,0.385,0.245)*(1.0-0.56*wet);
+    let mud = laneMask*(0.78+0.22*rut-0.28*(1.0-smoothstep(0.0,0.43,r)));
+    o.base = mix(mix(sod,soil,mud),sand,beachMix)*(0.58+0.45*grit+0.27*chip);
+    slick = wet*0.55+slick*rut*0.46;
+    o.roughness = 0.94-0.69*slick;
+  } else if (yardX < 0.0 || (yardX<${R.gate-R.gateRadius-EAST} && p.y>20.0 && p.y<35.0)) {
+    let west = select(150.0,abs(p.x-19.85),p.y<72.0);
+    let south = select(150.0,abs(p.x-32.125),p.y>72.0);
+    let east = min(south,min(abs(p.x-72.5),abs(p.x-117.75)));
+    let bend = smoothstep(138.0,146.0,p.x);
+    let main = select(150.0,abs(p.y-25.5-4.0*bend),p.x>19.85);
+    let port = select(150.0,abs(p.y-60.25),p.x>=96.0);
+    let avenue = min(min(main,port),min(abs(p.y-77.75),abs(p.y-112.25)));
+    let distanceToRoad = min(west,min(east,avenue));
+    let taper = select(0.0,1.2*smoothstep(121.0,132.0,p.y),abs(p.x-117.75)<6.0);
+    let halfRoad = 4.45-select(taper,1.95*bend,p.y<36.0);
+    let road = distanceToRoad < halfRoad;
+    let tramRail = abs(west-0.75);
+    let junction = east<4.4 && avenue<4.4;
+    let centre = min(east,avenue)<.075 && fract(select(p.y,p.x,avenue<east)*.35)<.54;
+    let edgePaint = (abs(distanceToRoad-halfRoad+0.32)<0.072 || centre) && !junction;
+    let crossing = ((abs(p.y-26.4)<1.55 || abs(avenue-6.2)<1.3) && min(west,east)<4.0 && fract((p.x+0.12)*1.12)<0.49) ||
+      (abs(east-6.2)<1.3 && avenue<4.0 && fract(p.y*1.12)<.49);
     let gap = max(abs(fract(p.x*1.25)-0.5),abs(fract(p.y*2.5)-0.5));
     let stone = concrete*vec3f(1.31,1.19,1.07)*(1.0-0.47*smoothstep(0.464,0.49,gap));
     let bitumen = concrete*(0.39+0.15*chip);
     let paint = select(0.0,0.72,(edgePaint || crossing) && road)*smoothstep(0.18,0.43,grit);
-    o.base = mix(select(stone,bitumen,road),vec3f(.83,.79,.64),paint)*(1.0-slick*0.59);
+    o.base = mix(select(select(stone,o.base,yardX>=0.0),bitumen,road),vec3f(.83,.79,.64),paint)*(1.0-slick*0.59);
     // Stagger the short joints of the dry oak floor inside the hotel.
     if(p.x>20.625 && p.x<39.125 && p.y>3.5 && p.y<13.5) {
       let row = p.y*4.0;
@@ -292,8 +366,53 @@ fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
       o.metallic = .72;
     }
   }
+  // Follow the shipyard exit, then wrap around the back of the clinic.
+  // The three cross streets end at the inland lane, leaving a continuous
+  // pedestrian strip on the water side, even at the junctions.
+  let wx = s.world.x;
+  let wz = p.y;
+  let turnback = wz > ${R.south}.0 && wx > 160.0;
+  let slip = wx > ${R.gate-R.gateRadius} && wx < ${WATERFRONT}.0 && wz > 26.0 && wz < 48.0;
+  if (turnback || slip || (wx>188.0 && wz>=48.0)) {
+    let cx = mix(${R.gate},${R.avenue},smoothstep(46.0,66.0,wz));
+    let laneHalf = mix(${R.narrow},${R.wide},smoothstep(46.0,60.0,wz));
+    var offset = wx-cx;
+    if (wz < ${R.start}) {
+      offset = length(vec2f(wx-${R.gate-R.gateRadius},wz-${R.start}))-${R.gateRadius}.0;
+    }
+    if (turnback) {
+      let arc = max(0.0,max(${(R.returnX+R.radius).toFixed(1)}-wx,wx-${R.avenue-R.radius}));
+      offset = length(vec2f(arc,wz-${R.south}.0))-${R.radius};
+    }
+    let link = min(min(abs(wz-60.25),abs(wz-77.75)),abs(wz-112.25));
+    let corner = max(vec2f(-offset-laneHalf,link-4.45),vec2f(0.0));
+    let fillet = length(min(corner-vec2f(1.25),vec2f(0.0)));
+    let throat = offset<=0.0 && !turnback && (link<4.45 || fillet>1.25);
+    let route = abs(offset)<laneHalf || throat;
+    let junctionGap = offset<0.24 && link<5.55;
+    let stagger = select(wz,wx,turnback && wx>169.0 && wx<193.0);
+    let centreDash = abs(offset)<0.065 && fract(stagger*0.29)<0.52 && wz>49.0;
+    let marginLine = abs(abs(offset)-laneHalf+0.27)<0.065;
+    let bar = offset<0.0 && abs(link-4.13)<0.07 && offset< -laneHalf-1.0;
+    let giveWay = abs(offset+laneHalf+0.7)<0.17 && link<3.86 && fract(wz*1.35)<0.55;
+    let zebra = (abs(wz-84.2)<1.02 || abs(wz-105.75)<1.02) && abs(offset)<2.78 && fract(wx*1.22)<0.51;
+    let markings = ((marginLine || centreDash) && !junctionGap) || bar || giveWay || zebra;
+    let loadZone = (wz>49.0 && wz<65.0) || (wz>116.0 && wz<128.0);
+    let hatching = loadZone && offset>laneHalf+0.46 && wx<203.91 && fract((wz+wx)*0.84)<0.13;
+    let hazard = wx>204.37 && wx<204.92 && !slip && fract((wz+wx)*1.1)<0.53;
+    let curb = abs(offset-laneHalf-0.09)<0.12;
+    let asphalt = concrete*(0.39+0.15*chip);
+    let tracks = 1.0-smoothstep(0.08,0.44,abs(abs(abs(offset)-laneHalf*0.51)-0.74));
+    let worn = asphalt*(1.0-(0.076+grit*0.035)*tracks);
+    let panels = concrete*vec3f(1.17,1.14,1.07)*joint;
+    let walk = select(panels,vec3f(0.33,0.30,0.25),curb);
+    let enamel = select(vec3f(0.83,0.79,0.64),vec3f(0.95,0.48,0.045),hatching || hazard);
+    let ink = select(0.0,0.79,((hatching || hazard) && !route) || (markings && route))*smoothstep(0.16,0.45,grit);
+    let pavement = select(walk,worn,route);
+    o.base = mix(pavement,enamel,ink)*(1.0-0.59*slick);
+  }
   let gather = nearbyLight(s.world,vec3f(0.0,1.0,0.0));
-  let relative = liftSpace(p-s.params.vehicle.xy,s.params.vehicle);
+  let relative = liftSpace(s.world.xz-s.params.vehicle.xy,s.params.vehicle);
   let cab = max(abs(relative-vec2f(0.13,0.0))-vec2f(1.62,0.95),vec2f(0.0));
   let underbody = 1.0-0.67*exp(-dot(cab,cab)*5.0);
   o.base = o.base*(1.0-0.46*gather.w)*underbody;
@@ -322,17 +441,22 @@ fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
   if (occupied.w > 0.0) { o.occlusion = 0.18; }
   return o;
 }`,
-}
+})
 export const sea = {
   name:'current',params:{eyePos:'vec3f',dusk:'f32',overcast:'f32'},
-  wgsl: noise + /* wgsl */ `
+  wgsl: noise + coast + /* wgsl */ `
 fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
   var o = s;
   let p = s.world.xz;
   let v = fractalP(p * vec2f(1.35,5.0)+vec2f(0.32*s.time,0.58*s.time))-0.5;
   let w = valueP(p*vec2f(0.86,3.2)-vec2f(0.47*s.time,0.13*s.time))-0.5;
   o.base = vec3f(0.046,0.168,0.205)*(1.0+v*0.8);
-  let shore = length(max(abs(p-vec2f(24.0))-vec2f(24.0),vec2f(0.0)));
+  let start = strand(clamp(p.y,0.0,${DEPTH}.0))-1.0;
+  let boardwalk = max(vec2f(start-p.x,p.x-${WATERFRONT}.0),vec2f(0.0));
+  let main = length(vec2f(boardwalk.x+boardwalk.y,max(max(-p.y,p.y-${DEPTH}.0),0.0)));
+  let pier = length(max(max(vec2f(${EAST}.0,0.0)-p,p-vec2f(${WIDTH}.0,${QUAY}.0)),vec2f(0.0)));
+  let shore = min(main,pier);
+  o.base = mix(vec3f(0.073,0.273,0.235),o.base,smoothstep(0.0,4.0,shore));
   let surge = fractalP(p*3.1+vec2f(0.41,-0.26)*s.time);
   let edgeFoam = (1.0-smoothstep(0.08,0.96,shore))*smoothstep(0.37,0.65,surge+v*0.51);
   let whitecaps = smoothstep(0.82,1.0,surge+v*0.6);

@@ -1,9 +1,29 @@
 import { forkBounds } from './harbour.js'
-import { SCALE, SIZE, HEIGHT } from './world.js'
+import { M } from './materials.js'
+import { SCALE, HEIGHT } from './world.js'
 
-const HALF_PI = Math.PI/2, EDGE = SIZE/SCALE
+const HALF_PI = Math.PI/2
 const clamp = (x,lo,hi) => Math.max(lo,Math.min(x,hi))
 const approach = (x,target,rate) => x + clamp(target-x,-rate,rate)
+const MAX_DROP = 3 // cells, matching the walkable curb height
+
+function roadLevel(earth,x,z) {
+  if (!earth) return 0
+  const i = Math.floor(x*SCALE), k = Math.floor(z*SCALE)
+  if (!earth.open.has(i+k*earth.width)) return 0
+  for (let drop=1; drop<=MAX_DROP; drop++)
+    if (earth.get(i,-drop-1,k)) return -drop
+  return -Infinity
+}
+
+// Keep the original axle footprints even on damaged vehicles. A tyre can
+// bridge a narrow crack as long as part of its tread still rests on road.
+function tyrePatches(voxels) {
+  const patches = [[],[],[],[]]
+  for (const [f,y,r,id] of voxels)
+    if (id===M.Rubber && y<1/SCALE) patches[(f>0?1:0)+(r>0?2:0)].push([f,r])
+  return patches
+}
 
 // A parked machine is a rigid body, separate from the destructible yard.
 // In model space the forks point along +X and the driver's right is +Z.
@@ -20,9 +40,11 @@ export class Lift {
   cooldown = 0
   entrySide = 1
 
-  constructor(world) {
+  constructor(world,custom=false,origin=forkBounds) {
     this.world = world
-    const {x,z,w,d,h} = forkBounds
+    if (custom) return
+    const {w,d,h} = forkBounds
+    const {x,z} = origin
     this.x = (x+13.5)/SCALE
     this.z = (z+d/2)/SCALE
     const skin = []
@@ -41,7 +63,7 @@ export class Lift {
     skin.sort((a,b) => Math.abs(a[2]-10)-Math.abs(b[2]-10))
     this.skin = new Float32Array(skin.flat())
     world.reserved = (i,j,k) => {
-      if (j >= h) return false
+      if (j < 0 || j >= h) return false
       const [f,r] = this.local((i+0.5)/SCALE,(k+0.5)/SCALE)
       return f > -1.75 && f < 2.3 && Math.abs(r) < 1.25 ||
         j < 3 && f > 2.1 && f < 3.9 && Math.abs(r) < 0.95
@@ -59,7 +81,7 @@ export class Lift {
   }
 
   near(p) {
-    if (this.driving || p.y > 3.5) return false
+    if (this.driving || p.y > 3.5 || p.eye[1] < .5) return false
     const [f,r] = this.local(p.x,p.z)
     if (Math.hypot(f,r) > 3.25) return false
     // Do not allow climbing through a workshop wall into the cab.
@@ -94,11 +116,14 @@ export class Lift {
     const side = this.entrySide*1.78
     for (const [f,r] of [[0,side],[0,-side],[-1,side],[-1,-side],[1,side],[1,-side],[-2.4,0]]) {
       const [x,z] = this.point(f,r)
-      if (x < 0.3 || z < 0.3 || x > EDGE-0.3 || z > EDGE-0.3) continue
+      if (!world.onLand(x,z,.3)) continue
+      if (this.blockedExit?.(x,z)) continue
       const delta = [x-this.x,0,z-this.z]
       if (world.ray([this.x,1.7,this.z],delta,Math.hypot(...delta))) continue
       // Look for both a floor and full standing clearance over the footprint.
-      for (let level = 0; level <= 4; level++) {
+      const floor = roadLevel(world.earth,x,z)
+      if (floor < -MAX_DROP) continue
+      for (let level = floor; level <= 4; level++) {
         if (clear(world,x,level/SCALE,z,1.8)) return [x,level/SCALE,z]
       }
     }
@@ -117,11 +142,16 @@ export class Lift {
   // Resolve a walking player against the cab in its own coordinate system,
   // sliding along its sides. The low tines can be jumped over.
   avoid(world,p) {
+    if (p.y+p.height <= this.y) {
+      this.lastWalk = null
+      return
+    }
     const [f,r] = this.local(p.x,p.z)
-    const forks = f > 2.59 && f < 4.18 && p.y < 0.26 && Math.abs(r) < 1.23
-    if (p.y < 3.45 && f > -2.04 && f < 2.59 && Math.abs(r) < 1.55 || forks) {
-      const front = forks ? 4.18 : 2.59, width = forks ? 1.23 : 1.55
-      const fEdge = f > 0.28 ? front : -2.04
+    const box = this.bounds
+    const forks = !box && f > 2.59 && f < 4.18 && p.y < 0.26 && Math.abs(r) < 1.23
+    const back = box?.back ?? -2.04, front = box?.front ?? 2.59, width = forks ? 1.23 : box?.width ?? 1.55
+    if (p.y < (box?.height ?? 3.45) && f > back && f < front && Math.abs(r) < width || forks) {
+      const fEdge = forks ? 4.18 : f > (front+back)/2 ? front : back
       const rEdge = r >= 0 ? width : -width
       const [x,z] = Math.abs(f-fEdge) < Math.abs(r-rEdge) ? this.point(fEdge,r) : this.point(f,rEdge)
       if (clear(world,x,p.y,z,p.height)) {
@@ -145,9 +175,10 @@ export class Lift {
     const sprint = keys.has('ShiftLeft') || keys.has('ShiftRight')
     const brake = keys.has('Space') || throttle*this.speed < 0
     const oldSpeed = this.speed
-    this.steer = approach(this.steer,turn,dt*5.6)
-    const goal = throttle > 0 ? (sprint ? 11 : 8) : throttle*5.2
-    this.speed = approach(this.speed,brake ? 0 : goal,dt*(brake ? 15 : throttle ? 6.4 : 4.7))
+    this.steer = approach(this.steer,turn+(this.drift ?? 0),dt*5.6)
+    const power = this.power ?? 1
+    const goal = (throttle > 0 ? (sprint ? 11 : 8) : throttle*5.2)*power
+    this.speed = approach(this.speed,brake ? 0 : goal,dt*(brake ? 15 : throttle && power ? 6.4*Math.max(.5,power) : 4.7))
     this.cooldown = Math.max(0,this.cooldown-dt)
     // Steering occurs around the front axle. The tail swings out as on a
     // rear-steering lift truck. Bound travel of the outermost fork tip.
@@ -167,14 +198,32 @@ export class Lift {
   advance(world,turn,distance) {
     const yaw = this.yaw+turn
     const s = Math.sin(yaw), c = Math.cos(yaw)
-    const x = this.x+s*distance+0.86*(Math.sin(this.yaw)-s)
-    const z = this.z-c*distance-0.86*(Math.cos(this.yaw)-c)
+    const pivot = this.bounds ? -0.91 : 0.86
+    const x = this.x+s*distance+pivot*(Math.sin(this.yaw)-s)
+    const z = this.z-c*distance-pivot*(Math.cos(this.yaw)-c)
+    if (world.earth?.open.size) {
+      this.patches ??= tyrePatches(this.original ?? this.voxels)
+      for (const patch of this.patches) {
+        let supported = false
+        for (const [f,r] of patch) {
+          if (roadLevel(world.earth,x+s*f+c*r,z-c*f+s*r) >= -MAX_DROP) {
+            supported = true
+            break
+          }
+        }
+        if (!supported) {
+          this.speed = 0
+          return false
+        }
+      }
+    }
+    if (this.collide?.(x,z,yaw)) return false
     const skin = this.skin
     for (let k = 0; k < skin.length; k += 3) {
       const i = Math.floor((x+s*skin[k]+c*skin[k+1])*SCALE)
       const j = skin[k+2]
       const u = Math.floor((z-c*skin[k]+s*skin[k+1])*SCALE)
-      if (i < 0 || i >= SIZE || u < 0 || u >= SIZE) {
+      if (!world.onLand((i+.5)/SCALE,(u+.5)/SCALE)) {
         this.speed = 0
         return false
       }
@@ -188,6 +237,7 @@ export class Lift {
         const point = [(i+0.5+normal[0]*0.5)/SCALE,(j+0.5)/SCALE,(u+0.5+normal[2]*0.5)/SCALE]
         const hit = {point,normal,id,distance:0}
         const count = world.hit(hit,2)
+        this.crumple?.(point,Math.abs(this.speed))
         this.speed *= 0.85-Math.min(0.25,count*0.0001)
         this.cooldown = 0.085
         this.onSmash?.(hit,count)
@@ -202,7 +252,7 @@ export class Lift {
 }
 
 function clear(world,x,y,z,height) {
-  if (x < 0.275 || z < 0.275 || x > EDGE-0.275 || z > EDGE-0.275) return false
+  if (!world.onLand(x,z,.275)) return false
   const top = Math.min(HEIGHT,Math.ceil((y+height-1e-6)*SCALE))
   for (let j = Math.floor((y+1e-6)*SCALE); j < top; j++)
     for (let i = Math.floor((x-0.275)*SCALE); i < (x+0.275)*SCALE; i++)

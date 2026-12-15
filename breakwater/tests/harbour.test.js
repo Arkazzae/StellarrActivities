@@ -1,12 +1,20 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { M } from '../src/materials.js'
+import { portDetails } from '../src/port-details.js'
 import { buildHarbour } from '../src/harbour.js'
-import { World, SIZE, SCALE } from '../src/world.js'
+import { World, PORT as SIZE, SCALE } from '../src/world.js'
 import { Player } from '../src/player.js'
 
+function fullYard(world) {
+  const level=buildHarbour(world)
+  portDetails(world,level)
+  return level
+}
+
 test('every part of the initial yard is supported by a face-connected path to the quay', () => {
-  const world = new World()
-  buildHarbour(world)
+  const world = new World(SIZE,SIZE)
+  fullYard(world)
   const data = world.data, plane = SIZE * SIZE, stack = []
   function visit(i) {
     if (data[i]) {
@@ -27,10 +35,10 @@ test('every part of the initial yard is supported by a face-connected path to th
   assert.equal(data.findIndex(Boolean), -1)
 })
 
-test('all cases are visible within reach from walkable paths, even without demolition', () => {
-  const world = new World()
-  const { spawn, targets } = buildHarbour(world)
-  const player = new Player(spawn)
+test('walkable routes from the market gate reach the launch, warehouse and signal desk', () => {
+  const world = new World(SIZE,SIZE)
+  fullYard(world)
+  const player = new Player({x:4.5/SCALE,z:236.5/SCALE})
   const state = new Uint8Array(SIZE * SIZE)
   // Centre the player on each cell and reserve a five-cell footprint.
   // Exclude stairs, jumps and crouching to check the simplest available route.
@@ -44,7 +52,7 @@ test('all cases are visible within reach from walkable paths, even without demol
       break
     }
   }
-  const start = Math.floor(spawn.z * SCALE) * SIZE + Math.floor(spawn.x * SCALE)
+  const start = Math.floor(player.z * SCALE) * SIZE + Math.floor(player.x * SCALE)
   assert.equal(state[start], 0)
   const queue = [start]
   state[start] = 2
@@ -56,13 +64,22 @@ test('all cases are visible within reach from walkable paths, even without demol
       queue.push(n)
     }
   }
-  assert.equal(targets.length, 3)
-  for (const target of targets) {
-    assert.ok(queue.some(i => {
-      const x = (i % SIZE + .5) / SCALE, z = (Math.floor(i / SIZE) + .5) / SCALE
-      const ray = [target.x - x, target.y - player.eyeHeight, target.z - z]
-      const distance = Math.hypot(...ray)
-      return distance <= 1.5 && !world.ray([x, player.eyeHeight, z], ray, distance)
-    }), target.name)
+  // Check real surfaces, not just an empty point near a marked building.
+  for (const [name,i,j,k,material] of [
+    ['Hall 07 switch on the gate runner',203,11,201,M.Leaf],
+    ['launch rail in Hall 07',227,12,133,M.Teal],
+    ['parts bin in the second warehouse bay',16,10,148,M.Cream],
+    ['dockmaster’s horn button',317,11,336,M.Tail],
+  ]) {
+    assert.equal(world.get(i,j,k),material,name)
+    assert.ok(queue.some(cell => {
+      const x = cell % SIZE, z = Math.floor(cell / SIZE)
+      if (Math.abs(x-i)>12 || Math.abs(z-k)>12) return false
+      const eye = [(x+.5)/SCALE,player.eyeHeight,(z+.5)/SCALE]
+      const ray = [(i-x)/SCALE,(j+.5)/SCALE-eye[1],(k-z)/SCALE]
+      const hit = world.ray(eye,ray,1.5)
+      return hit?.id===material && hit.point.every((v,n)=>
+        Math.floor(v*SCALE-.5*hit.normal[n])===[i,j,k][n])
+    }),name)
   }
 })

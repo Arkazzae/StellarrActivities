@@ -1,4 +1,4 @@
-import { SIZE, HEIGHT, SCALE } from './world.js'
+import { HEIGHT, SCALE } from './world.js'
 
 // Each emitter releases one small patch per frame. Patches sample the live
 // field before spawning, so removing a ceiling opens the room to precipitation.
@@ -33,8 +33,8 @@ export const weatherKinds = [
 
 function roof(world, x, z, floor) {
   const i = Math.floor(x * SCALE), k = Math.floor(z * SCALE)
-  if (i < 0 || i >= SIZE || k < 0 || k >= SIZE) return false
-  for (let y = Math.max(0, Math.floor(floor * SCALE)); y < HEIGHT; y++) {
+  if (i < 0 || i >= world.width || k < 0 || k >= world.depth) return false
+  for (let y = Math.max(-(world.earth?.depth??0), Math.floor(floor * SCALE)); y < HEIGHT; y++) {
     if (world.get(i, y, k)) return true
   }
   return false
@@ -93,7 +93,7 @@ export function createWeather(scene, world) {
     for (let i = 0; i < n; i++) {
       const x = eye[0] + (Math.random() - .5) * 13
       const z = eye[2] + (Math.random() - .5) * 13
-      if (x < 0 || z < 0 || x >= SIZE / SCALE || z >= SIZE / SCALE || roof(world, x, z, 0)) continue
+      if (x < 0 || z < 0 || x >= world.width / SCALE || z >= world.depth / SCALE || roof(world, x, z, 0)) continue
       fx.setEmitterPosition(splashes[i], x, .025, z)
       fx.burst(splashes[i], 3)
     }

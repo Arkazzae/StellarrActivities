@@ -44,6 +44,13 @@ fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
   o.alpha = s.alpha * (1.0 - smoothstep(edge-0.44, edge, d)) * (0.50 + 0.50 * turb);
   o.base = s.base * (0.64 + 0.62*turb);
   o.occlusion = 0.78 + 0.21*turb;
+  if (s.user.z > 0.0) {
+    // The smoke remembers the elevation of its source as it rises.
+    // Warm light fades from the underside even as each cap spins.
+    let lift = max(0.0,s.world.y-s.user.z);
+    let heat = 1.0-smoothstep(0.05,1.14,lift);
+    o.emissive = vec3f(1.47,0.266,0.034)*heat*heat*(0.37+0.74*turb);
+  }
   return o;
 }`,
 }
@@ -63,7 +70,7 @@ export class Billows {
   add(x,y,z,vx,vy,vz,life,size,foam) {
     if (this.active.length >= capacity) return
     const handle = this.scene.spawn('billow',{castShadows:false,visible:false})
-    this.scene.setUser(handle,Math.random()*100,Math.random()*100,0)
+    this.scene.setUser(handle,Math.random()*100,Math.random()*100,foam ? 0 : Math.max(.001,y))
     this.active.push({ handle,x,y,z,vx,vy,vz,life,size,foam,
       angle:rand()*6.28, spin:rand()*2.2, age:0, hit:false })
     if (!foam) this.smokeCount++
@@ -135,8 +142,8 @@ export class Billows {
       this.scene.setTransform(p.handle,p.x,p.y,p.z,...this.rotation,size)
       if (p.foam) this.scene.setTint(p.handle,.73,.84,.9,alpha*.67)
       else {
-        const v = .034 + .081*t
-        this.scene.setTint(p.handle,v,v*.97,v*.91,alpha*.8)
+        const v = .019 + .079*t
+        this.scene.setTint(p.handle,v,v*.95,v*.92,alpha*.88)
       }
     }
     this.active.length = count

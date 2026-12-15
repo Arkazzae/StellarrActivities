@@ -1,9 +1,10 @@
-import { M } from './materials.js'
-import { SCALE, SIZE } from './world.js'
+import { M, foliage } from './materials.js'
+import { SCALE } from './world.js'
 
 // Gameplay timings in seconds. Omitted palette entries (steel, glass,
 // brickwork, the quay, etc.) cannot join a burning patch.
 const lifetime = new Map([
+  ...foliage.map(id=>[id,1.5]), [M.Birch,4],
   [M.Grass,1.25], [M.Leaf,1.5], [M.Pine,1.75], [M.Moss,1.5],
   [M.Wood,3.5], [M.Plank,3], [M.Timber,4.25], [M.Bark,4],
   [M.Red,3], [M.RedDark,3], [M.RedLight,3], [M.Cream,3], [M.White,3],
@@ -11,7 +12,6 @@ const lifetime = new Map([
 ])
 const limit = 110, interval = 0.25
 const sides = [[0,1,0],[1,0,0],[0,0,-1],[-1,0,0],[0,0,1],[0,-1,0]]
-const keyOf = (x,y,z) => x + SIZE*(z+SIZE*y)
 
 // A stable variation per cell, independent of the debris random stream.
 function mix(key) {
@@ -21,7 +21,7 @@ function mix(key) {
 
 function exposed(world,x,y,z) {
   return !world.get(x,y+1,z) || !world.get(x-1,y,z) || !world.get(x+1,y,z) ||
-    !world.get(x,y,z-1) || !world.get(x,y,z+1) || (y > 0 && !world.get(x,y-1,z))
+    !world.get(x,y,z-1) || !world.get(x,y,z+1) || ((y>0 || world.earth) && !world.get(x,y-1,z))
 }
 
 export class Fire {
@@ -47,7 +47,7 @@ export class Fire {
     const n = hit.normal ?? [0,0,0]
     const [x,y,z] = hit.point.map((v,k) => Math.floor(v*SCALE-0.01*n[k]))
     const id = this.world.get(x,y,z)
-    if (!id || this.active.has(keyOf(x,y,z))) return false
+    if (!id || this.active.has(this.world.index(x,y,z))) return false
     if (lifetime.has(id)) return this.add(x,y,z,id)
     // A hit on trim may catch the adjacent siding. Never reach through a
     // wall to start a patch on its hidden side.
@@ -63,7 +63,7 @@ export class Fire {
   add(i,j,k,id) {
     const duration = lifetime.get(id)
     if (!duration || this.cells.length >= limit) return false
-    const key = keyOf(i,j,k)
+    const key = this.world.index(i,j,k)
     if (this.active.has(key) || this.damp.has(key) || !exposed(this.world,i,j,k)) return false
     this.active.add(key)
     this.cells.push({
@@ -92,7 +92,7 @@ export class Fire {
   prune() {
     let keep = 0
     for (const cell of this.cells) {
-      if (this.world.data[cell.key] === cell.id && exposed(this.world,cell.i,cell.j,cell.k)) {
+      if (this.world.get(cell.i,cell.j,cell.k) === cell.id && exposed(this.world,cell.i,cell.j,cell.k)) {
         this.cells[keep++] = cell
       } else this.active.delete(cell.key)
     }
@@ -129,7 +129,7 @@ export class Fire {
     }
     this.cells.length = keep
     if (cut.length) {
-      this.world.release(cut,[0,1,0])
+      this.world.release(cut.filter(i=>i>=0),[0,1,0])
       this.prune()
       this.onBurn?.(cut.length)
     }

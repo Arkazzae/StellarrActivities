@@ -1,10 +1,11 @@
 import { createAudio } from 'zorzajs/audio'
-import { M } from './materials.js'
+import { M, foliage } from './materials.js'
+import { contactPhase, durations } from './tools.js'
 
 const glass = new Set([M.Glass, M.Glow, M.Lamp, M.Tail])
 const metal = new Set([M.Steel, M.Iron, M.Tin, M.Roof, M.Teal, M.TealLight, M.TealDark, M.Blue])
 const masonry = new Set([M.Concrete, M.Stone, M.Brick])
-const soft = new Set([M.Leaf, M.Moss, M.Grass, M.Pine, M.Sand, M.Rubber])
+const soft = new Set([M.Leaf, M.Moss, M.Grass, M.Pine, M.Sand, M.Rubber, ...foliage])
 const vary = (base, spread = .12) => base * (1 + spread * (Math.random() * 2 - 1))
 
 // All sources are synthesized locally. Zorza owns the graph, bus faders,
@@ -14,7 +15,7 @@ export class Sound {
     this.muted = false
     this.paused = false
     this.foot = 1
-    this.lastFall = -Infinity
+    this.falls = []
   }
 
   start() {
@@ -49,14 +50,15 @@ export class Sound {
 
   dispose() {
     this.drive(false, 0)
-    this.spray(-1)
+    this.jet?.stop()
+    this.jet = null
     this.fire(0)
     this.engine?.dispose()
     this.engine = this.ctx = this.buffer = this.effects = null
-    this.lastFall = -Infinity
+    this.falls.length = 0
   }
 
-  // Two independently filtered streams share an envelope. Reuse them
+  // Independently filtered streams share an envelope. Reuse them
   // across frames until a jet stops or the last nearby fire dies out.
   noiseBed(layers) {
     const ctx = this.ctx
@@ -108,17 +110,35 @@ export class Sound {
   }
 
   spray(tool) {
-    if (!this.ctx || this.jet?.tool === tool) return
+    if (!this.ctx) return
+    const now = this.ctx.currentTime
+    if (this.jet?.tool === tool) {
+      if (tool !== 3 || this.paused || now < this.jet.next) return
+      // Slow pressure fluctuations and faster, irregular flutter. Smooth
+      // changes on the audio clock without creating more sources per frame.
+      this.jet.next = now + vary(.043, .35)
+      const flow = .87 + .095 * Math.sin(now * 10.1) + .061 * Math.sin(now * 36.3)
+      this.jet.volume(vary(flow, .095), .023)
+      return
+    }
+    if (this.jet?.tool === 3) {
+      this.voice('noise', 1670, 183, .175, .29, 0, .009, .15)
+      this.voice('triangle', 1340, 437, .05, .047, .015, .001, .15)
+    }
     this.jet?.stop()
     this.jet = null
     if ((tool !== 3 && tool !== 4) || this.paused) return
     const torch = tool === 3
-    this.jet = this.noiseBed(torch ? [[610, 1.8, .61], [2730, 1.1, .19]] :
+    this.jet = this.noiseBed(torch ? [[245, .7, .89], [820, 1.03, .55], [3520, .92, .18]] :
       [[1280, .65, .35], [4970, .81, .21]])
     this.jet.tool = tool
-    this.jet.volume(1, torch ? .043 : .074)
-    this.voice('noise', 2700, 1130, .107, .37, 0, .002, .14)
-    if (torch) this.voice('noise', 375, 131, .32, .78, .02, .014)
+    this.jet.volume(1, torch ? .029 : .074)
+    if (torch) {
+      this.jet.next = now + .11
+      this.voice('noise', 5280, 1650, .048, .24, 0, .001, .16)
+      this.voice('triangle', 1890, 710, .057, .065, .002, .001, .16)
+      this.voice('noise', 455, 122, .355, .78, .017, .017, .1, .66)
+    } else this.voice('noise', 2700, 1130, .107, .37, 0, .002, .14)
   }
 
   // A low firing pulse, a quieter rattling overtone and a filtered bed of
@@ -272,8 +292,12 @@ export class Sound {
 
   swing(tool) {
     if (tool === 0) {
-      this.voice('noise', 1140, 138, .255, .54, .038, .141, .2, .65)
-      this.voice('noise', 2040, 393, .206, .22, .073, .081, -.1)
+      // The heavy head sweeps right to left. The edge whistles just
+      // before contact, including when a swing passes through open air.
+      const hit = durations[0] * contactPhase
+      this.voice('noise', vary(192), 1080, hit + .086, .75, .018, hit - .052, .32, .69)
+      this.voice('noise', vary(2530), 352, .236, .37, hit - .143, .121, .035, .76)
+      this.voice('noise', vary(3910), 684, .074, .26, hit - .023, .019, -.26, 1.1)
     } else if (tool === 1) {
       this.voice('triangle', 222, 187, .26, .07, 0, .088)
       this.voice('sine', 1205, 1072, .25, .02, 0, .08)
@@ -290,10 +314,20 @@ export class Sound {
 
   impact(tool, material, count = 1) {
     if (tool > 2) return
-    const power = [1, .49, 1.17][tool]
-    const base = vary(152), grit = Math.min(1, .38 + Math.sqrt(count) / 22) * power
-    this.voice('sine', base, 43, .23, .23 * power)
-    this.voice('noise', 2060, 302, .11, .56 * power, 0, .001, 0, .62)
+    const power = [.8, .49, 1.17][tool]
+    const grit = Math.min(1, .38 + Math.sqrt(count) / 22) * power
+    if (tool === 0) {
+      // Let the surface speak first, then the shock through the handle.
+      // Leave space for the material-specific resonance and loose debris.
+      const crack = glass.has(material) ? 7650 : metal.has(material) ? 4680 :
+        masonry.has(material) ? 3230 : soft.has(material) ? 885 : 2110
+      this.voice('noise', vary(crack), crack * .24, .077, .4, 0, .001, 0, .79)
+      this.voice('triangle', vary(193), 77, .237, .11, .002, .002)
+      this.voice('sine', vary(106, .07), 39, .475, .255, .004, .008)
+    } else {
+      this.voice('sine', vary(152), 43, .23, .23 * power)
+      this.voice('noise', 2060, 302, .11, .56 * power, 0, .001, 0, .62)
+    }
     if (glass.has(material)) {
       this.voice('noise', 6870, 2950, .44, .42 * power)
       for (let i = 0; i < 13; i++) {
@@ -327,14 +361,77 @@ export class Sound {
     }
   }
 
-  collapse(count = 100) {
-    if (!this.ctx || this.ctx.currentTime - this.lastFall < .14) return
-    this.lastFall = this.ctx.currentTime
-    const power = Math.min(1, .16 + Math.sqrt(count) / 27)
-    this.voice('noise', 248, 68, 1.2, 1.6 * power, 0, .063)
-    this.voice('sine', 76, 33, .71, .24 * power, .03, .038)
-    for (let i = 0; i < 10; i++) {
-      this.voice('noise', vary(1470, .82), 176, vary(.28), power * .46, Math.random() * .57, .004, Math.random() - .5)
+  // Keep the fracture and the subsequent landing on separate clocks.
+  // A large nearby impact can break through a quieter one once per window.
+  fallSource(landing,weight,point,player) {
+    if (!this.ctx || this.paused || this.muted || !(weight>0)) return
+    let d=0, pan=0
+    if(point && player) {
+      const x=point[0]-player.x, z=point[2]-player.z, yaw=player.yaw??0
+      d=Math.hypot(x,point[1]-player.y-(player.eyeHeight??1.65),z)
+      pan=.82*(x*Math.cos(yaw)+z*Math.sin(yaw))/Math.hypot(x,z,1.35)
+    }
+    const size=Math.cbrt(weight/(weight+900))
+    const power=size/(1+(d/(5+size*17))**2)
+    if(power<.025) return
+    const now=this.ctx.currentTime, channel=Number(landing)
+    const recent=this.falls[channel]
+    if(recent && now<recent.until) {
+      if(recent.raised || power<2.2*recent.power) return
+      recent.raised=true
+    } else this.falls[channel]={until:now+(landing?.115:.18),power}
+    // Let high-frequency detail fall away before the low rumble.
+    const clarity=1/(1+d*.032), delay=d/343
+    const play=(type,hz,end,len,volume,at=0,attack=.003,spread=0)=>
+      this.voice(type,hz,end,len,power*volume,delay+at,attack,pan+spread)
+    return {size,clarity,play}
+  }
+
+  tree(landing,point,player,weight=480) {
+    const source=this.fallSource(landing,weight,point,player)
+    if (!source) return
+    const {play,clarity}=source
+    if (landing) {
+      play('noise', 3100, 670, .85, .8*clarity, 0, .05)
+      play('noise', 254, 79, .58, 1.1, .045, .032)
+      play('sine', 99, 46, .32, .2, .08)
+    } else {
+      play('triangle', 246, 94, .64, .12, 0, .056)
+      play('noise', 1750, 320, .67, .53*clarity)
+    }
+    for (let i=0; i<4; i++)
+      play('noise', vary(2400,.55), 510, .11, .32*clarity, Math.random()*.37, .001, .3*(Math.random()-.5))
+  }
+
+  collapse(weight=100,id=M.Concrete,point,player,landing=false) {
+    const source=this.fallSource(landing,weight,point,player)
+    if (!source) return
+    const {size,clarity,play}=source
+    const brittle=glass.has(id), ringing=metal.has(id)
+    const stone=masonry.has(id) || id===M.Shale || id===M.Slate || id===M.Gravel
+    const snap=brittle?6810:ringing?3930:stone?2380:soft.has(id)?1150:1670
+    play('noise',vary(snap),snap*.24,.09+.13*size,.52*clarity,0,.002)
+    if(!landing) {
+      // Short rip as a joint lets go, with no ground thump yet.
+      play('noise',vary(530),122,.42,.66,.017,.024)
+      play('triangle',ringing?546:237,103,.33,.083,.012,.026)
+      return
+    }
+    if(brittle || ringing) {
+      const hz=vary(brittle?2930:356,.26)
+      for (const r of [1,1.67,2.38]) play('sine',hz*r,hz*r*.986,
+        (brittle?.32:.86)/r,(brittle?.07:.105)*clarity/r,.007*r,.002)
+    } else if(!stone && !soft.has(id)) play('triangle',vary(226),87,.27,.15,.009)
+    // The pressure wave is reserved for heavy landings. Scattered pieces
+    // hit at successively wider intervals, losing brightness on each bounce.
+    if (size>.28) {
+      play('noise',vary(308),69,.18+.92*size,1.36*size,.009,.017)
+      play('sine',124-48*size,34,.18+.54*size,.24*size,.019,.012)
+    }
+    for (let i=1;i<=1+size*5;i++) {
+      const hz=vary(snap/(1+.18*i),.32)
+      play('noise',hz,hz*.34,.089+.09*size,.47*clarity/(1+.35*i),
+        vary(.035*i+.014*i*i,.13),.002,(Math.random()-.5)*.3)
     }
   }
 
@@ -342,18 +439,5 @@ export class Sound {
     this.voice('noise', 1210, 290, .217, .25, 0, .064, .33)
     this.voice('noise', 1800, 730, .091, .32, .11, .001)
     this.voice('triangle', 207, 142, .14, .061, .11)
-  }
-
-  pickup() {
-    this.voice('sine', 740, 740, .25, .11)
-    this.voice('sine', 1110, 1110, .42, .086, .08)
-    this.voice('noise', 2320, 649, .13, .14)
-  }
-
-  win() {
-    for (const [i, hz] of [277.18, 370, 466.16, 554.37, 740].entries()) {
-      this.voice('sine', hz, hz, 1.45, .123, i * .12, .023, (i - 2) * .17)
-      this.voice('triangle', hz / 2, hz / 2, 1.72, .07, i * .12, .042)
-    }
   }
 }

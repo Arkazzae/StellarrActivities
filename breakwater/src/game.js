@@ -1,16 +1,15 @@
 import { Stepper } from 'zorzajs/core'
 import { World, sheet } from './world.js'
 import { Player } from './player.js'
-import { Lift } from './lift.js'
-import { buildHarbour } from './harbour.js'
-import { Contract } from './contract.js'
-import { durations } from './tools.js'
-import { coast } from './coast.js'
+import { Fleet, driveMask } from './vehicles.js'
+import { buildDistrict } from './district.js'
+import { durations, contactPhase } from './tools.js'
+import { M, density } from './materials.js'
 import { Fire } from './fire.js'
 import { Cable } from './cables.js'
 import { CameraMotion } from './motion.js'
 import { Fixtures } from './fixtures.js'
-import { portDetails } from './port-details.js'
+import { Doors } from './doors.js'
 
 const reach = [2.4,2.1,2.65,2.85,5.2]
 const clamp = (x,lo,hi) => Math.min(hi,Math.max(lo,x))
@@ -18,106 +17,192 @@ const towards = (yaw,pitch) => [Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-M
 
 export class Game {
   keys = new Set()
-  world = new World()
-  fire = new Fire(this.world)
-  constructor(sound, notify, error, build = buildHarbour, landscape = coast) {
-    this.level = build(this.world)
-    if (build===buildHarbour) portDetails(this.world,this.level)
-    this.lift = new Lift(this.world)
-    this.coast = landscape
+  constructor(sound, notify, error) {
+    this.world = new World()
+    this.fire = new Fire(this.world)
+    this.level = buildDistrict(this.world)
+    this.fleet = new Fleet(this.world,this.level.harbour)
+    this.doors = new Doors(this.world)
+    this.lift = this.fleet.vehicles[0]
     this.sound = sound
     this.notify = notify
     this.error = error
-    this.parked = {x:this.lift.x,z:this.lift.z}
-    this.initial = this.world.data.slice()
+    this.world.track()
     this.fire.onBurn = count=>{this.destroyed += count}
-    this.world.onFracture = (point,id,count) => {
+    this.world.onFracture = (point,id,count,tree) => {
       this.displaced += count
+      if (this.replaying) return
+      if (tree) return sound.tree?.(false,point,this.player)
       this.view?.fracture?.(point,id,count,false)
-      if(count>140) sound.collapse(count)
+      if(count>140) sound.collapse?.(count,id,point,this.player)
     }
-    this.world.onImpact = (point,id,count) => {
-      this.motion.collapse(point,count,this.player)
-      sound.collapse(count)
-      this.view?.fracture?.(point,id,count,true)
+    this.world.onImpact = (point,id,count,tree,impactSpeed=8) => {
+      if (this.coop) this.overlap = true
+      if (this.replaying) return
+      // Express kinetic energy as the equivalent number of ordinary cells
+      // striking at 8 m/s. A yielding canopy absorbs most of its own fall.
+      const energy = count*(tree ? .025 : density[id])*(impactSpeed/8)**2
+      if (!(energy>0)) return
+      this.motion.collapse(point,energy,this.player)
+      if (tree) sound.tree?.(true,point,this.player,energy)
+      else sound.collapse?.(energy,id,point,this.player,true)
+      this.view?.fracture?.(point,id,energy,true)
     }
-    this.reset(false)
+    this.reset()
   }
-  reset(sandbox) {
+  reset() {
     this.clock = new Stepper({rate:90,maxSteps:12},dt => this.fixed(dt))
     this.keys.clear()
+    this.pendingUse = null
     const {world,level} = this
     if (this.player) {
-      // Only revert chunks that really changed, even after a large collapse.
-      const bytes = world.data, original = this.initial
-      for (let i=0;i<bytes.length;i++) if (bytes[i] !== original[i]) {
-        const x = i%384, z = (i/384|0)%384, y = i/147456|0
-        world.set(x,y,z,original[i])
-      }
+      world.restore()
       world.particles.length = world.clusters.length = 0
       world.resetStructure()
       world.seed = 7463
-      Object.assign(this.lift,this.parked,{yaw:Math.PI/2,rx:0,ry:0,rz:0,speed:0,steer:0,cooldown:0,driving:false,lastWalk:null})
+      this.fleet.reset()
+      this.doors.reset()
       this.sound.drive(false,0)
       this.sound.spray(-1)
       this.sound.fire(0)
       this.fire.reset()
       this.view?.reset()
     }
-    this.lift.onSmash = (hit,count) => this.contact(hit,count,2)
+    this.orbit = this.tilt = this.lookTime = 0
+    this.lastInput = this.resend = 0
+    for (const car of this.fleet.vehicles) {
+      car.onSmash = (hit,count)=>this.contact(hit,count,2,this.driving===car)
+    }
     this.cables = level.cables.map(pins=>new Cable(pins))
     this.motion = new CameraMotion()
     this.fixtures = new Fixtures(level,world)
     this.player = new Player(level.spawn)
-    this.sandbox = sandbox
-    this.contract = new Contract(level,sandbox)
+    this.overlap = false
+    this.sharedTime = 0
+    if (this.coop) this.spawnAtSeat()
     this.tool = this.requested = 0
     this.swap = this.phase = this.walk = this.time = this.shake = 0
+    this.resistance = 0
     this.displaced = this.destroyed = this.swayX = this.swayY = this.hitPulse = 0
     this.attacking = this.torch = false
     this.sprayTime = this.cutTime = 0
     this.cutPoint = null
   }
+  surface() {
+    if(this.driving || this.player.y>=-.4) return
+    this.keys.clear()
+    this.attacking=false
+    this.pendingUse=null
+    this.player=new Player(this.level.spawn)
+    // The spawn pavement may itself have been mined. Find intact footing.
+    const p=this.player
+    for(let i=0;i<80;i++) {
+      const z=this.level.spawn.z+i*.4
+      if(this.world.get(Math.floor(p.x*8),-1,Math.floor(z*8))) { p.z=z; break }
+    }
+    p.escapeRubble(this.world)
+    this.view?.engine.cut()
+    this.notify('Back on the surface')
+  }
+  spawnAtSeat() {
+    this.player = new Player(this.level.spawn)
+    this.player.x += [0,1.35,-1.35,2.7][this.coop.slot] ?? 0
+    this.player.escapeRubble(this.world)
+    this.view?.engine.cut()
+  }
+  pose(paused) {
+    const {x,y,z,yaw,pitch,crouched} = this.player
+    return {x,y,z,yaw,pitch,crouched,paused,tool:this.tool,phase:this.phase,torch:this.torch}
+  }
+  submit(tool) {
+    return this.coop.submit({tool,eye:this.player.eye,dir:this.player.dir})
+  }
+  get localId() { return this.coop?.id ?? 'solo' }
+  get driving() { return this.fleet.driving(this.localId) }
+  driveInput(dt) {
+    const car = this.driving
+    if (!car) return
+    const mask = driveMask(this.keys)
+    this.resend-=dt
+    if (mask===this.lastInput && (!mask || this.resend>0)) return
+    if (this.coop) {
+      if (!this.submit(8+mask)) return
+    } else car.input(mask)
+    this.lastInput = mask
+    this.resend = .26
+  }
   select(i) {
-    if (this.lift.driving || this.requested === i) return
+    if (this.driving || this.requested === i) return
     this.requested = i
     this.cutTime = this.sprayTime = 0
     this.phase = 0
     this.sound.equip()
   }
+  device(player=this.player) {
+    const button=this.fixtures.nearby(player)
+    // At a switch next to a door, aiming at the opening wins. Players
+    // can still use the switch while crossing the threshold.
+    return this.doors.nearby(player,!!button) ?? button
+  }
+  use(device,player,local) {
+    if(!device) return false
+    if(device.key) return this.fixtures.use(this,player)
+    return this.doors.use(this,device,player.eye,local)
+  }
   interact() {
-    const {world,player,lift,contract} = this
-    if (!lift.driving && contract.collect(world,player)) {
-      this.sound.pickup()
-      this.notify(contract.count === 1 ? 'Prom odpływa za 90 s' :
-        contract.count === 3 ? 'Wróć na nabrzeże' : 'Odzyskano skrzynię')
-    } else if (!lift.driving && this.fixtures.use(this)) return
-    else if (lift.driving || lift.near(player)) {
-      if (!lift.toggle(world,player)) return this.notify('Brak miejsca na wyjście')
-      this.phase = 0
-      this.attacking = false
-      this.torch = false
-      this.view.engine.cut()
+    const {player} = this
+    if (!this.driving) {
+      const device = this.device()
+      if (device) {
+        const net = this.coop
+        if (!net) this.use(device,player,true)
+        else if (!this.pendingUse && !this.submit(5) && !net.ready && net.connected && net.seated && !net.host && net.round) {
+          // A frame from the host can start catch-up between showing [E]
+          // and receiving the key. Keep just one unsent press for this seat.
+          this.pendingUse = {device,active:device.active,net,boot:net.boot,round:net.round,until:performance.now()+600}
+        }
+        return
+      }
+      if (!this.fleet.nearby(player)) return
     }
+    if (this.coop) this.submit(this.driving?73:7)
+    else this.applyAction({id:this.localId,tool:7,eye:player.eye})
+  }
+  retryUse() {
+    const pending = this.pendingUse
+    const {device,active,net,boot,round,until} = pending
+    this.pendingUse = null
+    if (this.coop!==net || !net.connected || !net.seated || net.host || net.boot!==boot || net.round!==round ||
+        this.driving || device.active!==active || this.device()!==device) return
+    if (performance.now() >= until) {
+      this.notify('Still syncing. Press E again.')
+    } else if (!net.ready || !this.submit(5)) this.pendingUse = pending
   }
   startSwing() {
-    if (this.tool>=3 || this.phase || this.swap || this.lift.driving) return
+    if (this.tool>=3 || this.phase || this.swap || this.driving) return
+    this.resistance = 0
     this.phase = 0.0001
     this.sound.swing(this.tool)
   }
-  contact(hit,count,tool) {
+  contact(hit,count,tool,local=true) {
     if (count === 0) return
     this.destroyed += count
-    this.shake = [0.026,0.008,0.046][tool]
-    this.hitPulse = 0.11
+    if (this.replaying) return
+    if (local) {
+      this.shake = [0.011+this.resistance*.011,0.008,0.046][tool]
+      this.hitPulse = 0.11
+    }
     this.sound.impact(tool,hit.id,count)
     this.view?.impact(hit.point,hit.id,count,tool===1)
   }
   target() {
-    return this.world.ray(this.player.eye,this.player.dir,reach[this.tool])
+    return this.fleet.ray(this.player.eye,this.player.dir,reach[this.tool])
+  }
+  strike(hit,tool) {
+    return hit.vehicle ? hit.vehicle.strike(hit,tool) : this.world.hit(hit,tool)
   }
   get spraying() {
-    return this.tool>=3 && !this.swap && !this.lift.driving && this.attacking
+    return this.tool>=3 && !this.swap && !this.driving && this.attacking
   }
   continuous(dt) {
     this.phase = clamp(this.phase+(this.spraying ? dt : -dt)/durations[this.tool],0,.5)
@@ -125,43 +210,104 @@ export class Game {
     if (!this.spraying) this.cutPoint = null
     this.cutTime = Math.max(0,this.cutTime-dt)
     if (!this.spraying || this.sprayTime) return
-    this.sprayTime = .085
+    this.sprayTime = this.coop ? .1 : .085
     const hit = this.target()
     if (this.tool===3) {
       if (!hit) { this.cutPoint = null; return }
-      if (this.fire.ignite(hit)) this.view.impact(hit.point,hit.id,2,true)
-      if (!sheet.has(hit.id)) { this.cutPoint = null; return }
+      if (!sheet.has(hit.id) && !hit.vehicle) {
+        this.cutPoint = null
+        if (this.coop) this.submit(3)
+        else if (this.fire.ignite(hit)) this.view.impact(hit.point,hit.id,2,true)
+        return
+      }
       if (!this.cutPoint || Math.hypot(...hit.point.map((v,i)=>v-this.cutPoint[i]))>.16) {
         this.cutPoint = hit.point
         this.cutTime = .16
       } else if (!this.cutTime) {
         this.cutPoint = null
-        this.destroyed += this.world.hit(hit,3)
-        this.hitPulse = .07
+        if (this.coop) this.submit(6)
+        else {
+          this.destroyed += this.strike(hit,3)
+          this.hitPulse = .07
+        }
       }
     } else {
-      const eye = this.player.eye, dir = this.player.dir
-      const end = hit?.distance ?? reach[4]
-      for (let t=.3;t<end;t+=.45) this.fire.extinguish(eye.map((v,i)=>v+dir[i]*t),.28+t*.16)
-      if (hit) this.fire.extinguish(hit.point,.67+end*.08)
+      if (this.coop) this.submit(4)
+      else this.extinguish(this.player.eye,this.player.dir,hit)
     }
+  }
+  extinguish(eye,dir,hit) {
+    const end = hit?.distance ?? reach[4]
+    for (let t=.3;t<end;t+=.45) this.fire.extinguish(eye.map((v,i)=>v+dir[i]*t),.28+t*.16)
+    if (hit) this.fire.extinguish(hit.point,.67+end*.08)
+  }
+  // Apply the same ray on the same simulation tick for every participant.
+  // Local camera and tool animations never write to the shared field.
+  applyAction({id,tool,eye,dir}) {
+    const local = this.localId === id
+    if (tool>=7) {
+      const changed = this.fleet.action(id,tool,eye,local?this.player:null)
+      if ((tool!==7 && tool!==73) || !local) return
+      if (!changed) {
+        if(!this.replaying) this.notify(this.driving?'No room to exit':'Vehicle unavailable')
+        return
+      }
+      this.orbit = this.tilt = this.lookTime = 0
+      this.lastInput = this.resend = this.phase = 0
+      this.attacking = this.torch = false
+      this.view?.engine.cut()
+      return
+    }
+    if (this.fleet.driving(id)) return
+    if (tool===5) return this.use(this.device({eye,dir}),{eye,dir},local)
+    const hit = this.fleet.ray(eye,dir,reach[tool===6?3:tool])
+    if (tool===4) return this.extinguish(eye,dir,hit)
+    if (!hit) return
+    if (tool===3) {
+      if (!hit.vehicle && this.fire.ignite(hit) && !this.replaying) this.view?.impact(hit.point,hit.id,2,true)
+    } else if (tool===6) {
+      if (!sheet.has(hit.id) && !hit.vehicle) return
+      this.destroyed += this.strike(hit,3)
+      if (local && !this.replaying) this.hitPulse = .07
+    } else this.contact(hit,this.strike(hit,tool),tool,local)
+  }
+  sharedStep(dt,actions,replay=false) {
+    this.replaying = replay
+    this.sharedTime += dt
+    for (const action of actions) this.applyAction(action)
+    this.fleet.step(dt)
+    this.driving?.seat(this.player)
+    this.fixtures.step(this,dt)
+    this.doors.step(this,dt)
+    this.world.step(dt,this.coop ? null : this.player)
+    this.fire.step(dt)
+    if (this.overlap && !replay && !this.driving) {
+      this.player.escapeRubble(this.world)
+      this.overlap = false
+    }
+    this.replaying = false
   }
   turn(dx,dy) {
     const p = this.player
-    if (this.lift.driving) return
+    if (this.driving) {
+      this.orbit=clamp(this.orbit+dx,-Math.PI,Math.PI)
+      this.tilt=clamp(this.tilt-dy,-.72,.29)
+      this.lookTime=.88
+      return
+    }
     p.yaw += dx
     p.pitch = clamp(p.pitch-dy,-1.47,1.47)
     this.swayX = clamp(this.swayX+dx*.44,-.1,.1)
     this.swayY = clamp(this.swayY-dy*.44,-.1,.1)
   }
   fixed(dt) {
-    const {player:p,lift,world,keys} = this
+    const {player:p,world,keys} = this
     this.time += dt
     this.hitPulse = Math.max(0,this.hitPulse-dt)
     this.swayX *= Math.exp(-12*dt)
     this.swayY *= Math.exp(-12*dt)
     this.shake *= Math.exp(-13*dt)
-    if (!lift.driving) {
+    if (!this.driving) {
       const falling = p.vy
       p.step(world,keys,dt)
       if (p.grounded && falling < -3.4) {
@@ -186,36 +332,53 @@ export class Game {
       else if (this.phase) {
         const prev = this.phase
         this.phase += dt/durations[this.tool]
-        if (prev < .38 && this.phase >= .38) {
+        if (prev < contactPhase && this.phase >= contactPhase) {
           const hit = this.target()
-          if (hit) this.contact(hit,world.hit(hit,this.tool),this.tool)
+          // Predict only the local arm and camera. World edits still
+          // wait for the host, so latency cannot trigger a second swing.
+          if (hit && this.tool===0) {
+            const hard = sheet.has(hit.id) || [M.Brick,M.Stone,M.Concrete].includes(hit.id)
+            this.resistance = hard ? 1 : hit.id===M.Glass ? .18 : .68
+            this.motion.strike(this.resistance)
+          }
+          if (hit && this.coop) this.submit(this.tool)
+          else if (hit) this.contact(hit,this.strike(hit,this.tool),this.tool)
         }
         if (this.phase >= 1) this.phase = 0
       }
     }
-    lift.step(world,p,keys,dt)
+    if (!this.driving) {
+      for (const car of this.fleet.vehicles) if(car.voxels.length) car.avoid(world,p)
+    } else {
+      if (!this.coop) this.driveInput(dt)
+      this.lookTime-=dt
+      if (this.lookTime<0 && Math.abs(this.driving.speed)>1) {
+        this.orbit*=Math.exp(-dt*5)
+        this.tilt*=Math.exp(-dt*5)
+      }
+    }
     this.motion.step(p,dt)
-    this.fixtures.step(this,dt)
-    world.step(dt,p)
-    this.fire.step(dt)
+    if (!this.coop) this.sharedStep(dt,[])
     for (const cable of this.cables) cable.step(world,dt,this.time)
   }
   tick(dt) {
     this.clock.advance(dt)
-    this.contract.step(this.player,dt)
-    this.sound.drive(this.lift.driving,this.lift.speed)
+    if (this.pendingUse) this.retryUse()
+    this.sound.drive(!!this.driving?.power,this.driving?.speed ?? 0)
     this.sound.spray(this.spraying ? this.tool : -1)
   }
   camera(home, motion, time) {
-    const p = this.player, lift = this.lift, eye = p.eye
+    const p = this.player, lift = this.driving, eye = p.eye
     let yaw = p.yaw, pitch = p.pitch, roll = 0
     if (home) {
       yaw -= .064 + (motion ? .028*Math.sin(time*.15) : 0)
-      pitch = this.level.district ? .237 : .083
+      pitch = .237
       eye[1] += .55
-    } else if (lift.driving) {
-      const sn = Math.sin(lift.yaw), cs = Math.cos(lift.yaw)
-      const anchor = [lift.x,2.7,lift.z], arm = [-sn*7,2.8,cs*7]
+    } else if (lift) {
+      yaw=lift.yaw+this.orbit
+      const sn = Math.sin(yaw), cs = Math.cos(yaw)
+      const anchor = [lift.x,lift.type==='lift'?2.7:1.75,lift.z]
+      const arm = [-sn*7*Math.cos(this.tilt),2.8-7*Math.sin(this.tilt),cs*7*Math.cos(this.tilt)]
       const length = Math.hypot(...arm)
       const wall = this.world.ray(anchor,arm,length)
       const fraction = wall ? Math.max(.05,(wall.distance-.22)/length) : 1
@@ -225,7 +388,8 @@ export class Game {
         pitch = -.25
       } else {
         for (let i=0;i<3;i++) eye[i] = anchor[i]+arm[i]*fraction
-        pitch = -.31
+        pitch = -.31+this.tilt*.88
+        if (motion) roll = lift.steer * lift.speed * -.0012
       }
     } else if (motion) {
       const shift = this.motion.sample(this.time,this.walk,this.shake)
@@ -238,7 +402,8 @@ export class Game {
     }
     return {
       eye,dir:towards(yaw,pitch),yaw,pitch,roll,torch:this.torch,
-      showTool:!home && !lift.driving, tool:this.tool, phase:this.phase, swap:this.swap,
+      showTool:!home && !lift, tool:this.tool, phase:this.phase, swap:this.swap,
+      resistance:this.resistance,
       walk:this.walk, speed:motion?p.speed:0, time:this.time,
       swayX:motion?this.swayX:0, swayY:motion?this.swayY:0,
     }

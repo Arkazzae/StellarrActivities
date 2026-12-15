@@ -2,10 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { frame } from '../src/harbour.js'
 import { hotel } from '../src/hotel.js'
-import { World, SIZE, SCALE } from '../src/world.js'
+import { World, SIZE, DEPTH, SCALE } from '../src/world.js'
 import { M } from '../src/materials.js'
 
-const index = (x,y,z) => x + SIZE*(z+SIZE*y)
+const index = (x,y,z) => x + SIZE*(z+DEPTH*y)
 
 test('a local failure in the hotel takes down the unsupported wing but spares nearby bays', () => {
   const w = new World()
@@ -97,7 +97,7 @@ test('over 64 large sections stay visible until a slot opens and settle instead 
   assert.ok(impacts > 64)
   assert.ok(landed >= volume*0.98)
   let rubble = 0
-  for (let i=0; i<24*SIZE*SIZE; i++) if (w.data[i] === M.Concrete) rubble++
+  for (let i=0; i<24*SIZE*DEPTH; i++) if (w.data[i] === M.Concrete) rubble++
   assert.ok(rubble > volume*0.9)
 })
 

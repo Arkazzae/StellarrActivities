@@ -31,3 +31,22 @@ test('the shock from the same falling slab fades over distance',()=>{
   for(let i=0;i<90;i++) near.step(p,1/90)
   assert.ok(near.tremor<.02)
 })
+
+test('a large landing drives the ground spring once even when many fragments arrive together',()=>{
+  const p={x:0,y:0,z:0,vx:0,vz:0,yaw:0,speed:0,grounded:true}
+  const rig=new CameraMotion(), airborne=new CameraMotion()
+  rig.collapse([1,0,0],4,p)
+  const small=rig.tremor
+  rig.collapse([1,0,0],4000,p)
+  assert.ok(rig.tremor>10*small)
+  const first=rig.velocity
+  assert.ok(first<-.5)
+  for(let i=0;i<200;i++) rig.collapse([1,0,0],4000,p)
+  assert.equal(first,rig.velocity)
+  airborne.collapse([1,0,0],4000,{...p,grounded:false})
+  assert.equal(airborne.velocity,0)
+  for(let i=0;i<6;i++) rig.step(p,1/90)
+  assert.ok(rig.down<-.01 && rig.down>-.05)
+  for(let i=0;i<180;i++) rig.step(p,1/90)
+  assert.ok(Math.abs(rig.down)+rig.tremor<.001)
+})
