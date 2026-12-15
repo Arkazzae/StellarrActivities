@@ -231,12 +231,33 @@ test('a player who gave nothing is not paid for the order', async () => {
   assert.equal(celina.paid.length, 0);
 });
 
+test('one remaining island can finish and claim an order but the next waits for company', async () => {
+  const { hub, players: [ania, bartek] } = room('Ania', 'Bartek');
+  frames(hub, [ania, bartek], 500);
+  const first = hub.state.order!;
+  await bartek.arch.deliver(first.lines[0].item, first.lines[0].need);
+  hub.setConnected('bartek', false);
+  await ania.arch.deliver(first.lines[1].item, first.lines[1].need);
+  await settle(hub);
+  frames(hub, [ania], 4000);
+  assert.equal(ania.paid[0].order, first.id);
+  assert.equal(hub.state.order, null);
+  hub.setConnected('bartek', true);
+  frames(hub, [ania, bartek], 4000);
+  assert.equal(ania.arch.book().order?.n, first.n + 1);
+});
+
 test('an untouched order can be swapped, a started one cannot', async () => {
   const { hub, players: [ania, bartek] } = room('Ania', 'Bartek');
   frames(hub, [ania, bartek], 5000);
   const first = hub.state.order!;
+  bartek.mode = 'sandbox';
+  await bartek.arch.reroll();
+  assert.equal(hub.state.order!.id, first.id, 'a sandbox visitor can only watch');
+  bartek.mode = 'campaign';
   await bartek.arch.reroll();
   assert.notEqual(hub.state.order!.id, first.id);
+  assert.notDeepEqual(hub.state.order!.lines, first.lines);
   assert.equal(hub.state.order!.n, first.n);
   const second = hub.state.order!;
   await ania.arch.deliver(second.lines[0].item, 1);
@@ -265,8 +286,10 @@ test('a visit ends when the island goes back to the menu, and stale visitors dro
   frames(hub, [ania, bartek], 500);
   bartek.arch.visit('ania');
   frames(hub, [ania, bartek], 600);
+  const beforeMenu = hub.inbox.get('bartek')!.length;
   ania.mode = 'menu';
   frames(hub, [ania, bartek], 1500);
+  assert.equal(hub.inbox.get('bartek')!.length, beforeMenu, 'a closed farm stops sending snapshots immediately');
   assert.equal(bartek.arch.visiting, null);
   assert.deepEqual(bartek.ended, ['Ania']);
   frames(hub, [ania, bartek], 4000);

@@ -91,6 +91,11 @@ export function createTitleOverlay(root: HTMLElement, actions: FarmActions): Tit
   function primaryAction(): void {
     const session = snapshot?.session ?? null;
     if (session) actions.resume();
+    else startCampaign();
+  }
+
+  function startCampaign(): void {
+    if (snapshot?.damagedSave) openPanel('new-campaign');
     else actions.startCampaign();
   }
 
@@ -128,7 +133,7 @@ export function createTitleOverlay(root: HTMLElement, actions: FarmActions): Tit
       secondary.append(option(
         campaign ? 'Graj dalej w kampanię' : 'Zacznij kampanię',
         campaign ? `Wyspa ${campaign.worldSize}×${campaign.worldSize}` : 'Pole 3×3, jeden dron',
-        () => actions.startCampaign(),
+        startCampaign,
       ));
     } else {
       secondary.append(option('Piaskownica', 'Pole 10×10, wszystko odblokowane', () => actions.startShowcase()));
@@ -223,7 +228,9 @@ export function createTitleOverlay(root: HTMLElement, actions: FarmActions): Tit
       const size = campaign ? `${campaign.worldSize}×${campaign.worldSize}` : '';
       element.append(el('div', { className: 'farm-menu__confirm' }, [
         el('p', {
-          text: `Nowa kampania zaczyna od pola 3×3 z pustym magazynem. Zapisana wyspa ${size} i wszystkie jej ulepszenia przepadną.`,
+          text: snapshot?.damagedSave
+            ? 'Nowa kampania zastąpi uszkodzony zapis. Nie będzie można go odzyskać.'
+            : `Nowa kampania zaczyna się od pola 3×3 z pustym magazynem. Zapisana wyspa ${size} i wszystkie jej ulepszenia przepadną.`,
         }),
         el('div', {}, [
           el('button', { type: 'button', text: 'Zostaw zapis', listeners: { click: () => element.close() } }),

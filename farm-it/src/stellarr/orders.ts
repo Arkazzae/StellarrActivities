@@ -85,6 +85,18 @@ export function createOrder(n: number, steps: readonly number[], id: string): Or
   };
 }
 
+/** Even the first tier has two crops. Shift one bundle between them, keeping the total
+    and the median island's crop unlocks, and never repeat the order on screen. */
+export function rerollOrder(current: Order, steps: readonly number[], id: string, roll: number): Order {
+  const order = createOrder(current.n, steps, id);
+  const [first, second] = order.lines;
+  const shifts = [-5, 0, 5].filter(shift => first.need + shift !== current.lines[0].need);
+  const shift = shifts[Math.floor(roll * shifts.length)];
+  first.need += shift;
+  second.need -= shift;
+  return order;
+}
+
 export function orderComplete(order: Order): boolean {
   return order.lines.every(line => line.got >= line.need);
 }
@@ -109,8 +121,8 @@ export interface DeliveryResult {
   completed: DoneOrder | null;
 }
 
-/** Applies one delivery. Only what the line still needs is accepted; the last missing crop moves
-    the order to `done` and opens the next one at once. */
+/** The last crop pays everyone even if a contributor left. Opening a new order still
+    requires at least two active campaign islands. */
 export function applyDelivery(
   book: OrderBook,
   orderId: string,
@@ -135,7 +147,7 @@ export function applyDelivery(
   const completed: DoneOrder = { id: updated.id, n: updated.n, by: updated.by };
   return {
     book: {
-      order: createOrder(updated.n + 1, steps, nextId),
+      order: steps.length >= MIN_ISLANDS ? createOrder(updated.n + 1, steps, nextId) : null,
       done: [...book.done, completed].slice(-DONE_KEPT),
     },
     accepted,
@@ -154,7 +166,8 @@ export function payoutFor(done: DoneOrder, player: string): Amounts {
   const payout: Amounts = {};
   if (!given) return payout;
   for (const [item, amount] of Object.entries(given)) {
-    if (amount > 0) payout[item] = Math.ceil(amount * PAYOUT_RATE);
+    if (!ITEM_FROM_STEP.some(([crop]) => crop === item) || !Number.isSafeInteger(amount) || amount <= 0) continue;
+    payout[item] = Math.ceil(amount * PAYOUT_RATE);
   }
   return payout;
 }

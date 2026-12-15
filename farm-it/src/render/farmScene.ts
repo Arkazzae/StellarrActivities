@@ -24,7 +24,7 @@ import { hash2D, smoothstep, TILE_STEP, TILE_TOP_Y } from '../scene/valleyLayout
 import { islandDimensions } from '../scene/floatingIsland.ts';
 import { DEBRIS_KINDS, type DebrisKind } from '../scene/spaceDebris.ts';
 import { VOLUME_BOUNDS, VOLUME_TYPES, volumeView, type AtmosphereVolume } from '../scene/atmosphereVolumes.ts';
-import { FarmRenderer } from './renderer.ts';
+import type { FarmRenderer } from './renderer.ts';
 
 const MAX_TILES = 900; // A 30×30 megafarm.
 const MAX_DRONES = 16;
@@ -53,6 +53,7 @@ interface CropPool {
   scaleMode: 'axes' | 'uniform';
   handles: number[];
   count: number;
+  visible: number;
 }
 
 interface DroneVisualSlot {
@@ -235,9 +236,10 @@ export class FarmScene {
       inertia: 0,
       enableKeys: false,
     });
-    this.detachOrbit = attachOrbit(this.orbit, this.canvas);
+    // Sync the pose before Zorza queues the first input, since stopOrbit clears queued motion.
     this.canvas.addEventListener('pointerdown', this.markManualCamera);
     this.canvas.addEventListener('wheel', this.markManualCamera, { passive: true });
+    this.detachOrbit = attachOrbit(this.orbit, this.canvas);
     window.addEventListener('resize', this.handleResize);
 
     this.spawnStatics();
@@ -284,7 +286,7 @@ export class FarmScene {
       ['crop.sunflowerStalk', 'uniform'], ['crop.sunflowerHead', 'uniform'],
       ['crop.cactusBody', 'axes'], ['crop.cactusFlower', 'axes'],
     ];
-    this.crops = defs.map(([mesh, scaleMode]) => ({ mesh, scaleMode, handles: [], count: 0 }));
+    this.crops = defs.map(([mesh, scaleMode]) => ({ mesh, scaleMode, handles: [], count: 0, visible: 0 }));
   }
 
   private cropOf(name: string): CropPool {
@@ -319,13 +321,14 @@ export class FarmScene {
   private resetPools(): void {
     this.tiles.length = 0;
     this.tileDefaultMaterial = 0;
-    for (const pool of this.crops) { pool.handles.length = 0; pool.count = 0; }
+    for (const pool of this.crops) { pool.handles.length = 0; pool.count = pool.visible = 0; }
     this.fencePosts.length = 0;
     this.fenceRails.length = 0;
     this.spawnStatics();
     for (const placement of this.atmosphere) placement.handles.length = 0;
     for (const kind of DEBRIS_KINDS) this.debris[kind].length = 0;
     this.isletHandles.length = 0;
+    this.droneSlots = this.droneSlots.filter(slot => slot.inUse);
     for (const slot of this.droneSlots) {
       // Slots persist across a rebuild; their handles die with the old scene and respawn here.
       slot.body = this.spawnMesh('drone.body');
@@ -421,18 +424,20 @@ export class FarmScene {
 
     const { farm, events } = this.onTickCallback(dt);
 
-    // The farm grew: swap the content and scene, then reset every pool once the swap settles.
-    if (farm.worldSize !== this.renderer.worldSize && !this.rebuilding) {
+    if (farm.worldSize !== this.renderer.worldSize) {
+      if (this.rebuilding) return;
       this.rebuilding = true;
       void this.renderer.rebuild(farm.worldSize).then(swapped => {
         this.rebuilding = false;
-        if (swapped && !this.disposed && farm.worldSize === this.renderer.worldSize) {
-          this.applyWorldSizeLayout(farm.worldSize);
+        if (swapped && !this.disposed) {
+          // Old handles belong to the destroyed scene, including the fence used by the layout.
           this.resetPools();
-          // The engine's loop stops by itself when its scene is destroyed; start it on the new one.
+          this.applyWorldSizeLayout(this.renderer.worldSize);
+          // Even if the farm changed again during loading, restart so the next tick can catch up.
           this.renderer.engine.start(this.renderer.scene, this.camera, this.update);
         }
       });
+      return;
     }
 
     this.updateTileSprings(dt);
@@ -634,13 +639,25 @@ export class FarmScene {
       }
     }
 
-    // Hide the pool slots beyond this frame's counts.
+    // A transform does not unhide a reused handle. Only touch slots that changed visibility.
     for (const pool of this.crops) {
-      for (let i = pool.count; i < pool.handles.length; i++) scene.setVisible(pool.handles[i], false);
+      for (let i = pool.count; i < pool.visible; i++) scene.setVisible(pool.handles[i], false);
+      for (let i = pool.visible; i < pool.count; i++) scene.setVisible(pool.handles[i], true);
+      pool.visible = pool.count;
     }
   }
 
   // ======================== DRONES ========================
+
+  private setDroneVisible(slot: DroneVisualSlot, visible: boolean): void {
+    const scene = this.renderer.scene;
+    scene.setVisible(slot.body, visible);
+    scene.setVisible(slot.eye, visible);
+    scene.setVisible(slot.shadow, visible);
+    for (const rotor of slot.rotors) scene.setVisible(rotor, visible);
+    // The active drone's hat is selected in syncDrones.
+    if (!visible) for (const hat of slot.hats) scene.setVisible(hat, false);
+  }
 
   private acquireDroneSlot(droneId: number, wx: number, wz: number, hat: HatType, instant = false): DroneVisualSlot {
     const existing = this.droneSlotsById.get(droneId);
@@ -669,6 +686,8 @@ export class FarmScene {
         activeHat: hat,
       };
       this.droneSlots.push(slot);
+    } else {
+      this.setDroneVisible(slot, true);
     }
 
     slot.inUse = true;
@@ -691,8 +710,18 @@ export class FarmScene {
     const dampAlpha = 1 - Math.exp(-11.5 * dt);
     const hasPower = isTurboActive(farm);
 
+    // A script can replace an entire swarm between frames. Free its slots before allocating.
+    for (const drone of farm.drones) activeIds.add(drone.id);
+    for (const [id, slot] of this.droneSlotsById) {
+      if (!activeIds.has(id)) {
+        slot.inUse = false;
+        slot.droneId = -1;
+        this.setDroneVisible(slot, false);
+        this.droneSlotsById.delete(id);
+      }
+    }
+
     for (const drone of farm.drones) {
-      activeIds.add(drone.id);
       const targetXZ = this.tileToWorld(drone.x, drone.y, farm.worldSize);
       const slot = this.acquireDroneSlot(drone.id, targetXZ.x, targetXZ.z, drone.hat, false);
 
@@ -762,20 +791,6 @@ export class FarmScene {
 
       if (drone.id === 0) this.primaryDroneWorldPos.copy(slot.worldPos);
     }
-
-    // Return despawned drone visuals to the pool cleanly.
-    for (const [id, slot] of this.droneSlotsById.entries()) {
-      if (!activeIds.has(id)) {
-        slot.inUse = false;
-        slot.droneId = -1;
-        scene.setVisible(slot.body, false);
-        scene.setVisible(slot.eye, false);
-        scene.setVisible(slot.shadow, false);
-        for (const rotor of slot.rotors) scene.setVisible(rotor, false);
-        for (const hat of slot.hats) scene.setVisible(hat, false);
-        this.droneSlotsById.delete(id);
-      }
-    }
   }
 
   // ======================== EVENTS & EFFECTS ========================
@@ -788,7 +803,7 @@ export class FarmScene {
       const slot = this.droneSlotsById.get(ev.droneId ?? 0) ?? this.droneSlots[0];
 
       if (ev.type === 'harvest') {
-        if (this.screenState === 'title') {
+        if (this.screenState === 'title' && !this.reducedMotion.matches) {
           const hex =
             ev.entity === 'Carrot' ? 0xff7417
               : ev.entity === 'Pumpkin' ? 0xff9b14
@@ -1071,6 +1086,7 @@ export class FarmScene {
 
   private updateCamera(dt: number): void {
     const camDamp = 1 - Math.exp(-4.2 * dt);
+    const framingDamp = this.reducedMotion.matches ? 1 : camDamp;
     const islandCenterY = -this.islandSize.depth * 0.32;
     const cam = this.camera;
     const aspect = cam.aspect;
@@ -1078,7 +1094,8 @@ export class FarmScene {
     const look = this.scriptLook;
 
     if (this.screenState === 'title') {
-      if (this.titleOrbit) this.titleAngle += dt * 0.13;
+      const orbiting = this.titleOrbit && !this.reducedMotion.matches;
+      if (orbiting) this.titleAngle += dt * 0.13;
       const orbitAngle = this.titleAngle;
       const wideMenu = window.innerWidth >= 860;
       const titleShift = wideMenu ? 0.35 : 0;
@@ -1086,16 +1103,16 @@ export class FarmScene {
       const radius = dist * 0.92;
       const shift = -titleShift * dist * aspect * Math.tan(Math.PI / 9);
       const targetY = wideMenu ? islandCenterY : islandCenterY - dist * 0.18;
-      const bob = this.titleOrbit ? Math.sin(this.elapsed * 0.4) * 0.32 : 0;
+      const bob = orbiting ? Math.sin(this.elapsed * 0.4) * 0.32 : 0;
       const tx = Math.cos(orbitAngle) * shift + Math.sin(orbitAngle) * radius;
       const ty = targetY + dist * 0.34 + bob;
       const tz = -Math.sin(orbitAngle) * shift + Math.cos(orbitAngle) * radius;
-      pos[0] += (tx - pos[0]) * camDamp;
-      pos[1] += (ty - pos[1]) * camDamp;
-      pos[2] += (tz - pos[2]) * camDamp;
-      look.x += (Math.cos(orbitAngle) * shift - look.x) * camDamp;
-      look.y += (targetY - look.y) * camDamp;
-      look.z += (-Math.sin(orbitAngle) * shift - look.z) * camDamp;
+      pos[0] += (tx - pos[0]) * framingDamp;
+      pos[1] += (ty - pos[1]) * framingDamp;
+      pos[2] += (tz - pos[2]) * framingDamp;
+      look.x += (Math.cos(orbitAngle) * shift - look.x) * framingDamp;
+      look.y += (targetY - look.y) * framingDamp;
+      look.z += (-Math.sin(orbitAngle) * shift - look.z) * framingDamp;
       lookAt(cam, pos[0], pos[1], pos[2], look.x, look.y, look.z);
     } else if (this.screenState === 'playing') {
       if (this.followDrone && !this.manualCameraActive) {
@@ -1125,7 +1142,6 @@ export class FarmScene {
         const lx = shiftX * 0.78;
         const ly = islandCenterY - shiftY;
         const lz = -shiftX * 0.62;
-        const framingDamp = this.reducedMotion.matches ? 1 : camDamp;
         pos[0] += (lx + dist * 0.57 - pos[0]) * framingDamp;
         pos[1] += (ly + dist * 0.41 - pos[1]) * framingDamp;
         pos[2] += (lz + dist * 0.72 - pos[2]) * framingDamp;

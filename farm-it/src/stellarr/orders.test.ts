@@ -8,6 +8,7 @@ import {
   orderProgress,
   payoutFor,
   remaining,
+  rerollOrder,
   type OrderBook,
 } from './orders.ts';
 
@@ -70,6 +71,8 @@ test('a completed order pays each contributor what they gave plus half, rounded 
   assert.deepEqual(payoutFor(done, 'ania'), { Hay: 23, Wood: 5 });
   assert.deepEqual(payoutFor(done, 'bartek'), { Wood: 2 });
   assert.deepEqual(payoutFor(done, 'celina'), {});
+  const invalid = { ...done, by: { ania: { Hay: 4, Maize: 10, Wood: Infinity } } };
+  assert.deepEqual(payoutFor(invalid, 'ania'), { Hay: 6 });
 });
 
 test('an order can be swapped only while nobody has delivered to it', () => {
@@ -78,4 +81,20 @@ test('an order can be swapped only while nobody has delivered to it', () => {
   const after = applyDelivery(book, 'o1', 'ania', 'Hay', 1, [0, 0], 'x').book;
   assert.equal(canReroll(after.order), false);
   assert.equal(canReroll(null), false);
+});
+
+test('reroll changes the requested quantities while keeping the median crops and total', () => {
+  for (const steps of [[0, 0], [2, 10], [5, 6], [10, 12]]) {
+    const first = createOrder(1, steps, 'o');
+    let order = first;
+    for (const roll of [0, 0, 0.5, 0.9999, 0.9999]) {
+      const next = rerollOrder(order, steps, 'next', roll);
+      assert.notDeepEqual(next.lines, order.lines);
+      assert.deepEqual(next.lines.map(line => line.item), first.lines.map(line => line.item));
+      assert.equal(next.lines.reduce((sum, line) => sum + line.need, 0),
+        first.lines.reduce((sum, line) => sum + line.need, 0));
+      assert.ok(next.lines.every(line => line.need > 0 && line.need % 5 === 0));
+      order = next;
+    }
+  }
 });

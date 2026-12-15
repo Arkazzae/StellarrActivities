@@ -124,6 +124,24 @@ main {
   height: 100%;
 }
 
+.farm-save-warning {
+  position: absolute;
+  z-index: 60;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(90%, 32rem);
+  padding: 10px 14px;
+  border: 1px solid #ecc576;
+  border-radius: 10px;
+  background: #302619;
+  color: #fff3d4;
+  font-size: 14px;
+  text-align: center;
+  pointer-events: none;
+}
+
 .font-display {
   font-family: var(--font-display);
 }

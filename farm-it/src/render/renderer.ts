@@ -160,15 +160,14 @@ export class FarmRenderer {
     return this.content.worldSize;
   }
 
-  /** Swaps in the content and scene of another farm size. Callers reset their handle pools once
-      the returned promise settles; a stale or disposed request drops the new scene instead. */
+  /** Swap in a scene of another size. Callers reset their handle pools after a successful swap. */
   async rebuild(size: number): Promise<boolean> {
     if (this.disposed || this.rebuilding) return false;
     this.rebuilding = true;
     try {
       const content = buildFarmGeometryContent(size);
       const built = await FarmRenderer.buildScene(this.engine, { ...content, textures: this.textures }, this.assets);
-      if (this.disposed || this.content.worldSize !== size && content.worldSize !== size) {
+      if (this.disposed) {
         built.scene.destroy();
         FarmRenderer.closeTextures(built.modelTextures);
         return false;
@@ -180,7 +179,11 @@ export class FarmRenderer {
       this.content = content;
       return true;
     } catch (error) {
-      if (!this.disposed) this.onFailure(error);
+      if (!this.disposed) {
+        // The failure notice replaces the workspace. Do not retry the same rebuild every frame.
+        this.engine.stop();
+        this.onFailure(error);
+      }
       return false;
     } finally {
       this.rebuilding = false;

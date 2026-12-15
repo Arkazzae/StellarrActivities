@@ -10,6 +10,8 @@ export const CAMPAIGN_STARTER: ScriptPreset = {
 
     if get_pos_x() == 1:
         plant(Entities.Bush)
+    elif get_ground_type() == Grounds.Soil and get_entity_type() in [None, Entities.Wilted_Pumpkin]:
+        till()
 
     move(North)
     if get_pos_y() == 0:
@@ -52,7 +54,9 @@ while True:
 
     x = get_pos_x() % 3
 
-    if x == 1:
+    if x == 0 and get_ground_type() == Grounds.Soil and get_entity_type() in [None, Entities.Wilted_Pumpkin]:
+        till()
+    elif x == 1:
         plant(Entities.Bush)
     elif x == 2:
         if get_ground_type() != Grounds.Soil:
@@ -73,6 +77,8 @@ while True:
 while True:
     if can_harvest():
         harvest()
+    if get_ground_type() == Grounds.Soil and get_entity_type() in [None, Entities.Wilted_Pumpkin]:
+        till()
     move(North)
     if get_pos_y() == 0:
         move(East)`,
@@ -144,37 +150,37 @@ while True:
     id: 'cactus_sort',
     title: 'Sortowanie Kaktusów (Bubble Sort)',
     summary: 'Sadzi kaktusy i sortuje je rosnąco za pomocą swap() po bonus.',
-    code: `# Wymaga odblokowania: Entities.Cactus
-# Sadzenie i sortowanie bąbelkowe w wierszach
-size = get_world_size()
-
-for col in range(size):
-    for row in range(size):
-        if get_ground_type() != Grounds.Soil:
-            till()
-        if can_harvest():
-            harvest()
-        plant(Entities.Cactus)
-        move(North)
-    move(East)
-
+    code: `# Każdy kaktus kosztuje 1 dynię. Pracuj po jednym wierszu.
 while True:
-    swapped = False
-    for row in range(size):
+    while get_pos_x() != 0:
+        move(West)
+    size = get_world_size()
+    for col in range(size):
+        if get_entity_type() != Entities.Cactus and num_items(Items.Pumpkin) > 0:
+            if can_harvest():
+                harvest()
+            if get_ground_type() != Grounds.Soil:
+                till()
+            plant(Entities.Cactus)
+        move(East)
+
+    swapped = True
+    while swapped:
+        swapped = False
         for col in range(size - 1):
+            cactus = get_entity_type() == Entities.Cactus
             a = measure()
             move(East)
-            b = measure()
-            if a > b:
+            if cactus and get_entity_type() == Entities.Cactus and a > measure():
                 swap(West)
                 swapped = True
         move(East)
-        move(North)
-    if not swapped:
-        if can_harvest():
-            do_a_flip()
+
+    for col in range(size):
+        if get_entity_type() == Entities.Cactus and can_harvest():
             harvest()
-            plant(Entities.Cactus)`,
+        move(East)
+    move(North)`,
   },
   {
     id: 'botanical_garden',

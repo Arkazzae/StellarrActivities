@@ -220,6 +220,7 @@ export interface CampaignSummary {
 export interface TitleSnapshot {
   session: { mode: FarmMode; worldSize: number } | null; // bieżąca rozgrywka w tej karcie
   campaign: CampaignSummary | null;
+  damagedSave: boolean;
   muted: boolean;
   titleOrbit: boolean;
 }

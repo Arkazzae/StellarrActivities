@@ -13,7 +13,6 @@ import {
   clearFarm,
   createCampaignFarmState,
   createInitialFarmState,
-  despawnExtraDrones,
   drainEvents,
   fillFieldWithEntity,
   getCurrentTile,
@@ -84,14 +83,14 @@ import type {
 import { Archipelago, type ArchipelagoSession } from './stellarr/archipelago.ts';
 import { encodeFarm } from './stellarr/codec.ts';
 import { canReroll, orderProgress, remaining, type Amounts } from './stellarr/orders.ts';
-import { type CoopSave, type PersonalSave, type PersonalSettings, type Saves } from './stellarr/saves.ts';
+import { CAMPAIGN_SPEEDS, type CoopSave, type PersonalSave, type PersonalSettings, type Saves } from './stellarr/saves.ts';
 
 const HUD_SYNC_INTERVAL = 0.125;
 const DEMO_STEP = 0.85;
 const SAVE_INTERVAL = 10;
 const LOG_TAIL = 15;
 const PICKUP_CAP = 24;
-const TIME_SCALES = [1, 2, 4] as const;
+export const SHOWCASE_SIZE = 10;
 const VISIBLE_ITEMS: ItemType[] = ['Hay', 'Wood', 'Carrot', 'Pumpkin', 'Power', 'Cactus', 'Water'];
 const OUTBOUND_EVENT_CAP = 240;
 const CLAIMED_KEPT = 40;
@@ -135,9 +134,9 @@ function playEventAudio(events: DroneActionEvent[]): void {
 }
 
 function createShowcase10x10Farm(): FarmState {
-  const fresh = createInitialFarmState(10);
+  const fresh = createInitialFarmState(SHOWCASE_SIZE);
   unlockSandboxMode(fresh);
-  setFarmGridSize(fresh, 10);
+  setFarmGridSize(fresh, SHOWCASE_SIZE);
   seedBotanicalShowcase(fresh);
   drainEvents(fresh);
   return fresh;
@@ -176,7 +175,8 @@ export class GameController implements FarmActions {
   private readonly autostart: boolean;
   private farm: FarmState;
   private previewFarm: FarmState;
-  private runner: PythonRunner | null = null;
+  private runner: PythonRunner;
+  private runnerCode = '';
   private farmClock = createFarmClock();
 
   private screenState: GameScreenState;
@@ -394,7 +394,7 @@ export class GameController implements FarmActions {
     this.hudSyncAccum += dt;
     if (this.hudSyncAccum < HUD_SYNC_INTERVAL) return;
     this.hudSyncAccum = 0;
-    this.activeLine = this.runner?.activeLine ?? null;
+    this.activeLine = this.runner.activeLine;
     if (this.scene) this.renderStats = this.scene.getRenderStats();
     this.syncHud();
     // Wall-clock autosave: a slow frame rate must not stretch the interval.
@@ -499,14 +499,15 @@ export class GameController implements FarmActions {
       return;
     }
     const saved = this.savedPersonal?.farm ? this.savedPersonal : null;
-    const fresh = saved ? this.saves!.farmFrom(saved)! : createCampaignFarmState();
-    this.beginFarm(fresh, 'campaign', saved?.code ?? CAMPAIGN_STARTER.code);
+    const fresh = this.saves?.farmFrom(saved) ?? createCampaignFarmState();
+    this.beginFarm(fresh, 'campaign', saved?.code ?? CAMPAIGN_STARTER.code, { settings: saved?.settings });
   }
 
   /** A fresh 3×3 campaign that replaces the saved one. The menu asks before it calls this. */
   newCampaign(): void {
     farmAudio.unlock();
     this.blurActive();
+    this.saves?.confirmNewCampaign();
     this.beginFarm(createCampaignFarmState(), 'campaign', CAMPAIGN_STARTER.code);
     void this.savePersonal();
   }
@@ -517,7 +518,8 @@ export class GameController implements FarmActions {
     this.beginFarm(createShowcase10x10Farm(), 'sandbox', SWARM_PRESET.code);
   }
 
-  private beginFarm(fresh: FarmState, mode: FarmMode, code: string, debug = false): void {
+  private beginFarm(fresh: FarmState, mode: FarmMode, code: string,
+    { debug = false, settings }: { debug?: boolean; settings?: PersonalSettings } = {}): void {
     this.farm = fresh;
     this.runner = new PythonRunner(fresh);
     this.scriptRunning = false;
@@ -530,14 +532,16 @@ export class GameController implements FarmActions {
     this.manualPlantEntity = mode === 'sandbox' ? 'Sunflower' : 'Bush';
     this.editorOpen = true;
     this.debugOpen = debug;
-    this.followDrone = false;
-    this.timeScale = 1;
+    this.followDrone = settings?.followDrone ?? false;
+    this.timeScale = settings?.timeScale ?? 1;
     this.techTreeOpen = false;
+    this.archipelagoOpen = false;
+    this.outboundEvents = [];
     this.prevInventory = { ...fresh.inventory };
     this.applyScreenState('playing');
     this.scene?.resetCamera();
     this.scene?.setDebugOpen(debug && this.sandbox);
-    this.scene?.setFollowDrone(false);
+    this.scene?.setFollowDrone(this.followDrone);
     this.applyPendingPayout();
   }
 
@@ -554,34 +558,33 @@ export class GameController implements FarmActions {
   resetClassic3x3(): void {
     farmAudio.unlock();
     this.blurActive();
-    this.beginFarm(createCampaignFarmState(), 'sandbox', CAMPAIGN_STARTER.code, true);
+    this.beginFarm(createCampaignFarmState(), 'sandbox', CAMPAIGN_STARTER.code, { debug: true });
   }
 
   goToTitle(): void {
     this.techTreeOpen = false;
+    this.archipelagoOpen = false;
     this.applyScreenState('title');
   }
 
   runScript(): void {
     farmAudio.unlock();
-    this.errorText = null;
     this.logs = [];
-    this.runner = new PythonRunner(this.farm);
-    const res = this.runner.compileAndStart(this.code);
-    if (!res.ok) {
-      this.errorText = res.error ?? 'Błąd składni';
-      this.scriptRunning = false;
-      this.syncHud();
-      return;
-    }
-    this.farmClock.actionProgress = 1;
-    this.scriptRunning = true;
+    this.scriptRunning = this.compileScript();
+    if (this.scriptRunning) this.farmClock.actionProgress = 1;
     this.syncHud();
   }
 
+  private compileScript(): boolean {
+    this.runnerCode = this.code;
+    this.activeLine = null;
+    const result = this.runner.compileAndStart(this.code);
+    this.errorText = result.ok ? null : result.error ?? 'Błąd składni';
+    return result.ok;
+  }
+
   stopScript(): void {
-    this.runner?.stop();
-    despawnExtraDrones(this.farm);
+    this.runner.stop();
     this.scriptRunning = false;
     this.activeLine = null;
     this.syncHud();
@@ -589,17 +592,13 @@ export class GameController implements FarmActions {
 
   stepScript(): void {
     farmAudio.unlock();
-    this.errorText = null;
-    if (this.runner?.status !== 'running') {
-      this.runner = new PythonRunner(this.farm);
-      const compiled = this.runner.compileAndStart(this.code);
-      if (!compiled.ok) {
-        this.errorText = compiled.error ?? 'Błąd składni';
-        this.syncHud();
-        return;
-      }
-    }
     this.scriptRunning = false;
+    this.errorText = null;
+    const needsCompile = this.runner.status !== 'running' || this.runnerCode !== this.code;
+    if (needsCompile && !this.compileScript()) {
+      this.syncHud();
+      return;
+    }
     const step = this.runner.stepUntilAction();
     if (step.logs.length > 0) this.logs = [...this.logs.slice(-LOG_TAIL), ...step.logs];
     if (step.status === 'error') this.errorText = step.error ?? 'Błąd wykonania';
@@ -662,8 +661,8 @@ export class GameController implements FarmActions {
   }
 
   cycleTimeScale(): void {
-    const index = TIME_SCALES.indexOf(this.timeScale as (typeof TIME_SCALES)[number]);
-    this.timeScale = TIME_SCALES[(index + 1) % TIME_SCALES.length];
+    const index = CAMPAIGN_SPEEDS.findIndex(speed => speed === this.timeScale);
+    this.timeScale = CAMPAIGN_SPEEDS[(index + 1) % CAMPAIGN_SPEEDS.length];
     this.syncHud();
   }
 
@@ -674,22 +673,10 @@ export class GameController implements FarmActions {
   }
 
   launchSwarm(limit?: number): void {
-    farmAudio.unlock();
     unlockSandboxMode(this.farm);
     setMaxDrones(this.farm, limit ?? Math.max(this.farm.maxDrones, 8));
     this.code = SWARM_PRESET.code;
-    this.errorText = null;
-    this.logs = [];
-    this.runner?.stop();
-    this.runner = new PythonRunner(this.farm);
-    const res = this.runner.compileAndStart(SWARM_PRESET.code);
-    if (res.ok) {
-      this.farmClock.actionProgress = 1;
-      this.scriptRunning = true;
-    } else {
-      this.errorText = res.error ?? 'Błąd składni';
-    }
-    this.syncHud();
+    this.runScript();
   }
 
   changeHat(hat: HatType): void {
@@ -768,6 +755,7 @@ export class GameController implements FarmActions {
 
   setTechTreeOpen(open: boolean): void {
     this.techTreeOpen = open;
+    if (open) this.archipelagoOpen = false;
     this.syncHud();
   }
 
@@ -967,7 +955,7 @@ export class GameController implements FarmActions {
       order: order ? {
         n: order.n,
         progress: orderProgress(order),
-        canReroll: canReroll(order),
+        canReroll: canGive && canReroll(order),
         lines: order.lines.map(line => ({
           item: line.item,
           need: line.need,
@@ -1087,6 +1075,7 @@ export class GameController implements FarmActions {
     const title: TitleSnapshot = {
       session: this.mode ? { mode: this.mode, worldSize: farm.worldSize } : null,
       campaign: this.campaignSummary(),
+      damagedSave: this.saves?.damaged ?? false,
       muted: this.muted,
       titleOrbit: this.titleOrbit,
     };
@@ -1245,17 +1234,14 @@ export class GameController implements FarmActions {
     this.coop = { claimed: [...save.coop.claimed], pending: { ...save.coop.pending } };
     this.muted = save.settings.muted;
     this.titleOrbit = save.settings.titleOrbit;
-    this.timeScale = save.settings.timeScale;
-    this.followDrone = save.settings.followDrone;
     farmAudio.setMuted(this.muted);
     this.scene?.setTitleOrbit(this.titleOrbit);
-    this.scene?.setFollowDrone(this.followDrone);
     this.syncHud();
   }
 
   private async savePersonal(): Promise<void> {
     if (!this.saves) return;
-    // The shared room owns the farm; personal saves keep the campaign and the settings only.
+    // Sandbox speed (up to 25×) and camera settings must not leak into the campaign.
     const keepFarm = this.mode === 'campaign' ? this.saves.farmSave(this.farm)
       : this.savedPersonal?.farm ?? null;
     const save: PersonalSave = {
@@ -1266,8 +1252,8 @@ export class GameController implements FarmActions {
       settings: {
         muted: this.muted,
         titleOrbit: this.titleOrbit,
-        timeScale: this.timeScale,
-        followDrone: this.followDrone,
+        timeScale: this.mode === 'campaign' ? this.timeScale : this.savedPersonal?.settings.timeScale ?? 1,
+        followDrone: this.mode === 'campaign' ? this.followDrone : this.savedPersonal?.settings.followDrone ?? false,
       },
     };
     // The next continue, sandbox autosave or menu summary reads this copy, never the boot one.

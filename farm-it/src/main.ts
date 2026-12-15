@@ -7,13 +7,13 @@ import './ui/styles.css';
 import { farmAudio } from './game/sound.ts';
 import { createCampaignFarmState } from './game/farmEngine.ts';
 import { CAMPAIGN_STARTER } from './game/presets.ts';
-import { GameController, type Views } from './app.ts';
+import { GameController, SHOWCASE_SIZE, type Views } from './app.ts';
 import { createProceduralTextures } from './render/textures.ts';
-import { FarmRenderer } from './render/renderer.ts';
+import type { FarmRenderer } from './render/renderer.ts';
 import { FarmScene } from './render/farmScene.ts';
 import { SpaceIslandAssets } from './render/assets.ts';
 import { connectSession, inStellarr, type RoomState } from './stellarr/sdk.ts';
-import { DEFAULT_SETTINGS, Saves } from './stellarr/saves.ts';
+import { DEFAULT_SETTINGS, Saves, type SaveIssue } from './stellarr/saves.ts';
 import { createTitleOverlay } from './ui/title.ts';
 import { createGameHud } from './ui/hud.ts';
 import { createCodeEditorPanel } from './ui/editor.ts';
@@ -26,6 +26,14 @@ import type { EditorInsets, FarmActions, TrialInputs } from './ui/types.ts';
 const INITIAL_STATE: RoomState = {
   order: null,
   done: [],
+};
+
+const SAVE_MESSAGES: Record<SaveIssue, string> = {
+  read: 'Nie udało się odczytać postępu. Zapis jest wstrzymany. Otwórz grę ponownie.',
+  damaged: 'Zapis jest uszkodzony. Możesz go zastąpić, zaczynając nową kampanię.',
+  conflict: 'W innej sesji zapisano nowszy postęp. Zapis w tej karcie jest wstrzymany. Otwórz grę ponownie, by wczytać nowszą wersję.',
+  write: 'Nie udało się zapisać postępu. Gra ponowi próbę przy następnym zapisie.',
+  size: 'Zapis przekracza limit 64 KiB. Skróć kod w edytorze, aby zapisać postęp.',
 };
 
 function shouldAutostart(): boolean {
@@ -52,6 +60,16 @@ async function boot(): Promise<void> {
   // 1. The session: a real room inside Stellarr, a solo stand-in anywhere else.
   const sess = await connectSession(INITIAL_STATE);
   const voice = sess.context.launchMode === 'voice';
+  const warning = document.createElement('p');
+  warning.className = 'farm-save-warning';
+  warning.setAttribute('role', 'alert');
+  warning.hidden = true;
+  workspace.appendChild(warning);
+  const saves = new Saves(inStellarr() ? sess : null, issue => {
+    warning.hidden = !issue;
+    warning.textContent = issue ? SAVE_MESSAGES[issue] : '';
+  });
+  const loadingSave = saves.load();
 
   // 2. Theme, device and game audio follow the instance.
   sess.theme.subscribe(({ mode, colors }) => {
@@ -69,8 +87,6 @@ async function boot(): Promise<void> {
   // 3. Textures, island models and the renderer. Zorza's default backend starts
   // WebGPU and falls back to WebGL 2; a scene WebGL 2 cannot draw fails naming
   // what it needs, and either way the notice carries the engine's reason.
-  const textures = createProceduralTextures();
-  await textures.ready;
   const canvas = document.createElement('canvas');
   mount.appendChild(canvas);
   const assets = new SpaceIslandAssets();
@@ -80,13 +96,17 @@ async function boot(): Promise<void> {
   };
   let renderer: FarmRenderer;
   try {
-    renderer = await FarmRenderer.create(canvas, 3, textures.canvases, assets, rendererFailed);
+    const textures = createProceduralTextures();
+    const [render] = await Promise.all([import('./render/renderer.ts'), textures.ready]);
+    renderer = await render.FarmRenderer.create(canvas, SHOWCASE_SIZE, textures.canvases, assets, rendererFailed);
   } catch (error) {
     rendererFailed(error);
     return;
   }
 
   // 4. Panels, wired through an actions bridge the controller fills in a moment later.
+  // Don't offer a fresh campaign or install autosave handlers until progress is known.
+  const personal = await loadingSave;
   const box: { controller: GameController | null } = { controller: null };
   // The editor reports its geometry the moment it is created, before the controller exists.
   const pendingInsets: EditorInsets[] = [];
@@ -121,7 +141,6 @@ async function boot(): Promise<void> {
   };
 
   // 5. Controller, shared room and scene.
-  const saves = new Saves(inStellarr() ? sess : null);
   const controller = new GameController({
     workspace,
     views,
@@ -134,7 +153,7 @@ async function boot(): Promise<void> {
   const scene = new FarmScene(mount, renderer, controller.currentFarm(), dt => controller.tick(dt));
   controller.bindScene(scene);
   for (const insets of pendingInsets) controller.handleEditorInsets(insets);
-  controller.applySave(await saves.load());
+  controller.applySave(personal);
   // A voice room is an archipelago: everyone farms their own island and shares orders and visits.
   // It connects after the save, so orders paid in an earlier tab are known before any payout.
   if (voice) controller.connectArchipelago(sess);

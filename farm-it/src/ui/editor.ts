@@ -106,10 +106,8 @@ export function createCodeEditorPanel(root: HTMLElement, actions: FarmActions, o
   let showOutput = false;
   let lastCode = '';
   let lastOutputKey: string | null = null;
-  let pendingSelection: [number, number] | null = null;
-  let pendingCursorMode: 'start' | 'end' | null = null;
   let tabLeavesEditor = false;
-  let lastRunning = false;
+  let lastRunning: boolean | undefined;
 
   // --- DOM szkielet ---
   const aside = el('aside', {
@@ -314,7 +312,7 @@ export function createCodeEditorPanel(root: HTMLElement, actions: FarmActions, o
     toolbar.hidden = tab !== 'code';
     console.hidden = tab !== 'code';
     if (tab === 'code') syncScroll();
-    trial.render();
+    if (tab === 'trial') trial.render();
   }
 
   function syncScroll() {
@@ -345,7 +343,9 @@ export function createCodeEditorPanel(root: HTMLElement, actions: FarmActions, o
 
   function edit(next: string, start: number, end = start) {
     if (next === textarea.value) return;
-    pendingSelection = [start, end];
+    // The next keystroke can arrive before the next 8 Hz HUD update.
+    textarea.value = next;
+    textarea.setSelectionRange(start, end);
     actions.setCode(next);
   }
 
@@ -414,15 +414,17 @@ export function createCodeEditorPanel(root: HTMLElement, actions: FarmActions, o
     const preset = SCRIPT_PRESETS.find(entry => entry.id === id);
     if (!preset) return;
     actions.loadPreset(id);
-    pendingCursorMode = 'start';
     setTab('code');
+    textarea.focus({ preventScroll: true });
+    textarea.setSelectionRange(0, 0);
   }
 
   function insertSnippet(signature: string) {
     const snippet = EXAMPLES[signature] ?? signature.split(' / ')[0];
     actions.insertSnippet(snippet);
-    pendingCursorMode = 'end';
     setTab('code');
+    textarea.focus({ preventScroll: true });
+    textarea.setSelectionRange(textarea.value.length, textarea.value.length);
   }
 
   function rebuildDocs() {
@@ -495,21 +497,8 @@ export function createCodeEditorPanel(root: HTMLElement, actions: FarmActions, o
       lastSnapshot = snapshot;
       if (snapshot.code !== lastCode) {
         lastCode = snapshot.code;
-        textarea.value = lastCode;
+        if (textarea.value !== lastCode) textarea.value = lastCode;
         rebuildCodeLines(snapshot.activeLine);
-        if (pendingSelection) {
-          textarea.focus({ preventScroll: true });
-          textarea.setSelectionRange(pendingSelection[0], pendingSelection[1]);
-          pendingSelection = null;
-        } else if (pendingCursorMode === 'start') {
-          textarea.focus({ preventScroll: true });
-          textarea.setSelectionRange(0, 0);
-          pendingCursorMode = null;
-        } else if (pendingCursorMode === 'end') {
-          textarea.focus({ preventScroll: true });
-          textarea.setSelectionRange(lastCode.length, lastCode.length);
-          pendingCursorMode = null;
-        }
         syncScroll();
       } else {
         applyActiveLine(snapshot.activeLine);
@@ -537,7 +526,7 @@ export function createCodeEditorPanel(root: HTMLElement, actions: FarmActions, o
       applyOutputVisibility();
       applyOutputContent(snapshot);
       autoScrollToActiveLine(snapshot.activeLine);
-      trial.render();
+      if (tab === 'trial') trial.render();
     },
     dispose() {
       editorWindow.dispose();

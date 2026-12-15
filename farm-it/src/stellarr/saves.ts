@@ -5,11 +5,12 @@
 
 import type { JsonValue } from '@stellarr/sdk';
 import type { Session } from './sdk.ts';
-import { decodeFarm, encodeFarm, type FarmSnapshot } from './codec.ts';
+import { decodeFarm, encodeFarm, isFarmSnapshot, isItemType, type FarmSnapshot } from './codec.ts';
 import type { Amounts } from './orders.ts';
 import type { FarmState } from '../game/types.ts';
 
 const KEY = 'farm-it:personal';
+export const CAMPAIGN_SPEEDS = [1, 2, 4] as const;
 
 export type PersonalSettings = {
   muted: boolean;
@@ -27,7 +28,7 @@ export type CoopSave = {
 export type PersonalSave = {
   version: 1;
   farm: FarmSnapshot | null;
-  /** The campaign script the player last ran, so a continued campaign keeps its code. */
+  /** The code in the campaign editor, so a continued campaign keeps its code. */
   code: string | null;
   settings: PersonalSettings;
   coop: CoopSave;
@@ -40,74 +41,123 @@ export const DEFAULT_SETTINGS: PersonalSettings = {
   followDrone: false,
 };
 
-export class Saves {
-  private readonly stellarr: Session | null;
-  private revision = 0;
-  private cache: PersonalSave | null = null;
+export type SaveIssue = 'read' | 'damaged' | 'conflict' | 'write' | 'size';
 
-  constructor(session: Session | null) {
-    this.stellarr = session;
+export class Saves {
+  private readonly progress: Session['progress'] | null;
+  private readonly report: (issue: SaveIssue | null) => void;
+  private revision = 0;
+  private stored: string | null = null;
+  private state: 'unavailable' | 'damaged' | 'ready' = 'unavailable';
+  private pending: PersonalSave | null = null;
+  private writing: Promise<void> | null = null;
+
+  constructor(session: Pick<Session, 'progress'> | null, report: (issue: SaveIssue | null) => void = () => {}) {
+    this.progress = session?.progress ?? null;
+    this.report = report;
   }
 
   async load(): Promise<PersonalSave | null> {
-    if (this.cache) return this.cache;
-    if (this.stellarr) {
-      try {
-        const { data, revision } = await this.stellarr.progress.load();
-        this.revision = revision;
-        this.cache = validate(data);
-        return this.cache;
-      } catch (error) {
-        console.warn('Farm It could not read its Stellarr save.', error);
-        return null;
-      }
-    }
     try {
-      const raw = localStorage.getItem(KEY);
-      this.cache = raw ? validate(JSON.parse(raw) as JsonValue) : null;
+      let data: JsonValue;
+      if (this.progress) {
+        const loaded = await this.progress.load();
+        this.revision = loaded.revision;
+        data = loaded.data;
+        this.stored = data === null ? null : JSON.stringify(data);
+      } else {
+        this.stored = localStorage.getItem(KEY);
+        data = this.stored === null ? null : JSON.parse(this.stored);
+      }
+      const save = validate(data);
+      // A failed read or an unknown version must never turn into a blank autosave.
+      if (data === null || save) {
+        this.state = 'ready';
+        this.report(null);
+      } else {
+        const knownVersion = typeof data === 'object' && !Array.isArray(data) && data.version === 1;
+        this.state = knownVersion ? 'damaged' : 'unavailable';
+        this.report(knownVersion ? 'damaged' : 'read');
+      }
+      return save;
     } catch (error) {
-      console.warn('Farm It could not read its local save.', error);
-      this.cache = null;
+      this.state = !this.progress && error instanceof SyntaxError ? 'damaged' : 'unavailable';
+      this.report(this.damaged ? 'damaged' : 'read');
+      console.warn('Farm It could not read its save.', error);
+      return null;
     }
-    return this.cache;
+  }
+
+  get damaged(): boolean {
+    return this.state === 'damaged';
+  }
+
+  /** Only the menu's explicit confirmation may replace a damaged save. */
+  confirmNewCampaign(): void {
+    if (this.damaged) this.state = 'ready';
+  }
+
+  private conflict(): void {
+    // The local simulation branched from an older campaign. Reusing the new revision
+    // would silently roll back the other tab's farm, script and order payouts.
+    this.state = 'unavailable';
+    this.report('conflict');
   }
 
   async save(save: PersonalSave): Promise<void> {
-    this.cache = save;
-    if (this.stellarr) {
-      for (let attempt = 0; attempt < 3; attempt++) {
-        try {
-          this.revision = await this.stellarr.progress.save(save, this.revision);
-          return;
-        } catch (error) {
-          if ((error as { status?: number }).status !== 409) {
-            console.warn('Farm It could not write its Stellarr save.', error);
-            return;
-          }
-          // Another device wrote first: re-read the revision and try again.
-          try {
-            this.revision = (await this.stellarr.progress.load()).revision;
-          } catch {
-            return;
-          }
-        }
-      }
-      return;
+    if (this.state !== 'ready') return;
+    if (this.progress) {
+      // Only one revision can be in flight. A newer complete snapshot supersedes
+      // any waiting autosave, including one queued just before a campaign reset.
+      this.pending = save;
+      const progress = this.progress;
+      this.writing ??= Promise.resolve().then(() => this.flush(progress));
+      return this.writing;
     }
     try {
-      localStorage.setItem(KEY, JSON.stringify(save));
+      if (localStorage.getItem(KEY) !== this.stored) return this.conflict();
+      const raw = JSON.stringify(save);
+      if (raw !== this.stored) localStorage.setItem(KEY, raw);
+      this.stored = raw;
+      this.report(null);
     } catch (error) {
+      this.report('write');
       console.warn('Farm It could not write its local save.', error);
+    }
+  }
+
+  private async flush(progress: Session['progress']): Promise<void> {
+    try {
+      while (this.pending && this.state === 'ready') {
+        const save = this.pending;
+        this.pending = null;
+        const raw = JSON.stringify(save);
+        try {
+          if (raw !== this.stored) {
+            this.revision = await progress.save(save, this.revision);
+            this.stored = raw;
+          }
+          this.report(null);
+        } catch (error) {
+          const status = (error as { status?: number } | null)?.status;
+          if (status === 409) return this.conflict();
+          this.report(status === 413 ? 'size' : 'write');
+          console.warn('Farm It could not write its Stellarr save.', error);
+        }
+      }
+    } finally {
+      this.writing = null;
     }
   }
 
   /** The stored campaign farm as a live FarmState, or null when no campaign was saved. */
   farmFrom(save: PersonalSave | null): FarmState | null {
-    return save?.farm ? decodeFarm(save.farm) : null;
+    return save?.farm ? decodeFarm({ ...save.farm, ev: [] }) : null;
   }
 
   farmSave(farm: FarmState): FarmSnapshot {
-    return encodeFarm(farm);
+    // Visual events belong to the live stream, never to the next play session.
+    return { ...encodeFarm(farm), ev: [] };
   }
 }
 
@@ -122,18 +172,11 @@ function validate(data: JsonValue): PersonalSave | null {
   const parsed: PersonalSettings = {
     muted: settingsRecord.muted === true,
     titleOrbit: settingsRecord.titleOrbit !== false,
-    timeScale: typeof settingsRecord.timeScale === 'number' && settingsRecord.timeScale > 0 ? settingsRecord.timeScale : 1,
+    timeScale: CAMPAIGN_SPEEDS.find(speed => speed === settingsRecord.timeScale) ?? 1,
     followDrone: settingsRecord.followDrone === true,
   };
-  let farm: FarmSnapshot | null = null;
-  const snapshot = record.farm;
-  if (typeof snapshot === 'object' && snapshot !== null) {
-    const snap = snapshot as Record<string, unknown>;
-    if (typeof snap.w === 'number' && snap.w >= 3 && Array.isArray(snap.g) && snap.g.length === snap.w * snap.w
-      && Array.isArray(snap.d) && Array.isArray(snap.inv) && Array.isArray(snap.up) && typeof snap.s === 'object') {
-      farm = snapshot as FarmSnapshot;
-    }
-  }
+  const farm = record.farm;
+  if (farm !== null && !isFarmSnapshot(farm)) return null;
   return { version: 1, farm, settings: parsed, code: typeof record.code === 'string' ? record.code : null, coop: validateCoop(record.coop) };
 }
 
@@ -145,7 +188,7 @@ function validateCoop(data: unknown): CoopSave {
   if (Array.isArray(record.claimed)) coop.claimed = record.claimed.filter((id): id is string => typeof id === 'string');
   if (typeof record.pending === 'object' && record.pending !== null) {
     for (const [item, amount] of Object.entries(record.pending as Record<string, unknown>)) {
-      if (typeof amount === 'number' && Number.isFinite(amount) && amount > 0) coop.pending[item] = Math.floor(amount);
+      if (isItemType(item) && typeof amount === 'number' && Number.isSafeInteger(amount) && amount > 0) coop.pending[item] = amount;
     }
   }
   return coop;

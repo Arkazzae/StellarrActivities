@@ -21,6 +21,10 @@ const HAT_ORDER: readonly HatType[] = ['None', 'Straw_Hat', 'Wizard_Hat', 'Traff
 const ITEM_ORDER: readonly ItemType[] = ['Hay', 'Wood', 'Carrot', 'Pumpkin', 'Power', 'Cactus', 'Water'];
 const GROUND_ORDER: readonly ('Grassland' | 'Soil')[] = ['Grassland', 'Soil'];
 
+export function isItemType(value: unknown): value is ItemType {
+  return ITEM_ORDER.some(item => item === value);
+}
+
 /** The wire shape of a drone action event: the enum fields ride as their string values. */
 export type FarmEvent = {
   id: number;
@@ -79,6 +83,61 @@ export type FarmSnapshot = {
   ev: FarmEvent[];
 };
 
+function integer(value: number, min = 0, max = Number.MAX_SAFE_INTEGER): boolean {
+  return Number.isSafeInteger(value) && value >= min && value <= max;
+}
+
+function integers(values: number[], length: number, min = 0, max = Number.MAX_SAFE_INTEGER): boolean {
+  return Array.isArray(values) && values.length === length && values.every(value => integer(value, min, max));
+}
+
+function validEvent(event: FarmEvent): boolean {
+  // A sandbox resize may have shrunk the grid since the last frame's events.
+  return event && typeof event.type === 'string' && integer(event.id)
+    && integer(event.x, 0, 29) && integer(event.y, 0, 29)
+    && (event.droneId === undefined || integer(event.droneId))
+    && (event.entity === undefined || ENTITY_ORDER.some(entity => entity === event.entity))
+    && (event.hat === undefined || HAT_ORDER.some(hat => hat === event.hat))
+    && (event.amount === undefined || integer(event.amount))
+    && (event.bonus === undefined || typeof event.bonus === 'boolean');
+}
+
+/** Both saved campaigns and live visits cross a JSON boundary. Check the grid and the primary
+    drone before the renderer or the simulation can index them. */
+export function isFarmSnapshot(data: unknown): data is FarmSnapshot {
+  if (!data || typeof data !== 'object') return false;
+  const snap = data as FarmSnapshot;
+  const { w, s, d } = snap;
+  if (!integer(w, 3, 30) || !s || typeof s !== 'object') return false;
+  const cells = w * w;
+  if (!integers(snap.g, cells, 0, GROUND_ORDER.length - 1)
+    || !integers(snap.e, cells, 0, ENTITY_ORDER.length - 1)
+    || !integers(snap.gr, cells, 0, 255) || !integers(snap.wa, cells, 0, 255)
+    || !integers(snap.m, cells, 0, 15)
+    || !integers(snap.ra, cells, -1) || !integers(snap.da, cells, -1)
+    || !integers(snap.inv, ITEM_ORDER.length)
+    || !integers(snap.unE, ENTITY_ORDER.length, 0, 1)
+    || !integers(snap.unH, HAT_ORDER.length, 0, 1)
+    || !Array.isArray(snap.up) || !snap.up.every(id => typeof id === 'string')) return false;
+
+  if (!integer(s.maxDrones, 1, 16) || !integer(s.nextDroneId, 1)
+    || !Array.isArray(d) || d.length < 1 || d.length > s.maxDrones || d[0]?.[0] !== 0) return false;
+  const ids = new Set<number>();
+  for (const drone of d) {
+    if (!Array.isArray(drone) || drone.length !== 5) return false;
+    const [id, x, y, hat, accent] = drone;
+    if (!integer(id, 0, s.nextDroneId - 1) || ids.has(id) || !integer(x, 0, w - 1) || !integer(y, 0, w - 1)
+      || !integer(hat, 0, HAT_ORDER.length - 1) || !integer(accent, 0, 0xffffff)) return false;
+    ids.add(id);
+  }
+  return integer(s.speed, 1, 4) && integer(s.turbo, 0, 1) && integer(s.turboActions)
+    && integer(s.yield, 1) && integer(s.waterCap) && integer(s.patchVer) && integer(s.merged)
+    && integer(s.wilted) && integer(s.waterUsed) && integer(s.harvested) && integer(s.random)
+    && integer(s.nextEventId, 1)
+    && [s.waterRegen, s.waterAcc, s.elapsed].every(value => Number.isFinite(value) && value >= 0)
+    && Array.isArray(snap.ev) && snap.ev.every(validEvent);
+}
+
 export function encodeFarm(farm: FarmState): FarmSnapshot {
   const size = farm.worldSize;
   const g: number[] = [];
@@ -136,7 +195,7 @@ export function encodeFarm(farm: FarmState): FarmSnapshot {
       random: farm.randomState,
       nextEventId: farm.nextEventId,
     },
-    ev: farm.events,
+    ev: farm.events.slice(),
   };
 }
 
@@ -152,6 +211,7 @@ export function decodeEvent(event: FarmEvent): DroneActionEvent {
 
 /** Rebuilds a full FarmState from a snapshot: the clients render it and a resumed host simulates on it. */
 export function decodeFarm(snap: FarmSnapshot): FarmState {
+  if (!isFarmSnapshot(snap)) throw new TypeError('Invalid farm snapshot.');
   const size = snap.w;
   const tiles: TileState[][] = [];
   for (let y = 0; y < size; y++) {

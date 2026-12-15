@@ -1,35 +1,86 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canAffordUpgrade, createCampaignFarmState, createInitialFarmState, getDroneActionRate, getTile, purchaseUpgrade, setMaxDrones, tickFarm } from './farmEngine.ts';
-import { CAMPAIGN_STARTER, SCRIPT_PRESETS, SINGLE_PUMPKIN_TRIAL } from './presets.ts';
+import {
+  campaignProgress, canAffordUpgrade, createCampaignFarmState, createInitialFarmState,
+  getTile, purchaseUpgrade, setMaxDrones, tickFarm, tillAllTiles,
+} from './farmEngine.ts';
+import { advanceFarmSimulation, createFarmClock } from './farmSimulation.ts';
+import { SCRIPT_PRESETS, SINGLE_PUMPKIN_TRIAL } from './presets.ts';
 import { PythonRunner } from './pythonRuntime.ts';
 import { compareFarmScripts } from './scriptTrial.ts';
+import type { UpgradeId } from './types.ts';
 
-test('campaign can earn water and pumpkins from starter scripts and its own harvests', () => {
+function runPreset(runner: PythonRunner, id: string): void {
+  const preset = SCRIPT_PRESETS.find(preset => preset.id === id)!;
+  const compiled = runner.compileAndStart(preset.code);
+  assert.ok(compiled.ok, compiled.error);
+}
+
+test('campaign can reach 30×30 from starter scripts and its own harvests', () => {
   const farm = createCampaignFarmState();
+  farm.randomState = 1234;
   const runner = new PythonRunner(farm);
+  const clock = createFarmClock();
+  const start = (id: string) => {
+    runPreset(runner, id);
+    clock.actionProgress = 1;
+  };
   const advance = (ready: () => boolean) => {
-    for (let step = 0; step < 900 && !ready(); step++) {
-      tickFarm(farm, 1 / getDroneActionRate(farm));
-      const result = runner.stepUntilAction();
-      assert.notEqual(result.status, 'error', result.error);
+    for (let second = 0; second < 1200 && !ready(); second++) {
+      advanceFarmSimulation(farm, clock, 1, runner);
+      assert.equal(runner.status, 'running', runner.lastError ?? undefined);
     }
     assert.ok(ready(), JSON.stringify(farm.inventory));
   };
-  assert.equal(runner.compileAndStart(CAMPAIGN_STARTER.code).ok, true);
-  for (const id of ['expand_5', 'unlock_carrot'] as const) {
-    advance(() => canAffordUpgrade(farm, id));
-    assert.equal(purchaseUpgrade(farm, id), true);
-  }
-  assert.equal(runner.compileAndStart(SCRIPT_PRESETS.find(preset => preset.id === 'starter_mix')!.code).ok, true);
-  for (const id of ['unlock_watering', 'expand_8', 'unlock_pumpkin'] as const) {
-    advance(() => canAffordUpgrade(farm, id));
-    assert.equal(purchaseUpgrade(farm, id), true);
-  }
-  advance(() => farm.inventory.Carrot >= 8);
-  assert.equal(runner.compileAndStart(SCRIPT_PRESETS.find(preset => preset.id === 'mega_pumpkins')!.code).ok, true);
+  const purchase = (...ids: UpgradeId[]) => {
+    for (const id of ids) {
+      advance(() => canAffordUpgrade(farm, id));
+      assert.ok(purchaseUpgrade(farm, id), id);
+    }
+  };
+
+  start('starter_supplies');
+  purchase('expand_5', 'unlock_carrot');
+  start('starter_mix');
+  purchase('unlock_watering', 'expand_8', 'yield_1', 'water_tank', 'unlock_pumpkin');
+  // Stock up for both expansion costs and the seeds of the next crop.
+  advance(() => farm.inventory.Carrot >= 650);
+  start('mega_pumpkins');
   advance(() => farm.inventory.Pumpkin >= 10);
   assert.equal(farm.mergedPumpkinHarvests, 1);
+  purchase('expand_10', 'unlock_sunflower', 'expand_12', 'water_recycler', 'expand_15', 'unlock_cactus');
+  advance(() => farm.inventory.Pumpkin >= 520);
+  start('cactus_sort');
+  purchase('expand_20', 'expand_30');
+  assert.equal(farm.worldSize, 30);
+  assert.deepEqual(campaignProgress(farm.purchasedUpgrades), { step: 12, total: 12, next: null });
+});
+
+test('supply presets restore hay production on a fully tilled farm', () => {
+  for (const id of ['starter_supplies', 'starter_mix', 'hay_loop']) {
+    const farm = createInitialFarmState(5);
+    tillAllTiles(farm);
+    farm.inventory.Hay = farm.inventory.Wood = farm.inventory.Carrot = 0;
+    const runner = new PythonRunner(farm);
+    runPreset(runner, id);
+    advanceFarmSimulation(farm, createFarmClock(), 120, runner);
+    assert.ok(farm.inventory.Hay > 0, id);
+    if (id === 'starter_mix') assert.ok(farm.inventory.Carrot > 0);
+  }
+});
+
+test('cactus preset harvests a partial row and leaves unrelated plots alone', () => {
+  const farm = createInitialFarmState(15);
+  farm.drone.x = 9;
+  farm.randomState = 1234;
+  farm.unlockedEntities.Cactus = true;
+  farm.inventory.Pumpkin = 5;
+  const runner = new PythonRunner(farm);
+  runPreset(runner, 'cactus_sort');
+  advanceFarmSimulation(farm, createFarmClock(), 60, runner);
+  assert.equal(farm.inventory.Cactus, 4 * 6 + 2);
+  assert.equal(farm.inventory.Pumpkin, 0);
+  assert.equal(getTile(farm, 5, 0).entity, 'Grass');
 });
 
 test('a script trial compares the same starting farm without spending live resources', () => {
@@ -172,4 +223,44 @@ print("After:", num_drones())
       assert.equal(getTile(farm, x, y).entity, 'Carrot', `Expected Carrot at (${x},${y})`);
     }
   }
+});
+
+test('despawned workers stop immediately and cannot take over the primary drone', () => {
+  for (const reset of ['clear()', '']) {
+    const farm = createInitialFarmState(5);
+    setMaxDrones(farm, 2);
+    const runner = new PythonRunner(farm);
+    assert.ok(runner.compileAndStart(`
+def worker():
+    while True:
+        move(East)
+h = spawn_drone(worker)
+${reset}
+print(has_finished(h), wait_for(h))
+`).ok);
+    runner.stepUntilAction();
+    assert.equal(farm.drones.length, 2);
+    if (!reset) setMaxDrones(farm, 1);
+    else runner.stepUntilAction();
+    const step = runner.stepUntilAction();
+    assert.equal(step.status, 'done');
+    assert.deepEqual(step.logs, ['True None']);
+    assert.equal(farm.drone.x, 0);
+  }
+});
+
+test('completed worker results remain available through their handles', () => {
+  const farm = createInitialFarmState(5);
+  setMaxDrones(farm, 2);
+  const runner = new PythonRunner(farm);
+  assert.ok(runner.compileAndStart(`
+def worker():
+    return 42
+h = spawn_drone(worker)
+value = wait_for(h)
+print(value, has_finished(h), wait_for(h))
+`).ok);
+  runner.stepUntilAction();
+  runner.stepUntilAction();
+  assert.deepEqual(runner.stepUntilAction().logs, ['42 True 42']);
 });

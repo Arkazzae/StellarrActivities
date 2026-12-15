@@ -9,13 +9,14 @@
 
 import type { JsonValue, Participant } from '@stellarr/sdk';
 import type { DroneActionEvent, FarmState, ItemType } from '../game/types.ts';
-import { decodeEvent, decodeFarm, type FarmSnapshot } from './codec.ts';
+import { decodeFarm, type FarmSnapshot } from './codec.ts';
 import {
   applyDelivery,
   canReroll,
   createOrder,
   MIN_ISLANDS,
   payoutFor,
+  rerollOrder,
   type Amounts,
   type DoneOrder,
   type IsleCard,
@@ -206,11 +207,13 @@ export class Archipelago {
   /** Swaps an order nobody has delivered to yet for a fresh one. */
   async reroll(): Promise<void> {
     const current = this.book().order;
-    if (!current || !canReroll(current)) return;
+    if (!current || !canReroll(current) || this.hooks.card().mode !== 'campaign') return;
+    const id = this.newId(current.n);
+    const roll = this.random();
     await this.sess.state.set(state => {
       const order = state.order ?? null;
       if (!order || order.id !== current.id || !canReroll(order)) return undefined;
-      return { order: createOrder(order.n, this.stepsIn(state), this.newId(order.n)) };
+      return { order: rerollOrder(order, this.stepsIn(state), id, roll) };
     }).catch((error: unknown) => console.warn('Farm It could not swap the order.', error));
   }
 
@@ -295,7 +298,7 @@ export class Archipelago {
       this.visitFarm = decodeFarm(snapshot);
       this.isleSinceFrame = true;
       // Messages can be replaced in the queue, so the events append instead of overwriting.
-      this.visitEvents.push(...(snapshot.ev ?? []).map(decodeEvent));
+      this.visitEvents.push(...this.visitFarm.events);
       if (this.visitEvents.length > VISIT_EVENT_CAP) this.visitEvents.splice(0, this.visitEvents.length - VISIT_EVENT_CAP);
     } catch (error) {
       console.warn('Farm It could not read a visited island.', error);
@@ -314,12 +317,14 @@ export class Archipelago {
       this.isleSinceFrame = false;
       this.lastIsleAt = now;
     }
-    this.publishCard();
-    this.ensureOrder();
+    const card = this.hooks.card();
+    this.publishCard(card);
+    if (card.mode === 'campaign') this.ensureOrder();
 
     let pruned = false;
     for (const [id, seen] of this.visitors) {
-      if (now - seen > VISITOR_STALE_MS) {
+      // The room may still have the previous card while the menu update is queued.
+      if (card.mode === 'menu' || now - seen > VISITOR_STALE_MS) {
         this.visitors.delete(id);
         pruned = true;
       }
@@ -343,8 +348,7 @@ export class Archipelago {
     }
   }
 
-  private publishCard(): void {
-    const card = this.hooks.card();
+  private publishCard(card: Omit<IsleCard, 'at'>): void {
     // Harvest totals tick constantly; they ride along with the periodic refresh only.
     const key = `${card.mode}|${card.size}|${card.step}|${card.running}`;
     const since = this.clock - this.lastCardWrite;

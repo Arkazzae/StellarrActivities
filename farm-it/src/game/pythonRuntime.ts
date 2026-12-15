@@ -573,8 +573,7 @@ type PyValue =
 interface DroneTask {
   droneId: number;
   gen: ExecGen;
-  finished: boolean;
-  result: PyValue;
+  handle?: PyDroneHandle;
 }
 
 class Env {
@@ -647,7 +646,9 @@ function formatPyValue(val: PyValue): string {
 }
 
 export class PythonRunner {
+  // Only live drones are scheduled. A result stays available while a script keeps its handle.
   private tasks = new Map<number, DroneTask>();
+  private results = new WeakMap<PyDroneHandle, PyValue>();
   private currentDroneId = 0;
   private logs: string[] = [];
   private farm: FarmState;
@@ -673,8 +674,6 @@ export class PythonRunner {
       this.tasks.set(droneId, {
         droneId,
         gen: this.execBlock(ast, rootEnv, 0),
-        finished: false,
-        result: null,
       });
       this.status = 'running';
       return { ok: true };
@@ -711,33 +710,22 @@ export class PythonRunner {
     }
 
     try {
-      const snapshot = Array.from(this.tasks.values()).filter((t) => !t.finished);
-      if (snapshot.length === 0) {
-        this.status = 'done';
-        this.activeLine = null;
-        despawnExtraDrones(this.farm);
-        return {
-          status: 'done',
-          activeLine: null,
-          didAction: false,
-          logs: this.drainLogs(),
-        };
-      }
-
+      this.dropRemovedDrones();
+      const snapshot = Array.from(this.tasks.values());
       let anyAction = false;
-      const mainTask = this.tasks.get(0);
-      const trackChildLines = !mainTask || mainTask.finished;
+      const trackChildLines = !this.tasks.has(0);
 
       for (const task of snapshot) {
-        if (task.finished) continue;
+        // clear() can despawn children in the middle of this very step.
+        if (!this.tasks.has(task.droneId)) continue;
         this.currentDroneId = task.droneId;
 
         for (let op = 0; op < maxOps; op++) {
           const res = task.gen.next();
           if (res.done) {
-            task.finished = true;
-            task.result = res.value ?? null;
-            if (task.droneId !== 0) {
+            this.tasks.delete(task.droneId);
+            if (task.handle) {
+              this.results.set(task.handle, res.value);
               despawnDroneById(this.farm, task.droneId);
             }
             break;
@@ -754,19 +742,9 @@ export class PythonRunner {
 
       this.currentDroneId = 0;
 
-      // Check whether any drone coroutine (including newly spawned ones) is still active
-      let hasAlive = false;
-      for (const task of this.tasks.values()) {
-        if (!task.finished) {
-          hasAlive = true;
-          break;
-        }
-      }
-
-      if (!hasAlive) {
+      if (this.tasks.size === 0) {
         this.status = 'done';
         this.activeLine = null;
-        this.tasks.clear();
         despawnExtraDrones(this.farm);
         return {
           status: 'done',
@@ -796,6 +774,15 @@ export class PythonRunner {
         error: msg,
         logs: this.drainLogs(),
       };
+    }
+  }
+
+  private dropRemovedDrones(): void {
+    // Lowering the swarm limit removes workers from the farm independently of the runner.
+    for (const task of this.tasks.values()) {
+      if (task.handle && !this.farm.drones.some(drone => drone.id === task.droneId)) {
+        this.tasks.delete(task.droneId);
+      }
     }
   }
 
@@ -893,6 +880,7 @@ export class PythonRunner {
     fn('do_a_flip', true, () => triggerDroneFlip(this.farm, this.currentDroneId));
     fn('clear', true, () => {
       clearFarm(this.farm);
+      this.dropRemovedDrones();
       return null;
     });
 
@@ -908,13 +896,13 @@ export class PythonRunner {
         return null;
       }
       const childGen = this.execUserFn(targetFn as PyUserFn, [], 1);
+      const handle: PyDroneHandle = { __kind: 'droneHandle', droneId: spawned.id };
       this.tasks.set(spawned.id, {
         droneId: spawned.id,
         gen: childGen,
-        finished: false,
-        result: null,
+        handle,
       });
-      return { __kind: 'droneHandle', droneId: spawned.id };
+      return handle;
     });
 
     fn('num_drones', false, () => this.farm.drones.length);
@@ -925,8 +913,7 @@ export class PythonRunner {
       if (!handle || typeof handle !== 'object' || Array.isArray(handle) || !('__kind' in handle) || handle.__kind !== 'droneHandle') {
         return true;
       }
-      const task = this.tasks.get((handle as PyDroneHandle).droneId);
-      return !task || task.finished;
+      return !this.tasks.has((handle as PyDroneHandle).droneId);
     });
 
     // wait_for is handled natively in evalExpr so it can yield across ticks cleanly
@@ -1279,11 +1266,11 @@ export class PythonRunner {
                 '__kind' in handle &&
                 handle.__kind === 'droneHandle'
               ) {
-                const task = this.tasks.get((handle as PyDroneHandle).droneId);
-                while (task && !task.finished) {
+                const drone = handle as PyDroneHandle;
+                while (this.tasks.has(drone.droneId)) {
                   yield { line: expr.line, action: true };
                 }
-                return task ? task.result : null;
+                return this.results.get(drone) ?? null;
               }
               return null;
             }

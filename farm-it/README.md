@@ -13,6 +13,12 @@ Scena renderuje wyłącznie przez [Zorza.js](https://github.com/Arkazzae/zorza.j
 | Kanał głosowy (archipelag) | Każdy gra na swojej wyspie i swojej kampanii (ten sam zapis co solo, więc postęp zostaje). Wyspy innych graczy wiszą obok twojej z etykietami; klik w etykietę albo w panelu Archipelag (`A`) pokazuje cudzą farmę na żywo, a twoja pracuje w tym czasie dalej. Gdy w kampanii są co najmniej dwie osoby z kanału, pojawia się wspólne zlecenie (kilka linii plonów, rozmiar według mediany postępu); dostawy idą z magazynu kampanii, a po zamknięciu zlecenia każdy, kto dołożył, dostaje swoje plony z powrotem i połowę więcej. Nikt nie liczy cudzego skryptu: pokój przechowuje tylko karty wysp i zlecenie, a odwiedziny to strumień migawek wysyłany wyłącznie do odwiedzającego. |
 | Próba | Zakładka edytora porównuje twój skrypt ze wzorcem na kopiach bieżącej farmy przez 60 sekund gry: netto zasobów, zużyta woda, zwiędłe rośliny, połączone zbiory. Wzorce dobierają się do odblokowań (marchew, dynia). |
 
+## Zapis postępu
+
+W Stellarrze kampania korzysta z `session.progress` (SDK 0.6.3, limit 64 KiB). Poza Stellarrem gra zapisuje ją lokalnie w przeglądarce. Autozapis działa co 10 sekund gry w czasie rzeczywistym, przy zakupie ulepszeń, pauzie i ukryciu karty. Po wznowieniu wracają pole, zasoby, kod z edytora, tempo symulacji i śledzenie drona. Skrypt uruchamiasz ponownie przyciskiem **Uruchom**.
+
+Jeśli inna sesja zapisała nowszy postęp, gra wstrzymuje zapis w starszej karcie. Skopiuj z niej ewentualne zmiany w kodzie i otwórz grę ponownie. Uszkodzony zapis można zastąpić dopiero po potwierdzeniu nowej kampanii.
+
 ## Sterowanie i efekty
 
 - Przeciąganie obraca kamerę, kółko przybliża; przyciski HUD przełączają śledzenie drona, wyśrodkowanie, prędkość symulacji (1×/2×/4×), dźwięk i pauzę.
@@ -25,6 +31,8 @@ Scena renderuje wyłącznie przez [Zorza.js](https://github.com/Arkazzae/zorza.j
 Z katalogu głównego repozytorium uruchom symulator Stellarra (Node.js 24+):
 
 ```sh
+pnpm install --frozen-lockfile
+pnpm --dir farm-it install --frozen-lockfile
 pnpm --dir farm-it build
 node scripts/stellarr.mjs dev --dir farm-it/dist --mode personal
 node scripts/stellarr.mjs dev --dir farm-it/dist --mode voice
@@ -36,12 +44,13 @@ Walidacja i testy:
 
 ```sh
 pnpm --dir farm-it check   # testy + build + stellarr validate
-node --test farm-it/src/game/*.test.ts farm-it/src/stellarr/*.test.ts
+pnpm --dir farm-it test:browser  # Chrome, symulator Stellarra i zapis lokalny
+MODE=voice BACKEND=webgl2 pnpm --dir farm-it test:browser  # dwie osoby na kanale
 ```
 
 ## Renderer, czcionki i licencje
 
-- Renderer: Zorza.js 0.6.0 (WebGPU, a przy jego braku WebGL 2, zero zależności). Bez żadnego z nich gra pokazuje czytelny komunikat zamiast sceny.
+- [Zorza.js 0.7.1](public/licenses/zorzajs.txt) korzysta z WebGPU lub WebGL 2. Jeśli oba są niedostępne, gra wyświetla komunikat o błędzie.
 - Geometria proceduralna (uprawy, wyspa, płot) buduje na własnym porcie podzbioru three.js r187 — bit-identycznym z oryginałem, strzeżonym testami regresyjnymi bez importu three. [Licencja portu geometrii](src/geometry/LICENSE-three.txt) (three.js MIT) · [earcut](src/geometry/earcut.ts) (mapbox/earcut v3.0.2 ISC).
 - Modele wysp i gruzu: 12 plików GLB, dekodowanych własnym minireaderem GLB (zero zależności).
 - Czcionki: Bricolage Grotesque, JetBrains Mono, Plus Jakarta Sans (variable, latin). [OFL Bricolage](src/assets/fonts/OFL-bricolagegrotesque.txt) · [OFL JetBrains Mono](src/assets/fonts/OFL-jetbrainsmono.txt) · [OFL Plus Jakarta Sans](src/assets/fonts/OFL-plusjakartasans.txt).

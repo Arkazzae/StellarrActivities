@@ -56,6 +56,9 @@ function makeHeight(source: HTMLCanvasElement, target: HTMLCanvasElement): void 
 export async function loadFarmTextures(canvases: TextureCanvases): Promise<void> {
   await Promise.all(Object.entries(farmTextures).map(async ([name, material]) => {
     const image = new Image();
+    // Stellarr serves package assets across the opaque frame boundary. The canvas
+    // must remain readable for featherEdges and the height maps.
+    image.crossOrigin = 'anonymous';
     image.src = material.url;
     try {
       await image.decode();
