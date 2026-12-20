@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#08243e">
+  <title>Tidekin</title>
+  <link rel="icon" href="./icon.png">
+</head>
+<body>
+  <main>
+    <canvas id="reef" aria-hidden="true"></canvas>
+    <section id="home">
+      <div class="top">
+        <button id="still" class="square" data-label="stop" aria-pressed="false"><i data-icon="pause"></i></button>
+        <div class="languages" role="group" data-label="language">
+          <button data-language="en" aria-label="English">EN</button>
+          <button data-language="pl" aria-label="Polski">PL</button>
+        </div>
+      </div>
+      <div id="titles">
+        <h1><canvas id="logo" aria-label="Tidekin"></canvas></h1>
+        <nav>
+          <button id="play" class="gold"><i data-icon="play"></i><span data-i="play"></span></button>
+          <button id="lab"><i data-icon="edit"></i><span data-i="lab"></span></button>
+          <button id="help"><i data-icon="book"></i><span data-i="help"></span></button>
+        </nav>
+      </div>
+    </section>
+    <section id="studio" hidden>
+      <div id="workbench">
+        <div class="top">
+          <button id="backHome"><i data-icon="left"></i><span data-i="back"></span></button>
+          <h1 id="studioTitle"></h1>
+          <button id="catalogSave"><i data-icon="save"></i><span data-i="save"></span></button>
+        </div>
+        <div id="specimen">
+          <button id="previous" class="square" data-label="previous"><i data-icon="left"></i></button>
+          <div><h2 id="speciesName"></h2><p id="subtitle"></p></div>
+          <button id="next" class="square" data-label="next"><i data-icon="right"></i></button>
+        </div>
+        <div id="dragSurface" data-label="position"></div>
+        <div id="underwater">
+          <div id="arenaReadout" hidden></div>
+          <div id="catalog" role="group" data-label="species"></div>
+          <div id="draftTip" hidden data-i="draftTip"></div>
+        </div>
+      </div>
+      <aside>
+        <div class="tabs">
+          <button id="buildTab" aria-pressed="true" data-i="build"></button>
+          <button id="trainTab" aria-pressed="false" data-i="train"></button>
+        </div>
+        <div class="tools">
+          <div id="build">
+            <div class="row"><h3 id="cellCount"></h3><button id="reset" class="subtle"><i data-icon="reload"></i><span data-i="reset"></span></button></div>
+            <div class="row" id="slots">
+              <div id="cells"></div>
+              <button id="add" class="square" data-label="add"><i data-icon="plus"></i></button>
+              <button id="remove" class="square" data-label="remove"><i data-icon="trash"></i></button>
+            </div>
+            <div id="layout">
+              <label><span data-i="size"></span> <output id="sizeVal" for="size"></output><input id="size" type="range" min="55" max="165" step="1"></label>
+              <label id="orientation"><span data-i="angle"></span> <output id="angleVal" for="angle"></output><input id="angle" type="range" min="-180" max="180"></label>
+            </div>
+            <div class="row"><h3 data-i="organs"></h3><span data-i="perCell"></span></div>
+            <div id="traits"></div>
+            <p data-i="threshold"></p>
+            <dl class="facts">
+              <div><dt data-i="speed"></dt><dd id="speed"></dd></div>
+              <div><dt data-i="cost"></dt><dd id="cost"></dd></div>
+              <div><dt data-i="sight"></dt><dd id="sight"></dd></div>
+            </dl>
+          </div>
+          <div id="arena" hidden>
+            <fieldset>
+              <label><span data-i="goal"></span><select id="role"></select></label>
+              <label><span data-i="habitat"></span><select id="habitat"></select></label>
+            </fieldset>
+            <p id="objective"></p>
+            <div class="row"><h3 data-i="policy"></h3><span id="episodes"></span></div>
+            <div id="scores">
+              <div><span data-i="before"></span><meter id="beforeBar" max="100"></meter><b id="before"></b></div>
+              <div><span data-i="after"></span><meter id="afterBar" max="100"></meter><b id="after"></b></div>
+            </div>
+            <p data-i="testInfo"></p>
+            <label id="roundLabel"><span data-i="rounds"></span>
+              <select id="rounds"><option>250</option><option selected>1000</option><option>2000</option></select>
+            </label>
+            <button id="trainBtn"></button>
+            <progress hidden id="trainingProgress"></progress>
+            <p id="trainingInfo" role="status"></p>
+          </div>
+        </div>
+        <div id="benchBottom">
+          <p role="status" id="warning"></p>
+          <button class="gold" id="swim"></button>
+        </div>
+      </aside>
+    </section>
+    <section id="game" hidden>
+      <div class="top">
+        <div id="energy" class="plate"><div class="row"><span id="hero"></span><b id="hp"></b></div><meter id="hpBar" max="100"></meter></div>
+        <div id="quest" class="plate"><span id="objectiveName"></span><strong id="dna"></strong></div>
+        <button id="pause" class="square" data-label="pause"><i data-icon="pause"></i></button>
+      </div>
+      <div id="aim"></div>
+      <div class="deck">
+        <div id="instructions" class="plate"></div>
+        <button id="divide" class="gold" hidden data-i="evolve"></button>
+        <div id="abilities">
+          <button id="bite"><span data-i="bite"></span></button>
+          <button id="dash"><i data-icon="dash"></i><span data-i="dash"></span></button>
+        </div>
+      </div>
+    </section>
+    <div id="toast" role="status" hidden></div>
+  </main>
+  <dialog id="modal" aria-labelledby="modalHeading">
+    <h2 id="modalHeading"></h2>
+    <div id="modalText"></div>
+    <form id="saveForm" hidden>
+      <label><span data-i="chooseName"></span><input id="creatureName" required maxlength="26" autocomplete="off"></label>
+      <p id="saveWhere"></p>
+      <button type="submit" class="gold" data-i="save"></button>
+    </form>
+    <div id="modalActions"></div>
+  </dialog>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

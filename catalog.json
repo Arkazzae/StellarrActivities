@@ -91,5 +91,8 @@
   },
   "breakwater": {
     "build": "dist"
+  },
+  "tidekin": {
+    "build": "dist"
   }
 }

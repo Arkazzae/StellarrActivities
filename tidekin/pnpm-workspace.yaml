@@ -1,0 +1,5 @@
+minimumReleaseAgeExclude:
+  - zorzajs@0.8.1
+
+allowBuilds:
+  esbuild: true
