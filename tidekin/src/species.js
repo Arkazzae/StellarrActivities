@@ -6,7 +6,9 @@ export const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n))
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 export function stream(seed) {
   let n=seed>>>0
-  return ()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296}
+  const next=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296}
+  next.state=()=>n
+  return next
 }
 
 export const founders=[

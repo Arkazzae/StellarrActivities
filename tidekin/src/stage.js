@@ -198,12 +198,13 @@ class Stage {
     }
     this.end()
   }
-  world(w,training,still) {
+  world(w,training,still,overlay) {
     this.resize()
     const o=training?w.subject:w.player
     const zoom=training ? Math.min(this.w/25,this.h/30) :
       Math.max(12,Math.min(this.w/16,Math.max(this.w/30,this.h/32),this.h/15))
     this.begin(training ? 0:o.x,training ? 0:o.y,zoom)
+    overlay?.(w,this)
     const bg=this.texture('bay-'+w.habitat,840,840,c=>paintBay(c,w.habitat,w.seed))
     this.put(bg,0,0,w.radius*2)
     const pool=this.texture('light',128,128,c=>{
@@ -219,6 +220,7 @@ class Stage {
     })
     for(const z of w.suns) this.put(pool,z.x,z.y,2.2*z.r,2.2*z.r,.89,still?0:w.time*.08)
     for(const f of w.food) {
+      if(Math.abs(f.x-this.x)>this.w/(2*zoom)+1 || Math.abs(f.y-this.y)>this.h/(2*zoom)+1) continue
       const t=this.texture(f.dead?'meat':'food',22,22,c=>{
         const p=new Pixels(c,22,22)
         if(f.dead) p.remains(11,11,8,true)
@@ -228,14 +230,17 @@ class Stage {
       const size=f.dead?1.22:.79
       this.put(t,f.x,f.y,size)
     }
+    // Reuse a texture per visible swimmer even as new generations replace
+    // old ones in an indefinitely running voice session.
+    let slot=0
     for(const a of w.animals) {
       const r=a.body.radius
       if(Math.abs(a.x-this.x)>this.w/(2*zoom)+r*3 || Math.abs(a.y-this.y)>this.h/(2*zoom)+r*3) continue
       if(a.strike) this.ring('#ff7564',a.x,a.y,r+1.1)
       if(a===o) this.ring('#fffad4',a.x,a.y,r+.23,.92)
-      else if(a.origin==='kin') this.ring('#87ffc8',a.x,a.y,r+.15,.68)
+      else if(a.origin==='kin') this.ring(a.tint??'#87ffc8',a.x,a.y,r+.15,a.sheltered ? .4 : .9)
       const scale=still || a.start===undefined ? 1 : .3+.7*Math.min(1,(w.time-a.start)*1.8)
-      this.swimmer(a,'animal'+a.id,a.x,a.y,a.angle,scale,w.time,still,((w.tick%7)+1)/7)
+      this.swimmer(a,'animal'+slot++,a.x,a.y,a.angle,scale,w.time,still,((w.tick%7)+1)/7)
     }
     if(!still) for(const e of w.events) {
       const t=(w.time-e.at)/.55
@@ -249,7 +254,7 @@ export async function makeStage(canvas) {
   let engine
   try {
     engine=await createEngine2D(canvas,{powerPreference:'low-power'})
-    const scene=engine.createScene({spriteCapacity:512,batchTextures:true,clearColor:[.003,.013,.036]})
+    const scene=engine.createScene({spriteCapacity:1536,batchTextures:true,clearColor:[.003,.013,.036]})
     await scene.ready
     return new Stage(canvas,engine,scene)
   } catch(error) {

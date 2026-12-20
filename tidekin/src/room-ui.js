@@ -1,0 +1,114 @@
+import { $,button,popup,toast,icon } from './ui.js'
+import { t,nameOf } from './language.js'
+import { preview,portrait } from './stage.js'
+
+const colors=['#7cedd9','#ffa6cd','#9dbdff','#ffbf7e','#c5f490','#ceaeff','#80dbff']
+const jobs={join:'joining',leave:'leaving',evolve:'evolving'}
+
+export async function chooseSwimmer(lab,play) {
+  await lab.ready
+  if($('modal').open || $('home').hidden) return
+  popup(t('pickSwimmer'),[t('chooseHint')],[['lab',()=>lab.enter()],['back']])
+  const list=document.createElement('div')
+  list.id='choices'
+  for(const d of lab.all()) {
+    const item=button('',()=>{$('modal').close();play(d)})
+    const portraitCanvas=document.createElement('canvas')
+    portraitCanvas.width=86;portraitCanvas.height=66
+    portrait(portraitCanvas,preview(d),-.15)
+    const name=document.createElement('span')
+    name.textContent=nameOf(d)
+    const arrow=document.createElement('i')
+    icon(arrow,'right')
+    item.append(portraitCanvas,name,arrow)
+    list.append(item)
+  }
+  $('modalText').append(list)
+  list.firstElementChild.focus()
+}
+
+export function teamHud(room) {
+  const panel=$('channel'),network=$('network'),radar=$('radar').getContext('2d')
+  const labels=new Map()
+  let lastPlayer,lastScore,lastHelp
+  panel.hidden=$('crew').hidden=false
+  $('play').querySelector('span').dataset.i='joinReef'
+
+  function signal() {
+    const key=room.session.connection.get()==='closed' ? 'closed' :
+      room.waiting ? 'waiting' : jobs[room.pending?.kind]
+    network.hidden=!key
+    if(key && network.textContent!==t(key)) network.textContent=t(key)
+    const count=String(room.count)
+    if($('channelCount').textContent!==count) $('channelCount').textContent=count
+    if(room.error) {toast(t(room.error));room.error=null}
+  }
+  function draw(w,stage) {
+    if(lastScore!==undefined && w.colonies>lastScore) toast(t('settled'))
+    if(lastPlayer && lastPlayer!==w.player.id && w.player.respawned) toast(t('respawn'))
+    lastPlayer=w.player.id;lastScore=w.colonies
+    if(w.player.helped>0 && w.time-w.player.helped<.6 && lastHelp!==w.player.helped) {
+      lastHelp=w.player.helped
+      $('energy').classList.add('boosted')
+      $('hpBar').title=t('shared')
+    } else if(!(w.time-w.player.helped<.6)) {
+      $('energy').classList.remove('boosted')
+      $('hpBar').removeAttribute('title')
+    }
+    $('swimmers').textContent=w.roster.size
+    $('colonyScore').textContent=w.colonies
+    radar.clearRect(0,0,116,116)
+    const k=54/w.radius,seen=new Set()
+    radar.fillStyle='#ffdc7354'
+    for(const z of w.suns) {
+      radar.beginPath()
+      radar.arc(58+k*z.x,58+k*z.y,k*z.r,0,Math.PI*2)
+      radar.fill()
+    }
+    radar.strokeStyle='#c9fff337'
+    radar.strokeRect(58+k*stage.x-k*stage.w/2/stage.zoom,58+k*stage.y-k*stage.h/2/stage.zoom,
+      k*stage.w/stage.zoom,k*stage.h/stage.zoom)
+    const tints=new Map([...w.roster.keys()].map((id,i)=>[id,colors[i%colors.length]]))
+    const swimmers=w.animals.filter(o=>o.owner)
+    for(const o of swimmers) {
+      o.tint=tints.get(o.owner)
+      if(o===w.player) continue
+      const x=Math.round(58+o.x*k),y=Math.round(58+o.y*k)
+      radar.fillStyle=o.sheltered?'#8099ac':o.tint
+      radar.fillRect(x-2,y-2,5,5)
+      const left=Math.round(stage.w/2+(o.x-stage.x)*stage.zoom)
+      const center=Math.round(stage.h/2+(o.y-stage.y)*stage.zoom)
+      if(left<0 || left>stage.w || center<0 || center>stage.h || seen.size>=16) continue
+      const offset=(o.body.radius+.25)*stage.zoom+6
+      const overlap=Math.abs(left-stage.w/2)<w.player.body.radius*stage.zoom+74 &&
+        Math.abs(center-offset-stage.h/2-16)<w.player.body.radius*stage.zoom+22
+      const below=center-offset<35 || (center>stage.h/2 && overlap && center+offset+34<stage.h)
+      const top=below ? center+offset : center-offset
+      seen.add(o.owner)
+      let el=labels.get(o.owner)
+      if(!el) {
+        el=document.createElement('div')
+        el.className='ally'
+        const caption=document.createElement('span')
+        el.append(caption,document.createElement('div'))
+        $('labels').append(el)
+        labels.set(o.owner,el)
+      }
+      const person=room.members.get(o.owner)
+      const name=(person?.name||nameOf(o.design))+(o.sheltered?' · '+t('sheltered'):'')
+      if(el.firstChild.textContent!==name) el.firstChild.textContent=name
+      el.style.color=o.tint
+      el.lastChild.style.width=Math.ceil(o.energy)+'%'
+      const margin=Math.min(80,stage.w*.175)
+      const pos=Math.max(margin,Math.min(stage.w-margin,left))
+      el.style.transform='translate('+pos+'px,'+top+'px) translate(-50%,'+(below?'0':'-100%')+')'
+    }
+    for(const [id,el] of labels) if(!seen.has(id)) {el.remove();labels.delete(id)}
+    const x=Math.round(58+k*w.player.x),y=Math.round(58+k*w.player.y)
+    radar.fillStyle='#fff9d6'
+    radar.fillRect(x-3,y-3,7,7)
+    radar.fillStyle='#f0a330'
+    radar.fillRect(x-1,y-1,3,3)
+  }
+  return {signal,draw}
+}

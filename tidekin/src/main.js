@@ -7,9 +7,11 @@ import { library,bay,advance,canDivide,divide,dna } from './bay.js'
 import { DT } from './sea.js'
 import { workshop } from './lab.js'
 import { connect } from './store.js'
+import { Channel } from './coop.js'
+import { chooseSwimmer,teamHud } from './room-ui.js'
 
 const params=new URLSearchParams(location.search)
-let stage,lab
+let stage,lab,room,hud,editing
 let manual=params.get('lang')
 const standalone=window.parent===window
 if(standalone) try {manual??=localStorage.getItem('tidekin.language')} catch {}
@@ -53,8 +55,17 @@ function show(next) {
   stage.resize()
   accumulator=0
 }
-function home() {paused=false;show('home')}
+function home() {
+  if(room?.player) room.request('leave')
+  paused=false
+  editing=null
+  show('home')
+}
 function play(design=library[0]) {
+  if(room) {
+    room.request('join',design)
+    return
+  }
   starting=design
   const seed=params.has('seed')?Number(params.get('seed')):crypto.getRandomValues(new Uint32Array(1))[0]
   w=bay(seed,design)
@@ -63,22 +74,34 @@ function play(design=library[0]) {
   status()
 }
 function finish(design) {
+  if(room) {
+    if(design) room.request('evolve',design)
+    else {editing=null;show('game')}
+    return
+  }
   if(design && !divide(w,design)) return
   show('game')
   status()
 }
-$('play').onclick=()=>play()
+const start=()=>room ? chooseSwimmer(lab,play) : play()
+$('play').onclick=start
 $('lab').onclick=()=>lab.enter()
-$('help').onclick=()=>popup(t('help'),['intro',touch()?'touch':'controls','rules','lineage','roster','labGuide'].map(t),[['play',()=>play()],['back']])
+$('help').onclick=()=>popup(t('help'),[room?'roomIntro':'intro',touch()?'touch':'controls','rules',
+  ...(room?['teamPerk','roomGoal']:['lineage','roster']),'labGuide'].map(t),[[room?'joinReef':'play',start],['back']])
 function pause() {
   if(mode!=='game' || paused || w.over || modal.open) return
   paused=true
   clearInput()
   const resume=()=>paused=false
-  popup(t('pause'),[t(touch()?'touch':'controls'),t('rules'),t('lineage')],[['resume',resume],['home',home]],resume)
+  popup(t('pause'),[touch()?'touch':'controls','rules',...(room?['shelter','teamPerk','roomGoal']:['lineage'])].map(t),
+    [['resume',resume],[room?'exitReef':'home',home]],resume)
 }
 $('pause').onclick=pause
-$('divide').onclick=()=>{if(canDivide(w)) lab.enter(w.player.design)}
+$('divide').onclick=()=>{
+  if(!canDivide(w) || room?.waiting) return
+  if(room) editing=w.player.id
+  lab.enter(w.player.design)
+}
 const bite=()=>control.bite=true
 const dash=()=>control.dash=true
 $('bite').onclick=bite
@@ -100,9 +123,9 @@ function status() {
   const hint=progress>=w.goal && w.generation<3 ? 'low' : w.generation===3 ? 'final' :
     progress===0 ? (o.body.leaf?'sunGuide':'guidance') : 'first'
   $('instructions').hidden=!$('divide').hidden
-  const steering=progress===0 && w.generation===1 && w.time<8 ? t(touch()?'drag':'steer')+' ' : ''
+  const steering=progress===0 && w.generation===1 && w.time-(o.start??0)<8 ? t(touch()?'drag':'steer')+' ' : ''
   $('instructions').textContent=steering+t(hint)
-  if(w.recovered===w.time) toast(t('recover'))
+  if(!room && w.recovered===w.time) toast(t('recover'))
 }
 function end() {
   paused=true
@@ -113,7 +136,7 @@ function end() {
 }
 function aim(e) {
   const rect=stage.canvas.getBoundingClientRect()
-  const dx=e.clientX-rect.width*.5,dy=e.clientY-rect.height*.5
+  const dx=e.clientX-rect.left-rect.width*.5,dy=e.clientY-rect.top-rect.height*.5
   control.angle=Math.atan2(dy,dx)
   control.push=Math.min(1,Math.hypot(dx,dy)/Math.max(1,stage.zoom*2.7))
 }
@@ -156,7 +179,10 @@ window.addEventListener('keyup',e=>keys.delete(e.code))
 window.addEventListener('blur',clearInput)
 document.addEventListener('visibilitychange',()=>{
   last=performance.now()
-  if(document.hidden) {clearInput();pause()}
+  if(document.hidden) {
+    clearInput();pause()
+    if(room) {room.update(0,null);room.yieldHost()}
+  }
 })
 function command() {
   const down=(a,b)=>Number(keys.has(a)||keys.has(b))
@@ -168,14 +194,35 @@ function command() {
   control.dash=control.bite=false
   return input
 }
+function channelFrame(dt) {
+  const moving=mode==='game' && !paused && !modal.open && !document.hidden && !room.waiting
+  room.update(dt,moving?command():null)
+  hud.signal()
+  if(room.pending?.kind==='leave' || !room.player) return
+  const current=room.view(dt)
+  // Reopening the frame during the grace period reclaims this account's
+  // swimmer. A local editor or pause dialog never stops the host loop.
+  if(mode!=='game' && (!editing || editing!==current.player.id)) {
+    editing=null
+    if(modal.open) modal.close()
+    paused=false
+    show('game')
+  }
+  w=current
+}
 function frame(now) {
   const dt=Math.max(0,Math.min(.1,(now-last)/1000))
   last=now
+  if(room && !document.hidden) channelFrame(dt)
   if(!document.hidden && !modal.open) {
     if(!reduce) clock+=dt
     if(mode==='home') stage.aquarium(clock,school,null,0,reduce)
     else if(mode==='studio') lab.draw(dt,clock,reduce)
-    else if(!paused) {
+    else if(room && room.player && !paused) {
+      stage.world(w,false,reduce,hud.draw)
+      status()
+    }
+    else if(!room && !paused) {
       accumulator+=dt
       while(accumulator>=DT && !w.over) {
         advance(w,command())
@@ -191,12 +238,27 @@ function frame(now) {
 // GPU backend chunks import shared code from this entry point. Let it finish
 // evaluating before awaiting the selected renderer in the production bundle.
 document.querySelector('nav').inert=true
-makeStage($('reef')).then(renderer=>{
+const persistence=connect(setLanguage)
+Promise.all([makeStage($('reef')),persistence.catch(()=>null)]).then(([renderer,repo])=>{
   stage=renderer
-  lab=workshop({stage,show,play,home,finish,persistence:connect(setLanguage)})
+  if(repo?.session?.context.launchMode==='voice') {
+    room=new Channel(repo.session)
+    hud=teamHud(room)
+    // The host can be browsing their lab or have a hidden frame while
+    // another member is still playing. Keep serving the room in that case.
+    setInterval(()=>{
+      if(!document.hidden) return
+      const now=performance.now()
+      room.update((now-last)/1000,null)
+      room.yieldHost()
+      last=now
+    },100)
+  }
+  lab=workshop({stage,show,play,home,finish,persistence,online:!!room})
   setLanguage(language)
   document.querySelector('nav').inert=false
-  if(params.has('lab')) lab.enter()
+  if(room) show('home')
+  else if(params.has('lab')) lab.enter()
   else if(params.has('play')) play()
   else home()
   requestAnimationFrame(frame)
