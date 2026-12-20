@@ -2,11 +2,12 @@
   "protocol": 1,
   "id": "tidekin",
   "name": "Tidekin",
-  "description": "Swim through a living reef, shape your offspring and train creatures in a pocket-sized ocean. Play solo in English or Polish.",
-  "version": "0.1.0",
+  "description": "Bring your own creature to a shared reef in a voice channel. Hunt, evolve and grow colonies together, or play a solo adventure.",
+  "version": "0.2.0",
   "icon": "icon.png",
   "cover": "cover.png",
-  "launchModes": ["personal"],
+  "launchModes": ["voice", "personal"],
+  "authority": "host",
   "devices": ["desktop", "tablet", "phone"],
   "categories": ["games"]
 }

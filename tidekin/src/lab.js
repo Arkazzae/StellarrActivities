@@ -13,10 +13,10 @@ const tools=document.querySelector('.tools')
 const value=(id,v)=>$(id).textContent=v
 const pct=n=>Number.isFinite(n)?n+'%':'—'
 
-export function workshop({stage,show,play,home,finish,persistence}) {
+export function workshop({stage,show,play,home,finish,persistence,online}) {
   let index=0,original,design,actor,selected,limit,evolving,arena,dirty,task,example,drag,lastQ
   let custom=[],storage=null,loaded=false
-  persistence.then(async repo=>{
+  const ready=persistence.then(async repo=>{
     const saved=await repo.load()
     storage=repo
     custom=saved
@@ -119,7 +119,7 @@ export function workshop({stage,show,play,home,finish,persistence}) {
     const g=current(),b=actor.body,s=attributes(b)
     value('speciesName',nameOf(design))
     value('subtitle',arena?t('train'):t(design.role==='graze'?'roleName':design.role+'Name'))
-    value('swim',evolving?t('hatch'):t('swim')+' '+nameOf(design))
+    value('swim',evolving?t('hatch'):t(online?'joinAs':'swim')+' '+nameOf(design))
     value('cellCount',t('cell')+' '+(selected+1)+' / '+design.genome.length)
     if($('cells').childElementCount!==design.genome.length) {
       $('cells').replaceChildren(...design.genome.map((_,i)=>button(String(i+1),()=>{selected=i;update()})))
@@ -313,5 +313,5 @@ export function workshop({stage,show,play,home,finish,persistence}) {
     if(!evolving) catalog()
     update()
   }
-  return {enter,draw,back,localize}
+  return {enter,draw,back,localize,all,ready}
 }

@@ -5,12 +5,12 @@ import { TAU } from './body.js'
 
 export const library=founders.map(d=>({...d,brain:brains[d.id]}))
 
-function randomPoint(w,margin=3) {
+export function randomPoint(w,margin=3) {
   const a=w.rng()*TAU,d=(w.radius-margin)*Math.sqrt(w.rng())
   return {x:d*Math.cos(a),y:d*Math.sin(a)}
 }
 
-function scatter(w) {
+export function scatter(w) {
   const {x,y}=randomPoint(w,4)
   for(let n=0;n<4;n++) {
     const angle=n*2.4,r=1.5*w.rng()
@@ -18,11 +18,13 @@ function scatter(w) {
   }
 }
 export function bay(seed,design=library[0]) {
-  const w=tank(seed,design.habitat,31)
-  w.player=spawn(w,design,0,0,0,'kin')
-  w.generation=1
-  w.goal=8
-  w.kin=[w.player]
+  const w=tank(seed,design?.habitat??'lagoon',31)
+  if(design) {
+    w.player=spawn(w,design,0,0,0,'kin')
+    w.generation=1
+    w.goal=8
+    w.kin=[w.player]
+  }
   const deck=population(w.rng,library)
   for(const {design:d,origin} of deck) {
     let spot

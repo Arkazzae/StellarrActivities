@@ -209,3 +209,41 @@ dialog p {margin:10px 0;color:#d6e8ed}
   #catalog button {width:46px;height:39px}
   #instructions {display:none}
 }
+
+/* Channel controls stay outside the play field's input targets. */
+#channel,#score>span {display:flex;align-items:center;gap:8px}
+#channel {font:500 19px var(--pixel);padding:7px 13px}
+#channelCount,#score b {font-size:19px;color:var(--gold)}
+#choices {display:grid;gap:8px;max-height:min(42dvh,385px);overflow:auto;padding:3px 4px 7px;scrollbar-width:thin}
+#choices button {display:grid;grid-template-columns:74px minmax(0,1fr) 22px;gap:12px;padding:2px 13px 5px 6px;text-align:left;font-size:21px}
+#choices canvas {width:74px}
+#choices span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#network {position:absolute;left:50%;bottom:16%;transform:translateX(-50%);max-width:90%;text-align:center;pointer-events:none;color:var(--gold)}
+#crew,#labels {position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#score {position:absolute;top:calc(var(--pad) + 71px);left:var(--pad);display:flex;gap:16px;align-items:center;font-size:13px;padding:6px 12px}
+#score i,#score svg {width:18px;height:18px}
+#radar {position:absolute;right:var(--pad);top:calc(var(--pad) + 60px);border:2px solid #609aab;border-radius:50%;background:#081f38df;box-shadow:0 2px 0 #071a31}
+.ally {position:absolute;top:0;left:0;padding:4px 8px;border-radius:4px;background:#082039ef;font:500 15px/1.1 var(--pixel);box-shadow:0 2px 0 #04182a;max-width:min(216px,40vw);white-space:nowrap}
+.ally span {display:block;text-overflow:ellipsis;overflow:hidden}
+.ally div {height:3px;margin-top:3px;background:currentColor}
+#energy.boosted {border-color:var(--sea)}
+@media(max-width:760px) {
+  #channel {padding:5px 9px;gap:6px;font-size:15px}
+  #play:has([data-i="joinReef"]) {font-size:clamp(20px,6.8vw,28px)}
+  #channel i,#channel svg {width:17px;height:17px}
+  #score {left:10px;top:68px;font-size:11px;gap:10px;padding:4px 8px}
+  #score b {font-size:15px}
+  #score i {display:none}
+  #score>span {gap:5px}
+  #radar {top:65px;right:10px;width:78px;height:78px}
+  .ally {font-size:14px}
+}
+@media(max-height:540px) {
+  #radar {width:67px;height:67px}
+  #channel {position:absolute;left:70px;font-size:15px}
+}
+@media(max-width:360px) {
+  #channel span {display:none}
+  #choices button {font-size:17px;grid-template-columns:54px minmax(0,1fr) 18px}
+  #choices canvas {width:54px}
+}

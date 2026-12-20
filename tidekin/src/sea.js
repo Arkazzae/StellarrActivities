@@ -6,6 +6,7 @@ export const DT=1/30
 export const ACTIONS=['drift','feed','light','evade','pursue','bite']
 export const POLICY_SIZE=2*2*2*3*2*ACTIONS.length
 const turn=a=>Math.atan2(Math.sin(a),Math.cos(a))
+const controlled=(w,o)=>!!o.owner || o===w.player
 const nearest=(o,list,limit,filter=()=>true)=>{
   let best=null
   for(const candidate of list) {
@@ -32,7 +33,7 @@ export function point(o,p) {
   const c=Math.cos(o.angle),s=Math.sin(o.angle)
   return {x:o.x+c*p.x-s*p.y,y:o.y+s*p.x+c*p.y}
 }
-function rebuild(o) {
+export function rebuild(o) {
   o.body=anatomy(o.design.genome,o.body.parts,true)
   o.stats=attributes(o.body)
   o.strike=null
@@ -62,6 +63,7 @@ function chomp(w,o) {
   let victim,soft,reach=1.28+part.r
   const head=point(o,part)
   for(const other of w.animals) {
+    if(other.sheltered || (o.owner && other.owner)) continue
     if(o===other || other.energy<=0 || other.protectedUntil>w.time || distance(o,other)>o.body.radius+other.body.radius+1.5) continue
     for(const p of other.body.active) {
       const q=point(other,p)
@@ -75,7 +77,7 @@ function chomp(w,o) {
   if(!victim) {o.misses++;o.stun=.24;return}
   const amount=14+27*Math.sqrt(part.j)*part.r
   wound(w,victim,soft,amount)
-  if(victim===w.player) victim.protectedUntil=w.time+1.5
+  if(controlled(w,victim)) victim.protectedUntil=w.time+1.5
   if(part.poison) victim.toxin=Math.max(victim.toxin,4*Math.sqrt(part.poison))
   if(soft.poison) o.toxin=Math.max(o.toxin,4*Math.sqrt(soft.poison))
   o.energy=Math.min(100,o.energy+12*o.body.digestion)-23*Math.sqrt(soft.spikes)
@@ -102,7 +104,7 @@ function swim(w,o,input) {
   }
   if(input.bite && b.jaw && !o.cooldown && !o.stun && !windup) {
     const part=b.active.filter(p=>p.j).sort((a,b)=>b.j-a.j)[0]
-    const wait=o===w.player ? .14 : .43
+    const wait=controlled(w,o) ? .14 : .43
     o.strike={part,aim:o.angle,at:w.time+wait}
     part.strike={at:w.time+wait-.17,aim:o.angle,tissue:0}
     o.cooldown=wait+1.05
@@ -148,9 +150,9 @@ export function sense(w,o) {
   const sight=o.stats.sight
   const food=(o.body.mouth || o.body.jaw) && nearest(o,w.food,sight,f=>!f.eaten)
   const sun=o.body.leaf && nearest(o,w.suns,sight+3)
-  const danger=o.design.role!=='hunt' && nearest(o,w.animals,5,a=>a.body.jaw && a.energy>0 && a.design.role==='hunt')
-  const target=o.body.jaw && nearest(o,w.animals,sight,a=>a.energy>0 &&
-    (a===w.player ? !(a.protectedUntil>w.time) : a.design.role!=='hunt'))
+  const danger=o.design.role!=='hunt' && nearest(o,w.animals,5,a=>!a.sheltered && a.body.jaw && a.energy>0 && a.design.role==='hunt')
+  const target=o.body.jaw && nearest(o,w.animals,sight,a=>!a.sheltered && a.energy>0 &&
+    (controlled(w,a) ? !(a.protectedUntil>w.time) : a.design.role!=='hunt'))
   const lit=!!sun && distance(o,sun)<sun.r
   const proximity=!target ? 0 : distance(o,target)<o.body.radius+target.body.radius+1 ? 2 : 1
   const state=Number(!!food)+2*Number(lit)+4*Number(!!danger)+8*proximity+24*Number(o.cooldown>0)
@@ -218,8 +220,9 @@ export function policy(w,o) {
 export function step(w,control={}) {
   w.tick++
   w.time=w.tick*DT
-  const commands=w.animals.map(o=>o===w.player ? control : o.script ? o.script(w,o) : policy(w,o))
-  for(const [i,o] of w.animals.entries()) if(o.energy>0) swim(w,o,commands[i])
+  const commands=w.animals.map(o=>o.owner ? control.get(o.owner)??{} :
+    o===w.player ? control : o.script ? o.script(w,o) : policy(w,o))
+  for(const [i,o] of w.animals.entries()) if(o.energy>0 && !o.sheltered) swim(w,o,commands[i])
   for(const [i,o] of w.animals.entries()) {
     if(o.energy<=0) {
       credit(o,null,true)
@@ -227,8 +230,10 @@ export function step(w,control={}) {
       event(w,o,'death')
       continue
     }
+    if(o.sheltered) continue
     for(let j=0;j<i;j++) {
       const p=w.animals[j],d=distance(o,p)||.01
+      if(p.sheltered || p.energy<=0) continue
       const contact=(p.body.radius+o.body.radius)*.76
       if(d<contact) {
         const push=.42*(contact-d)/d

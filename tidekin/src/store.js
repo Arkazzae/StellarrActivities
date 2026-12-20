@@ -46,5 +46,5 @@ export async function connect(onLanguage) {
     if(session) revision=await session.progress.save(data,revision)
     else localStorage.setItem(KEY,JSON.stringify(data))
   }
-  return {load,save,hosted:!!session}
+  return {load,save,hosted:!!session,session}
 }

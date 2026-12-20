@@ -13,6 +13,7 @@
     <section id="home">
       <div class="top">
         <button id="still" class="square" data-label="stop" aria-pressed="false"><i data-icon="pause"></i></button>
+        <div id="channel" class="plate" hidden><i data-icon="users"></i><span data-i="roomTitle"></span><b id="channelCount"></b></div>
         <div class="languages" role="group" data-label="language">
           <button data-language="en" aria-label="English">EN</button>
           <button data-language="pl" aria-label="Polski">PL</button>
@@ -99,12 +100,20 @@
       </aside>
     </section>
     <section id="game" hidden>
+      <div id="labels"></div>
       <div class="top">
         <div id="energy" class="plate"><div class="row"><span id="hero"></span><b id="hp"></b></div><meter id="hpBar" max="100"></meter></div>
         <div id="quest" class="plate"><span id="objectiveName"></span><strong id="dna"></strong></div>
         <button id="pause" class="square" data-label="pause"><i data-icon="pause"></i></button>
       </div>
       <div id="aim"></div>
+      <div id="crew" hidden>
+        <div id="score" class="plate">
+          <span><i data-icon="users"></i><span data-i="together"></span> <b id="swimmers"></b></span>
+          <span><span data-i="colonies"></span> <b id="colonyScore"></b></span>
+        </div>
+        <canvas id="radar" width="116" height="116" role="img" data-label="radar"></canvas>
+      </div>
       <div class="deck">
         <div id="instructions" class="plate"></div>
         <button id="divide" class="gold" hidden data-i="evolve"></button>
@@ -115,6 +124,7 @@
       </div>
     </section>
     <div id="toast" role="status" hidden></div>
+    <div id="network" class="plate" role="status" hidden></div>
   </main>
   <dialog id="modal" aria-labelledby="modalHeading">
     <h2 id="modalHeading"></h2>

@@ -9,11 +9,12 @@ import reload from 'pixelarticons/svg/reload.svg?raw'
 import plus from 'pixelarticons/svg/plus.svg?raw'
 import trash from 'pixelarticons/svg/trash.svg?raw'
 import dash from 'pixelarticons/svg/speed-fast.svg?raw'
+import users from 'pixelarticons/svg/users.svg?raw'
 import {t} from './language.js'
 
 export const $=id=>document.getElementById(id)
 export function icon(el,key) {
-  el.innerHTML={edit,book,play,pause,left,right,save,reload,plus,trash,dash}[key]
+  el.innerHTML={edit,book,play,pause,left,right,save,reload,plus,trash,dash,users}[key]
   el.setAttribute('aria-hidden','true')
 }
 for(const el of document.querySelectorAll('i[data-icon]')) icon(el,el.dataset.icon)
