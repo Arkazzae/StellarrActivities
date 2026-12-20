@@ -203,13 +203,23 @@ A 3D programming game about automating a farm with code-driven drones. Write Pyt
 
 ---
 
+## [Tidekin](tidekin/)
+
+[![Tidekin's three starter species on the reef](tidekin/public/cover.png)](tidekin/)
+
+Swim through three generations in a solo reef adventure. Start as a tiny forager, escape a predator and shape your offspring one cell at a time. In the creature lab, train your swimmer to gather food, find sunlight or hunt. Save your species and its learned behavior to your Stellarr account.
+
+Play in English or Polish with mouse, keyboard or touch controls. [Try the development build locally](tidekin/README.md#development).
+
+---
+
 ## Add an activity to Stellarr
 
 1. Open **Cockpit → Activities** on your Stellarr instance and paste `https://github.com/Arkazzae/StellarrActivities`.
 2. Pick a published activity (`SyncTube`, `Whiteboard`, `Arcade Chess`, `Doodle Drift`, `Gif Me a Break`, `Slipstream`, `Pyre` or `Breakwater`), review its version, download size and permissions, and select **Install and enable**.
 3. Start a shared session from a voice channel. For solo play, open **Add a server and more → Solo activities** in the left rail for **Whiteboard**, **Arcade Chess**, **Doodle Drift**, **Slipstream**, **Pyre** or **Breakwater**.
 
-**Iron Bastion**, **Pixel Deity** and **Farm it!** are listed in `catalog.json` and appear in Cockpit once their first release is tagged. **Kings Reigns** (`kings-reigns/`) and **Terminal Breach** (`terminal-breach/activity/`) are not in the catalog yet and run directly from this repository for local preview with `@stellarr/sdk`.
+**Iron Bastion**, **Pixel Deity**, **Farm it!** and **Tidekin** are listed in `catalog.json` and appear in Cockpit once their first release is tagged. **Kings Reigns** (`kings-reigns/`) and **Terminal Breach** (`terminal-breach/activity/`) are not in the catalog yet and run directly from this repository for local preview with `@stellarr/sdk`.
 
 Each published activity updates and uninstalls independently in your library.
 
