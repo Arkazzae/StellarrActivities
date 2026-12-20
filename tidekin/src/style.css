@@ -214,6 +214,20 @@ dialog p {margin:10px 0;color:#d6e8ed}
 #channel,#score>span {display:flex;align-items:center;gap:8px}
 #channel {font:500 19px var(--pixel);padding:7px 13px}
 #channelCount,#score b {font-size:19px;color:var(--gold)}
+#channel.pvp,#channel.pvp svg,#pvpBadge {color:var(--coral)}
+#pvpBadge {font:500 18px var(--pixel)}
+#pvpToggle {width:100%;font-size:22px;gap:12px;min-height:50px}
+#pvpState {margin-left:auto;font-size:18px;color:var(--sea)}
+#pvpToggle[aria-checked=true] #pvpState {color:var(--coral)}
+#pvpToggle:disabled {background:var(--ink);box-shadow:inset 0 0 0 1px var(--line);opacity:1}
+.lever {display:flex;width:38px;padding:3px;background:var(--ink);border:2px solid currentColor;color:var(--sea)}
+.lever::before {content:'';height:12px;width:12px;background:currentColor}
+[aria-checked=true] .lever {color:var(--coral);justify-content:flex-end}
+#pvpToggle:disabled .lever {display:none}
+#pvpHint {font-size:14px;color:var(--muted);margin:8px 0 16px}
+.ally header,.shield {display:flex;align-items:center;gap:6px}
+.shield {gap:3px;color:var(--sea);font:500 15px var(--pixel);flex-shrink:0}
+.shield i,.shield svg {width:16px;height:16px}
 #choices {display:grid;gap:8px;max-height:min(42dvh,385px);overflow:auto;padding:3px 4px 7px;scrollbar-width:thin}
 #choices button {display:grid;grid-template-columns:74px minmax(0,1fr) 22px;gap:12px;padding:2px 13px 5px 6px;text-align:left;font-size:21px}
 #choices canvas {width:74px}
@@ -224,7 +238,7 @@ dialog p {margin:10px 0;color:#d6e8ed}
 #score i,#score svg {width:18px;height:18px}
 #radar {position:absolute;right:var(--pad);top:calc(var(--pad) + 60px);border:2px solid #609aab;border-radius:50%;background:#081f38df;box-shadow:0 2px 0 #071a31}
 .ally {position:absolute;top:0;left:0;padding:4px 8px;border-radius:4px;background:#082039ef;font:500 15px/1.1 var(--pixel);box-shadow:0 2px 0 #04182a;max-width:min(216px,40vw);white-space:nowrap}
-.ally span {display:block;text-overflow:ellipsis;overflow:hidden}
+.ally header>span:first-child {text-overflow:ellipsis;overflow:hidden}
 .ally div {height:3px;margin-top:3px;background:currentColor}
 #energy.boosted {border-color:var(--sea)}
 @media(max-width:760px) {
@@ -233,7 +247,8 @@ dialog p {margin:10px 0;color:#d6e8ed}
   #channel i,#channel svg {width:17px;height:17px}
   #score {left:10px;top:68px;font-size:11px;gap:10px;padding:4px 8px}
   #score b {font-size:15px}
-  #score i {display:none}
+  #score>span>i {display:none}
+  #pvpBadge,.shield {font-size:14px}
   #score>span {gap:5px}
   #radar {top:65px;right:10px;width:78px;height:78px}
   .ally {font-size:14px}
@@ -243,7 +258,10 @@ dialog p {margin:10px 0;color:#d6e8ed}
   #channel {position:absolute;left:70px;font-size:15px}
 }
 @media(max-width:360px) {
-  #channel span {display:none}
+  #channel:not(.pvp) span {display:none}
+  #score {gap:6px;padding:4px 5px}
+  #score>span:first-child>span {display:none}
+  #score>span:first-child>i {display:block}
   #choices button {font-size:17px;grid-template-columns:54px minmax(0,1fr) 18px}
   #choices canvas {width:54px}
 }

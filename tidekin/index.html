@@ -13,7 +13,9 @@
     <section id="home">
       <div class="top">
         <button id="still" class="square" data-label="stop" aria-pressed="false"><i data-icon="pause"></i></button>
-        <div id="channel" class="plate" hidden><i data-icon="users"></i><span data-i="roomTitle"></span><b id="channelCount"></b></div>
+        <button id="channel" hidden data-label="reefSettings">
+          <i data-icon="users"></i><span id="roomMode"></span><b id="channelCount"></b><i data-icon="sliders"></i>
+        </button>
         <div class="languages" role="group" data-label="language">
           <button data-language="en" aria-label="English">EN</button>
           <button data-language="pl" aria-label="Polski">PL</button>
@@ -111,6 +113,7 @@
         <div id="score" class="plate">
           <span><i data-icon="users"></i><span data-i="together"></span> <b id="swimmers"></b></span>
           <span><span data-i="colonies"></span> <b id="colonyScore"></b></span>
+          <span id="pvpBadge" hidden>PvP</span>
         </div>
         <canvas id="radar" width="116" height="116" role="img" data-label="radar"></canvas>
       </div>
@@ -126,6 +129,14 @@
     <div id="toast" role="status" hidden></div>
     <div id="network" class="plate" role="status" hidden></div>
   </main>
+  <template id="pvpSettings">
+    <div class="pvpSettings">
+      <button id="pvpToggle" type="button" role="switch" aria-label="PvP" aria-checked="false" aria-describedby="pvpHint" disabled>
+        PvP <span id="pvpState"></span><span class="lever" aria-hidden="true"></span>
+      </button>
+      <p id="pvpHint" aria-live="polite"></p>
+    </div>
+  </template>
   <dialog id="modal" aria-labelledby="modalHeading">
     <h2 id="modalHeading"></h2>
     <div id="modalText"></div>

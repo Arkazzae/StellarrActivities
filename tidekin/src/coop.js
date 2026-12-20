@@ -41,6 +41,7 @@ export class Channel {
     this.elect()
   }
   get host() {return this.me===this.session.host.get()}
+  get canSetPvp() {return this.host && this.leader===this.me && this.connected && !!this.world}
   get player() {return this.world?.roster.get(this.me)}
   get connected() {return this.session.connection.get()==='connected'}
   get waiting() {
@@ -48,6 +49,16 @@ export class Channel {
       (!this.host && this.world.roster.size && this.session.now()-this.lastFrame>2500)
   }
   get count() {return [...this.members.values()].filter(active).length}
+  // Room rules never travel through the input channel. Publish a new
+  // checkpoint even when every swimmer is paused and the tick is unchanged.
+  setPvp(enabled) {
+    if(!this.canSetPvp || typeof enabled!=='boolean' || this.world.pvp===enabled) return false
+    this.world.pvp=enabled
+    this.world.layout++
+    this.nextSend=0
+    this.persist(this.session.now())
+    return true
+  }
   load(save) {
     if(!save || this.host && this.world && this.leader===this.me) return
     const f=save.frame

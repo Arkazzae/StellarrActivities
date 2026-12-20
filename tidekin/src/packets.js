@@ -12,12 +12,14 @@ const effects=['eat','hit','dash','death']
 function swimmer(o,time) {
   const part=o.body.parts.find(p=>p.strike && time-p.strike.at<.7)
   const meal=o.body.active.find(p=>p.snack && time-p.snack.at<.51)
+  // Keep the original 0 (animation only) and 1 (hunting) codes for old saves.
+  const attack=o.strike?.pvp ? 2 : +!!o.strike
   return [o.id,o.slot??-1,milli(o.x),milli(o.y),milli(o.angle),milli(o.vx),milli(o.vy),
     milli(o.energy),o.meals,o.hits,milli(o.sun),o.generation??0,+!!o.sheltered,
     milli(o.cooldown),milli(o.recharge),milli(o.stun),milli(o.toxin),milli(o.mealWait),
     milli(o.protectedUntil??0),milli(o.start??-10),milli(o.jetTick??-10),milli(o.helped??-10),+!!o.respawned,
     o.body.parts.map(p=>p.hp ? Math.max(1,milli(p.hp)) : -milli(p.growth)),
-    part ? [part.index,milli(part.strike.at),milli(part.strike.aim),part.strike.tissue,+!!o.strike] : [],
+    part ? [part.index,milli(part.strike.at),milli(part.strike.aim),part.strike.tissue,attack] : [],
     meal ? [meal.index,milli(meal.snack.at),milli(meal.snack.dx),milli(meal.snack.dy),milli(meal.snack.aim),+meal.snack.dead] : []]
 }
 
@@ -29,7 +31,7 @@ export function frame(w) {
 }
 
 export function checkpoint(w) {
-  return {version:1,seed:w.seed,frame:frame(w),
+  return {version:1,seed:w.seed,pvp:w.pvp,frame:frame(w),
     crew:[...w.roster].map(([id,o])=>[id,o.id,packDesign(o.design)]),
     brains:w.animals.filter(o=>!o.owner).map(o=>[o.id,Array.from(o.q,milli)])}
 }
@@ -62,7 +64,7 @@ function apply(o,row,first,tick) {
     const [i,at,aim,tissue,active]=attack
     const part=o.body.parts[i]
     part.strike={at:at/1000,aim:aim/1000,tissue}
-    if(active && part.hp && part.j) o.strike={part,aim:aim/1000,at:at/1000+.17}
+    if(active && part.hp && part.j) o.strike={part,aim:aim/1000,at:at/1000+.17,pvp:active===2}
   }
   if(meal.length) {
     const [i,at,dx,dy,aim,dead]=meal
@@ -75,7 +77,8 @@ const numbers=(row,size)=>Array.isArray(row) && row.length===size && row.every(N
 function validBody(row,size) {
   const [health,attack,meal]=row.slice(23)
   return numbers(health,size) && health.every(n=>Math.abs(n)<=1000) && health.some(n=>n>0) &&
-    Array.isArray(attack) && (!attack.length || (numbers(attack,5) && whole(attack[0]) && attack[0]<size && whole(attack[3]) && attack[3]<10)) &&
+    Array.isArray(attack) && (!attack.length || (numbers(attack,5) && whole(attack[0]) && attack[0]<size &&
+      whole(attack[3]) && attack[3]<10 && whole(attack[4]) && attack[4]<=2)) &&
     Array.isArray(meal) && (!meal.length || (numbers(meal,6) && whole(meal[0]) && meal[0]<size))
 }
 
@@ -127,8 +130,10 @@ export function readFrame(w,m,first=false) {
 
 export function restore(save) {
   if(save?.version!==1 || !whole(save.seed) || !whole(save.frame?.layout) ||
+    (save.pvp!==undefined && typeof save.pvp!=='boolean') ||
     !Array.isArray(save.crew) || save.crew.length>128 || !Array.isArray(save.brains) || save.brains.length>20) return
   const w=reef(save.seed)
+  w.pvp=save.pvp===true
   w.animals=[]
   w.layout=save.frame.layout
   for(const data of save.crew) {

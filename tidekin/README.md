@@ -4,19 +4,27 @@
 
 Guide a tiny swimmer through three generations. Eat, find sunlight or hunt, then decide which traits to pass on. Join friends on a shared reef or play a solo adventure.
 
-Tidekin 0.2.0 supports **voice channels, calls and personal sessions**. The original interface is in English. Polish is available throughout the game, including names for all three starter species. Use **EN** or **PL** on the title screen. Custom names stay as entered. Standalone play defaults to English. Inside Stellarr the game follows the host locale when you have no override.
+Tidekin 0.3.0 supports **voice channels, calls and personal sessions**. The original interface is in English. Polish is available throughout the game, including names for all three starter species. Use **EN** or **PL** on the title screen. Custom names stay as entered. Standalone play defaults to English. Inside Stellarr the game follows the host locale when you have no override.
 
 ## Swim together
 
 Update Tidekin in **Cockpit → Activities** and start a fresh activity from the voice channel. Each person opens **Join reef** and picks a starter or a saved species. You can also build a swimmer in **Creature lab** and select **Join as**. Everyone plays on the same map, including anyone joining mid-session.
 
 - You control your own swimmer. The cream ring marks your body. The map shows teammates in color and sunlight in gold.
-- Everyone sees the same food, sunlight and predators. A successful bite or meal gives 2 energy to teammates within six map units. Teammates cannot hurt one another.
+- Everyone sees the same food, sunlight and predators. Each meal or bite on a wild creature gives 2 energy to players within six map units.
 - Each player has their own DNA and evolution decisions. Completing the third generation adds a colony to the team score and starts a fresh cycle with the current body.
 - Pausing or editing shelters your swimmer while others keep playing. If you die, you respawn with your current body and generation and lose that generation’s DNA. Leaving the reef only removes your swimmer.
 - Stellarr chooses the host and takes care of reassignment. A short connection loss keeps your place during the SDK grace period. A host change can briefly interrupt movement.
 
 The channel receives the selected swimmer’s name and body. Your other species, training history and saved brains stay private. The activity imposes no extra seat cap.
+
+### Optional PvP
+
+New reefs start with PvP off. The host can select the player count on the title screen or open **Pause** during play and toggle **PvP**. The setting applies to everyone immediately and survives a change of host.
+
+Choose **Snapjaw** or add a working jaw in the lab. Face another player at close range and click, press **F** or tap **Bite**. A hit earns 3 DNA and can sever cells. It gives no shared energy. Colonies still count toward the same team score.
+
+The shield timer shows bite protection. It lasts 12 seconds on joining, 3 seconds after evolving or respawning, and 1.5 seconds after taking a hit. Biting another player successfully ends your own protection. Paused swimmers and anyone editing an offspring stay safe.
 
 ## First swim
 

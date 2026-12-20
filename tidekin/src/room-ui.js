@@ -5,10 +5,32 @@ import { preview,portrait } from './stage.js'
 const colors=['#7cedd9','#ffa6cd','#9dbdff','#ffbf7e','#c5f490','#ceaeff','#80dbff']
 const jobs={join:'joining',leave:'leaving',evolve:'evolving'}
 
+function write(el,text) {
+  if(el.textContent!==text) el.textContent=text
+}
+function shieldTimer(container) {
+  const timer=document.createElement('span'),symbol=document.createElement('i')
+  timer.className='shield'
+  icon(symbol,'shield')
+  timer.append(symbol,document.createElement('span'))
+  container.append(timer)
+  return timer
+}
+function protection(timer,w,o) {
+  const seconds=Math.ceil(o.protectedUntil-w.time)
+  const hidden=!w.pvp || o.sheltered || !(seconds>0)
+  if(timer.hidden!==hidden) timer.hidden=hidden
+  if(!hidden) {
+    if(timer.title!==t('shield')) timer.title=t('shield')
+    write(timer.lastChild,seconds+'s')
+  }
+}
+
 export async function chooseSwimmer(lab,play) {
   await lab.ready
   if($('modal').open || $('home').hidden) return
   popup(t('pickSwimmer'),[t('chooseHint')],[['lab',()=>lab.enter()],['back']])
+  $('modalText').firstChild.id='choiceHint'
   const list=document.createElement('div')
   list.id='choices'
   for(const d of lab.all()) {
@@ -29,24 +51,57 @@ export async function chooseSwimmer(lab,play) {
 
 export function teamHud(room) {
   const panel=$('channel'),network=$('network'),radar=$('radar').getContext('2d')
+  const rules=$('pvpSettings').content.firstElementChild,toggle=rules.querySelector('button')
+  const badge=$('pvpBadge'),shield=shieldTimer(badge)
   const labels=new Map()
-  let lastPlayer,lastScore,lastHelp
+  let lastPlayer,lastScore,lastHelp,lastPvp
   panel.hidden=$('crew').hidden=false
   $('play').querySelector('span').dataset.i='joinReef'
+  panel.onclick=()=>{
+    popup(t('reefSettings'),[t('teamPerk'),t('roomGoal')],[['back']])
+    showRules()
+  }
+  toggle.onclick=()=>{
+    if(room.setPvp(!room.world?.pvp)) signal()
+  }
+  function showRules() {
+    $('modalText').prepend(rules)
+    signal()
+    $('modal').scrollTop=0
+  }
+  function mode(enabled) {
+    if(lastPvp!==enabled) {
+      if(lastPvp!==undefined && !$('modal').open) toast(t(enabled?'pvpEnabled':'pvpDisabled'))
+      lastPvp=enabled
+      badge.hidden=!enabled
+      panel.classList.toggle('pvp',enabled)
+    }
+    write($('roomMode'),enabled?'PvP':t('roomTitle'))
+    if(!$('modal').open) return
+    const hint=$('choiceHint')
+    if(hint) write(hint,t(enabled?'choosePvp':'chooseHint'))
+    if(!rules.isConnected) return
+    const disabled=!room.canSetPvp
+    if(toggle.disabled!==disabled) toggle.disabled=disabled
+    if(toggle.getAttribute('aria-checked')!==String(enabled)) toggle.setAttribute('aria-checked',String(enabled))
+    write($('pvpState'),t(enabled?'pvpOn':'pvpOff'))
+    write($('pvpHint'),t(enabled?'pvpBite':'pvpSafe')+(room.host?'':' '+t('pvpHost')))
+  }
 
   function signal() {
     const key=room.session.connection.get()==='closed' ? 'closed' :
       room.waiting ? 'waiting' : jobs[room.pending?.kind]
     network.hidden=!key
     if(key && network.textContent!==t(key)) network.textContent=t(key)
-    const count=String(room.count)
-    if($('channelCount').textContent!==count) $('channelCount').textContent=count
+    write($('channelCount'),String(room.count))
+    if(room.world) mode(room.world.pvp)
     if(room.error) {toast(t(room.error));room.error=null}
   }
   function draw(w,stage) {
     if(lastScore!==undefined && w.colonies>lastScore) toast(t('settled'))
     if(lastPlayer && lastPlayer!==w.player.id && w.player.respawned) toast(t('respawn'))
     lastPlayer=w.player.id;lastScore=w.colonies
+    protection(shield,w,w.player)
     if(w.player.helped>0 && w.time-w.player.helped<.6 && lastHelp!==w.player.helped) {
       lastHelp=w.player.helped
       $('energy').classList.add('boosted')
@@ -89,14 +144,17 @@ export function teamHud(room) {
       if(!el) {
         el=document.createElement('div')
         el.className='ally'
-        const caption=document.createElement('span')
+        const caption=document.createElement('header')
+        caption.append(document.createElement('span'))
+        shieldTimer(caption)
         el.append(caption,document.createElement('div'))
         $('labels').append(el)
         labels.set(o.owner,el)
       }
       const person=room.members.get(o.owner)
       const name=(person?.name||nameOf(o.design))+(o.sheltered?' · '+t('sheltered'):'')
-      if(el.firstChild.textContent!==name) el.firstChild.textContent=name
+      write(el.firstChild.firstChild,name)
+      protection(el.firstChild.lastChild,w,o)
       el.style.color=o.tint
       el.lastChild.style.width=Math.ceil(o.energy)+'%'
       const margin=Math.min(80,stage.w*.175)
@@ -110,5 +168,5 @@ export function teamHud(room) {
     radar.fillStyle='#f0a330'
     radar.fillRect(x-1,y-1,3,3)
   }
-  return {signal,draw}
+  return {signal,draw,showRules}
 }
