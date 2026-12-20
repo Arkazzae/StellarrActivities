@@ -43,7 +43,8 @@ async function open(locale,phone=false) {
 try {
   await mkdir(shots,{recursive:true})
   await cp('dist',dir,{recursive:true})
-  host=await startLocal(dir,0,{mode:'voice',progressDir:temp,storageDir:temp})
+  host=await startLocal(dir,0,{mode:'voice',progressDir:temp,storageDir:temp,
+    dedicated:process.env.DEDICATED==='1'})
   browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',
     args:['--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']})
   const a=await open('en-GB')

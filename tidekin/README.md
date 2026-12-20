@@ -76,6 +76,7 @@ Open [the title screen](http://127.0.0.1:5193/), [the lab in Polish](http://127.
 | `pnpm sdk:dev` | Launch the personal activity in the SDK preview |
 | `pnpm sdk:voice` | Open [the channel preview](http://127.0.0.1:5195/) in separate tabs to play together |
 | `pnpm test:room` | Build and test three independent accounts, a touch client, late joining, reconnection and host migration |
+| `DEDICATED=1 pnpm test:room` | Repeat the channel test on a dedicated activity origin |
 | `pnpm sdk:validate` | Build and validate the distributable files |
 
 To create a local release ZIP, run `pnpm install --frozen-lockfile` and `bash scripts/check-activity.sh tidekin` from the repository root. The archive and release manifest appear in `dist/tidekin/`.
