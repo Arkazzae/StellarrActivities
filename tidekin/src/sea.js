@@ -58,12 +58,13 @@ function wound(w,o,p,amount) {
 }
 
 function chomp(w,o) {
-  const {part,aim}=o.strike
+  const {part,aim,pvp}=o.strike
   o.strike=null
   let victim,soft,reach=1.28+part.r
   const head=point(o,part)
   for(const other of w.animals) {
-    if(other.sheltered || (o.owner && other.owner)) continue
+    // A player bite must be legal both at wind-up and on contact.
+    if(other.sheltered || (o.owner && other.owner && !(pvp && w.pvp))) continue
     if(o===other || other.energy<=0 || other.protectedUntil>w.time || distance(o,other)>o.body.radius+other.body.radius+1.5) continue
     for(const p of other.body.active) {
       const q=point(other,p)
@@ -77,6 +78,10 @@ function chomp(w,o) {
   if(!victim) {o.misses++;o.stun=.24;return}
   const amount=14+27*Math.sqrt(part.j)*part.r
   wound(w,victim,soft,amount)
+  if(o.owner && victim.owner) {
+    o.pvpHit=w.tick
+    o.protectedUntil=0
+  }
   if(controlled(w,victim)) victim.protectedUntil=w.time+1.5
   if(part.poison) victim.toxin=Math.max(victim.toxin,4*Math.sqrt(part.poison))
   if(soft.poison) o.toxin=Math.max(o.toxin,4*Math.sqrt(soft.poison))
@@ -105,7 +110,7 @@ function swim(w,o,input) {
   if(input.bite && b.jaw && !o.cooldown && !o.stun && !windup) {
     const part=b.active.filter(p=>p.j).sort((a,b)=>b.j-a.j)[0]
     const wait=controlled(w,o) ? .14 : .43
-    o.strike={part,aim:o.angle,at:w.time+wait}
+    o.strike={part,aim:o.angle,at:w.time+wait,pvp:!!(o.owner && w.pvp)}
     part.strike={at:w.time+wait-.17,aim:o.angle,tissue:0}
     o.cooldown=wait+1.05
     o.energy-=1

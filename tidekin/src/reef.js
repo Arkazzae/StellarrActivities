@@ -8,6 +8,7 @@ import { cell,TAU } from './body.js'
 export function reef(seed) {
   const w=bay(seed,null)
   w.roster=new Map()
+  w.pvp=false
   w.layout=1
   w.colonies=0
   w.stock=w.animals.map((o,i)=>{
@@ -128,7 +129,8 @@ export function swimTogether(w,controls) {
       fresh.respawned=true
       continue
     }
-    if(p.meals>p.lastMeals || p.hits>p.lastHits) {
+    // Biting another swimmer must not give the victim a team energy bonus.
+    if(p.meals>p.lastMeals || (p.hits>p.lastHits && p.pvpHit!==w.tick)) {
       for(const ally of w.roster.values()) {
         if(p===ally || ally.sheltered || ally.energy<=0 || distance(p,ally)>6) continue
         ally.energy=Math.min(100,ally.energy+2)

@@ -87,7 +87,7 @@ const start=()=>room ? chooseSwimmer(lab,play) : play()
 $('play').onclick=start
 $('lab').onclick=()=>lab.enter()
 $('help').onclick=()=>popup(t('help'),[room?'roomIntro':'intro',touch()?'touch':'controls','rules',
-  ...(room?['teamPerk','roomGoal']:['lineage','roster']),'labGuide'].map(t),[[room?'joinReef':'play',start],['back']])
+  ...(room?['teamPerk','pvpGuide','roomGoal']:['lineage','roster']),'labGuide'].map(t),[[room?'joinReef':'play',start],['back']])
 function pause() {
   if(mode!=='game' || paused || w.over || modal.open) return
   paused=true
@@ -95,6 +95,7 @@ function pause() {
   const resume=()=>paused=false
   popup(t('pause'),[touch()?'touch':'controls','rules',...(room?['shelter','teamPerk','roomGoal']:['lineage'])].map(t),
     [['resume',resume],[room?'exitReef':'home',home]],resume)
+  hud?.showRules()
 }
 $('pause').onclick=pause
 $('divide').onclick=()=>{

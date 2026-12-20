@@ -1,5 +1,11 @@
 # Tidekin changelog
 
+## 0.3.0
+
+- The host can switch PvP on or off from reef settings or the pause menu. New reefs start with PvP off. The setting stays with the reef when the host changes.
+- Pick Snapjaw or build a swimmer with a jaw to bite other players. Player bites earn DNA without giving the target a team energy bonus.
+- Look for the PvP indicator and shield countdowns. Resting swimmers stay safe, and landing a bite on another player ends your own protection.
+
 ## 0.2.0
 
 - Play together on one reef in a Stellarr voice channel or call. Join at any time with a starter or a creature from your own lab.

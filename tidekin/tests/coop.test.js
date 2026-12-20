@@ -16,6 +16,12 @@ function team() {
   join(w,'b',library[2])
   return w
 }
+function duel() {
+  const w=team(),a=w.roster.get('a'),b=w.roster.get('b')
+  a.x=3;b.x=b.y=0
+  a.protectedUntil=b.protectedUntil=0
+  return {w,a,b}
+}
 const controls=(a={},b={})=>new Map([['a',a],['b',b]])
 const json=value=>JSON.parse(JSON.stringify(value))
 
@@ -35,8 +41,8 @@ test('one pellet can be collected once and helps a nearby ally',()=>{
 })
 
 test('teammates cannot bite each other but can strike prey together',()=>{
-  const w=team(),a=w.roster.get('a'),b=w.roster.get('b')
-  a.x=3;b.x=b.y=0
+  const {w,a,b}=duel()
+  assert.equal(w.pvp,false)
   for(let i=0;i<42;i++) swimTogether(w,controls({},{bite:i===0}))
   assert.equal(a.damage,0)
   assert.equal(b.hits,0)
@@ -47,6 +53,57 @@ test('teammates cannot bite each other but can strike prey together',()=>{
   assert.equal(b.hits,1)
   assert(prey.damage>0)
   assert(a.helped>0)
+})
+
+test('a PvP bite costs the victim energy, awards DNA and drops the attacker’s shield',()=>{
+  const {w,a,b}=duel()
+  w.pvp=true
+  b.protectedUntil=12
+  for(let i=0;i<8;i++) swimTogether(w,controls({bite:true},{bite:i===0}))
+  assert(a.damage>0 && a.energy<83)
+  assert.equal(b.hits,1)
+  assert.equal(dna(b),3)
+  assert.equal(a.hits,0)
+  assert.equal(a.helped,undefined)
+  assert(a.protectedUntil>w.time)
+  assert.equal(b.protectedUntil,0)
+  w.food.push({x:a.x,y:a.y})
+  swimTogether(w,controls())
+  assert.equal(b.helped,w.time)
+})
+
+test('PvP respects shelter, join protection and both edges of a rules change',()=>{
+  for(const scenario of ['sheltered','protected','off','on']) {
+    const {w,a,b}=duel()
+    w.pvp=scenario!=='on'
+    if(scenario==='protected') a.protectedUntil=12
+    for(let i=0;i<8;i++) {
+      if(i===2 && ['on','off'].includes(scenario)) w.pvp=!w.pvp
+      const inputs=controls({},{bite:i===0})
+      if(scenario==='sheltered') inputs.delete('a')
+      swimTogether(w,inputs)
+    }
+    assert.equal(a.damage,0,scenario)
+    assert.equal(b.hits,0,scenario)
+  }
+})
+
+test('an in-flight PvP attack survives host migration and can trigger a protected respawn',()=>{
+  const {w,a}=duel()
+  w.pvp=true
+  a.energy=5
+  swimTogether(w,controls({},{bite:true}))
+  const save=json(checkpoint(w))
+  const copy=restore(save)
+  assert.equal(copy.pvp,true)
+  assert(copy.roster.get('b').strike.pvp)
+  for(let i=0;i<7;i++) swimTogether(copy,controls())
+  const fresh=copy.roster.get('a')
+  assert.equal(copy.roster.get('b').hits,1)
+  assert(fresh.respawned && fresh.id!==a.id && fresh.protectedUntil>copy.time)
+  assert(!restore({...save,pvp:'false'}))
+  delete save.pvp
+  assert.equal(restore(save).pvp,false)
 })
 
 test('editing shelters only the editor, evolution is personal, colonies are shared',()=>{
@@ -138,6 +195,42 @@ test('128 participants with eight-cell designs fit the SDK frame and checkpoint 
   assert(Buffer.byteLength(JSON.stringify({reef:save}))<256*1024)
   assert(Buffer.byteLength(JSON.stringify(save.frame))<64*1024)
   assert.equal(restore(save).roster.size,128)
+})
+
+test('only the connected SDK host changes PvP, even on an empty reef at tick zero',()=>{
+  let leader='a',connected=true,saved
+  function channel(id) {
+    return new Channel({
+      context:{me:{id},sessionId:'test'},now:()=>2000,host:{get:()=>leader},
+      state:{get:()=>({reef:saved}),subscribe:()=>()=>{},set:async s=>{saved=s.reef}},
+      participants:{get:()=>['a','b'].map(id=>({id,connected:true}))},
+      connection:{get:()=>connected?'connected':'reconnecting'},on:()=>()=>{},send:()=>true,
+    })
+  }
+  const host=channel('a'),guest=channel('b')
+  host.accept('b',{boot:1,seq:1,actor:0,input:null,op:{kind:'pvp',seq:1,body:true}})
+  assert.equal(host.world.pvp,false)
+  assert(!host.setPvp('true'))
+  assert(host.setPvp(true))
+  assert(!host.setPvp(true))
+  const previous=saved
+  guest.load(saved)
+  assert(guest.world.pvp)
+  assert(!guest.setPvp(false))
+  leader='b'
+  assert(!host.setPvp(false))
+  assert(!guest.setPvp(false))
+  guest.elect()
+  connected=false
+  assert(!guest.setPvp(false))
+  connected=true
+  assert(guest.setPvp(false))
+  assert.equal(saved.frame.tick,previous.frame.tick)
+  assert(saved.frame.layout>previous.frame.layout)
+  host.elect()
+  host.load(previous)
+  assert.equal(host.world.pvp,false)
+  host.close();guest.close()
 })
 
 test('the host uses SDK identity, rejects stale input and consumes each button once',()=>{
