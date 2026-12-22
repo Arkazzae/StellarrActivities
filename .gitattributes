@@ -4,3 +4,5 @@
 *.png binary
 *.webp binary
 *.woff2 binary
+*.ogg binary
+*.glb binary
