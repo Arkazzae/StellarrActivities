@@ -1,16 +1,17 @@
 import { EAST, WEST, inCity } from './geography.js'
+import { action } from './equipment.js'
 
 // The same integer ray is replayed by the sender, the host and late joiners.
 // Its origin is accurate to 1/48 of a voxel. Directions are signed unit vectors.
 const POS = 384, DIR = 32767, BYTES = 18
-export const FORMAT = 5
+export const FORMAT = 6
 export const uint = (x, max = 0xffffffff) => Number.isSafeInteger(x) && x >= 0 && x <= max
 const vector = v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)
 const actor = id => typeof id === 'string' && id.length > 0 && id.length <= 128
 const component = n => Number.isInteger(n) && Math.abs(n) <= DIR
 
 export function encodeRay({tool, eye, dir} = {}) {
-  if ((!uint(tool,71) && tool!==73) || !vector(eye) || !vector(dir)) return null
+  if (!uint(tool,action.pulse) || tool===72 || !vector(eye) || !vector(dir)) return null
   // Check the source before rounding as well, even a point just beyond
   // the quay can round back onto the shore.
   if (!inCity(eye[0],eye[2]) || eye[1]<-8 || eye[1]>24) return null
@@ -31,8 +32,9 @@ export function departure(tick,id) {
 
 // 7 interacts with a parked vehicle, 8..71 change buttons, 73 exits.
 // Only an ordered host event, never an input, can carry 72 (seat vacated).
+// Version 6 reserves 74..80 for tools without changing the record size.
 export function validRay(ray, ordered = false) {
-  return Array.isArray(ray) && ray.length === 7 && (uint(ray[0],ordered ? 72 : 71) || ray[0]===73) &&
+  return Array.isArray(ray) && ray.length === 7 && uint(ray[0],action.pulse) && (ordered || ray[0]!==72) &&
     uint(ray[1],0x1ffff) && Number.isSafeInteger(ray[2]) && ray[2]>=-8*POS && ray[2]<=24*POS && uint(ray[3],0xffff) &&
     inCity(ray[1]/POS,ray[3]/POS) &&
     component(ray[4]) && component(ray[5]) && component(ray[6]) &&
@@ -79,7 +81,7 @@ export function checkpoint(round, tick, events) {
 }
 
 export function restore(state) {
-  if (!state || ![2,3,4,FORMAT].includes(state.format) || !uint(state.round,Number.MAX_SAFE_INTEGER) || !state.round || !uint(state.tick) ||
+  if (!state || ![2,3,4,5,FORMAT].includes(state.format) || !uint(state.round,Number.MAX_SAFE_INTEGER) || !state.round || !uint(state.tick) ||
       !Array.isArray(state.ids) || state.ids.length > 256 || !state.ids.every(actor) ||
       typeof state.log !== 'string' || state.log.length > 252000) return null
   let raw
@@ -91,6 +93,7 @@ export function restore(state) {
   const shift = state.format < 4 ? WEST*POS : 0
   for (let i=0;i<raw.length;i+=BYTES) {
     const event = [data.getUint32(i),state.ids[data.getUint8(i+4)],data.getUint8(i+5)]
+    if (state.format<6 && event[2]>73) return null
     const height = data.getUint16(i+8)
     const x = shift + (data.getUint16(i+6) | ((height & 0x8000) << 1))
     if (state.format===2 && x>EAST*POS) return null

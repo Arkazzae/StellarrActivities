@@ -1,16 +1,18 @@
 import { buildMesh, createEngine, geometry, lookAt } from 'zorzajs'
 import { quat, vec3 } from 'zorzajs/core'
 import { layout, boxes, chunkCenter, localChunkMesh, emptyChunk, clusterMesh, GLASS_MATERIAL, reflectionTile, writePalette, writeVehicle } from './mesh.js'
+import { MeshDispatch } from './mesh-dispatch.js'
 import { Occlusion } from './occlusion.js'
 import { handFinish, paint as buildPaint, quay as buildQuay, sea, sky } from './shaders.js'
 import { SCALE } from './world.js'
-import { WEST } from './geography.js'
-import { configureLens, graphicsDefaults, graphicsSupport, horizonRange, lightingCode, particleDensity, waterDetail } from './graphics.js'
-import { buildHorizon, distantHook } from './horizon.js'
+import { EXTENSION, WEST } from './geography.js'
+import { configureLens, graphicsDefaults, graphicsSupport, fireDetail, lightingCode, particleDensity, waterDetail } from './graphics.js'
+import { buildExtension } from './extension.js'
 import { beach } from './coast.js'
-import { buildUnderground, underground, bay } from './undercroft.js'
+import { buildUnderground, underground, apron, bay } from './undercroft.js'
 import { colors, linear, M } from './materials.js'
-import { fittings, tools, pose } from './tools.js'
+import { animateFitting, fittings, tools, pose, tips } from './tools.js'
+import { createFieldVisuals, fieldHook, fieldMeshes } from './field-visuals.js'
 import { createWeather, weatherKinds } from './weather.js'
 import { billowMesh, billowHook } from './billows.js'
 import { drawCables } from './cables.js'
@@ -33,14 +35,14 @@ const sparks = {
   color:[[0,28,12,2,1],[0.5,12,3,0.1,0.7],[1,5,0.3,0,0]],
 }
 const terrain = {
-  weathered:0, hardware:1, ground:2, water:3, sky:4, chips:5, distant:6, billow:7, hand:9, jet:10, soil:11,
+  weathered:0, hardware:1, ground:2, water:3, sky:4, chips:5, field:6, billow:7, hand:9, jet:10, soil:11,
 }
 function surfaceMaterials(paint,quay) {
   const materials = [
     {hook:paint.name,hookTextures:{yardField:0}}, {metallicFactor:0.29,roughnessFactor:0.48},
     {hook:quay.name,hookTextures:{yardField:0}},
     {hook:sea.name}, {hook:sky.name,unlit:true,doubleSided:true,fog:false},
-    {roughnessFactor:0.8}, {hook:distantHook.name},
+    {roughnessFactor:0.8}, {hook:fieldHook.name,alphaMode:'blend',unlit:true,doubleSided:true},
     {hook:billowHook.name,alphaMode:'blend',roughnessFactor:1},
   ]
   materials[GLASS_MATERIAL] = {...materials[terrain.weathered],alphaMode:'blend'}
@@ -73,6 +75,19 @@ function fixtureCells(world, {x,y,z}) {
     if (world.get(...p)===M.Lamp) cells.push(p)
   }
   return cells
+}
+
+function priority(world,eye,queue,revision) {
+  const close=[], oldest=queue.values().next().value
+  for(const key of queue) {
+    const [x,y,z]=chunkCenter(world,key)
+    const d=(x-eye[0])**2+(y-eye[1])**2+(z-eye[2])**2
+    if(d<32*32) close.push({key,d})
+  }
+  close.sort((a,b)=>a.d-b.d)
+  const keys=close.map(c=>c.key)
+  if(oldest!==undefined) keys.splice(revision%3 ? 1 : 0,0,oldest)
+  return new Set(keys.concat([...queue]))
 }
 
 export async function makeView(canvas, game, progress, preferences=graphicsDefaults) {
@@ -122,16 +137,20 @@ export async function makeView(canvas, game, progress, preferences=graphicsDefau
       nextPaint=performance.now()+95
     }
   }
+  // Keep the original meshes for a restart after a large burn. Reuse
+  // their immutable vertex buffers only while the whole map is pristine.
+  // A late join can start with an already edited district.
+  const pristine=world.edits.size ? null : meshes.slice()
   world.dirty.clear()
   for (let i=0;i<FALLING;i++) meshes.push(clusterMesh([],i))
   const spawnUnderground=buildUnderground(world,meshes,terrain)
   meshes.push(
-    beach(terrain.ground,false),
+    beach(terrain.ground,false,EXTENSION), apron(terrain.ground),
     bay(terrain.water),
     primitive('sky',geometry.sphere(620,32,20),terrain.sky),
     primitive('chip',geometry.box(),terrain.chips),
     primitive('wire',geometry.box(.079,.079,1.04),terrain.chips),
-    billowMesh(terrain.billow), jetMesh(terrain.jet),
+    billowMesh(terrain.billow), jetMesh(terrain.jet), ...fieldMeshes(terrain.field),
     ...tools.map((parts,i)=>boxes('tool'+i,parts,terrain.hand)),
     ...Object.entries(fittings).map(([i,f])=>boxes('fit'+i,f.parts,terrain.hardware)),
   )
@@ -141,7 +160,10 @@ export async function makeView(canvas, game, progress, preferences=graphicsDefau
     meshes.push(clusterMesh(body.voxels,label))
     return {body,index,label,version:body.revision}
   })
-  const spawnHorizon = buildHorizon(meshes,terrain.distant)
+  const extension = await buildExtension(meshes,async value=>{
+    progress(value)
+    await new Promise(resolve=>requestAnimationFrame(resolve))
+  })
   const lights = makeLights(level)
   const fixtures = level.lights.map(lamp=>fixtureCells(world,lamp))
   // The lens position and beam intensity both follow the surviving lamps.
@@ -158,8 +180,8 @@ export async function makeView(canvas, game, progress, preferences=graphicsDefau
     meshes, materials, lights,
     textures:[{usage:'orm',editable:true,image:{width:atlasWidth,height:atlasHeight,data:pixels},mipmaps:false},billows()],
   },{
-    editable:true, stretch:['jet'], dynamicCapacity:CHUNKS+world.layer+1900, maxLights:Math.max(32,lights.length+4),
-    hooks:[paint,quay,sea,sky,billowHook,handFinish,jetHook,distantHook,underground],
+    editable:true, stretch:['jet','linkBeam'], dynamicCapacity:CHUNKS+world.layer+1900, maxLights:Math.max(32,lights.length+4),
+    hooks:[paint,quay,sea,sky,billowHook,handFinish,jetHook,fieldHook,underground],
     fog:{density:0.012,color:[0.93,0.75,0.52]},
     ambient:{sky:[0.76,0.84,1],ground:[0.66,0.49,0.35],intensity:0.85},
     particles:[dust,sparks,...weatherKinds,...combustionKinds,...contactKinds,...debrisKinds],
@@ -177,8 +199,10 @@ export async function makeView(canvas, game, progress, preferences=graphicsDefau
   const contact = createContact(scene,hotLight)
   const clouds = createDust(scene,world)
   const cables = drawCables(scene,game)
-  const crew = game.coop && drawCrew(scene,game.coop,fleet)
-  const horizon = spawnHorizon(scene)
+  const effects=createFieldVisuals(scene,game)
+  const crew = game.coop && drawCrew(scene,game.coop,fleet,effects.beam)
+  scene.spawn('apron',{castShadows:false})
+  for(const {name,position} of extension) scene.spawn(name,{position})
   const updateUnderground=spawnUnderground(scene)
   const seaId = scene.spawn('sea',{position:[0,-.65,0],castShadows:false})
   scene.spawn('beach',{castShadows:false})
@@ -195,7 +219,7 @@ export async function makeView(canvas, game, progress, preferences=graphicsDefau
   const held = tools.map((_,i)=>scene.spawn('tool'+i,{castShadows:false,visible:false}))
   const moving = tools.map((_,i)=>fittings[i] && scene.spawn('fit'+i,{castShadows:false,visible:false}))
   const partRotation = quat.create(), arm = vec3.create()
-  let wheelSpeed = 0, wheelAngle = 0
+  const spin = {speed:0,angle:0}
   function setTool(i,visible) {
     if (i<0) return
     scene.setVisible(held[i],visible)
@@ -207,20 +231,7 @@ export async function makeView(canvas, game, progress, preferences=graphicsDefau
     scene.setHookParam(terrain.hand,'invRot',-q[0],-q[1],-q[2],q[3])
     scene.setHookParam(terrain.hand,'kind',i)
     if (!fittings[i]) return
-    arm.set(fittings[i].pivot)
-    let angle = 0
-    if (i === 1) {
-      wheelSpeed += ((t ? 35 : 0)-wheelSpeed)*(1-Math.exp(-dt*(t ? 16 : 4)))
-      wheelAngle = (wheelAngle+wheelSpeed*dt)%(2*Math.PI)
-      angle = wheelAngle
-    } else if (i === 2) {
-      arm[2] = .043*Math.max(0,1-Math.abs(t-.45)*7)*Math.sin(31*t)
-    } else if (i===3) {
-      angle = -.19+.48*t
-    } else {
-      angle = .16-.32*t
-    }
-    quat.fromEuler(partRotation,angle,0,0)
+    animateFitting(i,t,dt,spin,arm,partRotation)
     quat.mul(partRotation,q,partRotation)
     vec3.transformQuat(arm,arm,q)
     scene.setTransform(moving[i],position[0]+arm[0]*scale,position[1]+arm[1]*scale,
@@ -243,6 +254,7 @@ export async function makeView(canvas, game, progress, preferences=graphicsDefau
   // Mesh replacements and reflection tiles publish in the same scene edit.
   // Changes arriving while an upload is in flight stay in the dirty set.
   let busy = false, revision = 0
+  const jobs=new MeshDispatch(world)
   const clusterSlots = new Map(), tile = new Uint8Array(32*32*4)
   const free = Array.from({length:FALLING},(_,i)=>i)
   const chips = []
@@ -274,10 +286,11 @@ export async function makeView(canvas, game, progress, preferences=graphicsDefau
       place(chips[i],p,p.size)
       scene.setTint(chips[i],...colors[p.id],1)
     }
+    if(!busy && (game.fire.patches.size>32 || jobs.worker)) jobs.fill(eye)
     if (busy) return
     const moving = game.driving ?? nearest(eye[0],eye[2])
     const changed = cars.filter(c=>c.body.revision!==c.version)
-    if (!retired && !world.dirty.size && !world.earth.dirty.size && clusterSlots.size === world.clusters.length &&
+    if (!retired && !jobs.ready.length && !world.dirty.size && !world.earth.dirty.size && clusterSlots.size === world.clusters.length &&
         !changed.length && reflected===moving) return
     const edit = scene.edit()
     const commitUnderground=updateUnderground(edit)
@@ -291,17 +304,36 @@ export async function makeView(canvas, game, progress, preferences=graphicsDefau
       edit.writeTextureRegion(0,strip,stripPixels)
     }
     const lotsChanged=[]
-    for (const k of world.dirty) {
-      const mesh=localChunkMesh(world,k)
+    function replace(k,mesh,pixels) {
       const occupied=occupiedChunk(mesh)
       if (occupied || lots.has(k)) edit.replaceMesh(k,mesh)
       if (occupied!==lots.has(k)) lotsChanged.push([k,occupied])
-      reflectionTile(world,k,tile)
-      edit.writeTextureRegion(0,tileXY(k),tile)
+      edit.writeTextureRegion(0,tileXY(k),pixels)
     }
-    world.dirty.clear()
+    for(const {key,mesh,pixels} of jobs.ready) replace(key,mesh,pixels)
+    // Coalesce damage, including the secondary collapses, by chunk.
+    // In a mass fire visit the nearest streets first but regularly take
+    // the oldest pending chunk to guarantee progress across the map.
+    const queued=world.dirty, busyStreet=queued.size>12 || game.fire.patches.size>32
+    const restore=pristine && !world.edits.size
+    const deadline=busyStreet ? performance.now()+3 : Infinity
+    const order=busyStreet ? priority(world,eye,queued,revision) : queued
+    let built=0
+    for (const k of order) {
+      if(built && (performance.now()>=deadline || (restore && built>=48))) break
+      if(jobs.pending.has(k)) continue
+      queued.delete(k)
+      built++
+      reflectionTile(world,k,tile)
+      replace(k,restore ? pristine[k] : localChunkMesh(world,k),tile)
+    }
+    // A newer change to a completed chunk is still in the queue. Do
+    // not publish a second version of the same handle in a single edit.
+    for(const {key} of jobs.ready) jobs.pending.delete(key)
+    jobs.ready.length=0
     const pending = []
     for (const body of world.clusters) if (!clusterSlots.has(body) && free.length) {
+      if(busyStreet && pending.length && performance.now()>=deadline+2) break
       const index = free.pop()
       edit.replaceMesh(CHUNKS+index,clusterMesh(body.voxels,index))
       const slot = {index,handle:0}
@@ -367,7 +399,6 @@ export async function makeView(canvas, game, progress, preferences=graphicsDefau
       scene.envIntensity = dusk?.095:.21
       scene.setTint(seaId,...(dusk?[.73,.54,.81]:[1,1,1]),1)
       scene.setHookParam(terrain.sky,'overcast',clear?0:1)
-      scene.setHookParam(terrain.distant,'dusk',dusk?1:0)
       scene.setHookParam(terrain.sky,'dusk',dusk?1:0)
       const lighting=lightingCode(weather,graphics)
       for (const id of [terrain.ground,terrain.weathered,GLASS_MATERIAL])
@@ -377,15 +408,12 @@ export async function makeView(canvas, game, progress, preferences=graphicsDefau
       scene.setHookParam(terrain.water,'detail',waterDetail[graphics.water])
       engine.cut()
     }
-    horizon(eye,horizonRange[graphics.horizon])
     precipitation(weather,eye,dt*scene.particles.timeScale,density)
-    fire.update(eye,dt*scene.particles.timeScale,yaw,pitch)
-    const burning = game.fire.cells
-    const front = burning[0]
+    const front=fire.update(eye,dt*scene.particles.timeScale,yaw,pitch,fireDetail[graphics.fire])
     if (front) scene.setHookParam(terrain.ground,'firePos',front.x,front.y+.34,front.z,
-      Math.min(1.5,burning.length/19)*(.87+.13*Math.cos(state.time*28)))
+      Math.min(1.5,game.fire.active.size/19)*(.87+.13*Math.cos(state.time*28)))
     else scene.setHookParam(terrain.ground,'firePos',0,0,0,0)
-    const hot = game.spraying && tool===3 && game.target()
+    const hot = game.spraying && (tool===3 || tool===8) && game.target()
     const point = hot ? hot.point.map((v,i)=>v+.058*hot.normal[i]) : null
     if (hot) { hotPoint = hot.point; heat = 1 }
     else heat = Math.max(0,heat-dt*.72*scene.particles.timeScale)
@@ -455,7 +483,7 @@ export async function makeView(canvas, game, progress, preferences=graphicsDefau
     if (previousTool !== active) {
       setTool(previousTool,false)
       setTool(active,true)
-      wheelSpeed = 0
+      spin.speed = 0
       previousTool = active
     }
     if (showTool) {
@@ -471,9 +499,15 @@ export async function makeView(canvas, game, progress, preferences=graphicsDefau
       const k = 0.23
       const position = eye.map((v,i)=>v+k*offset[i])
       heldPart(tool,state.phase,position,rotation,k*.8,dt*scene.particles.timeScale)
-      fire.jet(state,position,rotation,k*.8,dt*scene.particles.timeScale,point)
+      if(tool===3 || tool===4) fire.jet(state,position,rotation,k*.8,dt*scene.particles.timeScale,point)
+      if((tool===7 || tool===8) && game.spraying) {
+        vec3.transformQuat(offset,tips[tool],rotation)
+        effects.beam(game.localId,position.map((v,i)=>v+k*.8*offset[i]))
+      }
     }
+    effects.update(dt*scene.particles.timeScale,yaw,pitch)
     if (world.dirty.size) occlusion?.invalidate(world.dirty)
+    if(jobs.pending.size) occlusion?.invalidate(jobs.pending)
     updateField(eye)
     occlusion?.update(eye,lots,scene)
   }
@@ -484,12 +518,14 @@ export async function makeView(canvas, game, progress, preferences=graphicsDefau
   resize()
   window.addEventListener('resize',resize)
   function reset() {
+    jobs.stop()
+    effects.reset()
     fire.reset()
     contact.reset()
     clouds.reset()
     heat = 0
-    wheelAngle = 0
+    spin.angle = 0
   }
-  return {engine,scene,camera,impact,fracture,draw,resize,reset,applyGraphics,
+  return {engine,scene,camera,impact,fracture,pulse:effects.pulse,draw,resize,reset,applyGraphics,
     get revision(){return revision}, get culledChunks(){return occlusion?.culled ?? 0}}
 }

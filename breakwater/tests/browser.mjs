@@ -107,6 +107,7 @@ try {
   await ui('#preset').selectOption('low')
   assert.equal(await ui('#scale').inputValue(),'0.75')
   assert.equal(await ui('#shadows').inputValue(),'off')
+  assert.equal(await ui('#fire').inputValue(),'low')
   assert.ok(!await ui('#ao').isChecked())
   await ui('#preset').selectOption('medium')
   assert.equal(await ui('#shadows').inputValue(),'sun')
@@ -200,6 +201,10 @@ try {
   await click('#play')
   await expectText('#task', /Mill District/)
   await expectText('#counter', /^0 voxels$/)
+  for(const [key,name] of [[6,'Hydraulic crusher'],[7,'Tunnel borer'],[8,'Gravity grip'],[9,'Cutting laser'],[0,'Pulse charge']]) {
+    await press('Digit'+key)
+    await expectText('#name',name)
+  }
   await press('Digit3')
   await expectText('#name', /Jackhammer/)
   await snap('sandbox')

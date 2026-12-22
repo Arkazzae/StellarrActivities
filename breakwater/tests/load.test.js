@@ -105,3 +105,22 @@ test('only excavating the last soil layer removes a bearing, once, and reset res
   assert.ok(w.get(x,-1,z+8))
   assert.equal(w.get(x,deck,z+8),M.Plank)
 })
+
+test('a cut crossing footprint buckets damages every overlapping storey exactly once',()=>{
+  const w=new World(128,96)
+  w.box(20,0,20,76,15,54,M.Concrete)
+  for (const x of [20,32,64]) w.building(x,0,20,32,15,54,[6,13])
+  const cut=[]
+  for (const y of [-1,0,8]) for (let z=31;z<=64;z++) for (let x=31;x<=64;x++) cut.push(w.index(x,y,z))
+  const check=()=>{
+    w.structure.damage(cut)
+    assert.deepEqual(w.structure.floors.map(f=>f.lost),[714,714,1088,1088,34,34])
+  }
+  check()
+  w.resetStructure()
+  check()
+  w.resetStructure(true)
+  w.building(64,0,20,32,15,54,[6,13])
+  w.structure.damage(cut)
+  assert.equal(w.structure.changed.size,2)
+})

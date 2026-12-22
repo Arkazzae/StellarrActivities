@@ -1,7 +1,7 @@
 import { buildMesh } from 'zorzajs'
 import { earthCenter, earthMesh } from './subsoil-mesh.js'
 import { M } from './materials.js'
-import { WEST, WATERFRONT, WIDTH, DEPTH, QUAY, shore } from './geography.js'
+import { EXTENSION, WEST, WATERFRONT, WIDTH, DEPTH, QUAY, shore } from './geography.js'
 import { SCALE } from './world.js'
 
 // The sea used to run under the whole level. Clip its actual geometry
@@ -28,6 +28,19 @@ export function bay(material) {
   water.rect(WATERFRONT,QUAY,WIDTH+450,DEPTH)
   for(let z=0;z<DEPTH;z+=.25) water.rect(-450,z,shore(z),z+.25)
   return water.build()
+}
+
+// Outside the simulation the road never acquires holes. Share the same
+// ground hook and the exact shoreline rows used by the playable beach.
+export function apron(material) {
+  const edge=sheet('apron',material)
+  for(let z=0;z<EXTENSION;z+=.25) {
+    const n=z-EXTENSION, s=z+DEPTH
+    edge.rect(shore(n),n,WIDTH+EXTENSION,n+.25)
+    edge.rect(shore(s),s,WATERFRONT,s+.25)
+  }
+  edge.rect(WIDTH,0,WIDTH+EXTENSION,QUAY)
+  return edge.build()
 }
 
 // Split only the rows containing actual holes. Never draw the road over
@@ -64,8 +77,9 @@ export function paving(world,material) {
 // beach mesh. These faces never cross a street or a tunnel.
 export function seawalls(material) {
   const positions=[],indices=[],normals=[]
-  for(const [x,z,u,v] of [[WEST,0,WIDTH,0],[WIDTH,0,WIDTH,QUAY],
-      [WIDTH,QUAY,WATERFRONT,QUAY],[WATERFRONT,QUAY,WATERFRONT,DEPTH],[WATERFRONT,DEPTH,WEST,DEPTH]]) {
+  const east=WIDTH+EXTENSION, north=-EXTENSION, south=DEPTH+EXTENSION
+  for(const [x,z,u,v] of [[WEST,north,east,north],[east,north,east,QUAY],
+      [east,QUAY,WATERFRONT,QUAY],[WATERFRONT,QUAY,WATERFRONT,south],[WATERFRONT,south,WEST,south]]) {
     const i=positions.length/3, n=[Math.sign(v-z),0,Math.sign(x-u)]
     positions.push(x,0,z,u,0,v,u,-1,v,x,-1,z)
     for(let j=0;j<4;j++) normals.push(...n)

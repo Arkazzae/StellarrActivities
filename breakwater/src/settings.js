@@ -9,9 +9,9 @@ const defaults = { ...graphicsDefaults, weather:'clear', fps:false, sens:100, mo
 const { fov, exposure, ...high } = graphicsDefaults
 const presets = {
   low: { ...high, scale:.75, taa:false, shadows:'off', reflections:'off', water:'low',
-    horizon:'low', particles:'low', ao:false, bloom:false, autoExposure:false, grain:false, vignette:false },
+    fire:'low', particles:'low', ao:false, bloom:false, autoExposure:false, grain:false, vignette:false },
   medium: { ...high, scale:.9, shadows:'sun', reflections:'low', water:'medium',
-    horizon:'medium', particles:'medium', grain:false },
+    fire:'medium', particles:'medium', grain:false },
   high,
 }
 
@@ -26,7 +26,7 @@ const hints = {
   shadows:'Choose which lights cast shadows. Sun only keeps shadows outdoors.',
   reflections:'Reflects nearby objects in glass and wet surfaces.',
   water:'Changes the detail of the water along the waterfront.',
-  horizon:'Changes the detail of the scenery across the bay.',
+  fire:'Adjusts flame detail and smoke density. Heat and fire spread stay the same.',
   particles:'Adjusts the number of visible particles. The same structures still break apart.',
   toneMapper:'Changes how bright skies, dark interiors and saturated colours look.',
   exposure:'Brightens or darkens the scene. Each extra stop doubles the light.',

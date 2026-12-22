@@ -1,3 +1,5 @@
+import { quat } from 'zorzajs/core'
+
 // Centred cuboids measured in millimetres. Flat colour blocks stay legible
 // in motion. The camera looks along -Z, with +Y up.
 const coal = 0x292d30, iron = 0x494f52, edge = 0x8c9495, rust = 0xb83c26
@@ -134,20 +136,226 @@ function extinguisher() {
   return mesh
 }
 
-export const tips = { 3: [0, .032, -.319], 4: [-.087, .011, -.255] }
-export const tools = [mallet(), cutter(), breaker(), torch(), extinguisher()]
-export const durations = [0.6, 0.155, 0.93, .26, .32]
+// Flexible feeds drop from the working grip and bend back towards
+// the operator. They keep the model anchored through a long reach.
+function umbilical(box,z,collar,twin=false) {
+  box(0,-217,z,82,42,82,iron)
+  box(0,-202,z,84,12,84,collar)
+  for (const x of twin?[-20,20]:[0]) {
+    const w=twin?32:47
+    box(x,-262,z,w,72,w,coal)
+    box(x,-295,z+86,w,w,172+w,coal)
+    box(x,-478,z+172,w,375,w,coal)
+  }
+}
+
+// The upper arm pivots on the same pair of pins as the fixed anvil.
+// At contact the teeth close into the gaps in the bottom row.
+function crusher() {
+  const {mesh,box} = bench()
+  box(0,0,1,176,168,264,gold)
+  box(0,0,141,164,154,32,iron)
+  box(0,0,166,135,118,20,coal)
+  box(0,-153,117,63,179,64,coal)
+  umbilical(box,117,gold,true)
+  box(0,4,179,82,42,11,iron)
+  box(-18,4,187,26,18,6,gold)
+  box(14,4,187,29,18,6,coal)
+  box(0,86,52,103,12,116,coal)
+  for (const z of [16,45,74]) box(0,94,z,76,5,14,edge)
+  box(0,0,-169,147,180,89,iron)
+  for (const s of [-1,1]) {
+    box(95*s,14,-135,45,218,122,gold)
+    box(120*s,75,-163,12,56,56,coal)
+    box(129*s,75,-163,8,35,35,edge)
+    box(95*s,5,18,17,68,124,coal)
+    box(103*s,4,19,10,26,64,rust)
+  }
+  box(0,-83,-293,168,59,201,iron)
+  box(0,-76,-399,148,45,53,edge)
+  for (const x of [-58,0,58]) box(x,-42,-397,29,25,48,cream)
+  return mesh
+}
+
+function jaw() {
+  const {mesh,box} = bench()
+  box(0,0,-62,142,84,201,iron)
+  box(0,31,-79,124,38,195,gold)
+  box(0,0,-190,154,67,87,iron)
+  box(0,-19,-228,142,56,54,edge)
+  for (const x of [-29,29]) box(x,-69,-233,25,45,46,cream)
+  return mesh
+}
+
+function borer() {
+  const {mesh,box} = bench()
+  const enamel=0x327478
+  box(0,0,-19,205,160,287,enamel)
+  box(0,0,-19,155,200,286,enamel)
+  box(0,0,-184,161,154,47,iron)
+  box(0,0,-240,106,108,66,edge)
+  for (const z of [-260,-230]) box(0,0,z,123,128,14,coal)
+  box(0,0,141,177,150,33,coal)
+  box(0,-108,113,61,195,53,coal)
+  umbilical(box,113,gold)
+  box(0,0,160,119,82,9,iron)
+  for (const y of [-20,0,20]) box(0,y,167,84,11,5,coal)
+  box(0,96,-33,81,20,121,iron)
+  for (const z of [-74,-45,-16,13]) box(0,109,z,66,7,13,edge)
+  for (const s of [-1,1]) {
+    box(122*s,1,29,64,49,43,iron)
+    box(154*s,0,29,37,181,48,coal)
+    box(154*s,93,29,39,12,49,gold)
+    for (const z of [-117,-88,-59]) box(104*s,0,z,6,82,13,coal)
+  }
+  return mesh
+}
+
+function boringHead() {
+  const {mesh,box} = bench()
+  // Four stepped scraping ribs on a broad, faceted wheel.
+  box(0,0,-35,298,180,78,iron)
+  box(0,0,-35,180,298,78,iron)
+  box(0,0,-35,246,246,79,iron)
+  for (const s of [-1,1]) {
+    box(140*s,26*s,-44,35,87,105,gold)
+    box(-26*s,140*s,-44,87,35,105,gold)
+    box(91*s,-91*s,-86,49,49,42,edge)
+    box(53*s,0,-114,39,81,77,gold)
+    box(0,53*s,-114,81,39,77,gold)
+  }
+  box(0,0,-129,78,78,109,edge)
+  box(0,0,-187,44,44,16,coal)
+  return mesh
+}
+
+const aqua=0x72ece1, marine=0x1e676e, ruby=0xf75239
+function gravityGrip() {
+  const {mesh,box} = bench()
+  // Ceramic shoulders flank the floating alignment ring. Keep the
+  // open centre visible so the tether can be followed to its anchor.
+  box(0,-4,18,146,124,184,cream)
+  box(0,-125,45,61,164,63,marine)
+  umbilical(box,45,aqua)
+  box(0,0,115,131,101,21,coal)
+  box(0,0,128,83,56,7,marine)
+  for (const x of [-18,0,18]) box(x,0,134,10,29,6,aqua)
+  box(0,0,-100,112,112,66,marine)
+  box(0,0,-228,47,47,194,coal)
+  box(0,0,-321,33,33,28,aqua)
+  for (const s of [-1,1]) {
+    box(s*77,0,-42,56,94,117,iron)
+    box(s*102,0,-148,53,71,179,cream)
+    box(s*110,0,-249,45,64,48,marine)
+    box(s*110,0,-283,42,54,21,aqua)
+    box(s*101,37,-143,19,7,103,marine)
+  }
+  return mesh
+}
+
+function alignmentRing() {
+  const {mesh,box} = bench()
+  for (const s of [-1,1]) {
+    box(s*64,0,0,21,144,26,marine)
+    box(0,s*64,0,109,21,26,marine)
+    box(s*64,20,16,17,55,7,aqua)
+    box(0,-s*64,16,79,17,7,aqua)
+  }
+  return mesh
+}
+
+function laser() {
+  const {mesh,box} = bench()
+  // A surveying head on a narrow rail with a sliding focus carriage.
+  box(0,-19,1,111,113,218,rust)
+  box(0,-126,53,61,174,56,coal)
+  umbilical(box,53,rust)
+  box(0,0,118,91,90,35,iron)
+  box(0,0,137,68,51,7,coal)
+  box(0,0,142,43,6,4,ruby)
+  box(0,42,0,64,13,153,cream)
+  box(0,50,6,13,6,135,ruby)
+  box(0,0,-122,92,91,49,coal)
+  box(0,0,-231,46,45,181,edge)
+  for (const s of [-1,1]) {
+    box(s*36,0,-222,16,37,174,iron)
+    for (const z of [-62,-38,-14]) box(57*s,0,z,8,49,11,coal)
+  }
+  box(0,0,-331,81,75,60,rust)
+  box(0,0,-363,58,56,16,coal)
+  box(0,0,-371,32,32,12,ruby)
+  return mesh
+}
+
+function focusCarriage() {
+  const {mesh,box} = bench()
+  box(0,0,0,97,76,61,coal)
+  for (const z of [-23,23]) box(0,0,z,99,81,13,rust)
+  box(0,40,0,63,8,26,ruby)
+  return mesh
+}
+
+function pulseRemote() {
+  const {mesh,box} = bench()
+  // Wrist terminal with two canvas straps and a pixelated pulse trace.
+  box(0,-69,123,124,93,396,0x334456)
+  for (const z of [-36,104]) box(0,-58,z,141,118,38,coal)
+  box(0,0,31,158,55,220,0xd78b28)
+  box(0,27,31,141,15,199,coal)
+  box(0,36,-8,118,7,94,0x293d45)
+  for (const [x,z,w,d] of [[-37,0,28,8],[-22,-10,8,29],[-12,-22,19,8],[-2,0,8,53],[9,22,22,8],[21,10,8,29],[37,0,30,8]]) {
+    box(x,41,z,w,5,d,aqua)
+  }
+  for (const x of [-44,-24,-4]) box(x,41,-43,12,4,6,cream)
+  box(0,36,85,81,9,65,iron)
+  for (const s of [-1,1]) box(s*67,27,85,15,37,90,gold)
+  return mesh
+}
+
+export const tips = {
+  3: [0, .032, -.319], 4: [-.087, .011, -.255],
+  6: [0, 0, -.465], 7: [0, 0, -.335], 8: [0, 0, -.377],
+}
+export const tools = [mallet(), cutter(), breaker(), torch(), extinguisher(),
+  crusher(), borer(), gravityGrip(), laser(), pulseRemote()]
+export const durations = [0.6, 0.155, 0.93, .26, .32, .9, .32, .32, .26, .46]
 
 // Independently animated components, in the tool's local grip frame.
 export const fittings = {
-  1: {parts:wheel(),pivot:[0,0,-.222]},
-  2: {parts:[[0,0,-.363,.044,.044,.31,edge],[0,0,-.534,.052,.02,.032,edge]],pivot:[0,0,0]},
-  3: {parts:[[0,0,.026,.037,.021,.092,rust],[0,.008,.058,.042,.016,.03,0xe5612d]],pivot:[0,.042,-.031]},
-  4: {parts:[[0,0,-.06,.042,.016,.143,rust],[0,-.009,0,.046,.026,.032,iron]],pivot:[.067,.036,.089]},
+  1: {parts:wheel(),pivot:[0,0,-.222],speed:35},
+  2: {parts:[[0,0,-.363,.044,.044,.31,edge],[0,0,-.534,.052,.02,.032,edge]],pivot:[0,0,0],
+    slideZ:t=>.043*Math.max(0,1-Math.abs(t-.45)*7)*Math.sin(31*t)},
+  3: {parts:[[0,0,.026,.037,.021,.092,rust],[0,.008,.058,.042,.016,.03,0xe5612d]],pivot:[0,.042,-.031],
+    pitch:t=>-.19+.48*t},
+  4: {parts:[[0,0,-.06,.042,.016,.143,rust],[0,-.009,0,.046,.026,.032,iron]],pivot:[.067,.036,.089],
+    pitch:t=>.16-.32*t},
+  5: {parts:jaw(),pivot:[0,.075,-.163],pitch:t=>.22-.39*stroke(t,.20,.51,.86)},
+  6: {parts:boringHead(),pivot:[0,0,-.27],speed:18},
+  7: {parts:alignmentRing(),pivot:[0,0,-.315],speed:5.2},
+  8: {parts:focusCarriage(),pivot:[0,0,-.188],slideZ:t=>-.067*Math.sin(t*Math.PI)},
+  9: {parts:[[0,0,0,.061,.022,.051,ruby],[0,.012,0,.026,.005,.009,cream]],pivot:[0,.05,.085],
+    slideY:t=>-.012*stroke(t,.24,.45,.67)},
+}
+
+// Shared by the first-person model and crew. Write the local transform
+// into the caller's scratch vectors. Each owner keeps its own rotor state.
+export function animateFitting(i,t,dt,spin,arm,partRotation) {
+  const fitting=fittings[i]
+  arm.set(fitting.pivot)
+  if (fitting.slideY) arm[1]+=fitting.slideY(t)
+  if (fitting.slideZ) arm[2]+=fitting.slideZ(t)
+  let pitch=fitting.pitch?.(t) ?? 0, roll=0
+  if (fitting.speed) {
+    spin.speed += ((t ? fitting.speed : 0)-spin.speed)*(1-Math.exp(-dt*(t ? 16 : 4)))
+    spin.angle = (spin.angle+spin.speed*dt)%(2*Math.PI)
+    if (i===1) pitch=spin.angle
+    else roll=spin.angle
+  }
+  quat.fromEuler(partRotation,pitch,0,roll)
 }
 
 // Keyframes are [cycle, x, y, z, pitch, yaw, roll]. Impacts meet the
-// surface at .38. Hold the two continuous tools at .5 while spraying.
+// surface at .38. Hold continuous tools at .5 while active.
 export const contactPhase = .38
 const rest = [0,.333,-.165,-.556,-1.29,-.58,-.267]
 const strike = [contactPhase,.025,.024,-.841,-.02,.253,.73]
@@ -212,7 +420,46 @@ const arcs = [
     [.50, .195, -.144, -.554, .13, .24, .07],
     [.69, .208, -.157, -.56, .125, .24, .068],
   ],
+  [
+    [0,.317,-.218,-.551,.066,.327,-.119],
+    [.145,.363,-.195,-.522,.154,.235,-.28],
+    [.28,.251,-.121,-.608,.185,.338,-.113],
+    [contactPhase,.155,-.074,-.715,.168,.342,.019],
+    [.444,.193,-.111,-.672,.108,.325,.075],
+    [.585,.202,-.113,-.641,.124,.331,.047],
+    [.78,.295,-.259,-.603,.018,.231,-.028],
+  ],
+  [
+    [0,.301,-.222,-.558,.068,.34,-.061],
+    [.18,.302,-.213,-.537,.13,.282,-.035],
+    [.37,.224,-.15,-.683,.153,.245,.031],
+    [.5,.236,-.164,-.656,.142,.252,.016],
+  ],
+  [
+    [0,.292,-.199,-.468,.06,.34,-.158],
+    [.22,.187,-.129,-.574,.154,.32,.017],
+    [.5,.224,-.151,-.503,.157,.308,-.032],
+  ],
+  [
+    [0,.266,-.19,-.431,.048,.32,.108],
+    [.24,.241,-.158,-.497,.104,.33,.041],
+    [.5,.202,-.132,-.519,.148,.317,.011],
+  ],
+  [
+    [0,.237,-.203,-.43,.731,.187,-.136],
+    [.263,.172,-.147,-.474,.726,.098,-.082],
+    [contactPhase,.163,-.142,-.482,.857,.08,-.027],
+    [.47,.177,-.16,-.472,.745,.123,-.012],
+    [.66,.184,-.165,-.455,.683,.112,-.084],
+  ],
 ]
+
+// Stroke length expressed as a fraction of travel. Both tools have a
+// short dwell at full compression before the mechanism retracts.
+function stroke(phase, start, release, end) {
+  const u=Math.max(0,Math.min(1,(phase-start)/(contactPhase-start),(end-phase)/(end-release)))
+  return u*u*(3-2*u)
+}
 
 // Time-weighted cubic curves preserve velocity through the middle of
 // the arc. Zero slope at the ends keeps the transition into idle smooth.
@@ -256,12 +503,15 @@ export function pose(index, {
   const side = Math.sin(walk) * stride, lift = Math.sin(2 * walk) * stride
   const vibration = index === 1 ? Math.sin(phase * 6 * Math.PI)*.42 :
     index === 3 ? Math.sin(phase*Math.PI)*(.38*Math.sin(time*32)+.23*Math.sin(time*53)) :
-    index > 2 ? Math.sin(phase * Math.PI) * Math.sin(time * 48) * .32 : 0
+    index === 4 ? Math.sin(phase * Math.PI) * Math.sin(time * 48) * .32 :
+    index === 5 ? stroke(phase,.25,.43,.58)*Math.sin(phase*89)*.74 :
+    index === 6 ? Math.sin(phase*Math.PI)*(.61*Math.sin(time*61)+.31*Math.sin(time*89)) :
+    index === 7 ? Math.sin(phase*Math.PI)*Math.sin(time*6)*.43 : 0
   return {
     position: [
       x + .016 * side + .003 * drift * Math.sin(time * 1.48) - .245 * swayX + .14 * swap,
       y + .012 * lift + .004 * drift * Math.sin(time * 2.03) + .002 * vibration - .19 * swayY - .68 * swap,
-      z - .008 * lift + .066 * swap,
+      z - .008 * lift + .066 * swap + (index===6 ? .011*vibration : 0),
     ],
     rotation: [
       pitch + .017 * lift + .013 * vibration - .54 * swap - .36*swayY,

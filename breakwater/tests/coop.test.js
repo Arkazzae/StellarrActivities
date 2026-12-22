@@ -10,7 +10,7 @@ import { Fire } from '../src/fire.js'
 import { M } from '../src/materials.js'
 import { WIDTH, DEPTH, EAST, WEST, WATERFRONT, QUAY, shore } from '../src/geography.js'
 
-const pose = {x:WEST+3,y:0,z:4,yaw:0,pitch:0,tool:0,phase:.2,torch:true,crouched:false,paused:false}
+const pose = {x:WEST+3,y:0,z:4,yaw:0,pitch:0,tool:0,phase:.2,torch:true,crouched:false,paused:false,using:false}
 const action = (tool,x=pose.x)=>({tool,eye:[x,1.5,4],dir:[0,0,-1]})
 
 // Only the SDK is substituted. Frames are serialized and delivered manually
@@ -350,6 +350,36 @@ test('held vehicle buttons are ordered, and only the host releases departed driv
   assert.deepEqual(restore(checkpoint(1,a.tick,a.coop.events)).events,a.coop.events)
 })
 
+test('new equipment and remote beams survive late join without becoming driver inputs',()=>{
+  const room=new Room(), a=room.join('a'), b=room.join('b'), c=room.join('c')
+  room.run(5)
+  for (const slot of [5,6,7,8,9]) {
+    b.pose.tool=slot
+    b.pose.using=slot>=6 && slot<=8
+    room.run(3)
+    assert.equal(a.coop.peers.get('b').tool,slot)
+    assert.equal(a.coop.peers.get('b').using,b.pose.using)
+  }
+  for (const tool of [74,75,76,77,78]) assert.ok(b.coop.submit(action(tool)))
+  for (const tool of [79,80]) assert.ok(c.coop.submit(action(tool)))
+  assert.ok(c.coop.submit(action(74,95))) // host rejects an origin too far from the pose
+  assert.equal(c.coop.submit(action(81)),false)
+  room.run(16)
+  // Heavy cuts exhaust one sender's burst budget. The other player
+  // can keep working while the remaining commands are acknowledged.
+  assert.deepEqual(a.log.filter(e=>e.id==='b').map(e=>e.tool),[74,75,76,77,78])
+  assert.deepEqual(a.log.filter(e=>e.id==='c').map(e=>e.tool),[79,80])
+  const state=checkpoint(1,a.tick,a.coop.events)
+  assert.deepEqual(restore(state).events,a.coop.events)
+  assert.equal(restore({...state,format:5}),null)
+  const d=room.join('d')
+  room.run(10)
+  assert.deepEqual(a.log,d.log)
+  b.connected=false
+  room.run(6)
+  assert.ok(!a.log.some(e=>e.tool===72))
+})
+
 test('restoring a room without its drivers releases all formerly occupied seats',()=>{
   const room = new Room()
   room.state.bw = checkpoint(5,300,[[1,'b',...encodeRay(action(7))],[5,'c',...encodeRay(action(71))]])
@@ -376,7 +406,8 @@ test('checkpoint preserves all 17 bits of X independently of Y',()=>{
     tool:7,eye:[x,i*12,QUAY],dir:[0,-.6,-.8],
   })])
   const state = checkpoint(5,3,events)
-  assert.equal(state.format,5)
+  assert.equal(state.format,6)
+  assert.deepEqual(restore({...state,format:5}),restore(state))
   assert.equal(atob(state.log).length,3*18)
   assert.deepEqual(restore(state).events,events)
   assert.equal(restore({...state,format:2}),null)

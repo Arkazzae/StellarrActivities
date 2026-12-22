@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Fire } from '../src/fire.js'
+import { Fire, patchCapacity, fireCapacity } from '../src/fire.js'
 import { World, SCALE } from '../src/world.js'
+import { Earth } from '../src/earth.js'
 import { M } from '../src/materials.js'
 
 const midpoint = (x,y,z) => [x,y,z].map(v => (v+0.5)/SCALE)
@@ -94,7 +95,7 @@ test('bounded spread and heat are independent of frame rate', () => {
     f.ignite(target(34,18,20))
     for (let i=0; i<steps; i++) {
       f.step(8/steps)
-      assert.ok(f.cells.length <= 110)
+      assert.ok(f.active.size <= fireCapacity && [...f.patches.values()].every(p=>p.length<=patchCapacity))
       assert.ok(f.cells.every(c => c.heat >= 0 && c.heat <= 1))
     }
     assert.ok(f.cells.length > 30)
@@ -102,4 +103,58 @@ test('bounded spread and heat are independent of frame rate', () => {
     return f.cells.map(c => [c.key,c.id,Math.round(c.age*1000)])
   }
   assert.deepEqual(simulate(720),simulate(1))
+})
+
+test('a saturated front leaves room for distant fires and spreads work across steps',()=>{
+  const w=new World(384,320), f=new Fire(w)
+  // 96 different 4 m blocks, all with exposed combustible surfaces.
+  for(let z=0;z<256;z+=32) for(let x=0;x<384;x+=32) {
+    w.box(x,0,z,17,1,16,M.Plank)
+    for(let i=0;i<patchCapacity;i++) assert.ok(f.add(x+i%16,0,z+(i>>4),M.Plank))
+    assert.ok(!f.ignite(target(x+16,0,z)))
+  }
+  assert.equal(f.patches.size,96)
+  assert.equal(f.active.size,fireCapacity)
+  w.dirty.clear()
+  const changed=new Set()
+  let removed=0
+  f.onBurn=n=>removed+=n
+  for(let i=0;i<350;i++) {
+    f.step(1/90)
+    for(const k of w.dirty) changed.add(k)
+    assert.ok(w.dirty.size<96)
+    w.dirty.clear()
+  }
+  assert.ok(removed>=fireCapacity)
+  assert.ok(changed.size>=96)
+  assert.equal(f.cells.length,f.active.size)
+  f.reset()
+  assert.equal(f.patches.size,0)
+  assert.ok(f.batches.every(b=>!b.size))
+})
+
+test('an edit through a chunk boundary invalidates its occluded neighbour',()=>{
+  const w=new World(64,64), f=new Fire(w)
+  w.box(30,0,9,3,3,3,M.Concrete)
+  w.set(31,1,10,M.Wood)
+  w.set(32,1,10,M.Air)
+  assert.ok(f.ignite(target(31,1,10)))
+  w.set(32,1,10,M.Stone)
+  w.dirty.clear()
+  f.step(1/90)
+  assert.equal(f.active.size,0)
+})
+
+test('underground fixtures can be doused or removed by digging',()=>{
+  const w=new World(128,128), f=new Fire(w)
+  w.earth=new Earth(w)
+  w.box(56,-28,24,8,7,9,M.Air)
+  w.set(59,-27,28,M.Wood)
+  w.set(60,-27,28,M.Teal)
+  assert.ok(f.ignite(target(59,-27,28)))
+  assert.ok(f.ignite(target(60,-27,28)))
+  assert.equal(f.extinguish(midpoint(59,-27,28),.08),1)
+  w.set(60,-27,28,M.Air)
+  f.step(1/90)
+  assert.equal(f.active.size,0)
 })

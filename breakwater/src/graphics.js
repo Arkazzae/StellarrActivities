@@ -2,7 +2,7 @@
 // tier fixes the maximum resources allocated for the life of the scene.
 export const graphicsDefaults = Object.freeze({
   fov:68, scale:1, focus:false, taa:true, dynamic:false, sharpen:50,
-  shadows:'high', ao:true, reflections:'high', horizon:'high', particles:'high', water:'high',
+  shadows:'high', ao:true, reflections:'high', fire:'high', particles:'high', water:'high',
   bloom:true, autoExposure:true, exposure:0, grain:true, vignette:true, toneMapper:'aces',
 })
 
@@ -42,5 +42,5 @@ export function lightingCode(weather,{reflections,ao}) {
 }
 
 export const particleDensity = {low:.32,medium:.62,high:1}
-export const horizonRange = {low:0,medium:44,high:84}
+export const fireDetail = {low:6,medium:11,high:16}
 export const waterDetail = {low:0,medium:1,high:2}

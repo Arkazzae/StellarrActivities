@@ -3,7 +3,7 @@ import { DEPTH, WEST, shore } from './geography.js'
 
 // A continuous strip with a stepped outline. Its lip sits at the same
 // elevation as the roads, the wet sand below it descends into the sea.
-export function beach(material,top=true) {
+export function beach(material,top=true,margin=0) {
   const positions=[],indices=[],normals=[]
   function quad(a,b,c,d,normal) {
     const n=positions.length/3
@@ -11,7 +11,7 @@ export function beach(material,top=true) {
     for(let i=0;i<4;i++) normals.push(...normal)
     indices.push(n,n+1,n+2,n,n+2,n+3)
   }
-  for(let row=0;row<DEPTH*4;row++) {
+  for(let row=-margin*4;row<(DEPTH+margin)*4;row++) {
     const z=row/4, end=z+.25, left=shore(z)
     if(top) quad([left,0,z],[left,0,end],[WEST,0,end],[WEST,0,z],[0,1,0])
     // Keep the shallows just below the walkable edge.
@@ -22,7 +22,7 @@ export function beach(material,top=true) {
     }
     for(const dir of [-1,1]) {
       const k=dir>0?end:z
-      const next=k===0||k===DEPTH ? WEST : shore(z+dir*.25)
+      const next=k===-margin||k===DEPTH+margin ? WEST : shore(z+dir*.25)
       if(next<=left) continue
       const q=dir>0 ? quad : (a,b,c,d,n)=>quad(d,c,b,a,n)
       for(let i=0;i<5;i++) {

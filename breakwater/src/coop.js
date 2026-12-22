@@ -1,5 +1,6 @@
 import { FORMAT, checkpoint, decodeEvent, departure, encodeRay, restore, uint, validEvent, validRay } from './codec.js'
 import { inCity } from './geography.js'
+import { slots, action as command } from './equipment.js'
 
 const FRAME = 'breakwater.v'+FORMAT, HZ = 90, PAGE = 72, WINDOW = 32
 const stamp = x => uint(x,Number.MAX_SAFE_INTEGER)
@@ -7,10 +8,10 @@ const bounded = (x,min,max) => Number.isFinite(x) && x >= min && x <= max
 
 function poseOf(p) {
   if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z) || !inCity(p.x,p.z) || !bounded(p.y,-8,24) ||
-      !Number.isFinite(p.yaw) || !bounded(p.pitch,-1.6,1.6) || !uint(p.tool,4) ||
+      !Number.isFinite(p.yaw) || !bounded(p.pitch,-1.6,1.6) || !uint(p.tool,slots.length-1) ||
       !bounded(p.phase,0,1.1)) return null
   return {x:p.x,y:p.y,z:p.z,yaw:p.yaw%(2*Math.PI),pitch:p.pitch,tool:p.tool,phase:p.phase,
-    torch:p.torch === true,paused:p.paused === true,crouched:p.crouched === true}
+    using:p.using === true,torch:p.torch === true,paused:p.paused === true,crouched:p.crouched === true}
 }
 
 // Only the host chooses a tick and order for edits. Guests repeatedly send
@@ -20,7 +21,8 @@ export class Coop {
   peers = new Map()
   links = new Map()
   members = new Map()
-  drivers = new Set()
+  // A departed player can leave a vehicle or placed markers behind.
+  owners = new Set()
   inherited = null
   round = 0
   seq = 0
@@ -123,7 +125,7 @@ export class Coop {
     this.clearInputs()
     this.links.clear()
     this.peers.clear()
-    this.drivers.clear()
+    this.owners.clear()
   }
 
   reset() {
@@ -137,9 +139,9 @@ export class Coop {
 
   submit(action) {
     if (!action || this.outbox.length >= WINDOW || this.inputs.length >= WINDOW*4) return false
-    // A guest catching up can still release the throttle or leave the cab.
-    // These are bound to an existing driver, independent of the old pose.
-    const release = action.tool===73 || action.tool===8
+    // Let a guest catching up release a grip, throttle or vehicle seat.
+    // These commands are bound to the sender, independent of the old pose.
+    const release = action.tool===73 || action.tool===8 || action.tool===command.release
     if (!this.ready && !(release && this.connected && this.seated && this.round && this.members.has(this.leader))) return false
     const ray = encodeRay(action)
     if (!ray) return false
@@ -179,13 +181,17 @@ export class Coop {
     for (let i=0;i<m.rays.length;i++) {
       if (m.first+i <= link.ack) continue
       const ray = m.rays[i]
-      if (link.tokens < 1 || this.inputs.length >= WINDOW*4) break
+      // Limit bursts of the most expensive cuts. The normal tool timings
+      // still fit the 18 token/s allowance, including a catch-up frame.
+      const cost=ray?.[0]===command.crush ? 7 : ray?.[0]===command.bore || ray?.[0]===command.place ? 3 : 1
+      if (link.tokens < cost || this.inputs.length >= WINDOW*4) break
       link.ack++
       if (!validRay(ray)) continue
       const {eye} = decodeEvent([0,id,...ray])
-      if (ray[0] < 8 && Math.hypot(eye[0]-pose.x,eye[1]-pose.y,eye[2]-pose.z) > 7) continue
+      if ((ray[0] < 8 || ray[0]>=command.crush && ray[0]!==command.release) &&
+          Math.hypot(eye[0]-pose.x,eye[1]-pose.y,eye[2]-pose.z) > 7) continue
       this.inputs.push([id,...ray])
-      link.tokens--
+      link.tokens-=cost
     }
   }
 
@@ -262,8 +268,8 @@ export class Coop {
     this.tick++
     while (this.cursor < this.events.length && this.events[this.cursor][0] === this.tick) {
       const action = decodeEvent(this.events[this.cursor++])
-      if (action.tool === 72) this.drivers.delete(action.id)
-      else if (action.tool >= 7) this.drivers.add(action.id)
+      if (action.tool === 72) this.owners.delete(action.id)
+      else if (action.tool >= 7 && action.tool <= 73 || action.tool === command.place) this.owners.add(action.id)
       actions.push(action)
     }
     this.callbacks.step(1/HZ,actions,replay)
@@ -286,9 +292,9 @@ export class Coop {
         for (const input of this.inputs) this.events.push([this.tick+1,...input])
         // A departure is a command in the simulation's timeline. Inferring
         // exits from each guest's live roster would break historical replay.
-        for (const id of this.drivers) if (!this.members.has(id)) {
+        for (const id of this.owners) if (!this.members.has(id)) {
           this.events.push(departure(this.tick+1,id))
-          this.drivers.delete(id)
+          this.owners.delete(id)
         }
         this.inputs.length = 0
         this.total = this.events.length

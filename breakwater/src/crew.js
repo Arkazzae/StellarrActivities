@@ -1,6 +1,6 @@
-import { quat } from 'zorzajs/core'
+import { quat, vec3 } from 'zorzajs/core'
 import { boxes } from './mesh.js'
-import { tools, fittings, pose } from './tools.js'
+import { tools, fittings, pose, animateFitting, tips } from './tools.js'
 
 // Assign high visibility workwear by seat, matching the map and roster.
 export const jackets = ['#ffc02c','#45dcd4','#fd795e','#b9a2ff']
@@ -38,20 +38,23 @@ export function crewMeshes() {
   })
   tools.forEach((parts,i)=>{
     const f=fittings[i]
-    const mounted=f ? f.parts.map(([x,y,z,...rest])=>[x+f.pivot[0],y+f.pivot[1],z+f.pivot[2],...rest]) : []
-    models.push(boxes('carry'+i,[...parts,...mounted]))
+    models.push(boxes('carry'+i,parts))
+    if (f) models.push(boxes('attachment'+i,f.parts))
   })
   return models
 }
 
 // The locally controlled camera and remote bodies use the same yaw and
 // animated tool curves. Only visual interpolation happens on this side.
-export function drawCrew(scene,coop,fleet) {
+export function drawCrew(scene,coop,fleet,onTip) {
   const crew = new Map(), q=quat.create()
+  const arm=vec3.create(), partRotation=quat.create(), origin=vec3.create()
+  let time=0
   function remove(handles) {
     for(const id of Object.values(handles)) scene.despawn(id)
   }
   return dt=>{
+    time+=dt
     for(const [id,p] of crew) if(!coop.peers.has(id) || fleet.driving(id)) {
       remove(p.handles)
       crew.delete(id)
@@ -70,7 +73,13 @@ export function drawCrew(scene,coop,fleet) {
       const h=p.handles
       if(p.tool!==next.tool) {
         if(h.gear!=null) scene.despawn(h.gear)
+        if(h.attachment!=null) {
+          scene.despawn(h.attachment)
+          delete h.attachment
+        }
         h.gear=scene.spawn('carry'+next.tool)
+        if (fittings[next.tool]) h.attachment=scene.spawn('attachment'+next.tool)
+        p.spin={angle:0,speed:0}
         p.tool=next.tool
       }
       const distance=Math.hypot(next.x-p.x,next.z-p.z)
@@ -84,20 +93,34 @@ export function drawCrew(scene,coop,fleet) {
       const swing=p.stride*Math.sin(p.walk)*.56, rise=.741-.59*p.low-.026*Math.abs(swing)
       function part(handle,x,y,z,pitch=0,roll=0,scale=1) {
         quat.fromYawPitchRoll(q,-p.yaw,pitch,roll)
-        scene.setTransform(handle,p.x+cs*x-sn*z,p.y+rise+y,p.z+sn*x+cs*z,...q,scale)
+        origin[0]=p.x+cs*x-sn*z
+        origin[1]=p.y+rise+y
+        origin[2]=p.z+sn*x+cs*z
+        scene.setTransform(handle,...origin,...q,scale)
       }
       part(h.body,0,0,0,-.24*p.low)
       part(h.head,0,.638,-.14*p.low,Math.max(-.8,Math.min(.8,p.pitch)))
       part(h.left,-.126,0,0,swing+1.29*p.low)
       part(h.right,.126,0,0,-swing+1.29*p.low)
       part(h.arm,-.31,.505,0,-swing*.65+.16+.75*p.low)
-      const hand=pose(p.tool,{phase:next.phase})
+      const hand=pose(p.tool,{phase:next.phase,time})
       const pitch=hand.rotation[0]+p.pitch*.57
       const angle=Math.max(.56,1.08+pitch*.45)
       part(h.grip,.302,.5,-.05,angle,-.09)
-      const length=p.tool===0 ? .688 : .055
+      const length=p.tool===0 ? .688 : .055, scale=.82
       part(h.gear,.267,.52-.55*Math.cos(angle)+length*Math.cos(pitch),
-        -.06-.55*Math.sin(angle)+length*Math.sin(pitch),pitch,hand.rotation[2]*.32,.82)
+        -.06-.55*Math.sin(angle)+length*Math.sin(pitch),pitch,hand.rotation[2]*.32,scale)
+      if (onTip && next.using && !next.paused && (p.tool===7 || p.tool===8)) {
+        vec3.transformQuat(arm,tips[p.tool],q)
+        onTip(id,[origin[0]+arm[0]*scale,origin[1]+arm[1]*scale,origin[2]+arm[2]*scale])
+      }
+      if (h.attachment!=null) {
+        animateFitting(p.tool,next.phase,dt,p.spin,arm,partRotation)
+        vec3.transformQuat(arm,arm,q)
+        quat.mul(partRotation,q,partRotation)
+        for (let i=0;i<3;i++) origin[i]+=arm[i]*scale
+        scene.setTransform(h.attachment,...origin,...partRotation,scale)
+      }
     }
   }
 }

@@ -37,6 +37,20 @@ test('all vehicles start clear of masonry, with intact parts and an exact grid',
   }
 })
 
+test('industrial tools cut the aimed vehicle in its local frame',()=>{
+  for (const slot of [5,6,8]) {
+    const dir=[-1,0,0], hit=fleet.ray([car.x+2,1.05,car.z],dir,4)
+    assert.equal(hit.vehicle,car)
+    const before=car.voxels.length
+    const removed=game.strike(hit,slot,dir)
+    assert.ok(removed>0)
+    assert.equal(car.voxels.length,before-removed)
+    if(slot===8) assert.ok(removed<50)
+    else assert.ok(removed>100)
+    game.reset()
+  }
+})
+
 test('walking, boarding, driving, steering, braking and leaving by the same door',()=>{
   assert.equal(fleet.nearby(game.player),car)
   game.interact()

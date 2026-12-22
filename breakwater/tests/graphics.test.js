@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { configureLens, graphicsDefaults, graphicsSupport, horizonRange, lightingCode, particleDensity } from '../src/graphics.js'
+import { configureLens, graphicsDefaults, graphicsSupport, fireDetail, lightingCode, particleDensity } from '../src/graphics.js'
 import { createDust } from '../src/dust.js'
-import { buildHorizon } from '../src/horizon.js'
 import { M } from '../src/materials.js'
 import { createWeather } from '../src/weather.js'
 
@@ -63,21 +62,9 @@ test('glass, metal and wet ground can change reflections independently of weathe
   }
 })
 
-test('horizon detail changes on a stationary camera while every sector remains visible',()=>{
-  const visible=new Set()
-  const horizon=buildHorizon([],6)({
-    spawn:name=>name,
-    setVisible:(name,on)=>on ? visible.add(name) : visible.delete(name),
-  })
-  const counts=[]
-  for (const level of ['high','medium','low','high']) {
-    horizon([25,2,63],horizonRange[level])
-    counts.push([visible.size,[...visible].filter(id=>id.startsWith('near-')).length])
-  }
-  assert.ok(counts.every(([n])=>n===counts[0][0]))
-  assert.equal(counts[2][1],0)
-  assert.ok(counts[0][1]>counts[1][1] && counts[1][1]>0)
-  assert.deepEqual(counts[0],counts[3])
+test('fire and smoke have a separate emitter budget at each quality',()=>{
+  assert.equal(fireDetail[graphicsDefaults.fire],16)
+  assert.ok(fireDetail.low>0 && fireDetail.low<fireDetail.medium && fireDetail.medium<fireDetail.high)
 })
 
 test('lower particle budgets thin out precipitation and collapse dust without removing them',()=>{

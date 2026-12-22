@@ -11,7 +11,10 @@ export const HEIGHT = 160, SCALE = 8, CHUNK = 32
 export const SIZE = WIDTH*SCALE, DEPTH = LENGTH*SCALE, PORT = QUAY*SCALE
 export const GRAVITY = 10
 const HALF = 0.5 / SCALE, MAX_CHIPS = 480, MAX_BODIES = 64
-const radii = [3.9, 2.15, 10.3, 1.15]
+// Voxel radii and chip budgets. A pulse can remove thousands of cells
+// without allocating a render particle or separate support test per cell.
+const radii = {0:3.9, 1:2.15, 2:10.3, 3:1.15, 5:15, 6:8.75, 8:.98, 9:18}
+const chips = {0:50, 1:12, 2:100, 3:2, 5:128, 6:48, 8:3, 9:144}
 export const sheet = new Set([M.Tin,M.Iron,M.Steel,M.Roof])
 const unpowered=id=>id===M.Glow ? M.Glass : id===M.Lamp || id===M.Tail ? M.Tin : id
 const downhill = [[1,0],[0,1],[-1,0],[0,-1]]
@@ -94,6 +97,11 @@ export class World {
     return this.inside(x,y,z) ? this.data[this.index(x,y,z)] : 0
   }
 
+  invalidate(key) {
+    this.dirty.add(key)
+    this.fireChanges?.add(key)
+  }
+
   set(x,y,z,id) {
     if(y<0) return this.earth?.set(x,y,z,id)
     if (!this.inside(x,y,z)) return
@@ -104,14 +112,14 @@ export class World {
     this.data[i] = id
     if(y===0 && this.earth?.open.has(i)) this.earth.dirty.add(chunk)
     this.edits.add(chunk)
-    this.dirty.add(chunk)
+    this.invalidate(chunk)
     // Faces of adjacent chunks can become exposed by a single edit.
-    if (!(x & 31) && x) this.dirty.add(this.chunk(x-1,y,z))
-    if ((x & 31) === 31 && x+1 < this.width) this.dirty.add(this.chunk(x+1,y,z))
-    if (!(y & 31) && y) this.dirty.add(this.chunk(x,y-1,z))
-    if ((y & 31) === 31 && y+1 < HEIGHT) this.dirty.add(this.chunk(x,y+1,z))
-    if (!(z & 31) && z) this.dirty.add(this.chunk(x,y,z-1))
-    if ((z & 31) === 31 && z+1 < this.depth) this.dirty.add(this.chunk(x,y,z+1))
+    if (!(x & 31) && x) this.invalidate(this.chunk(x-1,y,z))
+    if ((x & 31) === 31 && x+1 < this.width) this.invalidate(this.chunk(x+1,y,z))
+    if (!(y & 31) && y) this.invalidate(this.chunk(x,y-1,z))
+    if ((y & 31) === 31 && y+1 < HEIGHT) this.invalidate(this.chunk(x,y+1,z))
+    if (!(z & 31) && z) this.invalidate(this.chunk(x,y,z-1))
+    if ((z & 31) === 31 && z+1 < this.depth) this.invalidate(this.chunk(x,y,z+1))
   }
 
   // The city is sparse. Preserve each 32³ tile only on its first edit
@@ -162,7 +170,7 @@ export class World {
           const key=i+k*this.columns+j*this.layer
           if(this.original && !this.edits.has(key)) this.remember(key)
           this.edits.add(key)
-          this.dirty.add(key)
+          this.invalidate(key)
         }
     for (let j = y; j < endY; j++) for (let k = z; k < endZ; k++) {
       this.data.fill(id, this.index(x,j,k), this.index(endX,j,k))
@@ -174,25 +182,42 @@ export class World {
     return trace(this,origin,dir,maxMetres,HEIGHT)
   }
 
-  hit(hit,tool = 0) {
-    if (!hit || hit.id===M.Bedrock) return 0
-    const radius = radii[tool], extent = Math.ceil(radius * 1.65)
-    const [cx,cy,cz] = hit.point.map((v,i) => Math.floor(v*SCALE - hit.normal[i]*0.55))
+  hit(hit,tool = 0,dir) {
+    const radius = radii[tool]
+    if (!hit || hit.id===M.Bedrock || !radius) return 0
+    // Clip a single swept cylinder to the field. Its axis follows the
+    // sightline even on glancing hits. Lower a horizontal bore from eye
+    // height towards the waist so the player can walk into the opening.
+    const depth = tool===6 ? 4*SCALE : tool===8 ? 2 : 0
+    const [ax,ay,az] = depth ? dir ?? hit.normal.map(n=>-n) : [0,0,0]
+    const centre = hit.point.map((v,i) => Math.floor(v*SCALE - hit.normal[i]*.55))
+    if (tool===6) {
+      centre[0] += 5*ay*ax
+      centre[1] -= 5*(1-ay*ay)
+      centre[2] += 5*ay*az
+    }
+    const [cx,cy,cz] = centre
+    const extent = Math.ceil(radius * (tool<5 ? 1.45 : 1))
+    const lo = [ax,ay,az].map((v,i)=>Math.floor(centre[i]+Math.min(0,v*depth))-extent)
+    const hi = [ax,ay,az].map((v,i)=>Math.ceil(centre[i]+Math.max(0,v*depth))+extent)
     const cut = [], samples = [], bases=[]
     let removed=0
-    const limit = [50,12,100,2][tool]
-    for (let y = Math.max(this.earth ? 1-this.earth.depth : 0,cy-extent); y <= Math.min(HEIGHT-1,cy+extent); y++)
-      for (let z = Math.max(0,cz-extent); z <= Math.min(this.depth-1,cz+extent); z++)
-        for (let x = Math.max(0,cx-extent); x <= Math.min(this.width-1,cx+extent); x++) {
+    const limit = chips[tool]
+    for (let y = Math.max(this.earth ? 1-this.earth.depth : 0,lo[1]); y <= Math.min(HEIGHT-1,hi[1]); y++)
+      for (let z = Math.max(0,lo[2]); z <= Math.min(this.depth-1,hi[2]); z++)
+        for (let x = Math.max(0,lo[0]); x <= Math.min(this.width-1,hi[0]); x++) {
+          const dx=x-cx, dy=y-cy, dz=z-cz, t=dx*ax+dy*ay+dz*az
+          if (depth && (t<-.5 || t>=depth-.5)) continue
+          const r2 = dx*dx+dy*dy+dz*dz-t*t
+          if (tool>=5 && r2>radius*radius) continue
           const i = this.index(x,y,z), id = this.get(x,y,z)
           if (y<0 && (this.earth.locked(x,y,z) || (tool===1 && [M.Stone,M.Shale,M.Concrete,M.Gravel].includes(id)))) continue
           if (!id || (tool===3 && !sheet.has(id))) continue
           // Glass shatters past the cut, timber splits more readily than steel.
-          const glass = id === M.Glass || id === M.Glow
+          const glass = tool<5 && (id === M.Glass || id === M.Glow)
           const hard = id === M.Steel || id === M.Iron || id === M.Concrete || id === M.Stone || id === M.Shale
           const reach = radius * (glass ? 1.45 : hard && tool === 0 ? 0.62 : 1)
-          const r2 = (x-cx)**2 + (y-cy)**2 + (z-cz)**2
-          if (r2 > reach*reach || (r2 > 0.62*reach*reach && r2 > reach*reach*(0.62+this.random()*0.38))) continue
+          if (r2 > reach*reach || (!depth && r2 > .62*reach*reach && r2 > reach*reach*(.62+this.random()*.38))) continue
           this.set(x,y,z,0)
           removed++
           if(y>=0) cut.push(i)
@@ -202,10 +227,55 @@ export class World {
           const slot = samples.length < limit ? samples.length : Math.floor(this.random()*removed)
           if (slot < limit) samples[slot] = [x,y,z,id]
         }
-    for (const cell of samples) this.chip(...cell,hit.normal,tool === 2 ? 5 : 3)
+    for (const cell of samples) this.chip(...cell,hit.normal,tool===5 || tool===9 ? 6 : tool===2 ? 5 : 3)
     this.release(cut,hit.normal)
     if(bases.length) this.release(bases,hit.normal)
     return removed
+  }
+
+  // Only free debris along the visible portion of the ray can be caught.
+  // Test actual rotated cells so a hole through a frame stays pickable.
+  debrisRay(eye,dir,range) {
+    let hit=null
+    for (const body of this.clusters) {
+      if (body.grip || body.hinge || body.voxels.length>1350) continue
+      const r=rotation(body)
+      for (const v of body.voxels) {
+        const x=body.x+dot(r,0,v)-eye[0], y=body.y+dot(r,3,v)-eye[1], z=body.z+dot(r,6,v)-eye[2]
+        const t=x*dir[0]+y*dir[1]+z*dir[2]
+        if (t<=0 || t>=range || x*x+y*y+z*z-t*t>.012) continue
+        range=t
+        hit={body,id:v[3],distance:t,point:eye.map((a,i)=>a+t*dir[i])}
+      }
+    }
+    return hit
+  }
+
+  // Lift a connected piece of a wall or a settled pile. Never fuse nearby
+  // disconnected objects, or duplicate voxels pending structural collapse.
+  detach(hit) {
+    if (this.clusters.length>=MAX_BODIES) return
+    const [cx,cy,cz]=hit.point.map((v,i)=>Math.floor(v*SCALE-hit.normal[i]*.01))
+    const cut = [], seen=new Set()
+    const visit=(x,y,z)=>{
+      if (!this.inside(x,y,z) || (x-cx)**2+(y-cy)**2+(z-cz)**2>25) return
+      const i=this.index(x,y,z)
+      if (!this.data[i] || this.marks[i] || seen.has(i)) return
+      seen.add(i)
+      cut.push(i)
+    }
+    visit(cx,cy,cz)
+    for (const i of cut) {
+      const x=i%this.width, y=Math.floor(i/this.plane), z=Math.floor(i%this.plane/this.width)
+      visit(x-1,y,z); visit(x+1,y,z)
+      visit(x,y-1,z); visit(x,y+1,z)
+      visit(x,y,z-1); visit(x,y,z+1)
+    }
+    if (cut.length<5) return
+    this.drop(cut,hit.normal)
+    const body=this.clusters.at(-1)
+    this.release(cut,hit.normal)
+    return body
   }
 
   chip(x,y,z,id,normal,force) {
@@ -476,6 +546,15 @@ export class World {
             b.rx=next.rx; b.ry=next.ry; b.rz=next.rz
           } else {
             b.wx*=.6; b.wy*=.6; b.wz*=.6
+          }
+          this.space.rewind(b)
+        } else if (b.grip) {
+          // A held slab touching the floor stays dynamic. Slide along it
+          // without settling into the grid until its owner lets go.
+          b.vy=0
+          const slide={...b,x:next.x,z:next.z}
+          if (this.contact(b.contacts,slide)===-1) {
+            b.x=slide.x; b.z=slide.z
           }
           this.space.rewind(b)
         } else if (contact>=0 && this.marks[contact]>=3 && this.freeSupport(contact,b)) {
