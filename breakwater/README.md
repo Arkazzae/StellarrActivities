@@ -43,7 +43,7 @@ Otwórz **Settings** w menu głównym lub po wstrzymaniu gry. Przytrzymaj **H** 
 | Sekcja | Co możesz zmienić |
 | --- | --- |
 | Display | Wybierz **Low**, **Medium** lub **High**. Po ręcznej zmianie jakości zobaczysz **Custom**. Możesz ustawić stałą skalę obrazu od 50 do 100% albo włączyć automatyczną regulację w zakresie 75–100%. Przy skalowaniu dostępne jest wyostrzanie. |
-| World detail | Zmień pogodę, cienie słońca i latarki, odbicia w szybach i kałużach, wodę, szczegóły odległego wybrzeża i liczbę wyświetlanych cząstek. Te opcje nie wpływają na wynik rozbiórki. |
+| World detail | Zmień pogodę, cienie słońca i latarki, odbicia w szybach i kałużach, wodę, jakość ognia i dymu i liczbę wyświetlanych cząstek. Te opcje nie wpływają na wynik rozbiórki. |
 | Image | Wybierz ACES, AgX lub Neutral, dostosuj ekspozycję i jej automatyczną regulację. Możesz przełączać cieniowanie narożników, poświatę, głębię ostrości, ziarno i winietę. |
 | Camera & sound | Ustaw pole widzenia, czułość myszy, ruch kamery i dźwięk. |
 
@@ -167,11 +167,11 @@ Na drugim końcu placu wejdź do bosmanatu **Dock Office**. Naciśnij **E** przy
 
 Za bramą PORT skręć w prawo. Jezdnia zwęża się między magazynem i placem stoczni. Dalej biegnie wzdłuż wody obok dźwigu, przystani **Ferry Landing** i remizy. Za kliniką łuk wyprowadza z powrotem do miasta. Z nadbrzeżną drogą łączą się trzy ulice. Na jednej z nich, przy dworcu, stoi wózek z kwiatami pod pasiastą markizą.
 
-Po drugiej stronie przejścia dla pieszych znajdziesz kasę **TICKETS**, zadaszoną poczekalnię i ławki. Wiatę, lampy, barierki i urządzenia przeładunkowe możesz rozbierać. Dwupokładowy prom **Tern** czeka na wodzie poza zasięgiem gracza.
+Po drugiej stronie przejścia dla pieszych znajdziesz kasę **TICKETS**, zadaszoną poczekalnię i ławki. Wiatę, lampy, barierki i urządzenia przeładunkowe możesz rozbierać. Prom **ISLE** czeka na wodzie poza zasięgiem gracza.
 
 | Droga wzdłuż nabrzeża | Przystań promowa |
 | --- | --- |
-| ![Widok z góry na nadbrzeżną drogę i prom](../docs/breakwater/bulwar.webp) | ![Kasa biletowa, wiata i prom Tern](../docs/breakwater/prom.webp) |
+| ![Widok z góry na nadbrzeżną drogę i prom](../docs/breakwater/bulwar.webp) | ![Pomost i prom ISLE](../docs/breakwater/prom.webp) |
 
 ## Sterowanie
 
@@ -180,7 +180,7 @@ Po drugiej stronie przejścia dla pieszych znajdziesz kasę **TICKETS**, zadaszo
 | Ruch i sprint | W, A, S, D oraz Shift |
 | Rozglądanie się | Mysz lub strzałki |
 | Skok i kucanie | Spacja oraz C lub Ctrl |
-| Wybór narzędzia | 1–5 lub rolka myszy |
+| Wybór narzędzia | 1–9, 0 lub rolka myszy |
 | Użycie narzędzia | Lewy przycisk myszy, przytrzymaj dla pracy ciągłej |
 | Otwieranie i zamykanie drzwi lub bram, obsługa urządzeń, wsiadanie i wysiadanie | E |
 | Jazda | W i S do jazdy, A i D do skrętu, Shift do przyspieszenia, Spacja do hamowania |
@@ -196,29 +196,34 @@ Jeśli przeglądarka blokuje przechwytywanie kursora, przytrzymaj prawy przycisk
 | --- | --- | --- |
 | 1 | Sledgehammer | Młotem wykujesz przejścia w lekkich ścianach. |
 | 2 | Circular saw | Przecinarka usuwa wąski pas materiału. |
-| 3 | Jackhammer | Młot hydrauliczny wybija największe otwory. |
+| 3 | Jackhammer | Młot hydrauliczny kruszy beton i pozwala kopać pod ulicą. |
 | 4 | Blowtorch | Palnik zapala odsłonięte powierzchnie łatwopalnych materiałów. Przytrzymaj go przez chwilę w jednym miejscu, żeby przeciąć blachę lub karoserię. |
 | 5 | Extinguisher | Gaśnica tłumi ogień i na krótko chroni ugaszone miejsce przed ponownym zapłonem. |
+| 6 | Hydraulic crusher | Szczęki kruszarki wyrywają szeroki fragment ściany. |
+| 7 | Tunnel borer | Przytrzymaj przycisk, żeby wydrążyć przejście. Wiertnica sięga do 4 m w głąb przeszkody. |
+| 8 | Gravity grip | Chwyć gruz lub oderwij fragment ściany, przenieś go ruchem myszy i puść przycisk. |
+| 9 | Cutting laser | Przeciągnij wiązkę po powierzchni. Laser sięga do 25 m i może zapalić krawędź cięcia. |
+| 0 | Pulse charge | Kliknij, żeby przyczepić znacznik do stałej powierzchni. Możesz rozmieścić trzy. Klawisz **G** uruchamia Twoje impulsy w kolejności rozmieszczenia. |
 
 | Uderzenie młotem we wrota hali | Palnik przy krawędzi wyłomu |
 | --- | --- |
 | ![Drewniane odłamki i obuch w chwili odbicia](../docs/breakwater/mlot.webp) | ![Niebieska struga palnika, iskry i ogień na deskach](../docs/breakwater/palnik.webp) |
 
+| Kruszarka przy bramie | Impuls w hali |
+| --- | --- |
+| ![Szczęki kruszarki po wyrwaniu desek](../docs/breakwater/kruszarka.webp) | ![Fala impulsu i gruz w hali](../docs/breakwater/impuls.webp) |
+
 ## Widok za linią brzegową
 
-| Miasto ze wzgórz | Widok z dachu |
-| --- | --- |
-| ![Widok przez park na wieżę ciśnień i dworzec](../docs/breakwater/panorama.webp) | ![Warsztat, stadion i doki na tle wzgórz](../docs/breakwater/dachy.webp) |
+Poza terenem gry ciągnie się [pas o szerokości 20 m](RENDERING.md#linia-brzegowa-i-odległe-wybrzeże). Przy północnej granicy tory prowadzą do zajezdni tramwajowej, a na południu za ulicą stoją warsztaty i kamienice. Na zachodzie widać wyspy z latarnią. Na wschodzie do stoczni przylega terminal kontenerowy. Obiekty w tym pasie są poza zasięgiem gracza i narzędzi.
 
-Z zachodniego brzegu parku widać czerwono-białą latarnię na zalesionej wyspie. Ze stoczni spójrz na wschód, w stronę portu po drugiej stronie wody. Wyspy, dalsze nabrzeża i wiadukt kolejowy to [dekoracje poza granicami mapy](RENDERING.md#linia-brzegowa-i-odległe-wybrzeże). Nie można tam dotrzeć ani rozbierać tych obiektów.
-
-| Wyspa z latarnią | Port za stocznią |
+| Wyspa z latarnią | Terminal za stocznią |
 | --- | --- |
-| ![Czerwono-biała latarnia na zalesionej wyspie](../docs/breakwater/latarnia-morska.webp) | ![Odległy port widziany ze stoczni](../docs/breakwater/port-tlo.webp) |
+| ![Latarnia i schody od strony morza](../docs/breakwater/latarnia-morska.webp) | ![Suwnica nad torami terminala](../docs/breakwater/port-tlo.webp) |
 
-| Kamienice za kanałem | Wiadukt na południu |
+| Zajezdnia na północy | Zabudowa na południu |
 | --- | --- |
-| ![Północne nabrzeże z wieżą zegarową i jachtami](../docs/breakwater/kanal.webp) | ![Pociąg i łuk mostu widoczne od strony miasta](../docs/breakwater/wiadukt.webp) |
+| ![Tramwaj przy zajezdni](../docs/breakwater/zajezdnia.webp) | ![Warsztaty i kamienice wzdłuż ulicy](../docs/breakwater/poludnie.webp) |
 
 ## Zakres symulacji
 
@@ -236,7 +241,7 @@ Ustawienia grafiki, pogody, myszy i dźwięku zapisują się lokalnie, jeśli pr
 
 [Gospodarz](src/coop.js) ustala kolejność poleceń i krok symulacji, w którym mają zadziałać. Każdy komputer odtwarza tę samą historię. Pozycje postaci i kierunek patrzenia są przesyłane oddzielnie. Późniejsze dołączenie wymaga odtworzenia dotychczasowych zdarzeń, więc w długiej sesji synchronizacja może potrwać. Po utracie połączenia z gospodarzem gra czeka na wznowienie transmisji lub wybór następcy przez Stellarr.
 
-Co około 5 sekund gospodarz próbuje zapisać [zakodowany dziennik](src/codec.js) w stanie pokoju. W protokole `breakwater.v5` jedno zdarzenie zajmuje w zapisie binarnym 18 bajtów. Współrzędne początku promienia narzędzia mają krok 1/384 m.
+Co około 5 sekund gospodarz próbuje zapisać [zakodowany dziennik](src/codec.js) w stanie pokoju. W protokole `breakwater.v6` jedno zdarzenie zajmuje w zapisie binarnym 18 bajtów. Współrzędne początku promienia narzędzia mają krok 1/384 m.
 
 Dziennik mieści do 10 500 zdarzeń, o ile zapis ma mniej niż 260 000 bajtów i obejmuje najwyżej 256 różnych identyfikatorów graczy w całej historii. Po przekroczeniu limitu działająca sesja nadal wymienia pełną historię w częściach. Jeśli po rozłączeniu zabraknie jej aktualnej kopii, gra może wrócić do wcześniejszego zapisu. Nie ma trwałego zapisu miasta pomiędzy pokojami.
 
@@ -256,8 +261,11 @@ Dziennik mieści do 10 500 zdarzeń, o ile zapis ma mniej niż 260 000 bajtów i
 | `pnpm run preview` | Podgląd wersji produkcyjnej na [porcie 4189](http://localhost:4189/) |
 | `pnpm run test:browser` | Test przez interfejs gry w zainstalowanym Google Chrome, po zbudowaniu `dist/` |
 | `BACKEND=webgl2 pnpm run test:browser` | Ten sam scenariusz z wymuszonym WebGL 2 |
+| `node tests/fire-load.mjs` | Porównanie płynności przed pożarem, podczas rozprzestrzeniania się ognia i zawalania budynków oraz po restarcie |
 | `pnpm run sdk:dev` | Budowanie gry i uruchomienie lokalnego symulatora Stellarr w trybie głosowym |
 | `pnpm run test:coop` | Budowanie gry i scenariusz z dwoma graczami w symulatorze Stellarr i Chrome |
 | `pnpm run sdk:validate` | Sprawdzenie manifestu i gotowej paczki w `dist/` narzędziem Stellarr SDK |
+
+Próba obciążenia w Chrome ustawia kamerę nad tą samą ulicą i podpala odsłonięte powierzchnie na pasie mapy o szerokości 120 m. Wypisuje średnią liczbę klatek na sekundę, 95. percentyl czasu klatki w milisekundach, liczbę płonących komórek i długość kolejki aktualizacji obrazu. Domyślnie używa WebGPU i ustawienia High. Do porównania możesz uruchomić `PRESET=low node tests/fire-load.mjs` albo `BACKEND=webgl2 node tests/fire-load.mjs`. Zrzut z próby znajdziesz w `.cache/fire-load/`.
 
 Test przeglądarkowy zapisuje zrzuty w `.cache/shots/`. Sprawdza między innymi ekran ładowania, menu, ustawienia po odświeżeniu, powiększanie mapy, jazdę, wysiadanie, pauzę, zawalenie ogrodu zimowego i restart. Pełną kontrolę paczki Stellarr uruchom z katalogu głównego repozytorium poleceniem `bash scripts/check-activity.sh breakwater` po wykonaniu tam `pnpm install --frozen-lockfile`.

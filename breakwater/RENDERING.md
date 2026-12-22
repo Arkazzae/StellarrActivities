@@ -25,7 +25,7 @@ Wybierz **Free demolition** i pojedź z **Hotel Square** na wschód, za **Fish M
 
 ### Zmiana jakości w trakcie gry
 
-[Panel ustawień](src/settings.js) przekazuje preferencje do [renderera](src/render.js). [Konfiguracja kamery i efektów](src/graphics.js) uwzględnia możliwości aktywnego urządzenia. Przy zmianie jakości cieni gra wybiera światła rzucające cień. Rozdzielczość map cieni pozostaje stała. Szczegóły tła, odbić i wody zmieniają się bez przebudowy miasta. Przy mniejszej liczbie cząstek gra ogranicza widoczne odłamki, kurz i opady, zachowując ten sam krok fizyki.
+[Panel ustawień](src/settings.js) przekazuje preferencje do [renderera](src/render.js). [Konfiguracja kamery i efektów](src/graphics.js) uwzględnia możliwości aktywnego urządzenia. Przy zmianie jakości cieni gra wybiera światła rzucające cień. Rozdzielczość map cieni pozostaje stała. Szczegóły ognia, odbić i wody zmieniają się bez przebudowy miasta. Przy mniejszej liczbie cząstek gra ogranicza widoczne odłamki, kurz i opady, zachowując ten sam krok fizyki.
 
 Kiedy bryła się rozpada, jej poprzednia siatka pozostaje widoczna do chwili, gdy silnik opublikuje siatki obu części lub nowy kształt gruzu. Dzięki temu klatka pośrednia podczas przesyłania geometrii do GPU nie pokazuje pustego miejsca.
 
@@ -63,11 +63,9 @@ Zachodni brzeg parku ma jeden wspólny obrys. Funkcja [`shore(z)`](src/geography
 
 Na wschodzie południowa część [nabrzeża](src/waterfront.js) kończy się 205 m od początku siatki. Północne 48 m zajmuje stocznia sięgająca 240 m w głąb zatoki. [Geometria drogi](src/geography.js) wyznacza łuk od bramy, zwężenie przy magazynie i dwa łuki o promieniu 7,75 m za kliniką. [Shader nawierzchni](src/shaders.js) odtwarza je z tych samych wymiarów i dodaje ślady kół, linie ustąpienia pierwszeństwa oraz żółte oznaczenia stref przeładunku.
 
-Za wodą widać [zalesione wyspy z latarnią](src/outer-isles.js), [północne nabrzeże](src/outer-town.js), [prom](src/outer-ferry.js) i [wiadukt kolejowy](src/outer-rail.js). [Generator horyzontu](src/horizon.js) dzieli ten krajobraz na sektory. [Port na wschodzie](src/outer-port.js) dodaje dziewięć sektorów, m.in. chłodnie, silosy, statek towarowy i suwnicę. To dekoracje poza obszarem gry. Nie zajmują komórek edytowalnej siatki, nie mają kolizji ani symulacji zniszczeń i nie rzucają cieni.
+[Generator otoczenia](src/extension.js) przedłuża teren o **20 m**. Na [północy](src/north-extension.js) stoją sklepy, zajezdnia, wiadukt i młyn. Na [południu](src/south-extension.js) ulice biegną między warsztatami i zabudową mieszkalną. Na [zachodzie](src/west-extension.js) szlak prowadzi do lasu, a na wyspie stoi latarnia. Na [wschodzie](src/east-extension.js) widać terminal kontenerowy, prom i kutry.
 
-Każdy sektor ma dwa poziomy szczegółowości (LOD). Zorza dostaje dwie siatki o wspólnym środku, po jednej dla wariantów `near` i `far`. Z bliska widać osobne okna z parapetami, poręcze i rygle kontenerów. Z daleka pozostają uproszczone bryły, a rząd okien może zastąpić jeden pas szkła. Shader różnicuje kolor powierzchni i wzmacnia emisję świateł o zmierzchu.
-
-O przełączeniu decyduje odległość kamery od najbliższego punktu prostokąta sektora na płaszczyźnie XZ. Przy zbliżaniu poniżej 84 m gra włącza `near`. Podczas oddalania wraca do `far` od 94 m. W pasie między progami sektor zachowuje bieżący wariant, co zapobiega migotaniu przy drobnych ruchach kamery. Widoczna jest tylko jedna wersja sektora naraz.
+Przy ładowaniu gry generator zapisuje komórki o boku 12,5 cm w tymczasowych blokach. Zakładka o szerokości jednej komórki pozwala usunąć wewnętrzne ściany i obliczyć zacienienie narożników na łączeniach. Gra scala płaskie powierzchnie o tym samym materiale i oświetleniu, a następnie zwalnia tymczasowe dane. Każdy sektor o podstawie **16 × 16 m** ma jedną siatkę niezależnie od odległości kamery. Używa tych samych materiałów ścian, szyb i nawierzchni co miasto i rzuca cienie. Nie trafia do siatki kolizji, symulacji ognia ani atlasu odbić.
 
 ## Warstwy pod nawierzchnią
 
@@ -91,7 +89,7 @@ Po zejściu poniżej −1 m [mapa](src/map.js) wyświetla przestrzeń podziemną
 
 ## Rozbiórka i animacja
 
-[Pięć modeli](src/tools.js) składa się z prostych brył. Na młocie widać przetarte końce obucha, nasadę i usłojenie trzonka. Shader używa współrzędnych lokalnych narzędzia, więc wzór podąża za zamachem. Tarcza przecinarki obraca się niezależnie od korpusu. Palnik i gaśnica mają ruchome dźwignie.
+[Dziesięć modeli](src/tools.js) składa się z prostych brył. Na młocie widać przetarte końce obucha, nasadę i usłojenie trzonka. Shader używa współrzędnych lokalnych narzędzia, więc wzór podąża za zamachem. Tarcza przecinarki obraca się niezależnie od korpusu. Palnik i gaśnica mają ruchome dźwignie. Kruszarka zaciska szczęki, a głowica wiertnicy obraca się wokół osi wiercenia. [Efekty narzędzi](src/field-visuals.js) łączą wyloty chwytaka i lasera z celem. U innych graczy położenie wylotu pochodzi z animacji postaci.
 
 W [nagraniu z Teardown](https://www.youtube.com/watch?v=guIN0bSt0uo&t=812s) widać pozycję obucha w spoczynku i ruch ku środkowi kadru. W Breakwater autorska animacja młota trwa 600 ms. [Sterownik gry](src/game.js) sprawdza trafienie po 38% cyklu, czyli po 228 ms z dokładnością do kroku symulacji. W tym samym momencie obuch przecina linię celowania. Po chybieniu zachowuje prędkość, a po trafieniu odbija się mocniej od betonu niż od szkła. Materiał wpływa też na [dźwięk uderzenia](src/sound.js) i siłę drgnięcia kamery. W trybie sieciowym gracz widzi odbicie od razu. O zmianach w ścianie decyduje gospodarz.
 
@@ -101,13 +99,17 @@ W [nagraniu z Teardown](https://www.youtube.com/watch?v=guIN0bSt0uo&t=812s) wida
 
 ## Ogień i dym
 
+![Kilkaset fragmentów miasta objętych pożarem w próbie obciążenia](../docs/breakwater/pozar-miasta.webp)
+
+Przy dużej liczbie uszkodzeń gra łączy kolejne zmiany w tym samym bloku. Priorytet mają otoczenie kamery i najdłużej oczekujące fragmenty. [Wątek roboczy](src/mesh-worker.js) przebudowuje dalsze ulice na podstawie [kopii otoczenia](src/mesh-dispatch.js). W przeglądarce bez obsługi wątków pracę przejmuje główny wątek. Podczas rozległych zniszczeń widok odległych budynków może aktualizować się z opóźnieniem.
+
 [Analiza Juana Diego Montoyi](https://juandiegomontoya.github.io/teardown_breakdown.html) pokazuje geometrię i cieniowanie dymu oraz lokalne oświetlenie pożaru. Nie zawiera pełnego shadera płomienia ani algorytmu rozchodzenia się ognia.
 
-[Symulacja spalania](src/fire.js) śledzi do 110 płonących komórek. Odsłonięte powierzchnie mogą się zająć od sąsiadów, zwęglić i wypalić. Gaśnica chłodzi komórki i na krótko ogranicza ponowny zapłon.
+[Symulacja spalania](src/fire.js) śledzi do **24 576** płonących komórek, maksymalnie 256 w jednym bloku o boku 4 m. Każdy blok aktualizuje się co ćwierć sekundy. Podział na 20 grup rozkłada obciążenie w czasie. Wycięcie ściany od razu unieważnia źródła ognia w zmienionym bloku i przy jego krawędziach. Odsłonięte powierzchnie mogą się zająć od sąsiadów, zwęglić i wypalić. Gaśnica chłodzi komórki i na krótko ogranicza ponowny zapłon.
 
 Niebieska struga zaczyna się na końcu ruchomej dyszy i skraca się przy przeszkodzie. [Punkt styku palnika](src/contact.js) ma lokalne światło, iskry i gasnący ślad na materiale. Struga i płomienie korzystają z dwóch skrzyżowanych prostokątów. Własny shader WGSL rozjaśnia rdzeń strugi, a na płonącym materiale wygina i rozdziela języki ognia. Każdy z nich ma fazę zależną od położenia komórki. Podstawa trzyma się odsłoniętej strony woksela. Blask na spodzie obłoków słabnie wraz z wysokością nad źródłem.
 
-[Efekty pożaru](src/combustion.js) rozdzielają płomienie, unoszące się iskry i sadzę między maksymalnie 16 grup emiterów oraz cztery migoczące światła. Pole gęstości 40 × 60 × 40 przenosi dym w górę i na boki. Zorza uwzględnia w nim cienie oraz światła lokalne. [Wypukłe obłoki](src/billows.js) mają zmienny obrys i normalne reagujące na światło. Po ugaszeniu dym rozwiewa się jeszcze przez kilka sekund. Przy dobieraniu kontrastu płomieni i dymu pomagało [nagranie pożaru w grze referencyjnej](https://www.youtube.com/watch?v=CsdIRHpfowk&t=48s).
+[Efekty pożaru](src/combustion.js) rozdzielają płomienie, unoszące się iskry i sadzę między maksymalnie 16 grup emiterów oraz cztery migoczące światła. Opcja **Fire & smoke** ustawia limit 6, 11 lub 16 grup. Na średnim i wysokim poziomie pole gęstości 40 × 60 × 40 przenosi dym w górę i na boki. Zorza uwzględnia w nim cienie oraz światła lokalne. [Wypukłe obłoki](src/billows.js) mają zmienny obrys i normalne reagujące na światło. Po ugaszeniu dym rozwiewa się jeszcze przez kilka sekund. Przy dobieraniu kontrastu płomieni i dymu pomagało [nagranie pożaru w grze referencyjnej](https://www.youtube.com/watch?v=CsdIRHpfowk&t=48s).
 
 | Płonące wrota | Wnętrze Hall 07 |
 | --- | --- |
@@ -115,4 +117,4 @@ Niebieska struga zaczyna się na końcu ruchomej dyszy i skraca się przy przesz
 
 ## Granice uproszczeń
 
-Główny obraz powstaje z trójkątów. Własne śledzenie promieni służy wybranym odbiciom i testom widoczności. Gra pomija pełne odroczone renderowanie wokseli oraz osobne filtry czasowo-przestrzenne dla każdego rodzaju oświetlenia opisane w analizie. Odbite światło jest lokalnym przybliżeniem. Cienkie elementy mogą zniknąć w odbiciu, a lecący gruz trafia do atlasu dopiero po osadzeniu. Jedno pole gęstości obejmuje rejon pierwszej aktywnej komórki pożaru. Bardziej odległe ogniska korzystają z cząstek i obłoków.
+Główny obraz powstaje z trójkątów. Własne śledzenie promieni służy wybranym odbiciom i testom widoczności. Gra pomija pełne odroczone renderowanie wokseli oraz osobne filtry czasowo-przestrzenne dla każdego rodzaju oświetlenia opisane w analizie. Odbite światło jest lokalnym przybliżeniem. Cienkie elementy mogą zniknąć w odbiciu, a lecący gruz trafia do atlasu dopiero po osadzeniu. Jedno pole gęstości obejmuje rejon pobliskiego pożaru. [Odległe ogniska](src/fire-view.js) korzystają z uproszczonych płomieni i unoszących się obłoków.
