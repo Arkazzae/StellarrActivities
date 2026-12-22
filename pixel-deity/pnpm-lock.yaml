@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       zorzajs:
-        specifier: 0.6.0
-        version: 0.6.0
+        specifier: 0.8.2
+        version: 0.8.2
     devDependencies:
       '@stellarr/sdk':
         specifier: 0.6.3
@@ -166,8 +166,8 @@ packages:
   undici-types@8.9.0:
     resolution: {integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==}
 
-  zorzajs@0.6.0:
-    resolution: {integrity: sha512-ibGs0qP6h5esAZUGqblWQulvdJW4yMF1EA3GL7kt2+AVAzqoc4uD1NkJKS2l5IWfxpmmfRI9ZrmvySbdVTu48w==}
+  zorzajs@0.8.2:
+    resolution: {integrity: sha512-OmM8ZvD3Uz+nMc0v0Gs8ScsblDUlKzRSTC/oi+76D/GXvi4+c/8jUf4klJquP/57xaeegAdY3MhI1gL+KzhG2g==}
     hasBin: true
 
 snapshots:
@@ -265,4 +265,4 @@ snapshots:
 
   undici-types@8.9.0: {}
 
-  zorzajs@0.6.0: {}
+  zorzajs@0.8.2: {}

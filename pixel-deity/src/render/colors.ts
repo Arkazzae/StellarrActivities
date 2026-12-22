@@ -1,13 +1,13 @@
 /**
- * Color helpers for the Zorza 2D renderer.
+ * Colour helpers for the Zorza 2D renderer.
  *
- * Zorza textures are sRGB RGBA8, but sprite and line tints are linear RGB with
- * straight alpha in [0, 1]. Everything the renderer tints with goes through
- * `tint()` so the art keeps its authored colors.
+ * Textures are sRGB; sprite and line tints are linear RGB with a separate
+ * opacity. `linearColor` hands out one shared triple per colour, so the pools
+ * can tell a changed tint by comparing references.
  */
 
 export type Rgb = readonly [number, number, number];
-export type LinearRgba = readonly [number, number, number, number];
+export type LinearRgb = readonly [number, number, number];
 
 /** Parse `#rrggbb` (or `#rgb`) into 0-255 channels. */
 export function hexRgb(hex: string): Rgb {
@@ -22,23 +22,26 @@ export function hexRgb(hex: string): Rgb {
 }
 
 /** sRGB channel in [0, 1] to linear light, matching the engine's sRGB handling. */
-export function srgbToLinear(c: number): number {
+function srgbToLinear(c: number): number {
   return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
 }
 
-/** Linear RGBA tint for a hex color at the given straight alpha. */
-export function tint(hex: string, alpha = 1): LinearRgba {
-  const [r, g, b] = hexRgb(hex);
-  return [srgbToLinear(r / 255), srgbToLinear(g / 255), srgbToLinear(b / 255), alpha];
+const linear = new Map<string, LinearRgb>();
+
+/** The linear tint of a hex colour; the same colour always returns the same triple. */
+export function linearColor(hex: string): LinearRgb {
+  let color = linear.get(hex);
+  if (!color) {
+    const [r, g, b] = hexRgb(hex);
+    color = [srgbToLinear(r / 255), srgbToLinear(g / 255), srgbToLinear(b / 255)];
+    linear.set(hex, color);
+  }
+  return color;
 }
 
-/** Linear RGB (no alpha) for scene clear colors. */
-export function linearRgb(hex: string): readonly [number, number, number] {
-  const [r, g, b] = hexRgb(hex);
-  return [srgbToLinear(r / 255), srgbToLinear(g / 255), srgbToLinear(b / 255)];
-}
+export const WHITE = linearColor("#ffffff");
 
-/** Multiply an RGB triple by a factor, clamped to 0-255 — the old `shadeHex`. */
+/** Multiply an RGB triple by a factor, clamped to 0-255. */
 export function shadeHex(hex: string, factor: number): string {
   if (hex.length !== 7) return hex;
   const [r, g, b] = hexRgb(hex);

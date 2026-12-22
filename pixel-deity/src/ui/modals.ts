@@ -7,24 +7,18 @@
  * world state.
  */
 
-import { createHudSnapshot } from "../game/simulation.ts";
-import {
-  declareWar,
-  formOrJoinAlliance,
-  leaveAlliance,
-  makePeaceBetween,
-  makePeaceForWar,
-  triggerCityRebellion,
-  type DiplomacyHooks,
-} from "../game/diplomacy.ts";
-import { TECH_TREE } from "../game/tech.ts";
-import type { Building, HudSnapshot, Kingdom, Unit, WorldState } from "../game/types.ts";
-import type { Rng } from "../game/worldGen.ts";
+import type { Building, DiplomacySnapshot, Kingdom, Unit, WorldEventLog, WorldState } from "../game/types.ts";
+import { secede } from "../sim/realms.ts";
+import { simOf, type Sim } from "../sim/sim.ts";
+import { createHudSnapshot } from "../sim/snapshot.ts";
+import { TECH_MAP, TECH_TREE } from "../sim/tech.ts";
+import { declareWar, formOrJoinAlliance, leaveAlliance, makePeaceBetween, makePeaceForWar } from "../sim/wars.ts";
 import { clearChildren, el, iconNode } from "./dom.ts";
 import {
   branchAccent,
   branchLabel,
   epochString,
+  eventText,
   factorLabel,
   formatNumber,
   getLang,
@@ -217,7 +211,7 @@ export class PauseModal {
     const world = this.world;
     this.stats.hidden = !world;
     if (!world) return;
-    const hud = createHudSnapshot(world, null);
+    const hud = createHudSnapshot(world);
     const values: Record<(typeof PAUSE_STATS)[number], number> = {
       "hud.year": hud.year,
       "hud.month": hud.month,
@@ -351,24 +345,33 @@ export class InspectorModal {
       facts.push(el("div", { class: "pd-fact" }, el("dt", {}, label), el("dd", { class: "pd-num" }, value)));
     };
 
+    const sim = simOf(world);
+    const realmOf = (id: number): string => sim.kingdoms.get(id)?.name ?? t("misc.wild");
     if (target.kind === "unit") {
       const u = target.unit;
-      const kingdom = u.kingdomId ? world.kingdoms.find((k) => k.id === u.kingdomId) : null;
       const kindName = t(`creature.${u.kind}`);
-      // Animals carry their kind as their name; do not print it twice.
-      const sub = [kindName, t(`creature.${u.role}`), kingdom?.name ?? t("misc.wild")].filter((part, i) => i > 0 || part !== u.name);
-      this.head(`spawn_${u.kind}`, u.name, sub.join(" · "));
+      const home = sim.cities.get(u.cityId)?.name;
+      const sub = u.kingdomId
+        ? [kindName, t(`creature.${u.role}`), home ? `${home} (${realmOf(u.kingdomId)})` : realmOf(u.kingdomId)]
+        : [t(`creature.${u.role}`)];
+      this.head(`spawn_${u.kind}`, u.name || kindName, sub.join(" · "));
+      this.body.append(el("p", { class: "pd-inspector-task" }, u.hero ? `${t("inspector.hero")} · ${t(`task.${u.task}`)}` : t(`task.${u.task}`)));
       addMeter(t("inspector.hp"), u.hp / Math.max(1, u.maxHp));
-      addMeter(t("inspector.satiety"), (u.satiety ?? 100) / 100);
-      addMeter(t("inspector.energy"), (u.energy ?? 100) / 100);
-      addMeter(t("inspector.mood"), (u.mood ?? 100) / 100);
-      addMeter(t("inspector.social"), (u.social ?? 100) / 100);
+      if (u.kingdomId) {
+        addMeter(t("inspector.satiety"), u.satiety / 100);
+        addMeter(t("inspector.energy"), u.energy / 100);
+        addMeter(t("inspector.mood"), u.mood / 100);
+        addMeter(t("inspector.social"), u.social / 100);
+      }
+      if (u.house) fact(t("inspector.house"), u.house);
       fact(t("inspector.age"), formatNumber(Math.floor(u.age)));
       fact(t("inspector.kills"), formatNumber(u.kills));
-      if (u.carryType && (u.carryAmount ?? 0) > 0) fact(t("inspector.carry"), `${t(`res.${u.carryType}`)} +${u.carryAmount}`);
+      if (u.carryType && u.carryAmount > 0) fact(t("inspector.carry"), `${t(`res.${u.carryType}`)} +${Math.ceil(u.carryAmount)}`);
       this.body.append(meters, el("dl", { class: "pd-facts" }, ...facts));
-      if (u.traits.length > 0) {
-        this.body.append(el("div", { class: "pd-chips" }, ...u.traits.map((trait) => chip(t(`creature.${trait}`)))));
+      if (u.traits.length > 0 || u.sick > 0) {
+        this.body.append(el("div", { class: "pd-chips" },
+          ...(u.sick > 0 ? [chip(t("inspector.sick"), "pd-chip-bad")] : []),
+          ...u.traits.map((trait) => chip(t(`creature.${trait}`)))));
       }
       if (this.follow) {
         const following = this.follow.isFollowing();
@@ -388,26 +391,28 @@ export class InspectorModal {
       }
     } else if (target.kind === "building") {
       const b = target.building;
-      const kingdom = world.kingdoms.find((k) => k.id === b.kingdomId);
-      this.head("found_city", t(`building.${b.kind}`), [t(`creature.${b.race}`), kingdom?.name ?? t("misc.none")].join(" · "));
+      const city = sim.cities.get(b.cityId ?? 0)?.name;
+      this.head("found_city", t(`building.${b.kind}`), [t(`creature.${b.race}`), city ? `${city} (${realmOf(b.kingdomId)})` : realmOf(b.kingdomId)].join(" · "));
+      if (b.progress < 1) addMeter(t("inspector.building.progress"), b.progress, `${Math.floor(b.progress * 100)}%`);
       addMeter(t("inspector.hp"), b.hp / Math.max(1, b.maxHp), `${Math.ceil(b.hp)}/${b.maxHp}`);
-      fact(t("inspector.level"), formatNumber(b.level));
-      this.body.append(meters, el("dl", { class: "pd-facts" }, ...facts));
+      this.body.append(meters);
     } else {
       const k = target.kingdom;
-      const epoch = epochString(k.era ?? 1);
+      const epoch = epochString(k.era);
+      const ruler = sim.units.get(k.kingId);
       this.head("civilizations", k.name, [t(`creature.${k.race}`), `${epoch.roman} · ${epoch.name}`].join(" · "));
+      fact(t("inspector.ruler"), ruler ? ruler.name : "–");
+      fact(t("inspector.house"), k.house);
+      fact(t("inspector.founded"), formatNumber(k.foundedYear));
       fact(t("inspector.population"), formatNumber(k.population));
+      fact(t("inspector.soldiers"), formatNumber(k.soldiers));
       fact(t("diplo.wars"), formatNumber(k.wars.length));
       this.body.append(
         el("dl", { class: "pd-facts" }, ...facts),
         el(
           "div",
           { class: "pd-chips" },
-          chip(`${formatNumber(k.wood ?? 0)} ${t("res.wood")}`),
-          chip(`${formatNumber(k.stone ?? 0)} ${t("res.stone")}`),
-          chip(`${formatNumber(k.food ?? 0)} ${t("res.food")}`),
-          chip(`${formatNumber(k.gold ?? 0)} ${t("res.gold")}`),
+          ...(["wood", "stone", "food", "gold"] as const).map((res) => chip(`${formatNumber(Math.floor(k[res]))} ${t(`res.${res}`)}`)),
         ),
       );
     }
@@ -455,7 +460,6 @@ export class TechModal {
     }
     const kingdom = world.kingdoms.find((k) => k.id === this.selectedId) ?? world.kingdoms[0];
     if (!kingdom) return;
-    const entry = createHudSnapshot(world, null).kingdomsTech.find((k) => k.id === kingdom.id);
 
     const list = el("div", { class: "pd-tech-list", role: "tablist", "aria-label": t("diplo.kingdom") });
     for (const k of world.kingdoms) {
@@ -476,26 +480,26 @@ export class TechModal {
           },
           swatch(k.borderColor),
           el("span", { class: "pd-tech-kingdom-name" }, k.name),
-          el("span", { class: "pd-tech-era" }, epochString(k.era ?? 1).roman),
+          el("span", { class: "pd-tech-era" }, epochString(k.era).roman),
         ),
       );
     }
 
-    const epoch = epochString(kingdom.era ?? 1);
+    const epoch = epochString(kingdom.era);
     const details = el("div", { class: "pd-tech-details" });
     details.append(
       el("div", { class: "pd-tech-epoch" }, `${epoch.roman} · ${epoch.name}`),
       el("p", { class: "pd-tech-epoch-desc" }, epoch.description),
     );
-    const active = entry?.activeTech ? techString(entry.activeTech) : null;
-    if (active) {
-      const pct = Math.max(0, Math.min(1, (entry?.researchProgress ?? 0) / Math.max(1, entry?.researchCost ?? 1)));
+    if (kingdom.activeTech) {
+      const active = techString(kingdom.activeTech);
+      const pct = kingdom.researchProgress / Math.max(1, TECH_MAP[kingdom.activeTech].cost);
       details.append(
         el("div", { class: "pd-tech-active-label" }, `${t("tech.researching")}: ${active.name}`),
         meter(`${t("tech.researching")}: ${active.name}`, pct, 20),
       );
     }
-    const researched = entry?.researchedTechs ?? [];
+    const researched = kingdom.researchedTechs;
     for (const branch of ["economy", "architecture", "warfare"] as const) {
       const techs = TECH_TREE.filter((tech) => tech.branch === branch);
       if (techs.length === 0) continue;
@@ -504,7 +508,7 @@ export class TechModal {
       for (const tech of techs) {
         const done = researched.includes(tech.id);
         const isActive = kingdom.activeTech === tech.id;
-        const open = !done && (kingdom.era ?? 1) >= tech.era && tech.prereqs.every((pr) => researched.includes(pr));
+        const open = !done && kingdom.era >= tech.era - 1 && tech.prereqs.every((pr) => researched.includes(pr));
         const missing = tech.prereqs.filter((pr) => !researched.includes(pr));
         const notes: string[] = [
           `${techString(tech.id).name} — ${techString(tech.id).description}`,
@@ -539,20 +543,19 @@ export class TechModal {
 
 // ------------------------------------------------------------ diplomacy ---
 
-/** What the diplomacy dialog needs from the game: shared hooks and its rng. */
+/** What the diplomacy dialog asks of the game around it. */
 export interface DiplomacyContext {
-  hooks(): DiplomacyHooks;
-  rng(): Rng;
   /** Called after any action so the HUD and chronicle refresh at once. */
   changed(): void;
   /** Close the dialog and centre the map on a tile. */
   showTile(tx: number, ty: number): void;
+  /** The same for the place of an event. */
+  showEvent(event: WorldEventLog): void;
   /** Close the dialog and arm the found-a-city power. */
   foundCity(): void;
 }
 
-type DiplomacyView = HudSnapshot["diplomacy"];
-type KingdomView = DiplomacyView["kingdoms"][number];
+type KingdomView = DiplomacySnapshot["kingdoms"][number];
 type ViewId = "kingdoms" | "pacts" | "chronicle";
 const VIEWS: ViewId[] = ["kingdoms", "pacts", "chronicle"];
 
@@ -568,7 +571,7 @@ export class DiplomacyModal {
   private readonly viewTabs = new Map<ViewId, HTMLButtonElement>();
   private readonly content: HTMLElement;
   private world: WorldState | null = null;
-  private snapshot: DiplomacyView | null = null;
+  private snapshot: DiplomacySnapshot | null = null;
   private view: ViewId = "kingdoms";
   private selectedId: number | null = null;
   private renderedKey = "";
@@ -607,7 +610,7 @@ export class DiplomacyModal {
     onLangChange(() => this.render(true));
   }
 
-  update(world: WorldState, view: DiplomacyView): void {
+  update(world: WorldState, view: DiplomacySnapshot): void {
     this.world = world;
     this.snapshot = view;
     this.render();
@@ -622,13 +625,9 @@ export class DiplomacyModal {
     return this.shell.isOpen;
   }
 
-  private kingdom(id: number): Kingdom | null {
-    return this.world?.kingdoms.find((k) => k.id === id) ?? null;
-  }
-
-  private act(run: (world: WorldState) => unknown): void {
+  private act(run: (sim: Sim) => unknown): void {
     if (!this.world) return;
-    run(this.world);
+    run(simOf(this.world));
     this.context.changed();
     this.render(true);
   }
@@ -682,7 +681,7 @@ export class DiplomacyModal {
     );
   }
 
-  private kingdomTabs(view: DiplomacyView): HTMLElement {
+  private kingdomTabs(view: DiplomacySnapshot): HTMLElement {
     const row = el("div", { class: "pd-diplo-kingdoms", role: "tablist", "aria-label": t("diplo.kingdom") });
     for (const k of view.kingdoms) {
       const on = k.id === this.selectedId;
@@ -726,9 +725,9 @@ export class DiplomacyModal {
         el("span", { class: "pd-tone-good" }, t("diplo.inAlliance", { name: k.allianceName })),
         " ",
         this.button(t("diplo.leave"), () =>
-          this.act((world) => {
-            const kingdom = this.kingdom(k.id);
-            if (kingdom) leaveAlliance(world, kingdom, this.context.hooks());
+          this.act((sim) => {
+            const kingdom = sim.kingdoms.get(k.id);
+            if (kingdom) leaveAlliance(sim, kingdom);
           }),
         ),
       );
@@ -786,9 +785,9 @@ export class DiplomacyModal {
           city.isCapital
             ? null
             : this.button(t("diplo.rebel"), () =>
-                this.act((world) => {
-                  const live = (world.cities ?? []).find((c) => c.id === city.id);
-                  if (live) triggerCityRebellion(world, live, this.context.rng(), this.context.hooks());
+                this.act((sim) => {
+                  const live = sim.cities.get(city.id);
+                  if (live) secede(sim, live, "independence");
                 }),
               "danger"),
         ),
@@ -807,29 +806,27 @@ export class DiplomacyModal {
     );
   }
 
-  private relationsBlock(k: KingdomView, view: DiplomacyView): HTMLElement {
+  private relationsBlock(k: KingdomView, view: DiplomacySnapshot): HTMLElement {
     const alive = new Set(view.kingdoms.map((other) => other.id));
     const relations = k.relations.filter((rel) => alive.has(rel.otherId));
     const cards = relations.map((rel) => {
       const status = rel.status === "truce"
         ? t("diplo.status.truce", { year: rel.truceUntilYear })
         : t(`diplo.status.${rel.status}`);
-      const pair = (run: (world: WorldState, a: Kingdom, b: Kingdom) => unknown) => () =>
-        this.act((world) => {
-          const a = this.kingdom(k.id);
-          const b = this.kingdom(rel.otherId);
-          if (a && b) run(world, a, b);
+      const pair = (run: (sim: Sim, a: Kingdom, b: Kingdom) => unknown) => () =>
+        this.act((sim) => {
+          const a = sim.kingdoms.get(k.id);
+          const b = sim.kingdoms.get(rel.otherId);
+          if (a && b) run(sim, a, b);
         });
       const buttons: HTMLElement[] = [];
       if (rel.status === "war") {
-        buttons.push(this.button(t("diplo.makePeace"), pair((world, a, b) => makePeaceBetween(world, a, b, this.context.hooks()))));
+        buttons.push(this.button(t("diplo.makePeace"), pair(makePeaceBetween)));
       } else {
         if (rel.status !== "allied") {
-          buttons.push(this.button(t("diplo.formAlliance"),
-            pair((world, a, b) => formOrJoinAlliance(world, a, b, this.context.rng(), this.context.hooks()))));
+          buttons.push(this.button(t("diplo.formAlliance"), pair(formOrJoinAlliance)));
         }
-        buttons.push(this.button(t("diplo.declareWar"),
-          pair((world, a, b) => declareWar(world, a, b, "conquest", this.context.rng(), this.context.hooks())), "danger"));
+        buttons.push(this.button(t("diplo.declareWar"), pair((sim, a, b) => declareWar(sim, a, b, "conquest")), "danger"));
       }
       const factors = el("p", { class: "pd-diplo-factors" });
       rel.factors.forEach((f, i) => {
@@ -860,7 +857,7 @@ export class DiplomacyModal {
     );
   }
 
-  private warsBlock(view: DiplomacyView): HTMLElement {
+  private warsBlock(view: DiplomacySnapshot): HTMLElement {
     const name = (id: number): string => view.kingdoms.find((k) => k.id === id)?.name ?? "?";
     const cards = view.activeWars.map((war) =>
       el(
@@ -882,14 +879,14 @@ export class DiplomacyModal {
               t("diplo.losses", { attackers: war.attackerCasualties, defenders: war.defenderCasualties }),
           ),
           el("div", { class: "pd-diplo-card-actions" },
-            this.button(t("diplo.makePeace"), () => this.act((world) => makePeaceForWar(world, war.id, this.context.hooks())))),
+            this.button(t("diplo.makePeace"), () => this.act((sim) => makePeaceForWar(sim, war)))),
         ),
       ),
     );
     return this.block(t("diplo.wars"), "", ...(cards.length ? cards : [el("p", { class: "pd-empty" }, t("misc.none"))]));
   }
 
-  private alliancesBlock(view: DiplomacyView): HTMLElement {
+  private alliancesBlock(view: DiplomacySnapshot): HTMLElement {
     const name = (id: number): string => view.kingdoms.find((k) => k.id === id)?.name ?? "?";
     const cards = view.alliances.map((alliance) =>
       el(
@@ -908,7 +905,7 @@ export class DiplomacyModal {
     return this.block(t("diplo.allies"), "", ...(cards.length ? cards : [el("p", { class: "pd-empty" }, t("misc.none"))]));
   }
 
-  private chronicle(view: DiplomacyView): HTMLElement {
+  private chronicle(view: DiplomacySnapshot): HTMLElement {
     if (view.recentEvents.length === 0) return el("p", { class: "pd-empty" }, t("diplo.noEvents"));
     return el(
       "ol",
@@ -916,9 +913,10 @@ export class DiplomacyModal {
       ...view.recentEvents.map((event) =>
         el(
           "li",
-          { class: "pd-chronicle-row", dataset: { kind: event.kind } },
+          { class: "pd-chronicle-row", dataset: { kind: event.kind, weight: String(event.weight) } },
           el("span", { class: "pd-chronicle-year pd-num" }, `${t("hud.eventYear")} ${event.year}`),
-          el("span", { class: "pd-chronicle-text" }, event.text),
+          el("span", { class: "pd-chronicle-text" }, eventText(event)),
+          event.x >= 0 ? this.button(t("diplo.show"), () => this.context.showEvent(event)) : null,
         ),
       ),
     );

@@ -6,11 +6,12 @@
  * whole pixels, so the atlas can bake them once.
  *
  * Everything else animated — smoke, motes, embers, glows, rain, shadows — is a
- * flat quad: the renderer draws the bank's 1×1 white texture tinted and scaled
- * per frame, so it needs no baked art here.
+ * flat quad: the renderer draws the bank's white texel tinted and scaled per
+ * frame, so it needs no baked art here.
  */
 
 import { defineRectSprite, defineSprite, type RectSpec, type SpriteDef } from "../atlas.ts";
+import { shadeHex } from "../colors.ts";
 
 /** 13×10 grid, origin (-6,-10) in caravan pixels (cp); bounce and flag excluded. */
 export function caravanBodySprite(): SpriteDef {
@@ -295,4 +296,62 @@ export function glowDiscSprite(): SpriteDef {
     rows.push(row);
   }
   return defineSprite("fx_glow_disc", rows, { o: "#ffffff" });
+}
+
+/** The 11×18 standard an army marches under, in its colour; the cloth waves in two frames. */
+export function bannerSprite(color: string, frame: number): SpriteDef {
+  const wave = frame & 1;
+  return defineSprite(
+    `fx_banner_${color}_${wave}`,
+    [
+      ".oo........",
+      "oYYo.......",
+      "oYYooooooo.",
+      wave === 0 ? ".oPoLLLCCCo" : ".oPoLLCCCo.",
+      wave === 0 ? ".oPoLCCCCo." : ".oPoLCCCCCo",
+      wave === 0 ? ".oPoCCWCCCo" : ".oPoCWWCCo.",
+      wave === 0 ? ".oPoCWWWCo." : ".oPoWWWWCCo",
+      wave === 0 ? ".oPoCCWCCDo" : ".oPoCWWCDo.",
+      wave === 0 ? ".oPoCCCDDo." : ".oPoCCCDDDo",
+      wave === 0 ? ".oPoDDDooo." : ".oPoDDooo..",
+      ".oPooooo...",
+      ".oPo.......",
+      ".oPo.......",
+      ".oPo.......",
+      ".oPo.......",
+      ".oPo.......",
+      ".oPo.......",
+      "..o........",
+    ],
+    {
+      o: "#18110c", Y: "#fde047", P: "#8a5a34", W: "#fdf6e3",
+      L: shadeHex(color, 1.25), C: color, D: shadeHex(color, 0.7),
+    },
+  );
+}
+
+/** A 16×16 frame of poles and planks around a building going up, stretched to its size. */
+export function scaffoldSprite(): SpriteDef {
+  return defineSprite(
+    "fx_scaffold",
+    [
+      "P..............P",
+      "P..............P",
+      "LLLLLLLLLLLLLLLL",
+      "PddddddddddddddP",
+      "P..........d...P",
+      "P.........d....P",
+      "P........d.....P",
+      "P.......d......P",
+      "LLLLLLLLLLLLLLLL",
+      "PddddddddddddddP",
+      "P...d..........P",
+      "P....d.........P",
+      "P.....d........P",
+      "P......d.......P",
+      "P.......d......P",
+      "PP............PP",
+    ],
+    { P: "#7a4b2a", L: "#c48a54", d: "#5e3a1f" },
+  );
 }

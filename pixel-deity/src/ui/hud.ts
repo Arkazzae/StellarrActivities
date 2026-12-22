@@ -6,9 +6,9 @@
  * refresh from the throttled HUD snapshot; labels follow the language.
  */
 
-import type { HudSnapshot } from "../game/types.ts";
+import type { HudSnapshot, WorldEventLog } from "../game/types.ts";
 import { el, iconNode } from "./dom.ts";
-import { formatNumber, onLangChange, t } from "./i18n.ts";
+import { eventText, formatNumber, onLangChange, t } from "./i18n.ts";
 
 export interface HudState {
   speed: number;
@@ -31,7 +31,12 @@ export interface HudHandlers {
   onOpenTech(): void;
   onOpenPause(): void;
   onZoom(direction: 1 | -1): void;
+  /** Take the camera to where an event happened. */
+  onShowEvent(event: WorldEventLog): void;
 }
+
+/** Real milliseconds a line stays up before a lesser one may take its place. */
+const HOLD_MS = 5200;
 
 const SPEEDS = [0, 1, 2, 5];
 
@@ -60,7 +65,12 @@ export class TopHud {
   private readonly speedGroup: HTMLElement;
   private readonly speedButtons: HTMLButtonElement[] = [];
   private readonly corner = new Map<string, CornerButton>();
-  private readonly ticker: HTMLElement;
+  private readonly omen: HTMLElement;
+  private readonly omenIcon: HTMLElement;
+  private readonly omenName: HTMLElement;
+  private readonly ticker: HTMLButtonElement;
+  private shown: WorldEventLog | null = null;
+  private shownAt = 0;
   private readonly tickerYear: HTMLElement;
   private readonly tickerText: HTMLElement;
   private readonly zoom: HTMLElement;
@@ -94,7 +104,14 @@ export class TopHud {
 
     this.tickerYear = el("span", { class: "pd-hud-ticker-year" });
     this.tickerText = el("span", { class: "pd-hud-ticker-text" });
-    this.ticker = el("div", { class: "pd-panel pd-px pd-hud-ticker", hidden: true }, this.tickerYear, this.tickerText);
+    this.ticker = el(
+      "button",
+      { type: "button", class: "pd-panel pd-px pd-hud-ticker", hidden: true, onclick: () => this.shown && this.handlers.onShowEvent(this.shown) },
+      this.tickerYear, this.tickerText,
+    );
+    this.omenIcon = el("span", { class: "pd-hud-omen-icon", "aria-hidden": "true" });
+    this.omenName = el("span", { class: "pd-hud-omen-name" });
+    this.omen = el("div", { class: "pd-panel pd-px pd-hud-omen", hidden: true }, this.omenIcon, this.omenName);
 
     const cornerRow = el("div", { class: "pd-hud-corner" });
     const add = (id: string, icon: string, key: string, onclick: () => void): void => {
@@ -119,7 +136,7 @@ export class TopHud {
     this.root = el(
       "div",
       { class: "pd-hud-layer" },
-      el("div", { class: "pd-hud" }, stats, this.ticker, cornerRow),
+      el("div", { class: "pd-hud" }, stats, el("div", { class: "pd-hud-news" }, this.omen, this.ticker), cornerRow),
       this.zoom,
     );
     this.relabel();
@@ -171,26 +188,49 @@ export class TopHud {
     }
 
     const weather = this.corner.get("weather")!.node;
-    const icon = weatherIconFor(hud.weather.state);
+    const icon = weatherIconFor(hud.weather);
     if (weather.dataset.icon !== icon) {
       weather.dataset.icon = icon;
       weather.replaceChildren(iconNode(icon, 32));
     }
-    const weatherLabel = t("hud.weatherDetail", {
-      state: t(`weather.${hud.weather.state}`),
-      crop: hud.weather.cropGrowthPct,
-      sea: hud.weather.seaTravelPct,
-    });
-    weather.title = `${weatherLabel}\n${t(`weather.${hud.weather.state}.desc`)}`;
+    const weatherLabel = t("hud.weatherDetail", { state: t(`weather.${hud.weather}`), crop: hud.crops, sea: hud.sea });
+    weather.title = `${weatherLabel}\n${t(`weather.${hud.weather}.desc`)}`;
     weather.setAttribute("aria-label", weatherLabel);
 
-    const event = hud.latestEvent;
-    this.ticker.hidden = !event;
-    if (event) {
-      this.tickerYear.textContent = `${t("hud.eventYear")} ${event.year}`;
-      this.tickerText.textContent = event.text;
-      this.ticker.title = event.text;
+    this.omen.hidden = hud.omen === null;
+    if (hud.omen !== null) {
+      if (this.omenIcon.dataset.omen !== hud.omen) {
+        this.omenIcon.dataset.omen = hud.omen;
+        this.omenIcon.replaceChildren(iconNode(`omen_${hud.omen}`, 32));
+      }
+      this.omenName.textContent = t(`omen.${hud.omen}`);
+      this.omen.title = `${t(`omen.${hud.omen}`)}: ${t(`omen.${hud.omen}.desc`)}`;
     }
+    this.renderTicker(hud.latestEvent);
+  }
+
+  /** Weighty news stays long enough to read; only something as weighty cuts it short. */
+  private renderTicker(latest: WorldEventLog | null): void {
+    const now = performance.now();
+    if (latest === null) this.shown = null;
+    else if (latest.id !== this.shown?.id) {
+      const settled = this.shown === null || now - this.shownAt > HOLD_MS || latest.weight > this.shown.weight;
+      if (settled || latest.id < this.shown!.id) {
+        this.shown = latest;
+        this.shownAt = now;
+      }
+    }
+    const event = this.shown;
+    this.ticker.hidden = event === null;
+    if (event === null) return;
+    const text = eventText(event);
+    const year = `${t("hud.eventYear")} ${event.year}`;
+    if (this.tickerYear.textContent !== year) this.tickerYear.textContent = year;
+    if (this.tickerText.textContent !== text) this.tickerText.textContent = text;
+    const placed = event.x >= 0;
+    this.ticker.disabled = !placed;
+    this.ticker.dataset.kind = event.kind;
+    this.ticker.title = placed ? `${text}\n${t("hud.showEvent")}` : text;
   }
 
   private applyState(): void {

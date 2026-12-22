@@ -1,624 +1,460 @@
 /**
- * The entity depth passes: everything that stands in the world and sorts
- * against everything else — flora, tile fires, buildings, boats, caravans,
- * tornados, ground units with their carried gear and glints, and the soaring
- * dragons.
+ * Everything that stands in the world and sorts against everything else:
+ * buildings, fires, boats, caravans, tornadoes, units with what they carry,
+ * and the dragons above them. Plants keep their own sprites (flora.ts).
  *
- * Depth rides on quantized painter layers (`entityLayer`), so the old unified
- * Y-sort is reproduced without per-frame sorting: each entity writes its
- * transform, tint and layer only when they changed, and the lane sweeps slots
- * that stopped being drawn. Ground shadows and glows lie in the flat
- * `groundFx` band beneath every standing object, exactly like the old
- * canvas renderer's shadow pass.
+ * Depth rides on painter layers (`entityLayer`), so nothing is sorted here.
+ * Positions are blended between the last two ticks: the simulation runs twenty
+ * times a second, the picture as fast as the screen.
  */
 
 import {
-  DEPTH_TIE_ORDER,
-  getBoatSortY,
-  getBuildingSortY,
-  getCaravanSortY,
-  getFireSortY,
-  getTornadoSortY,
-  getUnitSortY,
+  DEPTH_TIE_ORDER, getBoatSortY, getBuildingSortY, getCaravanSortY, getFireSortY, getTornadoSortY, getUnitSortY,
 } from "../../game/depthSort.ts";
-import { getUnitRenderScale, getUnitWalkPose } from "../../game/unitVisuals.ts";
-import { boatSprite } from "../art/boats.ts";
-import { buildingSprite } from "../art/buildings.ts";
-import { flameSprite } from "../art/flames.ts";
-import { floraSprite } from "../art/flora.ts";
-import {
-  bladeGlintSprite,
-  bracketSprite,
-  carryBundleSprite,
-  caravanBodySprite,
-  caravanWheelsSprite,
-  emoteBubbleSprite,
-  glowDiscSprite,
-  pauldronGlintSprite,
-  slashArcSprite,
-} from "../art/fx.ts";
-import { unitSpriteFacing } from "../art/units.ts";
-import { defSize, flippedSprite, type AtlasRegion } from "../atlas.ts";
+import type { Boat, Building, BuildingKind, Party, Unit } from "../../game/types.ts";
+import { unitGait, unitScale } from "../../game/unitVisuals.ts";
+import type { Art } from "../atlas.ts";
+import { WHITE, linearColor } from "../colors.ts";
 import type { PassHost } from "../context.ts";
-import { LAYER, entityLayer, groundLayer, strokeRing } from "../lanes.ts";
-import { ENTITY_SCALE, FLORA_SCALE, WHITE, drawDef, quad } from "./common.ts";
+import { LAYER, entityLayer } from "../lanes.ts";
+import { ENTITY_SCALE, atLeast, blend, inView, realmColor } from "./common.ts";
 
-/** Share of a swimmer's sprite above the waterline (the original clipped 38%). */
-const SWIM_KEEP = 0.62;
+const SHADOW = linearColor("#0a0e0a");
+const FIRELIGHT = linearColor("#fb923c");
+const EMBER = linearColor("#f97316");
+const SPARKLE = linearColor("#fef08a");
+const FOAM = linearColor("#e0f2fe");
+const SICKLY = linearColor("#b7d99a");
 
-/**
- * Place an attachment around a unit's feet. `px`/`py` are offsets in unit
- * space (up is negative, hop already folded in); the KO angle applies before
- * the facing mirror, other rotations inside it — the old canvas transform
- * order, resolved into one placement.
- */
-/** The top `keep` share of an atlas region: what shows above a waterline. */
-function cropTop(r: AtlasRegion, keep: number): AtlasRegion {
-  const height = Math.max(1, Math.round(r.region.height * keep));
-  return { texture: r.texture, region: { x: r.region.x, y: r.region.y, width: r.region.width, height } };
-}
-
-function unitPlacement(
-  ux: number,
-  uy: number,
-  facing: number,
-  koAngle: number,
-  theta: number,
-  lunge: number,
-  px: number,
-  py: number,
-  width: number,
-): { x: number; y: number; angle: number } {
-  // A left-facing unit mirrors its attachments: the quad's left edge sits
-  // where the right edge would be on a right-facing unit.
-  if (facing < 0) px += width;
-  if (koAngle !== 0) {
-    const c = Math.cos(koAngle);
-    const s = Math.sin(koAngle);
-    return {
-      x: ux + facing * px * c - py * s,
-      y: uy + facing * px * s + py * c,
-      angle: koAngle,
-    };
-  }
-  const c = Math.cos(theta);
-  const s = Math.sin(theta);
-  return {
-    x: ux + facing * (lunge + px * c - py * s),
-    y: uy + px * s + py * c,
-    angle: facing * theta,
-  };
-}
-
-/** Draw every standing entity for one frame. */
 export function drawWorldEntities(host: PassHost): void {
-  drawFlora(host);
   drawBuildings(host);
   drawFires(host);
   drawBoats(host);
   drawCaravans(host);
   drawTornadoes(host);
   drawUnits(host);
-  drawDragons(host);
-}
-
-// ------------------------------------------------------------- flora ---
-
-function drawFlora(host: PassHost): void {
-  const { view, world } = host;
-  const minX = view.minTx - 2;
-  const maxX = view.maxTx + 2;
-  const minY = view.minTy - 2;
-  const maxY = view.maxTy + 4; // tall canopies below the viewport bottom still show
-  const white = host.tint(WHITE, 1);
-  for (const entry of host.terrain.floraEntries) {
-    if (entry.tx < minX || entry.tx > maxX || entry.ty < minY || entry.ty > maxY) continue;
-    const def = floraSprite(entry.flora, entry.variant);
-    if (!def) continue;
-    const { width, height } = defSize(def);
-    const sw = width * FLORA_SCALE;
-    const sh = height * FLORA_SCALE;
-    drawDef(
-      host, host.lanes.flat, `flora:${entry.ty * world.width + entry.tx}`, def,
-      entry.tx + 0.5 - sw * 0.5, entry.ty + 0.94 - sh, sw, sh, white,
-      entityLayer(entry.sortY, DEPTH_TIE_ORDER.flora),
-    );
-  }
+  drawBanners(host);
 }
 
 // ---------------------------------------------------------- buildings ---
 
-const GLOW_KINDS = new Set(["campfire", "house", "hall", "armory", "mine", "academy", "citadel"]);
+/** Kinds with a hearth: colour, strength and reach of the light on the ground. */
+const HEARTH: Partial<Record<BuildingKind, readonly [ReturnType<typeof linearColor>, number, number]>> = {
+  campfire: [FIRELIGHT, 0.24, 1.1],
+  armory: [FIRELIGHT, 0.24, 1.1],
+  house: [FIRELIGHT, 0.12, 1.1],
+  mine: [FIRELIGHT, 0.12, 1.1],
+  hall: [FIRELIGHT, 0.12, 1.45],
+  academy: [linearColor("#38bdf8"), 0.2, 1.5],
+  citadel: [linearColor("#facc15"), 0.22, 1.75],
+};
 
 function drawBuildings(host: PassHost): void {
-  const { view, world } = host;
-  const white = host.tint(WHITE, 1);
+  const { book, view, world, pools } = host;
+  // From far away flags stay still: nobody could see them wave.
+  const beat = view.lod === "strategic" ? 0 : view.beat;
   for (const b of world.buildings) {
-    if (b.tx < view.minTx - 3 || b.tx > view.maxTx + 3 || b.ty < view.minTy - 3 || b.ty > view.maxTy + 4) continue;
-    const banner = host.kingdomColor(b.kingdomId);
-    const era = host.kingdomEra(b.kingdomId);
-    const def = buildingSprite(b.kind, b.race, banner, view.flameFrame, b.id, era);
-    if (!def) continue;
-    const { width, height } = defSize(def);
-    const bw = width * ENTITY_SCALE;
-    const bh = height * ENTITY_SCALE;
-    const x = b.tx + 0.5 - bw * 0.5;
-    const y = b.ty + 0.95 - bh;
-    const sortY = getBuildingSortY(b.ty, b.kind);
-    const layer = entityLayer(sortY, b.kind === "port" ? DEPTH_TIE_ORDER.port : DEPTH_TIE_ORDER.building);
-
-    if (view.closeupAlpha > 0.05 && GLOW_KINDS.has(b.kind)) {
-      let color: string;
-      let alpha: number;
-      let radius: number;
-      if (b.kind === "academy") {
-        color = "#38bdf8"; alpha = 0.2 * view.closeupAlpha; radius = 1.5;
-      } else if (b.kind === "citadel") {
-        color = "#facc15"; alpha = 0.22 * view.closeupAlpha; radius = 1.75;
-      } else {
-        color = "#fb923c";
-        alpha = (b.kind === "campfire" || b.kind === "armory" ? 0.24 : 0.12) * view.closeupAlpha;
-        radius = b.kind === "hall" ? 1.45 : 1.1;
-      }
-      drawDef(host, host.lanes.flat, `bldglow:${b.id}`, glowDiscSprite(),
-        b.tx + 0.5 - radius, b.ty + 0.5 - radius, radius * 2, radius * 2,
-        host.tint(color, alpha), groundLayer(sortY));
+    if (!inView(view, b.tx, b.ty, 3)) continue;
+    const era = host.sim.kingdoms.get(b.kingdomId)?.era ?? 1;
+    const art = book.building(b.kind, b.race, realmColor(host, b.kingdomId), beat, b.id, era);
+    const width = art.width * ENTITY_SCALE;
+    const height = art.height * ENTITY_SCALE;
+    const x = b.tx + 0.5 - width * 0.5;
+    const foot = b.ty + 0.95;
+    const tie = b.kind === "port" ? DEPTH_TIE_ORDER.port : DEPTH_TIE_ORDER.building;
+    const layer = entityLayer(getBuildingSortY(b.ty, b.kind), tie);
+    if (b.progress < 1) {
+      drawSite(host, b, art, x, foot, width, height, layer);
+      continue;
     }
-
-    if (b.kind !== "port") {
-      drawDef(host, host.lanes.flat, `bldshadow:${b.id}`, glowDiscSprite(),
-        b.tx + 0.5 - bw * 0.44, b.ty + 0.57, bw * 0.88, 0.56,
-        host.tint("#0c100c", 0.32), groundLayer(sortY));
+    const hearth = view.closeup > 0.05 ? HEARTH[b.kind] : undefined;
+    if (hearth) {
+      const [color, strength, reach] = hearth;
+      pools.glows.draw(book.glow, b.tx + 0.5 - reach, b.ty + 0.5 - reach, reach * 2, reach * 2, color, strength * view.closeup);
     }
-
-    drawDef(host, host.lanes.flat, `bld:${b.id}`, def, x, y, bw, bh, white, layer);
+    if (b.kind !== "port") pools.shadows.draw(book.glow, b.tx + 0.5 - width * 0.44, b.ty + 0.57, width * 0.88, 0.56, SHADOW, 0.32);
+    pools.bodies.draw(b.id * 4, art, x, foot - height, width, height, WHITE, 1, layer);
     if (b.hitFlash > 0) {
-      const flash = host.bank.flashRegionFor(def);
-      if (flash) {
-        host.lanes.flat.draw(`bldflash:${b.id}`, flash, {
-          x, y, width: bw, height: bh,
-          tint: host.tint(WHITE, Math.min(0.82, b.hitFlash * 4.2)),
-          layer: entityLayer(sortY, b.kind === "port" ? DEPTH_TIE_ORDER.port : DEPTH_TIE_ORDER.building, 1),
-        });
-      }
+      pools.bodies.draw(b.id * 4 + 1, book.bank.flash(art), x, foot - height, width, height, WHITE, Math.min(0.82, b.hitFlash * 4.2), layer + 1);
     }
   }
+}
+
+/** A building going up: the finished part from the ground, scaffolding to full height. */
+function drawSite(host: PassHost, b: Building, art: Art, x: number, foot: number, width: number, height: number, layer: number): void {
+  const { book, pools } = host;
+  const raised = book.rising(art, b.progress);
+  const part = raised.region.height * ENTITY_SCALE;
+  pools.shadows.draw(book.glow, b.tx + 0.5 - width * 0.44, b.ty + 0.57, width * 0.88, 0.56, SHADOW, 0.24);
+  pools.bodies.draw(b.id * 4, raised, x, foot - part, width, part, WHITE, 1, layer);
+  pools.bodies.draw(b.id * 4 + 2, book.scaffold, x - 0.08, foot - height * 0.92, width + 0.16, height * 0.92, WHITE, 1, layer + 2);
 }
 
 // -------------------------------------------------------------- fires ---
 
 function drawFires(host: PassHost): void {
-  const { view, world } = host;
-  const white = host.tint(WHITE, 1);
-  for (let ty = view.minTy; ty <= view.maxTy; ty++) {
-    for (let tx = view.minTx; tx <= view.maxTx; tx++) {
-      if (world.tiles[ty * world.width + tx].fire <= 0) continue;
-      const sortY = getFireSortY(ty);
-      if (view.closeupAlpha > 0.1) {
-        drawDef(host, host.lanes.flat, `fireglow:${ty * world.width + tx}`, glowDiscSprite(),
-          tx + 0.5 - 0.9, ty + 0.6 - 0.9, 1.8, 1.8,
-          host.tint("#fb923c", 0.22 * view.closeupAlpha), groundLayer(sortY));
-      }
-      const def = flameSprite(view.flameFrame + tx + ty);
-      if (!def) continue;
-      const { width, height } = defSize(def);
-      const fw = width * ENTITY_SCALE;
-      const fh = height * ENTITY_SCALE;
-      drawDef(host, host.lanes.flat, `fire:${ty * world.width + tx}`, def,
-        tx + 0.5 - fw * 0.5, ty + 0.92 - fh, fw, fh, white,
-        entityLayer(sortY, DEPTH_TIE_ORDER.fire));
-    }
+  const { book, sim, view, world, pools } = host;
+  for (const i of sim.fires) {
+    const tx = i % sim.w;
+    const ty = Math.floor(i / sim.w);
+    if (world.tiles[i].fire <= 0 || !inView(view, tx, ty, 1)) continue;
+    if (view.closeup > 0.1) pools.glows.draw(book.glow, tx - 0.4, ty - 0.3, 1.8, 1.8, FIRELIGHT, 0.22 * view.closeup);
+    const art = book.flames[(view.beat + tx + ty) % 3];
+    const width = art.width * ENTITY_SCALE;
+    const height = art.height * ENTITY_SCALE;
+    // Fires share the lane with buildings; negative keys keep the two apart.
+    pools.bodies.draw(-1 - i, art, tx + 0.5 - width * 0.5, ty + 0.92 - height, width, height, WHITE, 1,
+      entityLayer(getFireSortY(ty), DEPTH_TIE_ORDER.fire));
   }
 }
 
 // -------------------------------------------------------------- boats ---
 
+const WAKE = linearColor("#d8f6ff");
+const DEEP_SHADE = linearColor("#0f2346");
+const DECK = linearColor("#18110c");
+
 function drawBoats(host: PassHost): void {
-  const { view, world } = host;
-  const white = host.tint(WHITE, 1);
+  const { book, view, world, pools } = host;
   for (const boat of world.boats) {
-    if (boat.x < view.minTx - 3 || boat.x > view.maxTx + 3 || boat.y < view.minTy - 3 || boat.y > view.maxTy + 3) continue;
-    const banner = host.kingdomColor(boat.kingdomId);
-    const def = boatSprite(banner, view.flameFrame, boat.kind, boat.passengerIds.length > 0);
-    if (!def) continue;
-    const { width, height } = defSize(def);
-    const bw = width * ENTITY_SCALE;
-    const bh = height * ENTITY_SCALE;
-    const sortY = getBoatSortY(boat.y);
-    const layer = entityLayer(sortY, DEPTH_TIE_ORDER.boat);
-
+    const x = blend(boat.px, boat.x, view.blend);
+    const y = blend(boat.py, boat.y, view.blend);
+    if (!inView(view, x, y, 3)) continue;
+    const art = book.boat(realmColor(host, boat.kingdomId), view.beat, boat.kind, boat.passengerIds.length > 0);
+    const width = art.width * ENTITY_SCALE;
+    const height = art.height * ENTITY_SCALE;
+    const layer = entityLayer(getBoatSortY(y), DEPTH_TIE_ORDER.boat);
     if (view.lod !== "strategic") {
-      strokeRing(host.lanes.lines, (n) => host.lineSlots(n), boat.x, boat.y + 0.12,
-        bw * 0.55, 0.28, 12, Math.max(1 / view.zoom, 0.08),
-        host.tint("#d8f6ff", 0.5), groundLayer(sortY));
+      pools.lines.ring(x, y + 0.12, width * 0.55, 0.28, 12, atLeast(view, 1, 0.08), WAKE, 0.5, LAYER.ripples);
     }
-    quad(host, host.lanes.flat, `boatshadow:${boat.id}`, boat.x - bw * 0.35, boat.y + 0.15,
-      bw * 0.7, 0.24, host.tint("#0f2346", 0.32), groundLayer(sortY));
+    pools.shadows.draw(host.white, x - width * 0.35, y + 0.15, width * 0.7, 0.24, DEEP_SHADE, 0.32);
+    const top = y - height * 0.75 + Math.sin(view.time * 4 + boat.id) * 0.08;
+    pools.bodies.draw(boat.id * 4, art, x - width * 0.5, top, width, height, WHITE, 1, layer);
+    if (boat.passengerIds.length > 0 && view.lod !== "strategic") drawPassengers(host, boat, x, top, layer);
+  }
+}
 
-    const bob = Math.sin(view.time * 4 + boat.id) * 0.08;
-    const by = boat.y - bh * 0.75 + bob;
-    drawDef(host, host.lanes.flat, `boat:${boat.id}`, def, boat.x - bw * 0.5, by, bw, bh, white, layer);
-
-    const passengers = boat.passengerIds.length;
-    if (passengers > 0 && view.lod !== "strategic") {
-      const pip = ENTITY_SCALE * 1.4;
-      const gap = 1.5 / view.zoom;
-      const totalW = passengers * (pip + gap);
-      const startX = boat.x - totalW * 0.5;
-      const pipY = by - pip - 2 / view.zoom;
-      quad(host, host.lanes.flat, `boatpips:${boat.id}`, startX - 1.5 / view.zoom, pipY - 1.5 / view.zoom,
-        totalW + 3 / view.zoom, pip + 3 / view.zoom, host.tint("#18110c", 1), entityLayer(sortY, DEPTH_TIE_ORDER.boat, 2));
-      for (let p = 0; p < passengers; p++) {
-        quad(host, host.lanes.flat, `boatpip:${boat.id}:${p}`, startX + p * (pip + gap), pipY,
-          pip, pip, host.tint(p % 2 === 0 ? "#fde047" : "#f8fafc", 1), entityLayer(sortY, DEPTH_TIE_ORDER.boat, 2));
-      }
-    }
+/** One pip a head above the deck. */
+function drawPassengers(host: PassHost, boat: Boat, x: number, top: number, layer: number): void {
+  const { view, pools } = host;
+  const count = Math.min(12, boat.passengerIds.length);
+  const pip = ENTITY_SCALE * 1.1;
+  const step = pip * 1.35;
+  const width = count * step + pip * 0.35;
+  const y = top - pip * 1.7;
+  pools.bodies.draw(boat.id * 4 + 1, host.white, x - width * 0.5, y - pip * 0.35, width, pip * 1.7, DECK, 0.9, layer + 1);
+  for (let p = 0; p < count; p++) {
+    pools.hud.draw(host.white, x - width * 0.5 + pip * 0.35 + p * step, y, pip, pip, p % 2 === 0 ? SPARKLE : WHITE, view.lod === "closeup" ? 1 : 0.85);
   }
 }
 
 // ----------------------------------------------------------- caravans ---
 
 function drawCaravans(host: PassHost): void {
-  const { view, world } = host;
-  const caravans = world.caravans ?? [];
-  const wheels = caravanWheelsSprite();
-  const body = caravanBodySprite();
-  for (const car of caravans) {
-    if (car.x < view.minTx - 2 || car.x > view.maxTx + 2 || car.y < view.minTy - 2 || car.y > view.maxTy + 3) continue;
-    const cp = Math.max(1.2 / view.zoom, 0.125);
-    const bounce = Math.abs(Math.sin(car.walkPhase)) * cp * 0.6;
-    const sortY = getCaravanSortY(car.y);
-    const layer = entityLayer(sortY, DEPTH_TIE_ORDER.caravan);
-    const banner = host.kingdomColor(car.kingdomId) || "#facc15";
-
-    quad(host, host.lanes.flat, `carshadow:${car.id}`, car.x - 0.62, car.y - 0.14,
-      1.24, 0.44, host.tint("#0a0e0a", 0.3), groundLayer(sortY));
-
-    const left = car.x - (car.facing > 0 ? 6 : 7) * cp;
-    drawDef(host, host.lanes.flat, `carwheels:${car.id}`, car.facing > 0 ? wheels : flippedSprite(wheels), left, car.y - 3 * cp, 13 * cp, 4 * cp,
-      host.tint(WHITE, 1), layer);
-    drawDef(host, host.lanes.flat, `carbody:${car.id}`, car.facing > 0 ? body : flippedSprite(body), left, car.y - 10 * cp - bounce,
-      13 * cp, 10 * cp, host.tint(WHITE, 1), entityLayer(sortY, DEPTH_TIE_ORDER.caravan, 1));
-    const flagX = car.facing > 0 ? car.x - 0.5 * cp : car.x - 2.1 * cp;
-    quad(host, host.lanes.flat, `carflag:${car.id}`, flagX, car.y - 9.2 * cp - bounce,
-      2.6 * cp, 1.6 * cp, host.tint(banner, 1), entityLayer(sortY, DEPTH_TIE_ORDER.caravan, 2));
+  const { book, view, world, pools } = host;
+  const px = atLeast(view, 1.2, 0.125);
+  for (const van of world.caravans) {
+    const x = blend(van.px, van.x, view.blend);
+    const y = blend(van.py, van.y, view.blend);
+    if (!inView(view, x, y, 2)) continue;
+    const mirrored = van.facing > 0 ? 0 : 1;
+    const bounce = Math.abs(Math.sin(van.walkPhase)) * px * 0.6;
+    const layer = entityLayer(getCaravanSortY(y), DEPTH_TIE_ORDER.caravan);
+    const left = x - (mirrored ? 7 : 6) * px;
+    pools.shadows.draw(book.glow, x - 0.62, y - 0.14, 1.24, 0.44, SHADOW, 0.3);
+    pools.bodies.draw(van.id * 4, book.wheels[mirrored], left, y - 3 * px, 13 * px, 4 * px, WHITE, 1, layer);
+    pools.bodies.draw(van.id * 4 + 1, book.cart[mirrored], left, y - 10 * px - bounce, 13 * px, 10 * px, WHITE, 1, layer + 1);
+    pools.bodies.draw(van.id * 4 + 2, host.white, mirrored ? x - 2.1 * px : x - 0.5 * px, y - 9.2 * px - bounce,
+      2.6 * px, 1.6 * px, linearColor(realmColor(host, van.kingdomId)), 1, layer + 2);
   }
 }
 
-// ----------------------------------------------------------- tornadoes ---
+// ---------------------------------------------------------- tornadoes ---
+
+const FUNNEL_LIGHT = linearColor("#e2e8f0");
+const FUNNEL_DARK = linearColor("#94a3b8");
+const FUNNEL_SHADE = linearColor("#475569");
+const DEBRIS = [linearColor("#5c3a21"), linearColor("#4ea832")] as const;
 
 function drawTornadoes(host: PassHost): void {
-  const { view, world } = host;
-  for (const tor of world.tornados) {
-    if (tor.x < view.minTx - 4 || tor.x > view.maxTx + 4 || tor.y < view.minTy - 4 || tor.y > view.maxTy + 6) continue;
-    const sortY = getTornadoSortY(tor.y);
-    const layer = entityLayer(sortY, DEPTH_TIE_ORDER.tornado);
-    quad(host, host.lanes.flat, `torshadow:${tor.id}`, tor.x - 1.4, tor.y + 0.2 - 0.55,
-      2.8, 1.1, host.tint("#1e293b", 0.28), groundLayer(sortY));
+  const { book, view, world, pools } = host;
+  for (const t of world.tornados) {
+    if (!inView(view, t.x, t.y, 5)) continue;
+    const layer = entityLayer(getTornadoSortY(t.y), DEPTH_TIE_ORDER.tornado);
+    pools.shadows.draw(book.glow, t.x - 1.4, t.y - 0.35, 2.8, 1.1, SHADOW, 0.28);
+    // Up to 31 pieces each: keys far below those of the fires.
+    const key = -1_000_000 - t.id * 32;
     for (let band = 0; band < 9; band++) {
-      const wobble = Math.sin(tor.angle * 1.4 + band * 0.75) * (0.14 + band * 0.1);
-      const w = 0.55 + band * 0.36;
-      const h = 0.38;
-      const lx = tor.x + wobble - w * 0.5;
-      const ly = tor.y - band * 0.44;
-      quad(host, host.lanes.flat, `tor:${tor.id}:b${band}`, lx, ly, w, h,
-        host.tint(band % 2 === 0 ? "#e2e8f0" : "#94a3b8", band % 2 === 0 ? 0.82 : 0.8), layer);
-      quad(host, host.lanes.flat, `tor:${tor.id}:b${band}:hi`, lx, ly, w * 0.26, h * 0.65,
-        host.tint(WHITE, 0.45), layer);
-      quad(host, host.lanes.flat, `tor:${tor.id}:b${band}:sh`, lx + w * 0.72, ly + h * 0.2, w * 0.28, h * 0.8,
-        host.tint("#475569", 0.55), layer);
+      const width = 0.55 + band * 0.36;
+      const x = t.x + Math.sin(t.angle * 1.4 + band * 0.75) * (0.14 + band * 0.1) - width * 0.5;
+      const y = t.y - band * 0.44;
+      pools.bodies.draw(key - band * 3, host.white, x, y, width, 0.38, band % 2 === 0 ? FUNNEL_LIGHT : FUNNEL_DARK, 0.82, layer);
+      pools.bodies.draw(key - band * 3 - 1, host.white, x, y, width * 0.26, 0.25, WHITE, 0.45, layer + 1);
+      pools.bodies.draw(key - band * 3 - 2, host.white, x + width * 0.72, y + 0.08, width * 0.28, 0.3, FUNNEL_SHADE, 0.55, layer + 1);
     }
-    const pxUnit = Math.max(1.5 / view.zoom, 0.145);
+    const px = atLeast(view, 1.5, 0.145) * 1.3;
     for (let d = 0; d < 4; d++) {
-      const a = tor.angle * 2.2 + d * 1.57;
+      const a = t.angle * 2.2 + d * 1.57;
       const r = 1.1 + d * 0.42;
-      const dx = tor.x + Math.cos(a) * r;
-      const dy = tor.y - (0.8 + d * 0.85) + Math.sin(a) * 0.28;
-      quad(host, host.lanes.flat, `tor:${tor.id}:d${d}`, dx, dy, pxUnit * 1.3, pxUnit * 1.3,
-        host.tint(d % 2 === 0 ? "#5c3a21" : "#4ea832", 1), entityLayer(sortY, DEPTH_TIE_ORDER.tornado, 3));
+      pools.bodies.draw(key - 27 - d, host.white, t.x + Math.cos(a) * r, t.y - 0.8 - d * 0.85 + Math.sin(a) * 0.28, px, px, DEBRIS[d % 2], 1, layer + 3);
     }
   }
 }
 
 // -------------------------------------------------------------- units ---
 
+/** Seconds a body takes to topple, and the part of the strike cooldown spent swinging. */
+const FALL = 0.38;
+const SWING_FROM = 0.56;
+const SWING_SECONDS = 0.29;
+
+/** Slots a unit's belongings take in the gear lane. */
+const GEAR = { flash: 0, bundle: 1, spark: 2, pauldron: 3, blade: 4, arc: 5, ember: 6, blessing: 9, halo: 12, mad: 13, foam: 15 } as const;
+
+/** Where an attachment ended up; reused, so read it before placing the next one. */
+const spot = { x: 0, y: 0, angle: 0 };
+
+/** The stance `place` puts attachments in: set once per unit. */
+const stance = { x: 0, y: 0, facing: 1, fall: 0, lean: 0, lunge: 0 };
+
+/**
+ * Place an attachment around a unit's feet. Offsets are in tiles, up is
+ * negative; a falling body turns everything with it before the facing mirrors
+ * it, a swing turns it after.
+ */
+function place(dx: number, dy: number, width: number): void {
+  const { facing, fall, lean, lunge } = stance;
+  // Mirrored attachments hang by their right edge.
+  if (facing < 0) dx += width;
+  const angle = fall !== 0 ? fall : lean;
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  if (fall !== 0) {
+    spot.x = stance.x + facing * dx * c - dy * s;
+    spot.y = stance.y + facing * dx * s + dy * c;
+    spot.angle = fall;
+  } else {
+    spot.x = stance.x + facing * (lunge + dx * c - dy * s);
+    spot.y = stance.y + dx * s + dy * c;
+    spot.angle = facing * lean;
+  }
+}
+
 function drawUnits(host: PassHost): void {
-  const { view, world, options } = host;
+  const { book, view, world, options, pools } = host;
+  const far = view.lod === "strategic";
+  // From far away people are drawn a little larger, so a crowd still reads as one.
+  const boost = view.zoom < 6 ? Math.min(1.6, 6 / view.zoom) : 1;
   for (const u of world.units) {
-    if (u.kind === "dragon" || u.onBoat) continue;
-    if (u.x < view.minTx - 2 || u.x > view.maxTx + 2 || u.y < view.minTy - 2 || u.y > view.maxTy + 3) continue;
-    const tunic = u.kingdomId ? host.kingdomColor(u.kingdomId) : "#94a3b8";
-    const pose = getUnitWalkPose(u, view.zoom);
-    const def = unitSpriteFacing(u.kind, u.role, tunic, pose.pose, u.id, u.facing);
-    if (!def) continue;
-    const region = host.bank.regionFor(def);
-    if (!region) continue;
-    const { width: dw, height: dh } = defSize(def);
-    const scale = getUnitRenderScale(u.kind, u.role, u.traits, u.age, u.genes, view.zoom) / view.zoom;
-    const uw = dw * scale;
-    const uh = dh * scale;
-    const hop = pose.hopPx / view.zoom;
-    const ux = u.x;
-    const uy = u.y;
-    const unitAlpha = view.unitLodAlpha * (u.koTimer > 0 ? Math.max(0, u.koTimer / 0.38) : 1);
-    if (unitAlpha <= 0.02) continue;
-    const whiteTint = host.tint(WHITE, unitAlpha);
-
-    const meleeSwingT =
-      u.koTimer <= 0 && u.role !== "archer" && u.attackCooldown > 0.56
-        ? (u.attackCooldown - 0.56) / 0.29
-        : 0;
-    const isWorking = u.koTimer <= 0 && (u.workTimer ?? 0) > 0;
-    const workCycle = isWorking ? Math.sin(view.time * 15 + u.id * 1.7) : 0;
-    let koAngle = 0;
-    let theta = 0;
-    let lunge = 0;
-    if (u.koTimer > 0) {
-      koAngle = (1 - u.koTimer / 0.38) * 1.4 * u.facing;
-    } else if (meleeSwingT > 0) {
-      lunge = Math.sin(meleeSwingT * Math.PI) * 0.2;
-      theta = Math.sin(meleeSwingT * Math.PI) * 0.14;
-    } else if (isWorking) {
-      theta = workCycle * 0.12;
-    } else {
-      theta = pose.tiltRad;
+    if (u.onBoat) continue;
+    const x = blend(u.px, u.x, view.blend);
+    const y = blend(u.py, u.y, view.blend);
+    if (u.kind === "dragon") {
+      drawDragon(host, u, x, y);
+      continue;
     }
+    if (!inView(view, x, y, 2)) continue;
+    const gait = unitGait(u);
+    const art = book.unit(u.kind, u.role, u.kingdomId !== 0 ? realmColor(host, u.kingdomId) : "#94a3b8", gait.pose, u.id, u.facing);
+    const scale = unitScale(u) * boost;
+    const width = art.width * scale;
+    const height = art.height * scale;
+    const falling = u.koTimer > 0;
+    const alpha = falling ? Math.max(0, u.koTimer / FALL) : 1;
+    const swing = !falling && u.role !== "archer" && u.attackCooldown > SWING_FROM ? (u.attackCooldown - SWING_FROM) / SWING_SECONDS : 0;
+    const working = !falling && u.workTimer > 0;
+    const effort = working ? Math.sin(view.time * 15 + u.id * 1.7) : 0;
+    stance.x = x;
+    stance.y = y;
+    stance.facing = u.facing;
+    stance.fall = falling ? (1 - u.koTimer / FALL) * 1.4 * u.facing : 0;
+    stance.lunge = swing > 0 ? Math.sin(swing * Math.PI) * 0.2 : 0;
+    stance.lean = falling ? 0 : swing > 0 ? stance.lunge * 0.7 : working ? effort * 0.12 : gait.tilt;
 
-    const isSwimming = Boolean(u.isSwimming) && u.koTimer <= 0;
-    const swimBob = isSwimming ? Math.sin(view.time * 6.5 + u.id) * 0.06 : 0;
-    const hopNorm = pose.isWalking ? Math.abs(Math.sin(u.walkPhase)) : 0;
-    const shadowAlpha = unitAlpha;
-
-    // Ground shadow or swimming ripples.
-    if (isSwimming) {
-      const ripplePhase = (view.time * 2.2 + u.id * 0.37) % 1;
-      const r1 = uw * (0.42 + ripplePhase * 0.45);
-      const r2 = uw * (0.28 + ((ripplePhase + 0.5) % 1) * 0.38);
-      const ringWidth = Math.max(1 / view.zoom, 0.09);
-      strokeRing(host.lanes.lines, (n) => host.lineSlots(n), ux, uy + 0.02, r1, r1 * 0.42, 12, ringWidth,
-        host.tint("#e0f2fe", (1 - ripplePhase) * 0.72 * shadowAlpha), groundLayer(uy));
-      strokeRing(host.lanes.lines, (n) => host.lineSlots(n), ux, uy + 0.02, r2, r2 * 0.42, 12, ringWidth,
-        host.tint("#bae6fd", (1 - ((ripplePhase + 0.5) % 1)) * 0.55 * shadowAlpha), groundLayer(uy));
-    } else {
-      const shrink = 1 - hopNorm * 0.09;
-      const shW = uw * 0.68 * shrink;
-      const shH = Math.max(1.6 / view.zoom, 1.45 * scale * shrink);
-      const shadowTint = host.tint("#0a0e0a", 0.34 * shadowAlpha);
-      const groundY = groundLayer(uy);
-      quad(host, host.lanes.flat, `ushadow:${u.id}:a`, ux - shW * 0.5, uy - shH * 0.25, shW, shH, shadowTint, groundY);
-      quad(host, host.lanes.flat, `ushadow:${u.id}:b`, ux - shW * 0.36, uy - shH * 0.65, shW * 0.72, shH * 1.8, shadowTint, groundY);
-      if (
-        view.closeupAlpha > 0.25 && pose.isWalking && hopNorm < 0.22 &&
-        (u.traits.includes("swift") || u.role === "soldier" || u.kind === "wolf")
-      ) {
-        const dustPx = Math.max(1.5 / view.zoom, 0.115 * 1.05);
-        quad(host, host.lanes.flat, `usdust:${u.id}`, ux - u.facing * uw * 0.4, uy - dustPx * 1.1,
-          dustPx, dustPx, host.tint("#e2d6bc", 0.42 * view.closeupAlpha * shadowAlpha), groundY);
+    const swimming = u.isSwimming && !falling;
+    const layer = entityLayer(getUnitSortY(far ? Math.floor(y * 2) / 2 : y), DEPTH_TIE_ORDER.unit);
+    if (!far) {
+      if (swimming) drawRipples(host, u, x, y, width);
+      else {
+        const shrink = 1 - gait.hop * 1.7;
+        pools.shadows.draw(book.glow, x - width * 0.38 * shrink, y - 1.3 * scale, width * 0.76 * shrink, 2.6 * scale, SHADOW, 0.36 * alpha);
       }
     }
+    const body = swimming ? book.afloat(art) : art;
+    const bodyHeight = swimming ? body.region.height * scale : height;
+    const hop = swimming ? -Math.sin(view.time * 6.5 + u.id) * 0.06 : gait.hop;
+    pools.units.draw(u.id, body, x + (falling ? 0 : u.facing * stance.lunge), y - hop, width, bodyHeight,
+      u.sick > 0 ? SICKLY : WHITE, alpha, layer, falling ? stance.fall : u.facing * stance.lean);
+    if (far) continue;
 
-    // The unit itself, feet-anchored. A swimmer shows only what rides above
-    // the waterline: the atlas region is cropped instead of clipped.
-    const bodyRegion = isSwimming ? cropTop(region, SWIM_KEEP) : region;
-    const bodyH = uh * (bodyRegion.region.height / region.region.height);
-    const feetY = isSwimming ? uy + swimBob : uy - hop;
-    host.lanes.units.draw(`unit:${u.id}`, bodyRegion, {
-      x: ux + (koAngle === 0 ? u.facing * lunge : 0),
-      y: feetY,
-      width: uw,
-      height: bodyH,
-      angle: koAngle !== 0 ? koAngle : u.facing * theta,
-      tint: whiteTint,
-      layer: entityLayer(getUnitSortY(u.y), DEPTH_TIE_ORDER.unit),
-    });
-
-    if (unitAlpha < 0.05) continue;
-    const unitLayer = entityLayer(getUnitSortY(u.y), DEPTH_TIE_ORDER.unit);
-    const place = (px: number, py: number, width: number) =>
-      unitPlacement(ux, uy, u.facing, koAngle, theta, lunge, px, py, width);
-    const mirror = (sprite: ReturnType<typeof flippedSprite>) => (u.facing > 0 ? sprite : flippedSprite(sprite));
-
-    // Hit flash silhouette.
-    if (u.hitFlash > 0) {
-      const fullFlash = host.bank.flashRegionFor(def);
-      if (fullFlash) {
-        const flash = isSwimming ? cropTop(fullFlash, SWIM_KEEP) : fullFlash;
-        const py = isSwimming ? -bodyH + swimBob : -uh - hop;
-        const p = place(-uw * 0.5, py, uw);
-        host.lanes.unitFx.draw(`unitflash:${u.id}`, flash, {
-          x: p.x, y: p.y, width: uw, height: bodyH, angle: p.angle,
-          tint: host.tint(WHITE, unitAlpha * Math.min(0.88, u.hitFlash * 6.2)),
-          layer: unitLayer + 1,
-        });
-      }
+    const key = u.id * 16;
+    if (u.hitFlash > 0 && !swimming) {
+      place(-width * 0.5, -height - hop, width);
+      pools.gear.draw(key + GEAR.flash, book.bank.flash(art), spot.x, spot.y, width, height, WHITE, alpha * Math.min(0.88, u.hitFlash * 6.2), layer + 1, spot.angle);
     }
-
-    if (u.koTimer <= 0) {
-      // Carried resource bundle.
-      if (u.carryType && (u.carryAmount ?? 0) > 0) {
-        const bp = Math.max(1.2 / view.zoom, scale);
-        const bundle = carryBundleSprite(u.carryType);
-        const p = place(uw * 0.18, -uh * 0.56 - hop, 5 * bp);
-        drawDef(host, host.lanes.unitFx, `ubundle:${u.id}`, mirror(bundle),
-          p.x, p.y, 5 * bp, 4 * bp, whiteTint, unitLayer + 2, p.angle);
-      } else if (isWorking && workCycle > 0.35 && view.closeupAlpha > 0.05) {
-        // Tool-swing spark.
-        const tp = Math.max(1.2 / view.zoom, scale);
-        const p = place(uw * 0.42, -uh * 0.62 - hop, tp * 1.4);
-        quad(host, host.lanes.unitFx, `uspark:${u.id}`, p.x, p.y, tp * 1.4, tp * 1.4,
-          host.tint("#f8fafc", unitAlpha), unitLayer + 2);
+    if (!falling) {
+      if (u.carryType && u.carryAmount > 0) {
+        const px = atLeast(view, 1.2, scale);
+        place(width * 0.18, -height * 0.56 - hop, 5 * px);
+        pools.gear.draw(key + GEAR.bundle, book.bundle(u.carryType, u.facing), spot.x, spot.y, 5 * px, 4 * px, WHITE, 1, layer + 2, spot.angle);
+      } else if (working && effort > 0.35 && view.closeup > 0.05) {
+        const px = atLeast(view, 1.2, scale) * 1.4;
+        place(width * 0.42, -height * 0.62 - hop, px);
+        pools.gear.draw(key + GEAR.spark, host.white, spot.x, spot.y, px, px, WHITE, 1, layer + 2);
       }
-
-      // Epoch gear glints on armed units.
-      const wTier = u.weaponTier ?? 0;
-      const aTier = u.armorTier ?? 0;
-      const armed = u.role === "soldier" || u.role === "archer" || u.role === "king";
-      if ((wTier > 0 || aTier > 0) && view.closeupAlpha > 0.1) {
-        const gp = Math.max(1 / view.zoom, scale * 0.85);
-        if (aTier >= 1) {
-          const p = place(-uw * 0.33, -uh * 0.56 - hop, gp * 1.9);
-          drawDef(host, host.lanes.unitFx, `upauldron:${u.id}`, mirror(pauldronGlintSprite(aTier)),
-            p.x, p.y, gp * 1.9, gp * 1.8, whiteTint, unitLayer + 2, p.angle);
-        }
-        if (wTier >= 1 && armed) {
-          const p = place(uw * 0.28, -uh * 0.72 - hop, gp * 1.4);
-          drawDef(host, host.lanes.unitFx, `ublade:${u.id}`, mirror(bladeGlintSprite(wTier)),
-            p.x, p.y, gp * 1.4, gp * 2.8, whiteTint, unitLayer + 2, p.angle);
-        }
-      }
-
-      // Melee slash / claw arc.
-      if (meleeSwingT > 0.15 && view.closeupAlpha > 0.05) {
-        const sPx = Math.max(1.5 / view.zoom, scale * 1.15);
-        const arc = slashArcSprite(u.kind === "wolf" || u.kind === "bear", u.kind === "demon");
-        const p = place(uw * 0.38, -uh * 0.58 - hop, sPx * 4);
-        drawDef(host, host.lanes.unitFx, `uarc:${u.id}`, mirror(arc), p.x, p.y, sPx * 4, sPx * 5,
-          whiteTint, unitLayer + 2, p.angle);
-      }
-
-      // Trait auras.
-      const ep = Math.max(1.5 / view.zoom, scale * 1.05);
-      if (u.kind === "demon") {
-        for (let e = 0; e < 3; e++) {
-          const ph = (view.time * 1.75 + u.id * 0.47 + e * 0.333) % 1;
-          const ex = (e - 1) * uw * 0.34 + Math.sin(view.time * 5 + e * 2.1) * ep;
-          const ey = -uh * 0.25 - ph * uh * 0.95 - hop;
-          const p = place(ex - ep * 0.5, ey - ep * 0.5, ep);
-          quad(host, host.lanes.unitFx, `uember:${u.id}:${e}`, p.x, p.y, ep, ep,
-            host.tint(e === 1 ? "#fef08a" : "#f97316", unitAlpha), unitLayer + 2);
-        }
-      }
-      if (u.traits.includes("blessed")) {
-        const spPx = Math.max(1.5 / view.zoom, 0.11);
-        for (let s = 0; s < 3; s++) {
-          const ph = (view.time * 1.4 + u.id * 0.31 + s * 0.333) % 1;
-          const sx = (s - 1) * uw * 0.36 + Math.sin(view.time * 4 + s * 2) * spPx;
-          const sy = -uh * 0.25 - ph * uh * 1.05 - hop;
-          const p = place(sx - spPx * 0.5, sy - spPx * 0.5, spPx);
-          quad(host, host.lanes.unitFx, `ubless:${u.id}:${s}`, p.x, p.y, spPx, spPx,
-            host.tint(s === 1 ? WHITE : "#fef08a", unitAlpha), unitLayer + 2);
-        }
-      }
-      if (u.traits.includes("immortal")) {
-        const ip = Math.max(1.4 / view.zoom, 0.1);
-        const pulse = 0.55 + Math.sin(view.time * 4.5 + u.id) * 0.35;
-        const p = place(-ip * 1.5, -uh - hop - ip * 1.8, ip * 3);
-        quad(host, host.lanes.unitFx, `uimmortal:${u.id}`, p.x, p.y, ip * 3, ip * 0.9,
-          host.tint("#7dd3fc", pulse * unitAlpha), unitLayer + 2);
-      }
-      if (u.traits.includes("mad")) {
-        const mp = Math.max(1.5 / view.zoom, 0.11);
-        const blink = Math.floor(view.time * 6 + u.id) & 1;
-        const madTint = host.tint(blink === 0 ? "#ef4444" : "#fca5a5", unitAlpha);
-        let p = place(-uw * 0.28, -uh - hop - mp * 2.1, mp);
-        quad(host, host.lanes.unitFx, `umad:${u.id}:a`, p.x, p.y, mp, mp, madTint, unitLayer + 2);
-        p = place(uw * 0.18, -uh - hop - mp * 2.6, mp);
-        quad(host, host.lanes.unitFx, `umad:${u.id}:b`, p.x, p.y, mp, mp, madTint, unitLayer + 2);
-      }
+      if (view.closeup > 0.05) drawGear(host, u, width, height, hop, scale, swing, layer);
+      if (u.kind === "demon" || u.traits.length > 0) drawAuras(host, u, width, height, hop, scale, layer);
     }
-
-    // Swimming waterline: a foam crest where the cropped body meets the water.
-    if (isSwimming) {
-      const foamH = Math.max(1.2 / view.zoom, scale * 0.9);
-      quad(host, host.lanes.flat, `ufoam:${u.id}`, ux - uw * 0.44, uy - foamH * 0.5, uw * 0.88, foamH,
-        host.tint("#e0f2fe", 0.85 * shadowAlpha), unitLayer + 3);
+    if (swimming) {
+      const foam = atLeast(view, 1.2, scale * 0.9);
+      pools.gear.draw(key + GEAR.foam, host.white, x - width * 0.44, y - foam * 0.5, width * 0.88, foam, FOAM, 0.85, layer + 3);
     }
-
-    // Social emote bubble, upright above the head.
-    if (
-      options.showEmotes !== false && view.lod !== "strategic" &&
-      u.koTimer <= 0 && u.interactionKind && (u.interactionTimer ?? 0) > 0
-    ) {
-      const epW = Math.max(1.4 / view.zoom, 0.105);
-      const floatY = Math.sin(view.time * 6 + u.id) * epW * 0.8;
-      const bubble = emoteBubbleSprite(u.interactionKind);
-      drawDef(host, host.lanes.flat, `uemote:${u.id}`, bubble,
-        ux - epW * 3.5, uy - uh - hop - epW * 7.7 + floatY, epW * 7, epW * 6,
-        host.tint(WHITE, 1), LAYER.emotes);
+    if (options.showEmotes && view.zoom >= 9 && !falling && u.interactionKind && u.interactionTimer > 0) {
+      const px = atLeast(view, 1.4, 0.105);
+      const top = y - height - hop - px * 7.7 + Math.sin(view.time * 6 + u.id) * px * 0.8;
+      pools.emotes.draw(book.emote(u.interactionKind), x - px * 3.5, top, px * 7, px * 6, WHITE, 1);
     }
+  }
+}
+
+const RIPPLE = linearColor("#bae6fd");
+
+function drawRipples(host: PassHost, u: Unit, x: number, y: number, width: number): void {
+  const { view, pools } = host;
+  const phase = (view.time * 2.2 + u.id * 0.37) % 1;
+  const other = (phase + 0.5) % 1;
+  const line = atLeast(view, 1, 0.09);
+  const near = width * (0.42 + phase * 0.45);
+  const wide = width * (0.28 + other * 0.38);
+  pools.lines.ring(x, y + 0.02, near, near * 0.42, 10, line, FOAM, (1 - phase) * 0.72, LAYER.ripples);
+  pools.lines.ring(x, y + 0.02, wide, wide * 0.42, 10, line, RIPPLE, (1 - other) * 0.55, LAYER.ripples);
+}
+
+/** The glint of armour and blades, and the arc of a blow. */
+function drawGear(host: PassHost, u: Unit, width: number, height: number, hop: number, scale: number, swing: number, layer: number): void {
+  const { book, view, pools } = host;
+  const key = u.id * 16;
+  const px = atLeast(view, 1, scale * 0.85);
+  if (u.armorTier > 0) {
+    place(-width * 0.33, -height * 0.56 - hop, px * 1.9);
+    pools.gear.draw(key + GEAR.pauldron, book.pauldron(u.armorTier, u.facing), spot.x, spot.y, px * 1.9, px * 1.8, WHITE, 1, layer + 2, spot.angle);
+  }
+  if (u.weaponTier > 0 && (u.role === "soldier" || u.role === "archer" || u.role === "king")) {
+    place(width * 0.28, -height * 0.72 - hop, px * 1.4);
+    pools.gear.draw(key + GEAR.blade, book.blade(u.weaponTier, u.facing), spot.x, spot.y, px * 1.4, px * 2.8, WHITE, 1, layer + 2, spot.angle);
+  }
+  if (swing > 0.15) {
+    const arc = atLeast(view, 1.5, scale * 1.15);
+    place(width * 0.38, -height * 0.58 - hop, arc * 4);
+    pools.gear.draw(key + GEAR.arc, book.slash(u.kind === "wolf" || u.kind === "bear", u.kind === "demon", u.facing),
+      spot.x, spot.y, arc * 4, arc * 5, WHITE, 1, layer + 2, spot.angle);
+  }
+}
+
+const HALO = linearColor("#7dd3fc");
+const MAD = [linearColor("#ef4444"), linearColor("#fca5a5")] as const;
+
+/** Embers of demons and the marks of the blessed, the immortal and the mad. */
+function drawAuras(host: PassHost, u: Unit, width: number, height: number, hop: number, scale: number, layer: number): void {
+  const { view, pools } = host;
+  const key = u.id * 16;
+  const rise = (slot: number, speed: number, size: number, spread: number, reach: number, inner: typeof WHITE, outer: typeof WHITE): void => {
+    for (let n = 0; n < 3; n++) {
+      const phase = (view.time * speed + u.id * 0.41 + n * 0.333) % 1;
+      place((n - 1) * width * spread + Math.sin(view.time * 4.5 + n * 2) * size - size * 0.5, -height * 0.25 - phase * height * reach - hop, size);
+      pools.gear.draw(key + slot + n, host.white, spot.x, spot.y, size, size, n === 1 ? inner : outer, 1, layer + 2);
+    }
+  };
+  if (u.kind === "demon") rise(GEAR.ember, 1.75, atLeast(view, 1.5, scale * 1.05), 0.34, 0.95, SPARKLE, EMBER);
+  if (u.traits.includes("blessed")) rise(GEAR.blessing, 1.4, atLeast(view, 1.5, 0.11), 0.36, 1.05, WHITE, SPARKLE);
+  if (u.traits.includes("immortal")) {
+    const px = atLeast(view, 1.4, 0.1);
+    place(-px * 1.5, -height - hop - px * 1.8, px * 3);
+    pools.gear.draw(key + GEAR.halo, host.white, spot.x, spot.y, px * 3, px * 0.9, HALO, 0.55 + Math.sin(view.time * 4.5 + u.id) * 0.35, layer + 2);
+  }
+  if (u.traits.includes("mad")) {
+    const px = atLeast(view, 1.5, 0.11);
+    const color = MAD[Math.floor(view.time * 6 + u.id) & 1];
+    place(-width * 0.28, -height - hop - px * 2.1, px);
+    pools.gear.draw(key + GEAR.mad, host.white, spot.x, spot.y, px, px, color, 1, layer + 2);
+    place(width * 0.18, -height - hop - px * 2.6, px);
+    pools.gear.draw(key + GEAR.mad + 1, host.white, spot.x, spot.y, px, px, color, 1, layer + 2);
   }
 }
 
 // ------------------------------------------------------------ dragons ---
 
-function drawDragons(host: PassHost): void {
-  const { view, world, options } = host;
-  const wingFrame = Math.floor(view.time * 7);
-  for (const u of world.units) {
-    if (u.kind !== "dragon") continue;
-    const def = unitSpriteFacing("dragon", u.role, "#dc2626", wingFrame + u.id, u.id, u.facing);
-    if (!def) continue;
-    const { width, height } = defSize(def);
-    const dw = width * ENTITY_SCALE;
-    const dh = height * ENTITY_SCALE;
-    const dx = u.x;
-    const bob = Math.sin(view.time * 7 + u.id) * 0.24;
-    const airY = u.y - 1.65 + bob;
+const BREATH = [linearColor("#fef08a"), linearColor("#fb923c"), linearColor("#dc2626")] as const;
+const BAR_FRAME = linearColor("#140806");
+const BAR_FILL = linearColor("#ef4444");
 
-    // Ground shadow far below the soaring body.
-    drawDef(host, host.lanes.flat, `dragonshadow:${u.id}`, glowDiscSprite(),
-      dx + 0.85 - dw * 0.36, u.y + 1.45 - dh * 0.22, dw * 0.72, dh * 0.44,
-      host.tint("#0a0f14", 0.26), groundLayer(u.y));
-
-    // Ember trail.
-    const embPx = Math.max(1.8 / view.zoom, ENTITY_SCALE * 1.15);
-    for (let e = 0; e < 4; e++) {
-      const ph = (view.time * 1.9 + u.id * 0.37 + e * 0.25) % 1;
-      const ex = dx + Math.sin(view.time * 5 + e * 1.9) * dw * 0.24 - u.facing * ph * 1.2;
-      const ey = airY + dh * 0.22 + ph * 0.95;
-      quad(host, host.lanes.flat, `dragonember:${u.id}:${e}`, ex - embPx * 0.5, ey - embPx * 0.5,
-        embPx, embPx, host.tint(e % 2 === 0 ? "#fef08a" : "#fb923c", (1 - ph) * 0.88), LAYER.dragons);
+function drawDragon(host: PassHost, u: Unit, x: number, y: number): void {
+  const { book, view, options, pools } = host;
+  if (!inView(view, x, y, 5)) return;
+  const art = book.unit("dragon", u.role, "#dc2626", (view.beat + u.id) % 3, u.id, u.facing);
+  const width = art.width * ENTITY_SCALE;
+  const height = art.height * ENTITY_SCALE;
+  const air = y - 1.65 + Math.sin(view.time * 7 + u.id) * 0.24;
+  const left = x - width * 0.5;
+  const top = air - height * 0.5;
+  pools.shadows.draw(book.glow, x + 0.85 - width * 0.36, y + 1.45 - height * 0.22, width * 0.72, height * 0.44, SHADOW, 0.26);
+  if (options.inspectedUnitId === u.id) {
+    const pad = atLeast(view, 3, 0.18);
+    pools.dragons.draw(book.bracket, left - pad, top - pad, width + pad * 2, height + pad * 2, WHITE, 1);
+  }
+  const ember = atLeast(view, 1.8, ENTITY_SCALE * 1.15);
+  for (let e = 0; e < 4; e++) {
+    const phase = (view.time * 1.9 + u.id * 0.37 + e * 0.25) % 1;
+    pools.dragons.draw(host.white, x + Math.sin(view.time * 5 + e * 1.9) * width * 0.24 - u.facing * phase * 1.2 - ember * 0.5,
+      air + height * 0.22 + phase * 0.95 - ember * 0.5, ember, ember, e % 2 === 0 ? SPARKLE : FIRELIGHT, (1 - phase) * 0.88);
+  }
+  if (u.breathTimer > 1.85) {
+    const surge = Math.min(1, ((u.breathTimer - 1.85) / 0.75) * 1.6);
+    const px = atLeast(view, 2, ENTITY_SCALE * 1.45);
+    for (let b = 0; b < 6; b++) {
+      const size = px * (1 + b * 0.26) * surge;
+      pools.dragons.draw(host.white, x + u.facing * b * px * 1.15 - size * 0.5,
+        air - height * 0.42 - b * px * 0.72 + Math.sin(view.time * 28 + b * 2.3) * px * 0.8 - size * 0.5, size, size, BREATH[b >> 1], 1);
     }
+  }
+  pools.dragons.draw(art, left, top, width, height, WHITE, 1);
+  if (u.hitFlash > 0) pools.dragons.draw(book.bank.flash(art), left, top, width, height, WHITE, Math.min(0.85, u.hitFlash * 6));
+  if (u.hp < u.maxHp) {
+    const line = 1 / view.zoom;
+    const bar = atLeast(view, 18, 1.5);
+    const thick = atLeast(view, 3, 0.16);
+    const barY = top - thick - 4 * line;
+    pools.dragons.draw(host.white, x - bar * 0.5 - line, barY - line, bar + line * 2, thick + line * 2, BAR_FRAME, 0.88);
+    pools.dragons.draw(host.white, x - bar * 0.5, barY, bar * Math.max(0, u.hp / u.maxHp), thick, BAR_FILL, 1);
+  }
+}
 
-    // Fire breath stream.
-    if (u.breathTimer > 1.85) {
-      const bt = (u.breathTimer - 1.85) / 0.75;
-      const fPx = Math.max(2 / view.zoom, ENTITY_SCALE * 1.45);
-      for (let b = 0; b < 6; b++) {
-        const jitter = Math.sin(view.time * 28 + b * 2.3) * fPx * 0.8;
-        const bx = dx + u.facing * (b * fPx * 1.15);
-        const by = airY - dh * 0.42 - b * fPx * 0.72 + jitter;
-        const sz = fPx * (1 + b * 0.26) * Math.min(1, bt * 1.6);
-        quad(host, host.lanes.flat, `dragonbreath:${u.id}:${b}`, bx - sz * 0.5, by - sz * 0.5, sz, sz,
-          host.tint(b < 2 ? "#fef08a" : b < 4 ? "#fb923c" : "#dc2626", 1), LAYER.dragons);
-      }
-    }
+// ------------------------------------------------------------ banners ---
 
-    // The dragon itself.
-    drawDef(host, host.lanes.flat, `dragon:${u.id}`, def, dx - dw * 0.5, airY - dh * 0.5,
-      dw, dh, host.tint(WHITE, 1), LAYER.dragons);
-    if (u.hitFlash > 0) {
-      const flash = host.bank.flashRegionFor(def);
-      if (flash) {
-        host.lanes.flat.draw(`dragonflash:${u.id}`, flash, {
-          x: dx - dw * 0.5, y: airY - dh * 0.5, width: dw, height: dh,
-          tint: host.tint(WHITE, Math.min(0.85, u.hitFlash * 6)),
-          layer: LAYER.dragons,
-        });
-      }
-    }
+/** Colours of those who march for no crown. */
+const PARTY_COLOR: Partial<Record<Party["kind"], string>> = {
+  bandits: "#52525b",
+  undead: "#6d7f9c",
+  demons: "#c2410c",
+  horde: "#991b1b",
+};
 
-    // Inspection brackets.
-    if (options.inspectedUnitId === u.id) {
-      const pad = Math.max(3 / view.zoom, 0.18);
-      drawDef(host, host.lanes.flat, `dragonbracket:${u.id}`, bracketSprite(),
-        dx - dw * 0.5 - pad, airY - dh * 0.5 - pad, dw + pad * 2, dh + pad * 2,
-        host.tint(WHITE, 1), LAYER.dragons - 1);
-    }
-
-    // Boss health bar.
-    if (u.hp < u.maxHp) {
-      const barW = Math.max(18 / view.zoom, 1.5);
-      const barH = Math.max(3 / view.zoom, 0.16);
-      const bx = dx - barW * 0.5;
-      const by = airY - dh * 0.5 - barH - 4 / view.zoom;
-      const pct = Math.max(0, u.hp / Math.max(1, u.maxHp));
-      quad(host, host.lanes.flat, `dragonbar:${u.id}:bg`, bx - 1 / view.zoom, by - 1 / view.zoom,
-        barW + 2 / view.zoom, barH + 2 / view.zoom, host.tint("#140806", 0.88), LAYER.dragons + 1);
-      quad(host, host.lanes.flat, `dragonbar:${u.id}:fill`, bx, by, barW * pct, barH,
-        host.tint("#ef4444", 1), LAYER.dragons + 1);
-      quad(host, host.lanes.flat, `dragonbar:${u.id}:hi`, bx, by, barW * pct, Math.max(1 / view.zoom, barH * 0.35),
-        host.tint("#fca5a5", 1), LAYER.dragons + 1);
-    }
+/** A standard over every marching column: from far away wars are read by them. */
+function drawBanners(host: PassHost): void {
+  const { book, sim, view, world, pools } = host;
+  for (const party of world.parties) {
+    if (party.kind === "pack" || party.size === 0) continue;
+    const boat = party.state === "sail" ? world.boats.find((b) => b.partyId === party.id) : undefined;
+    const from = boat ?? party;
+    const x = blend(from.px, from.x, view.blend);
+    const y = blend(from.py, from.y, view.blend);
+    if (!inView(view, x, y, 3)) continue;
+    const color = PARTY_COLOR[party.kind] ?? sim.kingdoms.get(party.kingdomId)?.borderColor;
+    if (!color) continue;
+    const art = book.banner(color, Math.floor(view.beat / 2) + party.id);
+    // Larger columns carry a taller standard; from afar it keeps a readable size.
+    const height = Math.max((16 + Math.min(10, party.size * 0.3)) / view.zoom, 1.7);
+    const width = (height * art.width) / art.height;
+    pools.banners.draw(art, x - width * 0.22, y - height - (view.lod === "strategic" ? 0.4 : 1.1), width, height, WHITE, view.lod === "closeup" ? 0.9 : 1);
   }
 }
