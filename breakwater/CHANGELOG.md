@@ -2,56 +2,56 @@
 
 ## 0.1.1
 
-### Rozbiórka
+### Demolition
 
-- Większe fragmenty ścian i stropów zachowują kształt podczas spadania. Gdy płyta zahaczy o krawędź, może się na niej obrócić. Przy mocnym uderzeniu materiał, punkt podparcia i kształt przekroju wpływają na przebieg pęknięcia.
-- Po pęknięciu obie części poruszają się dalej. Podparte kawałki osiadają w miejscu uderzenia i można je dalej rozbijać. Oderwane fragmenty mogą spadać na kolejne piętra.
-- Poprawiono zawalanie wieży i ogrodu zimowego. Element czekający na odłączenie może ruszyć po uderzeniu innej bryły. Poprzedni kształt pozostaje widoczny, aż gra przygotuje geometrię odłamków.
+- Larger sections of walls and floors keep their shape while they fall. When a slab catches on an edge, it can pivot on it. In a hard impact, the material, the support point and the shape of the cross-section affect how the crack runs.
+- After a crack, both parts keep moving. Supported pieces settle where they hit, and you can keep breaking them up. Detached sections can fall onto the floors below.
+- The collapse of the tower and the winter garden is improved. An element waiting to detach can start moving when another body hits it. The previous shape stays visible until the game has prepared the geometry of the fragments.
 
-### Ustawienia grafiki
+### Graphics settings
 
-- W **Settings** wybierz **Low**, **Medium** lub **High** albo dobierz jakość ręcznie. Przytrzymaj **H** lub **Hold to preview**, aby obejrzeć scenę bez menu. Licznik FPS pokazuje także czas klatki.
-- Ustaw stałą skalę obrazu od 50 do 100% albo włącz dynamiczną rozdzielczość. Osobno dostosujesz wyostrzanie, cienie, odbicia, wodę, odległe wybrzeże i cząstki.
-- Dodano ustawienia ekspozycji, mapowania tonów, TAA, cieniowania narożników, poświaty, ziarna i winiety. Dostępne opcje zależą od urządzenia.
-- Preferencje zapisują się lokalnie, jeśli przeglądarka na to pozwala. **Reset graphics** przywraca domyślną grafikę, pogodę i pole widzenia, zachowując czułość myszy, ruch kamery i dźwięk.
+- In **Settings**, choose **Low**, **Medium** or **High**, or adjust the quality by hand. Hold **H** or **Hold to preview** to see the scene without the menu. The FPS counter also shows the frame time.
+- Set a fixed resolution scale from 50 to 100% or turn on dynamic resolution. You can adjust sharpening, shadows, reflections, water, the distant coast and particles separately.
+- Added settings for exposure, tone mapping, TAA, ambient occlusion, bloom, film grain and vignette. The available options depend on your device.
+- Preferences are saved locally if the browser allows it. **Reset graphics** restores the default graphics, weather and field of view, and keeps your mouse sensitivity, camera motion and sound.
 
 ## 0.1.0
 
-### Rozgrywka
+### Gameplay
 
-- Wybierz **Free demolition** i rozbieraj Mill District solo lub z ekipą do czterech osób na kanale głosowym Stellarr. Nowi gracze dołączają po odtworzeniu historii rozbiórki. Gospodarz może odbudować miasto dla wszystkich przyciskiem **Restart**.
-- Klawisz **E** otwiera i zamyka 131 drzwi i bram. Uszkodzenia skrzydeł pozostają po otwarciu, również w grze z ekipą. Zajrzyj do nowych sypialni nad sklepami i do górnych kontenerów przy galerii roboczej.
-- Klawiszem **3** wybierz młot hydrauliczny i kop aż do skały macierzystej. Pod miastem znajdziesz dwie pompownie, sieć kanałów i kopalnię z grotą kryształów. Klawisz **Tab** pokazuje plan podziemi, a **R** przenosi na powierzchnię.
-- Menu, podpowiedzi, nazwy na planie i szyldy w grze są po angielsku.
+- Choose **Free demolition** and take the Mill District apart solo or with a crew of up to four people in a Stellarr voice channel. New players join after replaying the history of the demolition. The host can rebuild the city for everyone with the **Restart** button.
+- **E** opens and closes 131 doors and gates. Damage to the panels stays after they open, also when you play with a crew. Look into the new bedrooms above the shops and the upper containers by the work gallery.
+- Select the jackhammer with **3** and dig down to the bedrock. Under the city you will find two pump rooms, a network of sewers and a mine with a crystal grotto. **Tab** shows the underground map, and **R** takes you to the surface.
+- The menu, prompts, map names and signs in the game are in English.
 
-### Rozbiórka i fizyka
+### Demolition and physics
 
-- Wypróbuj pięć narzędzi do swobodnej rozbiórki. Pozbawione podparcia fragmenty budynków spadają, a gruz można dalej rozbijać.
-- Nośność stropu zależy od materiałów, pozostałych podpór i ciężaru wyższych pięter. Podkopanie filaru lub utrata kilku sąsiednich podpór może wywołać miejscowe zawalenie.
-- Duże płyty pękają wzdłuż nieregularnych szczelin. Otwory okienne i stalowe wzmocnienia zmieniają przebieg pęknięć.
-- Zorza Physics oblicza ruch i wzajemne zderzenia spadających fragmentów 180 razy na sekundę. Bryły przekazują sobie pęd. Belka uderzająca krawędzią o podporę może się obrócić i odbić.
-- Ciężka płyta może przebić niższy strop, a wysoka ściana pęknąć przy uderzeniu. Po niewielkim upadku półka lub rama okienna może zachować kształt.
-- Materiał i prędkość uderzenia wpływają na pył, dźwięk i drgania kamery. Z daleka huk słychać z opóźnieniem.
+- Try five tools for free demolition. Building sections that lose their support fall, and you can keep breaking up the debris.
+- The load capacity of a floor depends on the materials, the remaining supports and the weight of the higher storeys. Undermining a pillar or losing several neighbouring supports can cause a local collapse.
+- Large slabs crack along irregular gaps. Window openings and steel reinforcement change the path of the cracks.
+- Zorza Physics calculates the motion of falling sections and their collisions with each other 180 times a second. Bodies pass momentum to each other. A beam that hits a support with its edge can rotate and rebound.
+- A heavy slab can break through a lower floor, and a tall wall can crack on impact. After a small fall, a shelf or a window frame can keep its shape.
+- The material and speed of an impact affect dust, sound and camera shake. From a distance, you hear the boom with a delay.
 
 ### Mill District
 
-- Na jednej mapie o wymiarach 240 × 144 m znajdziesz zachodni park, miasto i stocznię North Shipyard. Przejdź krętą drogą gruntową między pagórkami i zejdź nad brzeg morza.
-- Z Hotel Square pojedź na wschód za Fish Market. Za bramą PORT obejrzyj magazyn i żuraw, zgaś światło w Hall 07 i uruchom syrenę portową w Dock Office.
-- Z bramy PORT skręć na drogę do Ferry Landing. Między stocznią i kliniką miniesz dźwig, kasę biletową, nabrzeżną latarnię i prom Tern.
-- Na horyzoncie widać zalesione wyspy, latarnię, wiadukt kolejowy i port po drugiej stronie wody. Te dekoracje poza granicami mapy zmieniają poziom szczegółowości wraz z odległością od kamery. Nie uczestniczą w symulacji fizyki.
-- Odwiedź elektrownię, kino, halę targową, dworzec i warsztat.
-- W starej części miasta zagraj na organach w kościele, obejrzyj rynek i oranżerię albo wejdź na górę wiatraka.
-- W dokach zwolnij kontener z żurawia i obejrzyj trawler przy targu rybnym. Na stadionie Arena 94 zrzuć tablicę wyników. W pobliżu znajdziesz remizę, skład budowlany i przychodnię.
-- Zwiedź hotel i kamienice. Włącz gramofon, zaparz kawę i użyj żółtych pulpitów, żeby uruchomić rozbiórkę ogrodu zimowego i wieży ciśnień.
-- W hotelu poszukaj pokoju malarza i miniaturowej kolejki. Zagraj na pianinie w czytelni. Uszkodzone klawisze milczą.
-- Po przecięciu pnia drzewo przewraca się razem z koroną. Zajrzyj też do oranżerii, na ukwiecone balkony i pod wiśnie przy przychodni.
-- Zgaś światło w hali turbin, wyłącz projektor, zadzwoń dzwonkiem tramwaju lub zwolnij silnik z wciągnika.
-- Możesz poprowadzić 13 pojazdów. Są tu cztery kompakty, cztery pickupy, trzy furgony i dwa wózki widłowe. Uderzenia, spadający gruz i narzędzia uszkadzają pojazdy. Stan kół, ramy i silnika wpływa na jazdę. Koła pokonują wąskie szczeliny, ale przy głębokim wykopie pojazd zatrzymuje się na krawędzi.
+- One map measuring 240 × 144 m contains the western park, the city and the North Shipyard. Follow the winding dirt road between the hills and go down to the seashore.
+- From Hotel Square, drive east past the Fish Market. Beyond the PORT gate, look at the warehouse and the crane, turn off the lights in Hall 07 and sound the harbour horn in the Dock Office.
+- From the PORT gate, turn onto the road to the Ferry Landing. Between the shipyard and the clinic you will pass a crane, a ticket office, a waterfront lamp and the ferry Tern.
+- On the horizon you can see wooded islands, a lighthouse, a railway viaduct and a port across the water. This scenery beyond the edge of the map changes its level of detail with the distance from the camera. It does not take part in the physics simulation.
+- Visit the power plant, the cinema, the market hall, the station and the workshop.
+- In the old part of the city, play the organ in the church, look around the market square and the conservatory, or climb to the top of the windmill.
+- In the docks, release a container from the crane and look at the trawler by the fish market. At the Arena 94 stadium, drop the scoreboard. Nearby you will find a fire station, a building supply yard and a clinic.
+- Explore the hotel and the townhouses. Start the record player, brew coffee and use the yellow panels to set off the demolition of the winter garden and the water tower.
+- In the hotel, look for the painter's room and a miniature railway. Play the piano in the reading room. Damaged keys stay silent.
+- When its trunk is cut through, a tree falls together with its crown. Look into the conservatory too, onto the flower-filled balconies and under the cherry trees by the clinic.
+- Turn off the lights in the turbine hall, switch off the projector, ring the tram bell or release the engine from the hoist.
+- You can drive 13 vehicles. There are four hatchbacks, four pickups, three vans and two forklifts. Impacts, falling debris and tools damage vehicles. The state of the wheels, frame and engine affects driving. Wheels can cross narrow gaps, but at a deep excavation the vehicle stops at the edge.
 
-### Obraz, dźwięk i sterowanie
+### Picture, sound and controls
 
-- Sprawdź, jak młot odbija się od muru, drewna i szkła. Przy chybieniu obuch leci dalej. Dźwięk uderzenia i ruch kamery zależą od materiału.
-- Palnik ma ruchomą dźwignię i niebieską strugę. Przytrzymaj go w jednym miejscu, żeby przeciąć blachę albo karoserię. Na drewnie płomienie wędrują po deskach i podświetlają dym od spodu.
-- Budki telefoniczne łączą trzy dzielnice. Przytrzymaj Tab i użyj kółka myszy, by powiększyć plan do 4×. Na mapie znajdziesz nazwy miejsc, przełączniki, pojazdy i pozycje graczy. W odbiciach zobaczysz prowadzony pojazd lub najbliższy pojazd, kiedy idziesz pieszo.
-- W **Settings** zmienisz pogodę, pole widzenia, rozdzielczość i ruch kamery. Gra działa na komputerze z klawiaturą i myszą, w przeglądarce z WebGPU lub WebGL 2.
-- Gra pomija rysowanie zasłoniętych fragmentów terenu i zabudowy. Po wybiciu otworu w ścianie ponownie sprawdza widoczność.
+- See how the hammer rebounds from masonry, wood and glass. After a miss, the head keeps flying. The sound of the impact and the camera motion depend on the material.
+- The blowtorch has a moving lever and a blue jet. Hold it in one place to cut through sheet metal or bodywork. On wood, flames travel along the planks and light the smoke from below.
+- Phone booths connect three districts. Hold Tab and use the mouse wheel to zoom the map up to 4×. The map shows place names, switches, vehicles and player positions. In reflections you will see the vehicle you are driving, or the nearest one when you are on foot.
+- In **Settings** you can change the weather, field of view, resolution and camera motion. The game runs on a computer with a keyboard and mouse, in a browser with WebGPU or WebGL 2.
+- The game skips drawing covered parts of the terrain and buildings. After you break an opening in a wall, it checks visibility again.

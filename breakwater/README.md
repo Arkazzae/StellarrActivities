@@ -1,271 +1,271 @@
 # Breakwater · Mill District
 
-![Breakwater · rozbiórka w Hall 07](public/cover.webp)
+![Breakwater · demolition in Hall 07](public/cover.webp)
 
-Zaczynasz na **Hotel Square**. Na zachodzie przez pagórki parku wije się gruntowa droga. Na wschodzie za **Fish Market** znajdziesz bramę PORT prowadzącą do stoczni [North Shipyard](#north-shipyard).
+You start in **Hotel Square**. To the west, a dirt road winds through the hills of the park. To the east, past the **Fish Market**, the PORT gate leads to the [North Shipyard](#north-shipyard).
 
-Park, miasto i stocznia tworzą jedną mapę. Wybierz **Free demolition** i graj we własnym tempie, samodzielnie lub z ekipą do czterech osób na kanale głosowym Stellarr.
+The park, city and shipyard form one map. Choose **Free demolition** and play at your own pace, alone or with a crew of up to four people in a Stellarr voice channel.
 
-[Wszystkie aktywności](../README.md) · [Historia zmian](CHANGELOG.md) · [Renderowanie](RENDERING.md) · [Fizyka budynków](PHYSICS.md) · [Licencje](public/licenses/)
+[All activities](../README.md) · [Changelog](CHANGELOG.md) · [Rendering](RENDERING.md) · [Building physics](PHYSICS.md) · [Licences](public/licenses/)
 
-**[Zagraj w publiczne demo solo](https://breakwater-zorza-solo.vercel.app/)**
+**[Play the public solo demo](https://breakwater-zorza-solo.vercel.app/)**
 
-## Uruchomienie
+## Getting started
 
-Potrzebujesz Node.js 26, pnpm 12 i przeglądarki z WebGPU lub WebGL 2. W katalogu `breakwater` wykonaj kolejno
+You need Node.js 26, pnpm 12 and a browser with WebGPU or WebGL 2. In the `breakwater` directory, run
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm run dev
 ```
 
-Otwórz [grę na localhost](http://localhost:5189/). Interfejs gry jest po angielsku. W stopce menu zobaczysz, z którego interfejsu graficznego korzysta silnik. Możesz też wymusić [WebGL 2](http://localhost:5189/?backend=webgl2) albo [WebGPU](http://localhost:5189/?backend=webgpu). Przy spadkach płynności włącz **Settings → Dynamic resolution** lub wypróbuj **Graphics preset → Medium**.
+Open the [game on localhost](http://localhost:5189/). The game interface is in English. The menu footer shows which graphics API the engine is using. You can also force [WebGL 2](http://localhost:5189/?backend=webgl2) or [WebGPU](http://localhost:5189/?backend=webgpu). If the frame rate drops, turn on **Settings → Dynamic resolution** or try **Graphics preset → Medium**.
 
-| Sposób uruchomienia | Liczba graczy |
+| How you run it | Number of players |
 | --- | --- |
-| Vite lub aktywność osobista Stellarr | 1 osoba |
-| Kanał głosowy Stellarr | Od 1 do 4 osób we wspólnym świecie |
+| Vite or a personal Stellarr activity | 1 person |
+| Stellarr voice channel | 1 to 4 people in a shared world |
 
-### Gra z ekipą
+### Playing with a crew
 
-Uruchom aktywność na kanale głosowym. Po przydzieleniu miejsca i synchronizacji miasta uaktywni się przycisk **Free demolition**. Przy pełnym składzie gra czeka na zwolnienie miejsca. Przytrzymaj **Tab**, żeby zobaczyć pojazdy i pozycje pozostałych graczy. Kolory strzałek odpowiadają kamizelkom i oznaczeniom na liście ekipy.
+Start the activity in a voice channel. The **Free demolition** button becomes available once you have a seat and the city has synchronised. If the crew is full, the game waits for a seat to open. Hold **Tab** to see the vehicles and the positions of the other players. The arrow colours match the vests and the markers in the crew list.
 
-Wszyscy widzą skutki działania narzędzi, pożarów, urządzeń i pojazdów. Pauza zatrzymuje tylko Twoje sterowanie. Gdy przeglądasz ustawienia, inni gracze mogą nadal rozbierać miasto. Tylko gospodarz (**Host**) może wybrać **Restart**, co odbuduje świat dla całej ekipy.
+Everyone sees the effects of tools, fires, devices and vehicles. Pausing only stops your own controls. Other players can keep demolishing the city while you look through the settings. Only the host (**Host**) can choose **Restart**, which rebuilds the world for the whole crew.
 
-Do lokalnej próby z kilkoma graczami uruchom `pnpm run sdk:dev` w katalogu gry. Polecenie buduje aplikację i uruchamia symulator kanału głosowego z pakietu `@stellarr/sdk`. Dodaj drugiego gracza w symulatorze i dołącz do gry w obu oknach.
+To try several players locally, run `pnpm run sdk:dev` in the game directory. The command builds the app and starts the voice channel simulator from the `@stellarr/sdk` package. Add a second player in the simulator and join the game in both windows.
 
-## Ustawienia grafiki
+## Graphics settings
 
-Otwórz **Settings** w menu głównym lub po wstrzymaniu gry. Przytrzymaj **H** albo przycisk **Hold to preview**, żeby ocenić zmiany bez zasłaniającego obraz menu. Odczyt przy nazwie renderera pokazuje klatki na sekundę i czas klatki. Włącz **FPS counter**, aby widzieć go także w grze.
+Open **Settings** from the main menu or after pausing the game. Hold **H** or the **Hold to preview** button to judge your changes without the menu covering the picture. The readout next to the renderer name shows frames per second and frame time. Turn on **FPS counter** to see it during play as well.
 
-![Panel ustawień grafiki w wersji 0.1.1](../docs/breakwater/settings.webp)
+![Graphics settings panel in version 0.1.1](../docs/breakwater/settings.webp)
 
-| Sekcja | Co możesz zmienić |
+| Section | What you can change |
 | --- | --- |
-| Display | Wybierz **Low**, **Medium** lub **High**. Po ręcznej zmianie jakości zobaczysz **Custom**. Możesz ustawić stałą skalę obrazu od 50 do 100% albo włączyć automatyczną regulację w zakresie 75–100%. Przy skalowaniu dostępne jest wyostrzanie. |
-| World detail | Zmień pogodę, cienie słońca i latarki, odbicia w szybach i kałużach, wodę, jakość ognia i dymu i liczbę wyświetlanych cząstek. Te opcje nie wpływają na wynik rozbiórki. |
-| Image | Wybierz ACES, AgX lub Neutral, dostosuj ekspozycję i jej automatyczną regulację. Możesz przełączać cieniowanie narożników, poświatę, głębię ostrości, ziarno i winietę. |
-| Camera & sound | Ustaw pole widzenia, czułość myszy, ruch kamery i dźwięk. |
+| Display | Choose **Low**, **Medium** or **High**. If you change the quality by hand, you will see **Custom**. You can set a fixed resolution scale from 50 to 100% or turn on automatic adjustment between 75 and 100%. Sharpening is available when the image is scaled. |
+| World detail | Change the weather, sun and flashlight shadows, reflections in glass and puddles, water, fire and smoke quality, and the number of visible particles. These options do not affect the outcome of a demolition. |
+| Image | Choose ACES, AgX or Neutral, and adjust the exposure and its automatic control. You can toggle ambient occlusion, bloom, depth of field, film grain and vignette. |
+| Camera & sound | Set the field of view, mouse sensitivity, camera motion and sound. |
 
-Dostępność TAA, głębi ostrości, automatycznej ekspozycji i poświaty zależy od możliwości urządzenia. **Reset graphics** przywraca domyślną jakość, pogodę i pole widzenia. Zachowuje czułość myszy, ruch kamery i dźwięk.
+TAA, depth of field, automatic exposure and bloom are available only if your device supports them. **Reset graphics** restores the default quality, weather and field of view. It keeps your mouse sensitivity, camera motion and sound.
 
 ## Mill District
 
-Podejdź do żółtego pulpitu przed sobą. Gdy zobaczysz **Retract winter garden supports**, naciśnij **E** i spójrz na ogród zimowy pod szyldem hotelu. Drugi pulpit, po prawej stronie placu, obsługuje wieżę ciśnień (**Retract water tower supports**). Przytrzymaj **Tab**, żeby znaleźć oba urządzenia.
+Walk up to the yellow panel in front of you. When you see **Retract winter garden supports**, press **E** and look at the winter garden under the hotel sign. The second panel, on the right side of the square, controls the water tower (**Retract water tower supports**). Hold **Tab** to find both devices.
 
-Najpierw usłyszysz trzask pękającej konstrukcji, potem huk uderzenia. Obserwuj, jak spadające fragmenty zderzają się ze sobą, obracają i przebijają niższe piętra. Jeśli chcesz obejrzeć zawalenie bez drgań kamery, wyłącz **Settings → Camera motion**.
+First you will hear the structure crack, then the boom of the impact. Watch the falling sections collide, rotate and break through lower floors. If you want to watch the collapse without camera shake, turn off **Settings → Camera motion**.
 
-Główny licznik pokazuje bezpośrednio usunięte woksele. Przy większych zawaleniach **voxels displaced** zlicza woksele w oderwanych fragmentach i wyłomach po uderzeniu gruzu. Żeby przywrócić budynki, ugasić ogień i odstawić pojazdy na miejsce, naciśnij **Esc** i wybierz **Restart**.
+The main counter shows the voxels you removed directly. In larger collapses, **voxels displaced** counts the voxels in detached sections and in breaches made by falling debris. To restore the buildings, put out the fires and return the vehicles to their places, press **Esc** and choose **Restart**.
 
-### Drzwi i bramy
+### Doors and gates
 
-Podejdź do drzwi z dowolnej strony i naciśnij **E**. W hotelu przeszklone skrzydła rozsuną się na boki, a drzwi pokoi otworzą się na zawiasach. Odsuń się od progu i ponownie naciśnij **E**, żeby je zamknąć. Po wybiciu szyby możesz nadal otwierać drzwi. Otwór zostanie w skrzydle.
+Walk up to a door from either side and press **E**. In the hotel, the glass panels slide apart, while the room doors swing on hinges. Step away from the threshold and press **E** again to close them. You can still open a door after breaking its glass. The hole stays in the panel.
 
-W mieście znajdziesz 131 ruchomych drzwi i bram. Każda z trzech bram remizy działa osobno. Otwórz ją pieszo, zanim wjedziesz do środka. Jeśli przy wejściu jest też przełącznik, wyceluj w niego lub w same drzwi i sprawdź podpowiedź przy celowniku.
+The city has 131 moving doors and gates. Each of the three fire station gates works separately. Open one on foot before you drive in. If there is also a switch by the entrance, aim at the switch or at the door itself and check the prompt next to the crosshair.
 
-| Wejście do hotelu | Bramy remizy |
+| Hotel entrance | Fire station gates |
 | --- | --- |
-| ![Przeszklone drzwi do holu](../docs/breakwater/drzwi.webp) | ![Trzy czerwone bramy z numerami stanowisk](../docs/breakwater/bramy.webp) |
+| ![Glass doors to the lobby](../docs/breakwater/doors.webp) | ![Three red gates with bay numbers](../docs/breakwater/fire-station-gates.webp) |
 
-### Kamienice i hotel
+### Townhouses and hotel
 
-| Kamienice przy torowisku | Hol hotelu |
+| Townhouses by the tram tracks | Hotel lobby |
 | --- | --- |
-| ![Kawiarnia, piekarnia i sklep z płytami](../docs/breakwater/kamienice.webp) | ![Schody, klucze i lada recepcji](../docs/breakwater/recepcja.webp) |
+| ![A café, a bakery and a record shop](../docs/breakwater/townhouses.webp) | ![Stairs, keys and the reception desk](../docs/breakwater/reception.webp) |
 
-Schodami w hotelu wejdziesz na dach, a z parterów sklepów do mieszkań. Klawiszem **E** zgasisz światła w hotelu, zaparzysz kawę pod szyldem CAFE i włączysz gramofon w sklepie VINYL. Żółte romby na planie wskazują urządzenia. Po zniszczeniu przełącznika znika też jego oznaczenie.
+The hotel stairs take you to the roof, and the shops on the ground floor lead up to flats. Press **E** to turn off the hotel lights, brew coffee under the CAFE sign and start the record player in the VINYL shop. Yellow diamonds on the map mark devices. When a switch is destroyed, its marker disappears too.
 
-W hotelowej czytelni podejdź do pianina i naciśnij **E**. Wybij kilka klawiszy i zagraj jeszcze raz. W melodii usłyszysz przerwy w miejscach brakujących dźwięków. Na piętrach zajrzyj do sześciu pokoi gościnnych. W jednym z nich malarz zostawił na sztaludze niedokończony obraz wieży ciśnień.
+In the hotel reading room, walk up to the piano and press **E**. Knock out a few keys and play it again. You will hear gaps in the melody where the notes are missing. Upstairs, look into the six guest rooms. In one of them, a painter has left an unfinished picture of the water tower on an easel.
 
-| Balkony od strony placu | Pokój malarza |
+| Balconies facing the square | The painter's room |
 | --- | --- |
-| ![Markizy i skrzynki z kwiatami na fasadzie hotelu](../docs/breakwater/hotel.webp) | ![Obraz wieży i puszki z farbą przy oknie](../docs/breakwater/malarz.webp) |
+| ![Awnings and flower boxes on the hotel façade](../docs/breakwater/hotel.webp) | ![A painting of the tower and paint cans by the window](../docs/breakwater/painter-room.webp) |
 
-| Plan miasta | Market Square |
+| City map | Market Square |
 | --- | --- |
-| ![Mapa z sygnaturami pojazdów i urządzeń](../docs/breakwater/plan.webp) | ![Stoliki, latarnie i pierzeja przy rynku](../docs/breakwater/rynek.webp) |
-| **Nawa kościoła** | **Suchy dok** |
-| ![Organy i witraże](../docs/breakwater/organy.webp) | ![Trawler na podporach przy hali montażowej](../docs/breakwater/doki.webp) |
+| ![Map with vehicle and device markers](../docs/breakwater/city-map.webp) | ![Tables, lamps and the row of houses by the market square](../docs/breakwater/market-square.webp) |
+| **Church nave** | **Dry dock** |
+| ![Organ and stained glass](../docs/breakwater/organ.webp) | ![A trawler on supports by the assembly hall](../docs/breakwater/docks.webp) |
 
-| Nazwa na mapie | Co można zrobić |
+| Name on the map | What you can do |
 | --- | --- |
-| Power Plant | Wejdź między turbiny, zgaś światło na pulpicie przy wejściu i przejdź schodami na dwie galerie. |
-| Cinema | Zajrzyj za ladę z popcornem. Z holu wejdź po schodach do kabiny operatora, skąd można wyłączyć projektor. |
-| Market Hall i Fountain Square | Przejdź między straganami do schodów na antresolę z kawiarnią. Po drugiej stronie ulicy znajdziesz fontannę z żaglem. |
-| PHONE | W budkach przy Hotel Square, Arena 94 i Clinic użyj **E**, żeby zadzwonić do kolejnej budki. Jeśli ktoś uszkodził przycisk w drugiej budce, usłyszysz sygnał zajętości. |
-| Station i Tram | Wejdź do stojącego tramwaju i uruchom dzwonek przy stanowisku motorniczego. |
-| Park i Auto Shop | Obejrzyj kiosk i pawilon w parku. W warsztacie zwolnij wciągnik, żeby zrzucić podwieszony silnik. |
-| [Church i Market Square](src/oldtown.js) | Przejdź główną nawą kościoła i naciśnij **E** przy klawiaturze organów. Po drugiej stronie ulicy znajdziesz rynek z piekarnią i stolikami pod parasolami. |
-| Windmill i Conservatory | Wejdź po dwóch ciągach schodów na piętro z przekładnią wiatraka. Przez każdą z trzech naw oranżerii można przejść na wylot. |
-| [Dock 5 i Fish Market](src/shipyard.js) | Obejrzyj wręgi łodzi w hali montażowej. Po drugiej stronie ulicy znajdziesz trawler na podporach (**Trawler**) i żółty pulpit żurawia (**Crane**), którym zwolnisz kontener. |
-| [Arena 94 i Fire Station](src/campus.js) | Z trybuny widać tablicę wyników. Podejdź do niej od strony ulicy i użyj żółtego pulpitu, żeby zwolnić obie podpory. W remizie zajrzyj do garażu i sypialni strażaków na piętrze. |
-| Supply Yard i Clinic | Przejdź od kas między regałami do placu załadunkowego. W przychodni schody łączą trzy kondygnacje. |
+| Power Plant | Walk between the turbines, turn off the lights at the panel by the entrance and take the stairs to the two galleries. |
+| Cinema | Look behind the popcorn counter. From the lobby, climb the stairs to the projection booth, where you can turn off the projector. |
+| Market Hall and Fountain Square | Walk between the stalls to the stairs up to the mezzanine café. Across the street you will find a fountain with a sail. |
+| PHONE | In the booths by Hotel Square, Arena 94 and Clinic, press **E** to call the next booth. If someone has damaged the button in the other booth, you will hear a busy signal. |
+| Station and Tram | Step into the parked tram and ring the bell at the driver's position. |
+| Park and Auto Shop | Look around the kiosk and the pavilion in the park. In the workshop, release the hoist to drop the hanging engine. |
+| [Church and Market Square](src/oldtown.js) | Walk down the main nave of the church and press **E** at the organ keyboard. Across the street you will find a market square with a bakery and tables under parasols. |
+| Windmill and Conservatory | Climb two flights of stairs to the floor with the windmill's gears. You can walk right through each of the conservatory's three aisles. |
+| [Dock 5 and Fish Market](src/shipyard.js) | Look at the boat's ribs in the assembly hall. Across the street you will find a trawler on supports (**Trawler**) and the yellow crane panel (**Crane**), which releases the container. |
+| [Arena 94 and Fire Station](src/campus.js) | You can see the scoreboard from the stand. Walk up to it from the street and use the yellow panel to release both supports. In the fire station, look into the garage and the crew's bedroom upstairs. |
+| Supply Yard and Clinic | Walk from the checkouts between the shelves to the loading yard. In the clinic, stairs connect three floors. |
 
-### Drzewa i ogrody
+### Trees and gardens
 
-Na zachodnim skraju mapy poszukaj wiaty **Hilltop Shelter** i sosnowego grzbietu **Pine Ridge**. Zejdź z gruntowej drogi i przejdź między pagórkami nad brzeg morza. Na planie odnajdziesz zatokę **Birch Bay** i wydmy **Dunes**. W parku przy wieży ciśnień między ławkami znajdziesz świerki, lipy i klony. Przy przychodni kwitną wiśnie, a na nabrzeżu między sosnami i brzozami rosną kępy traw, paprocie i stokrotki. W oranżerii przejdź wzdłuż grządek ze strelicjami i opuncjami.
+On the western edge of the map, look for the **Hilltop Shelter** and the pine-covered **Pine Ridge**. Leave the dirt road and walk between the hills to the seashore. On the map you will find **Birch Bay** and the **Dunes**. In the park by the water tower, spruces, lindens and maples grow among the benches. Cherry trees blossom by the clinic, and clumps of grass, ferns and daisies grow between the pines and birches on the waterfront. In the conservatory, walk along the beds of strelitzias and prickly pears.
 
-![Wzgórza w parku na zachodnim skraju dzielnicy](../docs/breakwater/wzgorza.webp)
+![Hills in the park on the western edge of the district](../docs/breakwater/hills.webp)
 
-| Park przy wieży ciśnień | Wiśnie przed przychodnią |
+| Park by the water tower | Cherry trees in front of the clinic |
 | --- | --- |
-| ![Świerki i klony przy ławkach](../docs/breakwater/park.webp) | ![Różowe korony wiśni nad chodnikiem](../docs/breakwater/sad.webp) |
-| **Świerki na nabrzeżu** | **Conservatory** |
-| ![Świerki nad wodą i kwiaty pod gałęziami](../docs/breakwater/swierki.webp) | ![Strelicje pod szklanym dachem](../docs/breakwater/oranzeria.webp) |
+| ![Spruces and maples by the benches](../docs/breakwater/park.webp) | ![Pink cherry crowns above the pavement](../docs/breakwater/cherry-trees.webp) |
+| **Spruces on the waterfront** | **Conservatory** |
+| ![Spruces by the water and flowers under the branches](../docs/breakwater/spruces.webp) | ![Strelitzias under the glass roof](../docs/breakwater/conservatory.webp) |
 
-Żeby [przewrócić drzewo](PHYSICS.md#drzewa), uderz młotem w pień pod najniższymi gałęziami. Gdy przetniesz cały przekrój, korona pociągnie za sobą pień. Leżące drewno i gałęzie możesz dalej rozbijać.
+To [fell a tree](PHYSICS.md#trees), hit the trunk with the hammer below the lowest branches. Once you cut through the whole cross-section, the crown pulls the trunk down with it. You can keep breaking up the fallen wood and branches.
 
-### Kopalnia i kanały
+### Mine and sewers
 
-Wybierz **Jackhammer** klawiszem **3**. Skieruj wzrok w dół i przytrzymaj lewy przycisk myszy, żeby przebić nawierzchnię. Pod brukiem trafisz na żwir, glinę, kamień i łupek. Najniższa warstwa skały **Bedrock** zatrzyma narzędzie na głębokości 7,875 m. Klawisz **R** przenosi Cię spod ziemi na powierzchnię przy Hotel Square i zachowuje wszystkie zmiany świata.
+Select the **Jackhammer** with **3**. Look down and hold the left mouse button to break through the pavement. Under the paving you will find gravel, clay, stone and shale. The lowest layer of rock, **Bedrock**, stops the tool at a depth of 7.875 m. **R** takes you from underground to the surface near Hotel Square and keeps every change to the world.
 
-| Otwór w jezdni | Widok z dna wykopu |
+| Hole in the road | View from the bottom of the shaft |
 | --- | --- |
-| ![Wykop przy zaparkowanym aucie](../docs/breakwater/wykop.webp) | ![Światło wpadające do szybu przez otwór w jezdni](../docs/breakwater/szyb.webp) |
+| ![Excavation next to a parked car](../docs/breakwater/excavation.webp) | ![Light falling into the shaft through the hole in the road](../docs/breakwater/shaft.webp) |
 
-1. Przy przystanku na wschód od hotelu znajdź schody **Sewer Steps** z napisem DOWN. Zejdź 4,5 m pod ulicę i idź do pierwszej komory.
-2. Skręć za znakiem **GROTTO** na zachód. W grocie **Crystal Grotto** przejdź obok niebieskich kryształów i torów kopalni do wyjścia **Mine Entrance** przy polnej drodze.
-3. Na wschodzie kanał prowadzi do wyjścia **East Drain** przy przystani. Na skrzyżowaniu **Central Junction** możesz też skręcić do jednej z dwóch pompowni.
+1. By the stop east of the hotel, find the **Sewer Steps** with the DOWN sign. Go 4.5 m below the street and walk to the first chamber.
+2. Turn west at the **GROTTO** sign. In the **Crystal Grotto**, walk past the blue crystals and the mine tracks to the **Mine Entrance** by the dirt road.
+3. To the east, the sewer leads to the **East Drain** exit by the harbour. At **Central Junction** you can also turn towards one of the two pump rooms.
 
-| Wejście na zboczu | Grota kryształów |
+| Entrance on the hillside | Crystal grotto |
 | --- | --- |
-| ![Drewniany portal wejścia do kopalni](../docs/breakwater/kopalnia.webp) | ![Kamienne sklepienie i świecące kryształy](../docs/breakwater/krysztaly.webp) |
-| Kanał pod miastem | Plan podziemi |
-| ![Główny kanał z łukami i rurociągiem](../docs/breakwater/scieki.webp) | ![Droga z kopalni do pompowni i wyjść](../docs/breakwater/podziemia.webp) |
+| ![Wooden portal at the mine entrance](../docs/breakwater/mine.webp) | ![Stone vault and glowing crystals](../docs/breakwater/crystals.webp) |
+| Sewer under the city | Underground map |
+| ![Main sewer with arches and a pipeline](../docs/breakwater/sewers.webp) | ![Route from the mine to the pump rooms and exits](../docs/breakwater/underground-map.webp) |
 
-Poniżej 1 m głębokości **Tab** pokazuje plan podziemi. Turkus oznacza korytarze, bursztyn otwory na powierzchnię, a szaroniebieski kolor miejsca z niskim stropem. Plan obejmuje również Twoje wykopy.
+Below a depth of 1 m, **Tab** shows the underground map. Turquoise marks corridors, amber marks openings to the surface and grey-blue marks places with a low ceiling. The map also includes your own excavations.
 
-### Pojazdy
+### Vehicles
 
-Możesz poprowadzić **13 pojazdów**. Do wyboru masz cztery kompakty (**Hatchback**), cztery pickupy (**Pickup**), trzy furgony (**Van**) i dwa wózki widłowe (**Forklift**). Jeden z wózków znajdziesz w mieście, drugi w stoczni. Podejdź do wolnej kabiny, naciśnij **E** i zostaw miejsce na wysiadanie. Każdy pojazd ma jedno miejsce dla gracza. Tramwaj i samochód na podnośniku są częścią zabudowy.
+You can drive **13 vehicles**. Choose from four hatchbacks (**Hatchback**), four pickups (**Pickup**), three vans (**Van**) and two forklifts (**Forklift**). One forklift is in the city, the other in the shipyard. Walk up to an empty cab, press **E** and leave yourself room to get out. Each vehicle has one player seat. The tram and the car on the lift are part of the buildings.
 
-Wśród aut znajdziesz taksówkę, kompakt z bagażnikiem dachowym i pickupy przewożące ładunki. Półki w furgonach, skrzynki i deski na pakach też można zniszczyć.
+Among the cars you will find a taxi, a hatchback with a roof rack and pickups carrying loads. You can also destroy the shelves in the vans and the crates and planks in the pickup beds.
 
-W czasie jazdy mysz obraca kamerę wokół pojazdu. Po chwili wraca ona za jadące auto. Światła słabną, gdy wybijesz reflektory. Uszkodzony silnik zaczyna dymić.
+While you drive, the mouse turns the camera around the vehicle. After a moment it returns to its place behind the moving car. The lights fade when you smash the headlights. A damaged engine starts to smoke.
 
-Kompakt jest najszybszy, a wózek skręca inaczej niż samochody. Uderzenia w budynki i inne auta, spadające fragmenty oraz narzędzia mogą uszkodzić pojazd. Po uszkodzeniu koła maszyna traci moc i może ściągać na bok. Dwa uszkodzone koła lub poważne zniszczenie podwozia albo silnika unieruchamiają pojazd. Restart przywraca całą flotę.
+The hatchback is the fastest, and the forklift steers differently from the cars. Collisions with buildings and other cars, falling debris and tools can all damage a vehicle. With a damaged wheel, it loses power and may pull to one side. Two damaged wheels, or severe damage to the chassis or engine, stop the vehicle. A restart restores the whole fleet.
 
-| Pickup przy warsztacie | Ten sam pickup po rozbiciu przodu |
+| Pickup by the workshop | The same pickup with its front wrecked |
 | --- | --- |
-| ![Pickup i jego odbicie na jezdni](../docs/breakwater/pickup.webp) | ![Uszkodzony silnik dymi, w odbiciu widać ubytek karoserii](../docs/breakwater/rozbity.webp) |
+| ![A pickup and its reflection on the road](../docs/breakwater/pickup.webp) | ![The damaged engine smokes, and the reflection shows the missing bodywork](../docs/breakwater/wrecked-pickup.webp) |
 
-[Widok podczas jazdy](../docs/breakwater/jazda.webp) · [Opis zawalania się budynków ze zdjęciami i testami](PHYSICS.md)
+[View while driving](../docs/breakwater/driving.webp) · [How buildings collapse, with pictures and tests](PHYSICS.md)
 
 ## North Shipyard
 
-Z **Hotel Square** kieruj się wzdłuż torów na północ. Na skrzyżowaniu skręć na wschód w stronę **Dock 5**. Za targiem **Fish Market** droga zwęża się i prowadzi przez bramę **PORT**. Całą trasę możesz pokonać pieszo albo przejechać autem. Przytrzymaj **Tab**, żeby sprawdzić drogę.
+From **Hotel Square**, follow the tracks north. At the junction, turn east towards **Dock 5**. Past the **Fish Market**, the road narrows and leads through the **PORT** gate. You can cover the whole route on foot or by car. Hold **Tab** to check the way.
 
-| Wjazd od strony targu | Hall 07 |
+| Entrance from the market side | Hall 07 |
 | --- | --- |
-| ![Brama PORT przy wjeździe do North Shipyard](../docs/breakwater/wjazd.webp) | ![Widok na Hall 07 z placu stoczni](../docs/breakwater/stocznia.webp) |
+| ![The PORT gate at the entrance to North Shipyard](../docs/breakwater/port-gate.webp) | ![View of Hall 07 from the shipyard](../docs/breakwater/shipyard.webp) |
 
-Za bramą zajrzyj do magazynu **Warehouse** i przejdź pod żurawiem. Na lewym filarze przy podnoszonej bramie **Hall 07** znajdziesz zielony przełącznik światła. Gdy zobaczysz **Turn off Hall 07 lights**, naciśnij **E**, żeby zgasić lampy, i włącz latarkę klawiszem **F**. Przy łodzi spróbuj wybić przejście przez boczną ścianę. Gdy celownik zmieni się w pierścień, narzędzie dosięgnie przeszkody.
+Past the gate, look into the **Warehouse** and walk under the crane. On the left pillar by the lifting gate of **Hall 07** you will find a green light switch. When you see **Turn off Hall 07 lights**, press **E** to turn off the lamps, then switch on your flashlight with **F**. By the boat, try breaking a way through the side wall. When the crosshair changes to a ring, the tool can reach the obstacle.
 
-Na drugim końcu placu wejdź do bosmanatu **Dock Office**. Naciśnij **E** przy pulpicie syreny portowej (**Sound the harbor horn**), żeby nadać dwa długie sygnały. Na planie oba przełączniki mają oznaczenia **HALL LIGHTS** i **HARBOR HORN**.
+At the other end of the yard, enter the harbour master's office, **Dock Office**. Press **E** at the harbour horn panel (**Sound the harbor horn**) to give two long blasts. On the map, the two switches are marked **HALL LIGHTS** and **HARBOR HORN**.
 
 ## Ferry Landing
 
-Za bramą PORT skręć w prawo. Jezdnia zwęża się między magazynem i placem stoczni. Dalej biegnie wzdłuż wody obok dźwigu, przystani **Ferry Landing** i remizy. Za kliniką łuk wyprowadza z powrotem do miasta. Z nadbrzeżną drogą łączą się trzy ulice. Na jednej z nich, przy dworcu, stoi wózek z kwiatami pod pasiastą markizą.
+Past the PORT gate, turn right. The road narrows between the warehouse and the shipyard. It then runs along the water past the crane, the **Ferry Landing** and the fire station. Beyond the clinic, a bend brings you back to the city. Three streets connect to the coast road. On one of them, by the station, there is a flower cart under a striped awning.
 
-Po drugiej stronie przejścia dla pieszych znajdziesz kasę **TICKETS**, zadaszoną poczekalnię i ławki. Wiatę, lampy, barierki i urządzenia przeładunkowe możesz rozbierać. Prom **ISLE** czeka na wodzie poza zasięgiem gracza.
+Across the pedestrian crossing you will find the **TICKETS** office, a covered waiting area and benches. You can dismantle the shelter, lamps, railings and cargo equipment. The ferry **ISLE** waits on the water, out of the player's reach.
 
-| Droga wzdłuż nabrzeża | Przystań promowa |
+| Road along the waterfront | Ferry landing |
 | --- | --- |
-| ![Widok z góry na nadbrzeżną drogę i prom](../docs/breakwater/bulwar.webp) | ![Pomost i prom ISLE](../docs/breakwater/prom.webp) |
+| ![View from above of the coast road and the ferry](../docs/breakwater/coast-road.webp) | ![The pier and the ferry ISLE](../docs/breakwater/ferry.webp) |
 
-## Sterowanie
+## Controls
 
-| Czynność | Klawisz lub przycisk |
+| Action | Key or button |
 | --- | --- |
-| Ruch i sprint | W, A, S, D oraz Shift |
-| Rozglądanie się | Mysz lub strzałki |
-| Skok i kucanie | Spacja oraz C lub Ctrl |
-| Wybór narzędzia | 1–9, 0 lub rolka myszy |
-| Użycie narzędzia | Lewy przycisk myszy, przytrzymaj dla pracy ciągłej |
-| Otwieranie i zamykanie drzwi lub bram, obsługa urządzeń, wsiadanie i wysiadanie | E |
-| Jazda | W i S do jazdy, A i D do skrętu, Shift do przyspieszenia, Spacja do hamowania |
-| Latarka | F |
-| Powrót spod ziemi na powierzchnię | R |
-| Mapa | Przytrzymaj Tab. Kółko myszy zmienia powiększenie, a strzałki przesuwają plan. |
-| Dźwięk | M |
-| Pauza | Esc lub P |
+| Move and sprint | W, A, S, D and Shift |
+| Look around | Mouse or arrow keys |
+| Jump and crouch | Space and C or Ctrl |
+| Select a tool | 1–9, 0 or the mouse wheel |
+| Use a tool | Left mouse button, hold for continuous work |
+| Open and close doors or gates, operate devices, get in and out of vehicles | E |
+| Drive | W and S to drive, A and D to steer, Shift to accelerate, Space to brake |
+| Flashlight | F |
+| Return from underground to the surface | R |
+| Map | Hold Tab. The mouse wheel changes the zoom and the arrow keys move the map. |
+| Sound | M |
+| Pause | Esc or P |
 
-Jeśli przeglądarka blokuje przechwytywanie kursora, przytrzymaj prawy przycisk myszy i przeciągaj, żeby się rozglądać.
+If your browser blocks pointer capture, hold the right mouse button and drag to look around.
 
-| Klawisz | Narzędzie w grze | Zastosowanie |
+| Key | Tool in the game | Use |
 | --- | --- | --- |
-| 1 | Sledgehammer | Młotem wykujesz przejścia w lekkich ścianach. |
-| 2 | Circular saw | Przecinarka usuwa wąski pas materiału. |
-| 3 | Jackhammer | Młot hydrauliczny kruszy beton i pozwala kopać pod ulicą. |
-| 4 | Blowtorch | Palnik zapala odsłonięte powierzchnie łatwopalnych materiałów. Przytrzymaj go przez chwilę w jednym miejscu, żeby przeciąć blachę lub karoserię. |
-| 5 | Extinguisher | Gaśnica tłumi ogień i na krótko chroni ugaszone miejsce przed ponownym zapłonem. |
-| 6 | Hydraulic crusher | Szczęki kruszarki wyrywają szeroki fragment ściany. |
-| 7 | Tunnel borer | Przytrzymaj przycisk, żeby wydrążyć przejście. Wiertnica sięga do 4 m w głąb przeszkody. |
-| 8 | Gravity grip | Chwyć gruz lub oderwij fragment ściany, przenieś go ruchem myszy i puść przycisk. |
-| 9 | Cutting laser | Przeciągnij wiązkę po powierzchni. Laser sięga do 25 m i może zapalić krawędź cięcia. |
-| 0 | Pulse charge | Kliknij, żeby przyczepić znacznik do stałej powierzchni. Możesz rozmieścić trzy. Klawisz **G** uruchamia Twoje impulsy w kolejności rozmieszczenia. |
+| 1 | Sledgehammer | Knock passages through light walls. |
+| 2 | Circular saw | Removes a narrow strip of material. |
+| 3 | Jackhammer | Breaks up concrete and lets you dig under the street. |
+| 4 | Blowtorch | Ignites exposed surfaces of flammable materials. Hold it in one place for a moment to cut through sheet metal or bodywork. |
+| 5 | Extinguisher | Puts out fire and briefly protects the spot from catching fire again. |
+| 6 | Hydraulic crusher | Its jaws tear a wide section out of a wall. |
+| 7 | Tunnel borer | Hold the button to bore a passage. The borer reaches up to 4 m into an obstacle. |
+| 8 | Gravity grip | Grab debris or tear off a piece of wall, move it with the mouse and release the button. |
+| 9 | Cutting laser | Drag the beam across a surface. The laser reaches up to 25 m and can ignite the edge of the cut. |
+| 0 | Pulse charge | Click to attach a marker to a solid surface. You can place three. **G** triggers your pulses in the order you placed them. |
 
-| Uderzenie młotem we wrota hali | Palnik przy krawędzi wyłomu |
+| Hammer strike on the hall gate | Blowtorch at the edge of a breach |
 | --- | --- |
-| ![Drewniane odłamki i obuch w chwili odbicia](../docs/breakwater/mlot.webp) | ![Niebieska struga palnika, iskry i ogień na deskach](../docs/breakwater/palnik.webp) |
+| ![Wood splinters and the hammer head at the moment of rebound](../docs/breakwater/sledgehammer.webp) | ![The torch's blue jet, sparks and fire on the planks](../docs/breakwater/blowtorch.webp) |
 
-| Kruszarka przy bramie | Impuls w hali |
+| Crusher at the gate | Pulse in the hall |
 | --- | --- |
-| ![Szczęki kruszarki po wyrwaniu desek](../docs/breakwater/kruszarka.webp) | ![Fala impulsu i gruz w hali](../docs/breakwater/impuls.webp) |
+| ![The crusher's jaws after tearing out planks](../docs/breakwater/crusher.webp) | ![Pulse wave and debris in the hall](../docs/breakwater/pulse.webp) |
 
-## Widok za linią brzegową
+## Beyond the shoreline
 
-Poza terenem gry ciągnie się [pas o szerokości 20 m](RENDERING.md#linia-brzegowa-i-odległe-wybrzeże). Przy północnej granicy tory prowadzą do zajezdni tramwajowej, a na południu za ulicą stoją warsztaty i kamienice. Na zachodzie widać wyspy z latarnią. Na wschodzie do stoczni przylega terminal kontenerowy. Obiekty w tym pasie są poza zasięgiem gracza i narzędzi.
+A [20 m wide strip](RENDERING.md#shoreline-and-distant-coast) continues beyond the playable area. At the northern boundary, the tracks lead to a tram depot. To the south, workshops and townhouses stand across the street. To the west you can see islands with a lighthouse. To the east, a container terminal adjoins the shipyard. Objects in this strip are out of reach of players and tools.
 
-| Wyspa z latarnią | Terminal za stocznią |
+| Island with the lighthouse | Terminal beyond the shipyard |
 | --- | --- |
-| ![Latarnia i schody od strony morza](../docs/breakwater/latarnia-morska.webp) | ![Suwnica nad torami terminala](../docs/breakwater/port-tlo.webp) |
+| ![The lighthouse and its steps seen from the sea](../docs/breakwater/lighthouse.webp) | ![A gantry crane above the terminal tracks](../docs/breakwater/container-terminal.webp) |
 
-| Zajezdnia na północy | Zabudowa na południu |
+| Depot to the north | Buildings to the south |
 | --- | --- |
-| ![Tramwaj przy zajezdni](../docs/breakwater/zajezdnia.webp) | ![Warsztaty i kamienice wzdłuż ulicy](../docs/breakwater/poludnie.webp) |
+| ![A tram by the depot](../docs/breakwater/depot.webp) | ![Workshops and townhouses along the street](../docs/breakwater/southern-edge.webp) |
 
-## Zakres symulacji
+## Scope of the simulation
 
-Mapa obejmuje **240 × 144 m**. W środku znajduje się miasto o wymiarach **144 × 144 m**. Od zachodu przylega do niego pagórkowaty park z nieregularną linią brzegową, a na wschód wysuwa się stocznia o wymiarach **48 × 48 m**. Na południe od stoczni wzdłuż miasta biegnie nabrzeże o szerokości 13 m. Pozostały obszar zajmuje morze. Siatka sięga 20 m ponad poziom ulicy i 8 m pod nim. Woksel ma bok 12,5 cm.
+The map covers **240 × 144 m**. At its centre is a city measuring **144 × 144 m**. To the west it borders a hilly park with an irregular shoreline, and to the east a shipyard measuring **48 × 48 m** juts out. South of the shipyard, a 13 m wide waterfront runs along the city. The sea fills the rest. The grid reaches 20 m above street level and 8 m below it. A voxel has a side of 12.5 cm.
 
-Po wycięciu otworu lub podkopaniu filaru gra sprawdza, co nadal łączy się z podłożem. Część stropu może pęknąć, choć sąsiednie pomieszczenie wciąż ma podparcie. Znaczenie mają rozstaw i materiał pozostałych podpór, wytrzymałość stropu oraz ciężar tego, co się nad nim znajduje.
+When you cut an opening or undermine a pillar, the game checks what is still connected to the ground. Part of a floor can crack even though the neighbouring room still has support. The spacing and material of the remaining supports, the strength of the floor and the weight of whatever is above it all matter.
 
-Jednocześnie mogą spadać **64 bryły**. Pozostałe fragmenty czekają w widocznej części budynku. Płyta zaczepiona o krawędź może obrócić się na podporze. Po mocnym uderzeniu obie części pękniętej ściany poruszają się dalej. Podparte kawałki zachowują kształt i można je ponownie rozbijać. Drobne odłamki znikają. [Opis fizyki](PHYSICS.md) wyjaśnia, jak gra dzieli konstrukcje i jakie uproszczenia stosuje przy zderzeniach.
+**64 bodies** can fall at once. The remaining sections wait in the visible part of the building. A slab caught on an edge can pivot on its support. After a hard impact, both parts of a cracked wall keep moving. Supported pieces keep their shape and can be broken up again. Small fragments disappear. The [physics notes](PHYSICS.md) explain how the game divides structures and which simplifications it uses for collisions.
 
-Ustawienia grafiki, pogody, myszy i dźwięku zapisują się lokalnie, jeśli przeglądarka na to pozwala. W grze solo powrót do menu lub przeładowanie strony kończy rozgrywkę. W sesji głosowej powrót do menu pozostawia wspólne miasto w ruchu.
+Graphics, weather, mouse and sound settings are saved locally if the browser allows it. In solo play, returning to the menu or reloading the page ends the game. In a voice session, returning to the menu leaves the shared city running.
 
-### Synchronizacja i ograniczenia sesji
+### Synchronisation and session limits
 
-[Manifest](public/stellarr.json) przydziela cztery miejsca i wskazuje gospodarza jako osobę zarządzającą sesją. [Gra osadzona w Stellarr](src/main.js) łączy się z udostępnionym przez aplikację modułem `/_stellarr/sdk/v1.js`. Korzysta z listy uczestników, miejsc, zegara, komunikatów i stanu pokoju. Uwzględnia też głośność aktywności i rozmiar dolnego panelu. W zwykłej karcie przeglądarki działa samodzielnie.
+The [manifest](public/stellarr.json) assigns four seats and names the host as the person who manages the session. The [game embedded in Stellarr](src/main.js) connects to the `/_stellarr/sdk/v1.js` module provided by the app. It uses the participant list, seats, clock, messages and room state. It also respects the activity volume and the size of the bottom panel. In an ordinary browser tab, it runs on its own.
 
-[Gospodarz](src/coop.js) ustala kolejność poleceń i krok symulacji, w którym mają zadziałać. Każdy komputer odtwarza tę samą historię. Pozycje postaci i kierunek patrzenia są przesyłane oddzielnie. Późniejsze dołączenie wymaga odtworzenia dotychczasowych zdarzeń, więc w długiej sesji synchronizacja może potrwać. Po utracie połączenia z gospodarzem gra czeka na wznowienie transmisji lub wybór następcy przez Stellarr.
+The [host](src/coop.js) sets the order of commands and the simulation step in which they take effect. Every computer replays the same history. Character positions and view directions are sent separately. Joining later means replaying all earlier events, so synchronisation can take a while in a long session. If the connection to the host is lost, the game waits for the transmission to resume or for Stellarr to choose a successor.
 
-Co około 5 sekund gospodarz próbuje zapisać [zakodowany dziennik](src/codec.js) w stanie pokoju. W protokole `breakwater.v6` jedno zdarzenie zajmuje w zapisie binarnym 18 bajtów. Współrzędne początku promienia narzędzia mają krok 1/384 m.
+About every 5 seconds, the host tries to save the [encoded log](src/codec.js) in the room state. In the `breakwater.v6` protocol, one event takes 18 bytes in binary form. The coordinates of a tool ray's origin have a step of 1/384 m.
 
-Dziennik mieści do 10 500 zdarzeń, o ile zapis ma mniej niż 260 000 bajtów i obejmuje najwyżej 256 różnych identyfikatorów graczy w całej historii. Po przekroczeniu limitu działająca sesja nadal wymienia pełną historię w częściach. Jeśli po rozłączeniu zabraknie jej aktualnej kopii, gra może wrócić do wcześniejszego zapisu. Nie ma trwałego zapisu miasta pomiędzy pokojami.
+The log holds up to 10,500 events, as long as the save is smaller than 260,000 bytes and covers at most 256 different player IDs across its whole history. Beyond that limit, a running session still exchanges the full history in parts. If no current copy is left after a disconnection, the game may return to an earlier save. The city is not saved permanently between rooms.
 
-### Silnik i symulacja
+### Engine and simulation
 
-[Zorza.js 0.7.1](https://github.com/Arkazzae/zorza.js) odpowiada za renderowanie, cząstki i zegar gry. [Zorza Physics](src/rigid.js) oblicza ruch i wzajemne zderzenia swobodnie spadających brył w stałym kroku 1/180 s. Breakwater sprawdza kontakt z [aktualną siatką wokseli](src/world.js), ocenia [nośność stropów](src/structure.js) i wyznacza [przebieg pęknięć](src/fracture.js).
+[Zorza.js 0.7.1](https://github.com/Arkazzae/zorza.js) handles rendering, particles and the game clock. [Zorza Physics](src/rigid.js) calculates the motion of freely falling bodies and their collisions with each other in a fixed step of 1/180 s. Breakwater checks contact with the [current voxel grid](src/world.js), assesses the [load capacity of floors](src/structure.js) and determines the [path of cracks](src/fracture.js).
 
-[Opis renderowania](RENDERING.md) wyjaśnia, jak zmiany geometrii wpływają na obraz. Przy projektowaniu efektów wykorzystano jako punkty odniesienia [analizę renderera Juana Diego Montoyi](https://juandiegomontoya.github.io/teardown_breakdown.html) i [oficjalny zwiastun Teardown](https://www.youtube.com/watch?v=ttwBelIlLv8). Układ ulic, budynki, modele i dźwięki powstały na potrzeby Breakwater.
+The [rendering notes](RENDERING.md) explain how geometry changes affect the picture. [Juan Diego Montoya's renderer analysis](https://juandiegomontoya.github.io/teardown_breakdown.html) and the [official Teardown trailer](https://www.youtube.com/watch?v=ttwBelIlLv8) served as reference points for the effects. The street layout, buildings, models and sounds were made for Breakwater.
 
-## Testy i wydanie
+## Tests and release
 
-| Polecenie w katalogu `breakwater` | Wynik |
+| Command in the `breakwater` directory | Result |
 | --- | --- |
-| `pnpm run build:demo` | Wersja solo w `.cache/demo`. Także po osadzeniu w ramce działa bez połączenia z SDK. |
-| `pnpm test` | Testy świata, [pękania konstrukcji i zderzeń](PHYSICS.md#co-i-jak-sprawdzić), przejść, pożarów, pojazdów, mapy i synchronizacji |
-| `pnpm run build` | Wersja produkcyjna w `dist/` |
-| `pnpm run preview` | Podgląd wersji produkcyjnej na [porcie 4189](http://localhost:4189/) |
-| `pnpm run test:browser` | Test przez interfejs gry w zainstalowanym Google Chrome, po zbudowaniu `dist/` |
-| `BACKEND=webgl2 pnpm run test:browser` | Ten sam scenariusz z wymuszonym WebGL 2 |
-| `node tests/fire-load.mjs` | Porównanie płynności przed pożarem, podczas rozprzestrzeniania się ognia i zawalania budynków oraz po restarcie |
-| `pnpm run sdk:dev` | Budowanie gry i uruchomienie lokalnego symulatora Stellarr w trybie głosowym |
-| `pnpm run test:coop` | Budowanie gry i scenariusz z dwoma graczami w symulatorze Stellarr i Chrome |
-| `pnpm run sdk:validate` | Sprawdzenie manifestu i gotowej paczki w `dist/` narzędziem Stellarr SDK |
+| `pnpm run build:demo` | Solo version in `.cache/demo`. It also runs without an SDK connection when embedded in a frame. |
+| `pnpm test` | Tests of the world, [structural fracture and collisions](PHYSICS.md#what-to-check-and-how), passages, fires, vehicles, the map and synchronisation |
+| `pnpm run build` | Production build in `dist/` |
+| `pnpm run preview` | Preview of the production build on [port 4189](http://localhost:4189/) |
+| `pnpm run test:browser` | Test through the game interface in an installed Google Chrome, after building `dist/` |
+| `BACKEND=webgl2 pnpm run test:browser` | The same scenario with WebGL 2 forced |
+| `node tests/fire-load.mjs` | Comparison of smoothness before a fire, while fire spreads and buildings collapse, and after a restart |
+| `pnpm run sdk:dev` | Builds the game and starts the local Stellarr simulator in voice mode |
+| `pnpm run test:coop` | Builds the game and runs a two-player scenario in the Stellarr simulator and Chrome |
+| `pnpm run sdk:validate` | Checks the manifest and the finished package in `dist/` with the Stellarr SDK tool |
 
-Próba obciążenia w Chrome ustawia kamerę nad tą samą ulicą i podpala odsłonięte powierzchnie na pasie mapy o szerokości 120 m. Wypisuje średnią liczbę klatek na sekundę, 95. percentyl czasu klatki w milisekundach, liczbę płonących komórek i długość kolejki aktualizacji obrazu. Domyślnie używa WebGPU i ustawienia High. Do porównania możesz uruchomić `PRESET=low node tests/fire-load.mjs` albo `BACKEND=webgl2 node tests/fire-load.mjs`. Zrzut z próby znajdziesz w `.cache/fire-load/`.
+The load test in Chrome places the camera above the same street and ignites exposed surfaces across a 120 m wide strip of the map. It prints the average frames per second, the 95th percentile frame time in milliseconds, the number of burning cells and the length of the picture update queue. By default it uses WebGPU and the High preset. For comparison you can run `PRESET=low node tests/fire-load.mjs` or `BACKEND=webgl2 node tests/fire-load.mjs`. The screenshot from the test is saved in `.cache/fire-load/`.
 
-Test przeglądarkowy zapisuje zrzuty w `.cache/shots/`. Sprawdza między innymi ekran ładowania, menu, ustawienia po odświeżeniu, powiększanie mapy, jazdę, wysiadanie, pauzę, zawalenie ogrodu zimowego i restart. Pełną kontrolę paczki Stellarr uruchom z katalogu głównego repozytorium poleceniem `bash scripts/check-activity.sh breakwater` po wykonaniu tam `pnpm install --frozen-lockfile`.
+The browser test saves screenshots in `.cache/shots/`. Among other things, it checks the loading screen, the menu, settings after a refresh, map zoom, driving, getting out of a vehicle, pausing, the winter garden collapse and restarting. To run the full Stellarr package check, use `bash scripts/check-activity.sh breakwater` from the repository root after running `pnpm install --frozen-lockfile` there.

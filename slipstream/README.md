@@ -1,186 +1,186 @@
 # Slipstream · Orbital 07
 
-Samochodowa piłka nożna w przeglądarce. W menu na murawie obejrzysz swoje auto i piłkę. Na kanale głosowym Stellarr zagrasz w zespołach od 1v1 do 4v4. Możesz zagrać z Viperem, pobić swój rekord strzelecki albo poćwiczyć manewry na pustym boisku.
+Car football in the browser. The menu sits on the pitch, where you can look over your car and the ball. In a Stellarr voice channel you play in teams from 1v1 to 4v4. You can also take on Viper, beat your own shooting record or practise manoeuvres on an empty pitch.
 
-[Wszystkie aktywności](../README.md) · [Historia zmian](CHANGELOG.md) · [Licencje](public/licenses/)
+[All activities](../README.md) · [Changelog](CHANGELOG.md) · [Licences](public/licenses/)
 
-## Uruchomienie
+## Running the game
 
-Do pracy nad grą użyj Node.js 26 i pnpm 12. Z katalogu `slipstream` wykonaj `pnpm install --frozen-lockfile` i `pnpm run dev`, a potem otwórz [grę](http://localhost:5186). Gra używa Zorza.js 0.7.1 i automatycznie wybiera WebGPU lub WebGL 2. Parametry `?backend=webgpu` i `?backend=webgl2` pozwalają sprawdzić oba warianty. Wybierz **Graj → Klasyczny → Rozpocznij**. Pierwsze naciśnięcie gazu, skrętu, skoku lub dopalacza uruchamia zegar. W trybie solo atakujesz pomarańczową bramkę niezależnie od koloru lakieru.
+Development needs Node.js 26 and pnpm 12. In the `slipstream` folder run `pnpm install --frozen-lockfile` and `pnpm run dev`, then open [the game](http://localhost:5186). It uses Zorza.js 0.7.1 and picks WebGPU or WebGL 2 automatically. Add `?backend=webgpu` or `?backend=webgl2` to check either one. Choose **Play → Classic → Start match**. The clock starts when you first accelerate, steer, jump or boost. In solo play you attack the orange goal whatever the colour of your car.
 
-`pnpm run portable` tworzy niezależny plik `dist/Slipstream.html`. Można go przenieść i otworzyć bezpośrednio bez serwera i internetu. `pnpm run build` tworzy zwykłą wersję do serwowania przez HTTP.
+`pnpm run portable` creates a self-contained `dist/Slipstream.html`. You can move it and open it directly, with no server or internet connection. `pnpm run build` creates the regular version to serve over HTTP.
 
 ## Stellarr
 
-| Niebiescy · gospodarz | Pomarańczowi · drugi gracz |
+| Blue · host | Orange · second player |
 | --- | --- |
-| ![Pulsar przyspiesza w stronę piłki](../docs/slipstream/blue.webp) | ![Atlas atakuje niebieską bramkę](../docs/slipstream/orange.webp) |
+| ![Pulsar accelerating towards the ball](../docs/slipstream/blue.webp) | ![Atlas attacking the blue goal](../docs/slipstream/orange.webp) |
 
-Na kanale głosowym wybierz **Graj online**. Gospodarz ustawia rozmiar drużyn od 1v1 do 4v4, długość meczu (2, 3, 5 lub 10 minut) i opcjonalnie nieograniczony boost. Potrzeba przynajmniej dwóch osób. Kiedy wszyscy kierowcy wybiorą **Jestem gotowy**, boty uzupełnią składy do wybranego rozmiaru. Pod zegarem zobaczysz, w której grasz drużynie. Przy remisie wygrywa zdobywca kolejnego gola.
+In a voice channel choose **Play online**. The host sets the team size from 1v1 to 4v4, the match length (2, 3, 5 or 10 minutes) and, optionally, unlimited boost. You need at least two people. Once every driver has chosen **Ready up**, bots fill the teams to the chosen size. The label under the clock shows which team you are on. If the match is tied, the next goal wins.
 
-Po bramce klawisz Spacja, A na Xboksie, ✕ na PS4 lub przycisk **Pomiń** kończy powtórkę na twoim ekranie. Gdy zrobią to wszyscy kierowcy, gra od razu przechodzi do następnego etapu. Przed kolejnym wznowieniem zobaczysz wspólne odliczanie 3, 2, 1. Czas na obejrzenie powtórki i odliczanie nie pomniejsza czasu gry. Powtórki możesz też wyłączyć w ustawieniach.
+After a goal, Space, A on Xbox, ✕ on PS4 or the **Skip** button ends the replay on your screen. When every driver has skipped, the game moves on straight away. A shared 3, 2, 1 countdown comes before the next kick-off. Replays and countdowns do not use up match time. You can also turn replays off in the settings.
 
-Esc otwiera menu bez zatrzymywania meczu sieciowego. Wyjście kierowcy przerywa mecz. Aby przekazać miejsce innej osobie, w lobby wybierz **Zwolnij miejsce**. Przy zmianie gospodarza rozpocznijcie nowy mecz. Pozostali uczestnicy mogą grać solo. Profil kariery, garaż i ustawienia zapisują się na koncie. Suwak Stellarr reguluje cały miks. **Ustawienia → Auto** śledzą język Stellarr. Możesz również wybrać PL lub EN na stałe. Poza Stellarr domyślnym językiem jest polski.
+Esc opens the menu without stopping an online match. If a driver leaves, the match ends. To hand your place to someone else, choose **Leave seat** in the lobby. If the host changes, start a new match. Everyone else in the channel can play solo. Your career profile, garage and settings are saved to your account. The Stellarr slider controls the whole mix. **Settings → Auto** follows the Stellarr language, or you can fix it to PL or EN. Outside Stellarr the default language is Polish.
 
-- `pnpm run sdk:dev` uruchamia lokalny symulator. Użyj **New player** w narzędziach Stellarr i otwórz lobby w każdym oknie.
-- `pnpm run test:duel` sprawdza dwie sesje gry przez SDK, powrót do lobby, odczyt profilu po przeładowaniu i tryb osobisty. Wariant `TEAMS=1 pnpm run test:duel` łączy trzech graczy i bota w meczu 2v2. Wariant `REPLAY=1 pnpm run test:duel` sprawdza bramkę, pomijanie powtórki i odliczanie u obu graczy. Potrzebny jest Chrome.
-- `pnpm run sdk:validate` sprawdza manifest i pliki gry, a `pnpm run sdk:pack` tworzy paczkę w `.stellarr-release`.
+- `pnpm run sdk:dev` starts the local simulator. Use **New player** in the Stellarr tools and open the lobby in each window.
+- `pnpm run test:duel` checks two game sessions over the SDK, the return to the lobby, reading the profile after a reload and personal mode. `TEAMS=1 pnpm run test:duel` puts three players and a bot in a 2v2 match. `REPLAY=1 pnpm run test:duel` checks a goal, skipping the replay and the countdown for both players. These tests need Chrome.
+- `pnpm run sdk:validate` checks the manifest and game files, and `pnpm run sdk:pack` creates a package in `.stellarr-release`.
 
-W meczu sieciowym host symuluje fizykę 120 razy na sekundę. Klient przewiduje ruch między migawkami i przyjmuje wynik od hosta. Sterowanie i migawki korzystają z wiadomości Stellarr z opcją `latest`. Polecenia skoku niosą licznik i kierunek manewru. Chwilowe przerwy w dostawie pakietów zatrzymują grę, a dłuższe rozłączenie przerywa mecz. Powtórka jest odtwarzana lokalnie z bufora pozycji.
+In an online match the host simulates the physics 120 times a second. The client predicts movement between snapshots and accepts the host's result. Controls and snapshots use Stellarr messages with the `latest` option. Jump commands carry a counter and the direction of the manoeuvre. Short gaps in packet delivery pause the game, and a longer disconnection ends the match. The replay plays locally from a buffer of positions.
 
-## Menu i garaż
+## Menu and garage
 
-W menu użyj myszy, dotyku, strzałek i Enter lub krzyżaka lub lewej gałki i A / ✕ na padzie. Esc albo B / ○ na padzie cofa o jeden ekran. Żeby obrócić model, przeciągnij go albo użyj klawiszy Q i E lub przycisków LB i RB lub L1 i R1. **Esc**, **Menu** na Xboksie albo **Options** na PS4 otwiera menu meczu. Widzisz aktualne składy, wynik i zegar. W trybie solo symulacja czeka na wznowienie. W meczu sieciowym czas nadal płynie, a sterowanie jest zwolnione. Ustawienia, język i schemat sterowania zmienisz bez opuszczania boiska. W treningu wybierzesz tu również ćwiczenie. Esc cofa najpierw do listy, a potem do gry. **Menu główne** kończy bieżącą rozgrywkę.
+Use the mouse, touch, the arrow keys and Enter, or the D-pad or left stick and A / ✕ on a controller. Esc, or B / ○ on a controller, goes back one screen. To rotate the car, drag it or use Q and E, LB and RB, or L1 and R1. **Esc**, **Menu** on Xbox or **Options** on PS4 opens the match menu, which shows the current teams, score and clock. In solo play the simulation waits until you resume. In an online match the clock keeps running and your controls are released. You can change settings, language and the control layout without leaving the pitch. In training you also pick a drill here. Esc goes back to the list first, then to the game. **Main menu** ends the current game.
 
-W **Garażu** znajdziesz trzy nadwozia. Pulsar ma szerokie błotniki i tylne skrzydło, Vector niski klinowy przód, a Atlas reflektory dachowe i koło zapasowe. Wszystkie korzystają z tych samych wymiarów kolizyjnych i fizyki. Do wyboru masz cztery malowania, dziesięć kolorów i cztery zestawy efektów. Podgląd boosta pokazuje pracę dysz z tyłu auta. Podgląd gola przenosi kamerę pod bramkę i pokazuje wybraną eksplozję.
+The **Garage** has three bodies. Pulsar has wide arches and a rear wing, Vector a low wedge nose, and Atlas roof lights and a spare wheel. All of them share the same collision dimensions and physics. You can choose from four liveries, ten colours and four effect sets. The boost preview shows the jets at the back of the car. The goal preview moves the camera to the goal and shows the chosen explosion.
 
-**Kariera** zlicza gole, ukończone mecze, wygrane i rekordy w trybie Napastnik. Ukończenie meczu lub próby daje 50 PD, każdy gol 15 PD, a wygrana dodatkowe 50 PD. Poziom rośnie co 500 PD. Trening i przerwane mecze są pomijane. Wszystkie elementy garażu są dostępne od początku.
+**Career** counts goals, finished matches, wins and Striker records. Finishing a match or challenge earns 50 XP, each goal 15 XP and a win another 50 XP. You gain a level every 500 XP. Training and abandoned matches do not count. Everything in the garage is available from the start.
 
-Poza Stellarr wyposażenie, ustawienia i statystyki zapisują się w przeglądarce pod kluczem `slipstream.profile.v1`. Zapis jest lokalny dla danego adresu gry. Plik offline może korzystać z osobnego zapisu. Gdy przeglądarka blokuje zapis, postęp zostaje tylko w otwartej sesji. W **Ustawieniach** możesz wyłączyć powtórki, ograniczyć ruch w menu lub włączyć tryb wydajności z niższą rozdzielczością i wyłączonymi cieniami dynamicznymi.
+Outside Stellarr, your equipment, settings and statistics are saved in the browser under the `slipstream.profile.v1` key. The save is local to the address you play at. The offline file may use a separate save. If the browser blocks storage, progress lasts only for the open session. In **Settings** you can turn replays off, reduce menu motion or enable performance mode, which lowers the resolution and turns off dynamic shadows.
 
-## Tryby
+## Modes
 
-| Tryb | Zasady |
+| Mode | Rules |
 |---|---|
-| Klasyczny | Mecz 1v1–4v4 przez 2, 3, 5 lub 10 minut, z opcją nieograniczonego boosta. Przy remisie pierwsza bramka w dogrywce kończy mecz. |
-| Turbo | Mecz 90 sekund z nieograniczonym boostem dla obu stron i dogrywką przy remisie. |
-| Złoty gol | Mecz 1v1–4v4 bez zegara do pierwszego gola. |
-| Napastnik | Masz minutę na zdobycie jak największej liczby goli. Podania zmieniają się co sześć sekund lub po bramce. Pasek pod zegarem pokazuje czas na strzał. |
-| Trening | Wybierz swobodną jazdę, prowadzenie, podanie lub lob. Na boisku jesteś sam i masz pełny boost. |
+| Classic | A 1v1–4v4 match lasting 2, 3, 5 or 10 minutes, with optional unlimited boost. If it is tied, the first goal in overtime ends the match. |
+| Turbo | A 90-second match with unlimited boost for both sides and overtime if it is tied. |
+| Golden Goal | A 1v1–4v4 match with no clock, played to the first goal. |
+| Striker | You have a minute to score as many goals as you can. The pass changes every six seconds or after a goal. The bar under the clock shows how long you have to shoot. |
+| Training | Choose free driving, dribbling, passing or a lob. You are alone on the pitch with full boost. |
 
-W trybach Klasyczny, Turbo i Złoty gol możesz ustawić wielkość drużyny i poziom botów. Na łatwym Viper nie korzysta z boosta. Na trudnym wcześniej reaguje na tor piłki i szybciej do niej dojeżdża.
+In Classic, Turbo and Golden Goal you can set the team size and bot difficulty. On easy, Viper does not use boost. On hard, it reacts earlier to the path of the ball and reaches it faster.
 
-## Sterowanie
+## Controls
 
-| Akcja | Klawiatura i mysz | Xbox | PS4 |
+| Action | Keyboard and mouse | Xbox | PS4 |
 |---|---|---|---|
-| Gaz i hamulec lub cofanie | W / S lub ↑ / ↓ | RT / LT | R2 / L2 |
-| Skręt | A / D lub ← / → | Lewa gałka | Lewa gałka |
-| Skok lub pominięcie powtórki | Spacja lub prawy przycisk myszy | A | ✕ |
-| Dopalacz | B lub lewy przycisk myszy | B | ○ |
+| Accelerate, and brake or reverse | W / S or ↑ / ↓ | RT / LT | R2 / L2 |
+| Steer | A / D or ← / → | Left stick | Left stick |
+| Jump or skip the replay | Space or right mouse button | A | ✕ |
+| Boost | B or left mouse button | B | ○ |
 | Drift | Shift | X | □ |
-| Pochylenie w locie | S podnosi przód, W go opuszcza | Lewa gałka | Lewa gałka |
-| Obrót wokół osi auta | Q / E | LB / RB | L1 / R1 |
-| Przełączenie kamery | C | Y | △ |
-| Widok wstecz | Przytrzymaj R | Wciśnij prawą gałkę | R3 |
-| Ustawienie piłki i auta w treningu | T | View | Share |
-| Prowadzenie / podanie / lob | 1 / 2 / 3 | Krzyżak ← / ↑ / → | Krzyżak ← / ↑ / → |
-| Pauza i wybór trybu | Esc lub P | Menu | Options |
+| Pitch in the air | S raises the nose, W lowers it | Left stick | Left stick |
+| Roll | Q / E | LB / RB | L1 / R1 |
+| Switch camera | C | Y | △ |
+| Look back | Hold R | Press the right stick | R3 |
+| Reset the ball and car in training | T | View | Share |
+| Dribbling / passing / lob | 1 / 2 / 3 | D-pad ← / ↑ / → | D-pad ← / ↑ / → |
+| Pause and choose a mode | Esc or P | Menu | Options |
 
-Gra korzysta z Gamepad API przeglądarki. Po podłączeniu kontrolera naciśnij przycisk, aby gra mogła go wykryć. W menu **Sterowanie** sprawdzisz dowolny układ przycisków również bez podłączonego pada.
+The game uses the browser's Gamepad API. After connecting a controller, press a button so the game can detect it. The **Controls** menu shows either button layout, even with no controller connected.
 
-Przytrzymaj skok, żeby wybić się wyżej. Drugi skok z kierunkiem wykonuje przewrót. Żeby polecieć, podnieś przód auta i włącz dopalacz. Na ścianę można wjechać bez skoku. W trybie Klasycznym i Złotym golu zaczynasz z jedną trzecią zbiornika. Małe pola dodają 12 jednostek dopalacza i odnawiają się po 4 sekundach. Duże napełniają zbiornik i wracają po 10 sekundach. Krótkie naciśnięcie uruchamia dopalacz na co najmniej 0,1 s, o ile wystarczy paliwa.
+Hold jump to go higher. A second jump with a direction performs a flip. To fly, raise the nose and use boost. You can drive onto a wall without jumping. In Classic and Golden Goal you start with a third of a tank. Small pads add 12 units of boost and come back after 4 seconds. Large pads fill the tank and come back after 10 seconds. A short press fires the boost for at least 0.1 s, as long as there is enough fuel.
 
-Przy prędkości około 79 km/h za autem pojawiają się smugi. Trafienie rywala przednim zderzakiem w tym stanie wyłącza jego auto z gry na 3 sekundy. Potem wraca na swoją połowę z jedną trzecią zbiornika.
+At about 79 km/h trails appear behind the car. Hitting an opponent with your front bumper at that speed takes their car out of the game for 3 seconds. It then returns to its own half with a third of a tank.
 
-Klawisz H otwiera sterowanie, a M przełącza dźwięk. Na urządzeniach dotykowych dostępne są przyciski ekranowe.
+H opens the controls and M toggles sound. Touch devices get on-screen buttons.
 
-## Dźwięk
+## Sound
 
-Po pierwszej interakcji w menu usłyszysz **Euphoric Ascent** (3:21,56). Kolejny utwór, **Where the Colors Change** (3:29,88), gra także na ekranie wyników i płynnie przechodzi do menu. Trzeci w kolejce jest **We Come Alive** (4:06,00), a po nim album zaczyna się od nowa. Opcja **Muzyka podczas meczu** jest domyślnie wyłączona. Włącz ją, aby muzyka grała ciszej pod odgłosami meczu. Wszystkie trzy utwory są w formacie Ogg Opus, stereo 48 kHz, VBR 96 kb/s. Razem zajmują 8,45 MB.
+After your first interaction the menu plays **Euphoric Ascent** (3:21.56). The next track, **Where the Colors Change** (3:29.88), also plays on the results screen and carries on smoothly into the menu. **We Come Alive** (4:06.00) is third, and then the album starts again. **Music during matches** is off by default. Turn it on to hear the music quietly under the match sounds. All three tracks are Ogg Opus, 48 kHz stereo, VBR 96 kb/s, and take up 8.45 MB together.
 
-W **Ustawieniach** możesz osobno regulować głośność ogólną, silniki, efekty, trybuny i muzykę. Po przesunięciu suwaka usłyszysz krótką próbkę. Wyciszenie klawiszem **M** zachowuje poziomy miksera. Poziomy i wyciszenie zapisują się w profilu.
+**Settings** has separate volumes for master, engines, effects, crowd and music. Moving a slider plays a short sample. Muting with **M** keeps the mixer levels. Levels and mute are saved in your profile.
 
-W **Garażu** kliknij nadwozie, żeby posłuchać silnika. Pulsar ma cztery cylindry, Vector sześć, a Atlas osiem. Obroty reagują na obciążenie, zmianę biegu i oderwanie kół od ziemi. Wybór efektów zmienia brzmienie dysz i eksplozji gola. Oba dźwięki można sprawdzić w podglądzie.
+Click a body in the **Garage** to hear its engine. Pulsar has four cylinders, Vector six and Atlas eight. The revs respond to load, gear changes and wheels leaving the ground. The effect set changes the sound of the jets and the goal explosion. You can hear both in the preview.
 
-W meczu położenie piłki i Vipera słychać w stereo względem kamery. Przy mocnym uderzeniu blisko auta silnik na moment cichnie. Odbicie od murawy jest krótkie, a po trafieniu w słupek lub poprzeczkę słychać metaliczny pogłos. Gdy piłka odrywa się od trawy, ustaje odgłos toczenia. Trybuny reagują na mocne strzały, akcje pod bramką i gole. W treningu trybuny milczą.
+In a match you hear the ball and Viper in stereo relative to the camera. After a hard hit close to the car, the engine drops out for a moment. A bounce off the turf is short, while hitting the post or crossbar rings with a metallic echo. The rolling sound stops when the ball leaves the grass. The crowd reacts to hard shots, play in front of goal and goals. In training the crowd is silent.
 
-Krótki, opadający dwudźwięk oznacza wyczerpanie boosta. Osobne sygnały towarzyszą rozpoczęciu gry, ostatnim pięciu sekundom na zegarze, dogrywce i przejściu do powtórki. Powtórki odtwarzają kontakty w zwolnionym tempie.
+Two short falling notes mean you are out of boost. Separate signals mark the start of play, the last five seconds on the clock, overtime and the move to a replay. Replays play contacts back in slow motion.
 
-Dźwięk powstaje lokalnie po pierwszym naciśnięciu klawisza, kliknięciu lub dotknięciu ekranu. Najczęstsze uderzenia — mocne strzały, miękkie dotknięcia, odbicia od murawy i zderzenia aut — odtwarzają małe próbki dołączone do gry, a wszystko inne syntezuje Web Audio. Gra nie pobiera dźwięku z sieci.
+Sound starts locally after your first key press, click or tap. The most common impacts (hard shots, soft touches, bounces off the turf and car collisions) play small samples bundled with the game, and Web Audio synthesises everything else. The game does not download sound from the network.
 
-## Manewry
+## Manoeuvres
 
-Wybierz **Esc → Trening**. Skróty **1**, **2** i **3** ustawiają akcję od nowa i czekają na pierwszy ruch. W trybie prowadzenia piłka spoczywa nad maską. Przy podaniu toczy się do auta, a przy lobie nadlatuje wysokim łukiem. Klawisz **T** wraca do standardowego ustawienia.
+Choose **Esc → Training**. The **1**, **2** and **3** shortcuts set the play up again and wait for your first move. In dribbling the ball rests above the bonnet. In passing it rolls towards the car, and in the lob it comes in on a high arc. **T** returns to the standard setup.
 
-- **Skręt i poślizg**. Przytrzymaj Shift podczas skrętu. Po zwolnieniu ręcznego koła stopniowo odzyskają przyczepność. W locie Shift i A lub D pozwalają obracać auto wokół osi podłużnej.
-- **Przewrót**. Po pierwszym skoku puść Spację. Naciśnij ją drugi raz z kierunkiem. W i D dają przewrót ukośny. Po zakończeniu podtrzymywania pierwszego skoku masz 1,25 s na drugi skok, o ile auto nie wyląduje wcześniej. Gdy piłka podeprze co najmniej trzy koła, odzyskasz przewrót. Przy bocznym salcie dodatkowa prędkość zależy od tego, jak szybko jedziesz wzdłuż osi auta.
-- **Half flip**. Cofnij, skocz, a potem wykonaj drugi skok z S. W połowie przewrotu przejdź z S na W, żeby wyhamować obrót. Użyj Q albo E, żeby ustawić koła w dół.
-- **Wavedash**. Jadąc do przodu, krótko naciśnij skok i delikatnie unieś nos klawiszem S. Tuż przed przyziemieniem naciśnij W i skok. Gdy koła złapią nawierzchnię, auto zachowa poziomy impuls przewrotu.
-- **Lot do piłki**. Na ustawieniu 3 zacznij od dopalacza. Podskocz z S i puść kierunek przed drugim skokiem. Skoryguj kąt krótkim naciśnięciem W. Jeśli skończysz na dachu, skok pomoże wrócić na koła.
+- **Turn and slide**. Hold Shift while turning. When you release the handbrake, the wheels gradually regain grip. In the air, Shift with A or D rolls the car around its long axis.
+- **Flip**. After the first jump, release Space. Press it again with a direction. W with D gives a diagonal flip. Once the first jump is no longer being held up, you have 1.25 s for the second jump unless the car lands sooner. When the ball supports at least three wheels, you get the flip back. In a side flip, the extra speed depends on how fast you are moving along the car's long axis.
+- **Half flip**. Reverse, jump, then make a second jump with S. Halfway through the flip, switch from S to W to stop the rotation. Use Q or E to turn the wheels down.
+- **Wavedash**. While driving forward, tap jump and gently raise the nose with S. Just before touchdown press W and jump. When the wheels catch the surface, the car keeps the flip's horizontal impulse.
+- **Aerial**. On setup 3, start with boost. Jump with S and release the direction before the second jump. Correct the angle with a short press of W. If you end up on the roof, a jump helps you get back on your wheels.
 
-### Lądowanie i odzyskanie kontroli
+### Landing and recovery
 
-Po przewrocie auto zachowuje część prędkości obrotowej. Po krótkiej blokadzie pochylenia przytrzymane W lub S znowu zmienia kąt w locie. Żeby wylądować płasko, puść kierunek albo skoryguj obrót w przeciwną stronę.
+After a flip the car keeps part of its rotation speed. After a brief pitch lock, holding W or S changes the angle in the air again. To land flat, release the direction or correct the rotation the other way.
 
-Pierwsze dotknięcie murawy jedną stroną nie odnawia skoku. Gdy auto jest przechylone, o dalszym ruchu decydują obrót, prędkość poprzeczna i tarcie. Shift ogranicza przyczepność boczną przy lądowaniu. Jeśli auto zostało na boku lub dachu, naciśnij Spację, żeby obrócić je na koła.
+Touching the turf with one side first does not restore the jump. When the car is tilted, its rotation, sideways speed and friction decide what happens next. Shift reduces sideways grip on landing. If the car stays on its side or roof, press Space to turn it back onto its wheels.
 
-Podczas ślizgu na boku lub dachu możesz nadal trzymać Shift i gaz. Krótkie odbicia od nawierzchni nie włączają sterowania w locie. Po powrocie na koła gaz działa od razu, nawet jeśli auto wciąż sunie bokiem.
+While sliding on the side or roof you can keep holding Shift and the accelerator. Short bounces off the surface do not switch on air control. Back on the wheels, the accelerator works at once, even if the car is still sliding sideways.
 
-## Proporcje boiska i kamery
+## Pitch and camera proportions
 
-**Esc → Ustawienia → Stabilizacja kamery** jest domyślnie włączona. W czasie gry utrzymuje stałe pole widzenia, usuwa wstrząsy przy kontaktach i ogranicza obrót, kiedy piłka mija dach. Suwak **Tempo obrotu** zmienia szybkość śledzenia piłki od 60 do 100% (domyślnie 85%). Przy wolniejszym obrocie szybko mijająca piłka może na chwilę zniknąć z kadru. Użyj C, Y lub △, aby przełączyć widok za autem. Wyłączenie stabilizacji przywraca szybsze śledzenie z dynamicznym polem widzenia.
+**Esc → Settings → Camera comfort** is on by default. During play it keeps a constant field of view, removes shake on contact and limits rotation when the ball passes over the roof. The **Turn speed** slider changes how fast the camera follows the ball, from 60 to 100% (85% by default). At a slower setting a ball passing quickly may leave the frame for a moment. Use C, Y or △ to switch to the view behind the car. Turning the option off brings back faster tracking with a dynamic field of view.
 
-Pełne boisko ma 116 × 146 jednostek, a bramka ma 25,6 jednostki szerokości. Bryła kolizyjna auta ma 1,69 jednostki długości i 1,2 szerokości. Średnica piłki wynosi 2,63. Przy prędkości maksymalnej równej 32,775 jednostki na sekundę przejazd między liniami bramkowymi zajmuje 4,45 s. Na starcie auto stoi 54 jednostki od środka, a dojazd do pierwszego kontaktu z włączonym dopalaczem trwa około 2,44 s przy trzymaniu samego dopalacza w meczu i 2,34 s przy równoczesnym wciskaniu gazu.
+The full pitch is 116 × 146 units and the goal is 25.6 units wide. The car's collision body is 1.69 units long and 1.2 wide. The ball is 2.63 across. At the top speed of 32.775 units per second, driving from goal line to goal line takes 4.45 s. At kick-off the car is 54 units from the centre. Reaching the ball takes about 2.44 s when you hold only boost in a match, and 2.34 s when you also hold the accelerator.
 
-Dla porównania [wymiary boiska i wartości fizyczne z RLBot](https://wiki.rlbot.org/v4/botmaking/useful-game-values/) oraz [wymiary bryły kolizyjnej Octane](https://liquipedia.net/rocketleague/Cars/Octane) dają około 86,8 długości auta między bramkami. W Slipstream ten stosunek wynosi 86,4. Rozmiar auta na ekranie zależy także od pola widzenia, orientacji nadwozia i proporcji ekranu.
+For comparison, the [pitch dimensions and physics values from RLBot](https://wiki.rlbot.org/v4/botmaking/useful-game-values/) and the [dimensions of the Octane collision body](https://liquipedia.net/rocketleague/Cars/Octane) give about 86.8 car lengths between the goals. In Slipstream the ratio is 86.4. The size of the car on screen also depends on the field of view, the angle of the body and the aspect ratio of the screen.
 
-## Fizyka w JavaScripcie
+## Physics in JavaScript
 
-Symulacja wykorzystuje kod przeniesiony do JavaScriptu z projektu [RocketSim, wersja c2baacb](https://github.com/ZealanL/RocketSim/tree/c2baacb8f4b441dd8505e63c2aeb5a1679b60b02) autorstwa ZealanL. Źródłem równań były `RLConst.h`, `Car.cpp`, `btVehicleRL.cpp`, `Arena.cpp`, `Ball.cpp` i `BoostPad.cpp`. [Licencja MIT projektu](public/licenses/RocketSim.txt) jest też dołączana do wersji offline. Symulacja działa w JavaScripcie z krokiem 1/120 s. Gra nie ładuje WebAssembly, bibliotek natywnych ani plików kolizji z zewnętrznej gry.
+The simulation uses code ported to JavaScript from [RocketSim, version c2baacb](https://github.com/ZealanL/RocketSim/tree/c2baacb8f4b441dd8505e63c2aeb5a1679b60b02) by ZealanL. The equations come from `RLConst.h`, `Car.cpp`, `btVehicleRL.cpp`, `Arena.cpp`, `Ball.cpp` and `BoostPad.cpp`. The project's [MIT licence](public/licenses/RocketSim.txt) is also included in the offline version. The simulation runs in JavaScript with a step of 1/120 s. The game loads no WebAssembly, native libraries or collision files from another game.
 
-Port obejmuje mechaniki standardowego meczu z jedną piłką. Zachowuje własną geometrię auta i areny, rozkład pól doładowania, sterowanie, kamerę, trening i zasady meczu Slipstream. Kontakt z boiskiem wyznacza funkcja odległości do powierzchni. Przy starcie i lądowaniu symulacja wyznacza zasięg, nacisk i punkt styku każdego koła z nawierzchnią. Obciążone koła mogą wciąż przenosić siłę napędową na początku skoku. Gdy auto wraca na koła, sprężyny wyhamowują obrót i dopiero wtedy wysokość jazdy stabilizuje się na profilu nawierzchni.
+The port covers the mechanics of a standard match with one ball. Slipstream keeps its own car and arena geometry, boost pad layout, controls, camera, training and match rules. A distance function to the surface determines contact with the pitch. On take-off and landing the simulation works out the reach, pressure and contact point of each wheel. Loaded wheels can still transfer drive at the start of a jump. When the car returns to its wheels, the springs stop the rotation, and only then does the ride height settle on the surface.
 
-Przy upadku przodem auto może się jeszcze obrócić na dach. Kierowca zachowuje kontrolę nad obrotem w czasie odbicia. Gdy nadwozie przestaje się obracać, przytrzymanie gazu i Shiftu nie powinno wznowić salta. Powrót z dachu lub boku na koła wymaga skoku, jeśli auto samo się nie przetoczy.
+When the car falls nose first it may still roll onto its roof. The driver keeps control of the rotation during the bounce. Once the body stops rotating, holding the accelerator and Shift should not start the flip again. Getting back onto the wheels from the roof or side takes a jump, unless the car rolls over by itself.
 
-## Porównanie z RocketSim
+## Comparison with RocketSim
 
-Po uruchomieniu serwera otwórz [porównanie 3D](http://localhost:5186/benchmarks/). Polecenie `pnpm run compare` tworzy też samodzielny plik `dist/Porownanie.html`. Jeśli chcesz mieć obie wersje offline w katalogu `dist`, uruchom najpierw `pnpm run portable`, a potem `pnpm run compare`. Zwykła kompilacja gry czyści zawartość tego katalogu.
+With the server running, open the [3D comparison](http://localhost:5186/benchmarks/) (in Polish). `pnpm run compare` also creates a self-contained `dist/Porownanie.html`. If you want both offline versions in `dist`, run `pnpm run portable` first and then `pnpm run compare`. A regular build clears that folder.
 
-W każdym z ośmiu manewrów ten sam zestaw sygnałów sterowania trafia do trzech symulacji. Dwa zapisane przebiegi to natywny RocketSim i Slipstream 7. Trzeci powstaje w przeglądarce z bieżącego kodu jazdy i piłki. Widok używa jednego modelu auta oraz wspólnej kamery. Spacja zatrzymuje odtwarzanie, a strzałki zmieniają czas o 1/120 s. Kliknij wykres albo maksimum wybranej wersji, żeby ustawić czas porównania.
+In each of eight manoeuvres, the same control inputs go into three simulations. The two recorded runs are native RocketSim and Slipstream 7. The third is produced in the browser by the current driving and ball code. The view uses one car model and a shared camera. Space stops playback and the arrow keys move time by 1/120 s. Click the chart, or the maximum of a version, to set the comparison time.
 
-Wykres pozycji pokazuje odległość od wzorca w przestrzeni 3D. W próbie strzału dotyczy piłki, w pozostałych próbach auta. Kąt mierzy pełną różnicę orientacji nadwozia. Prędkość oznacza bezwzględną różnicę wartości prędkości auta. Poniżej są maksima dla całej próby.
+The position chart shows the distance from the reference in 3D. It refers to the ball in the shot test and to the car in the others. The angle measures the full difference in body orientation. Speed is the absolute difference in the car's speed. The maxima for each whole test are below.
 
-| Manewr | Pozycja w wersji 7 | Pozycja obecnie | Kąt w wersji 7 | Kąt obecnie |
+| Manoeuvre | Position in version 7 | Position now | Angle in version 7 | Angle now |
 |---|---:|---:|---:|---:|
-| Start z boostem | 113,25 cm | < 0,01 cm | 13,27° | < 0,01° |
-| Salto w przód | 2,23 cm | 0,02 cm | 2,71° | 0,05° |
-| Salto w bok | 4,58 cm | 0,02 cm | 3,49° | 0,04° |
-| Half-flip | 30,01 cm | 0,43 cm | 6,72° | 0,36° |
-| Lądowanie na nosie | 35,29 cm | 0,28 cm | 41,03° | 0,73° |
-| Drift | 13,29 cm | < 0,01 cm | 1,05° | < 0,01° |
-| Wjazd na ścianę | 288,48 cm | 14,17 cm | 22,95° | 4,11° |
-| Strzał | 42,49 cm | < 0,01 cm | 0,46° | 0,81° |
+| Boosted start | 113.25 cm | < 0.01 cm | 13.27° | < 0.01° |
+| Front flip | 2.23 cm | 0.02 cm | 2.71° | 0.05° |
+| Side flip | 4.58 cm | 0.02 cm | 3.49° | 0.04° |
+| Half flip | 30.01 cm | 0.43 cm | 6.72° | 0.36° |
+| Nose landing | 35.29 cm | 0.28 cm | 41.03° | 0.73° |
+| Drift | 13.29 cm | < 0.01 cm | 1.05° | < 0.01° |
+| Driving onto a wall | 288.48 cm | 14.17 cm | 22.95° | 4.11° |
+| Shot | 42.49 cm | < 0.01 cm | 0.46° | 0.81° |
 
-Wzorzec powstał w C++ z krokiem 120 Hz, przy wymiarach nadwozia 1,69 × 1,20 × 0,55, promieniu piłki 1,315 i geometrii kół Slipstream. Na płaskim odcinku wykorzystano płaszczyznę podłoża silnika. Test ściany korzystał z własnego łuku o promieniu 3,85 przybliżonego za pomocą płaszczyzn co 3,75°. W grze łuk jest gładki. Różnice wynikają też z uproszczonego rozwiązywania kontaktów w kilku punktach jednocześnie. Przy czołowym strzale ugięcie nadwozia w lewo i prawo może mieć inny kierunek niż we wzorcu. Wyniki dotyczą konkretnych prób.
+The reference was made in C++ at 120 Hz, with body dimensions of 1.69 × 1.20 × 0.55, a ball radius of 1.315 and Slipstream's wheel geometry. The flat section used the engine's ground plane. The wall test used a custom arc with a radius of 3.85, approximated by planes every 3.75°. In the game the arc is smooth. Some of the difference also comes from the simplified way contacts at several points are solved at once. In a head-on shot the body may flex left and right in a different direction than in the reference. The results apply to these specific tests.
 
-Plik `benchmarks/traces.json` zawiera pary zapisów dla każdego manewru. Każdy wiersz podaje położenie XYZ w jednostkach sceny, kwaternion XYZW, szybkość auta w cm/s i znacznik kontaktu z podłożem. W próbie strzału dochodzą pozycja i kwaternion piłki. Pierwszy wiersz przedstawia stan po pierwszym kroku. `benchmarks/probes.js` definiuje manewry i oblicza różnice. `tests/reference.test.js` sprawdza cały przebieg oraz moment lądowania.
+`benchmarks/traces.json` holds a pair of recordings for each manoeuvre. Each row gives the XYZ position in scene units, an XYZW quaternion, the car's speed in cm/s and a ground contact flag. The shot test adds the position and quaternion of the ball. The first row is the state after the first step. `benchmarks/probes.js` defines the manoeuvres and calculates the differences. `tests/reference.test.js` checks the whole run and the moment of landing.
 
-## Kod i weryfikacja
+## Code and checks
 
-- `src/stellarr.js`, `src/duel.js` i `src/net-match.js` odpowiadają za sesję, zapisy na koncie, sterowanie i synchronizację meczu.
-- `src/ball-model.js` tworzy piłkę z metalowych paneli, `src/pickups.js` oświetlenie i wskaźniki ładowania, a `src/orbit.js` stację i statki na orbicie.
-- `src/pause.js` obsługuje menu meczu i ekran wyników. `src/interpolate.js` interpoluje ruch aut i piłki między krokami fizyki na potrzeby obrazu.
-- `src/main.js` łączy menu, sterowanie, rozgrywkę, wyniki i powtórki.
-- `src/menu.js` i `src/profile.js` obsługują menu, ustawienia oraz lokalny zapis kariery.
-- `src/hangar.js`, `src/models.js` i `src/liveries.js` rysują platformę, nadwozia, koła oraz wzory lakieru.
-- `src/afterburner.js` i `src/effects.js` tworzą dopalacze, smugi, cząstki i eksplozje bramek.
-- `src/audio.js` łączy mikser z grą i garażem. `src/music.js` odtwarza utwory w kolejce. `src/engine-audio.js`, `src/motion-audio.js` i `src/crowd-audio.js` tworzą odgłosy jazdy i trybun. `src/cues.js` i `src/sound-kit.js` odpowiadają za krótkie efekty i pogłos, a `src/sfx.js` odtwarza próbki uderzeń, interfejsu i dopalacza. `src/signals.js` synchronizuje sygnały z zegarem i stanem meczu.
-- `src/game.js`, `src/teams.js` i `src/modes.js` sterują symulacją 120 Hz, decyzjami bota i zasadami trybów.
-- `src/field.js` definiuje skalę świata i powierzchnie kolizji.
-- `src/drive.js` i `src/rocketPhysics.js` obsługują gaz, dopalacz, skoki, salta i obrót w locie.
-- `src/wheels.js` i `src/suspension.js` obliczają moment skrętu, tarcie, siły sprężyn, tłumienie i kontakt opon z piłką.
-- `src/ramps.js` wyznacza pochylenie auta, stratę prędkości na łuku i prędkość obrotową przy wybiciu ze ściany.
-- `src/bumps.js` oblicza zderzenia aut, a `src/pads.js` zbieranie dopalacza i odnawianie pól.
-- `src/pitch.js` tworzy wzór koszenia, linie i przetarcia. `src/turf.js` rysuje w pobliżu kamery kępki trawy, które uginają się pod autami i piłką.
-- `src/ball.js` wylicza ruch piłki, obrót, tarcie, kontakt z obracającym się autem i jednoczesne uderzenia obu graczy.
-- `src/replay.js` zapisuje ostatnie 3,1 sekundy ruchu pojazdów i piłki wraz ze zdarzeniami dźwiękowymi w buforze cyklicznym.
-- `src/camera.js` odpowiada za kadr, wygładzanie obrotu, śledzenie lobu i ograniczenie ruchu przy ścianach.
-- `src/view.js` układa scenę, a `src/renderer.js` przygotowuje modele, światła i cienie dla Zorza.js. Planety, satelita i pierścienie mają własną geometrię. Tekstura kosmosu w `public/solstice.png` powstała w ImageGen.
-- `pnpm test` sprawdza proporcje, kadr startowy, zachowanie kamery przy lobie i na ścianie, fizykę, zasady, powtórki i symulację pełnego meczu.
-- `pnpm run test:browser` buduje grę i uruchamia testy w lokalnym Chrome przez Playwright. Zrzuty są w `.cache/shots`. Testy pada i dotyku korzystają z emulacji.
-- `pnpm run test:pause` sprawdza nawigację, ustawienia, zmianę języka i wznowienie gry z menu Esc na komputerze i ekranie dotykowym.
-- `pnpm run test:playback` sprawdza kolejkę muzyki, ekran wyników, pomijanie powtórki padem i odliczanie po bramce.
-- `pnpm run test:audio` renderuje dźwięk stereo w Chrome bez użycia głośników. Sprawdza panoramę po odwróceniu kamery, poziomy silników, efekty, trybuny i wyciszanie.
+- `src/stellarr.js`, `src/duel.js` and `src/net-match.js` handle the session, account saves, controls and match synchronisation.
+- `src/ball-model.js` builds the ball from metal panels, `src/pickups.js` the lighting and charge indicators, and `src/orbit.js` the station and ships in orbit.
+- `src/pause.js` runs the match menu and results screen. `src/interpolate.js` interpolates the cars and ball between physics steps for display.
+- `src/main.js` connects the menu, controls, gameplay, results and replays.
+- `src/menu.js` and `src/profile.js` handle the menu, settings and the local career save.
+- `src/hangar.js`, `src/models.js` and `src/liveries.js` draw the platform, bodies, wheels and paint patterns.
+- `src/afterburner.js` and `src/effects.js` create the boost, trails, particles and goal explosions.
+- `src/audio.js` connects the mixer to the game and garage. `src/music.js` plays the track queue. `src/engine-audio.js`, `src/motion-audio.js` and `src/crowd-audio.js` create the driving and crowd sounds. `src/cues.js` and `src/sound-kit.js` handle short effects and reverb, and `src/sfx.js` plays the impact, interface and boost samples. `src/signals.js` synchronises signals with the clock and match state.
+- `src/game.js`, `src/teams.js` and `src/modes.js` control the 120 Hz simulation, bot decisions and mode rules.
+- `src/field.js` defines the world scale and collision surfaces.
+- `src/drive.js` and `src/rocketPhysics.js` handle the accelerator, boost, jumps, flips and air rotation.
+- `src/wheels.js` and `src/suspension.js` calculate steering torque, friction, spring forces, damping and tyre contact with the ball.
+- `src/ramps.js` works out the car's tilt, speed loss on the arc and rotation speed when leaving a wall.
+- `src/bumps.js` calculates car collisions, and `src/pads.js` boost pickups and pad recovery.
+- `src/pitch.js` creates the mowing pattern, lines and worn patches. `src/turf.js` draws tufts of grass near the camera that bend under the cars and ball.
+- `src/ball.js` calculates the ball's movement, spin, friction, contact with a rotating car and simultaneous hits by both players.
+- `src/replay.js` keeps the last 3.1 seconds of car and ball movement, with sound events, in a ring buffer.
+- `src/camera.js` handles framing, rotation smoothing, lob tracking and limits near walls.
+- `src/view.js` lays out the scene, and `src/renderer.js` prepares models, lights and shadows for Zorza.js. The planets, satellite and rings have their own geometry. The space texture in `public/solstice.webp` was made with ImageGen.
+- `pnpm test` checks proportions, the starting frame, the camera on lobs and walls, physics, rules, replays and a simulated full match.
+- `pnpm run test:browser` builds the game and runs tests in local Chrome through Playwright. Screenshots go to `.cache/shots`. The controller and touch tests use emulation.
+- `pnpm run test:pause` checks navigation, settings, changing the language and resuming from the Esc menu on a computer and a touch screen.
+- `pnpm run test:playback` checks the music queue, the results screen, skipping the replay with a controller and the countdown after a goal.
+- `pnpm run test:audio` renders stereo sound in Chrome without using the speakers. It checks panning after the camera turns, engine levels, effects, the crowd and muting.
 
-## Materiały odniesienia
+## Reference material
 
-Przy strojeniu miksu porównałem jazdę, skoki i kontakty z piłką z [meczem 2 na 2 bez komentarza na kanale Orbital Gameplay](https://www.youtube.com/watch?v=jA7JMHt9R6o&t=56s). Nagranie posłużyło do odsłuchu i pomiaru proporcji pasm oraz szerokości stereo. Wszystkie efekty w grze są syntetyzowane niezależnie.
+To tune the mix I compared driving, jumps and ball contacts with a [2v2 match without commentary on the Orbital Gameplay channel](https://www.youtube.com/watch?v=jA7JMHt9R6o&t=56s). I used the recording to listen and to measure the balance between bands and the stereo width. All the effects in the game are synthesised independently.
 
-Przy projektowaniu ruchu kamery i zachowania piłki korzystałem z nagrań [od wejścia na ścianę do gola](https://tenor.com/view/rocket-league-car-goal-gaming-video-game-gif-17289392) i [prowadzenia piłki w powietrzu](https://tenor.com/view/rocket-league-air-dribble-potato-gif-19053605). Punktem odniesienia dla skali areny były [ujęcia Starbase ARC](https://www.rocketleague.com/news/starbase-arc-blasts-off-december-7). Modele, znaki drużyn i geometria stadionu są własne. Nagrania i grafiki z materiałów odniesienia nie są częścią gry.
+For camera movement and ball behaviour I used recordings [from driving onto a wall to scoring](https://tenor.com/view/rocket-league-car-goal-gaming-video-game-gif-17289392) and of [carrying the ball in the air](https://tenor.com/view/rocket-league-air-dribble-potato-gif-19053605). The scale of the arena was based on [shots of Starbase ARC](https://www.rocketleague.com/news/starbase-arc-blasts-off-december-7). The models, team marks and stadium geometry are original. Recordings and graphics from the reference material are not part of the game.
 
-Przy dopracowaniu przewrotów i lądowań porównałem też [powrót na koła po strzale](https://tenor.com/view/rocket-league-gif-18865249) i [manewry w powietrzu](https://tenor.com/view/rocket-league-flip-reset-gif-21671391). Parametry symulacji uwzględniają [pomiary jazdy](https://www.smish.dev/rocket_league/ground_control/), [opis skoku](https://wiki.rlbot.org/v5/botmaking/jumping-physics/), [dane o sterowaniu w powietrzu](https://www.smish.dev/rocket_league/aerial_control/) i [czasy przewrotu](https://rlgym.org/Cheatsheets/game_values/).
+While refining flips and landings I also compared [getting back on the wheels after a shot](https://tenor.com/view/rocket-league-gif-18865249) and [manoeuvres in the air](https://tenor.com/view/rocket-league-flip-reset-gif-21671391). The simulation parameters take into account [driving measurements](https://www.smish.dev/rocket_league/ground_control/), a [description of the jump](https://wiki.rlbot.org/v5/botmaking/jumping-physics/), [air control data](https://www.smish.dev/rocket_league/aerial_control/) and [flip timings](https://rlgym.org/Cheatsheets/game_values/).
 
-Projekt korzysta z [Zorza.js](public/licenses/zorzajs.txt) na licencji MIT oraz krojów [Barlow](public/licenses/barlow.txt) i [Barlow Condensed](public/licenses/barlow-condensed.txt) na licencji SIL OFL.
+The project uses [Zorza.js](public/licenses/zorzajs.txt) under the MIT licence, and the [Barlow](public/licenses/barlow.txt) and [Barlow Condensed](public/licenses/barlow-condensed.txt) typefaces under the SIL OFL.
 
-Do porównania w zwolnionym tempie posłużyły [half flip gracza Paullyy](https://tenor.com/view/rocket-league-car-goal-gaming-video-game-gif-17289392), [boczny wavedash użytkownika a11en](https://tenor.com/view/wavedash-rocket-league-wavedash-rocket-league-gif-26187847) oraz [skok ze ściany i przewrót po odzyskaniu skoku z klipu hermence](https://tenor.com/view/rocket-league-flip-reset-gif-21671391). Synchronizacja opiera się na widocznym wybiciu lub kontakcie. Z klipów nie znamy dokładnego sterowania ani ustawień kamery. W scenach testowych obu wersji Slipstream użyto tych samych warunków początkowych i sterowania.
+The slow-motion comparison used [a half flip by Paullyy](https://tenor.com/view/rocket-league-car-goal-gaming-video-game-gif-17289392), [a side wavedash by a11en](https://tenor.com/view/wavedash-rocket-league-wavedash-rocket-league-gif-26187847) and [a wall jump with a flip after regaining the jump, from a clip by hermence](https://tenor.com/view/rocket-league-flip-reset-gif-21671391). The clips are synchronised on the visible take-off or contact. They do not show the exact inputs or camera settings. The test scenes for both Slipstream versions used the same starting conditions and inputs.

@@ -2,22 +2,22 @@
 
 ## 0.1.2
 
-- Najczęstsze dźwięki poszerzyły się o próbki: wybuch gola, klik interfejsu, spray w garażu i ciągła warstwa thrustera dopalacza.
+- The most common sounds now include more samples: the goal explosion, the interface click, the spray in the garage and the continuous thruster layer of the boost.
 
 ## 0.1.1
 
-- Rozgrywaj mecze od 1v1 do 4v4 na kanale głosowym lub z botami. Wybierz czas gry i zasady dopalacza.
-- Oglądaj i pomijaj powtórki po golu. Po bramce w trybach Klasyczny i Turbo kolejne wznowienie poprzedza odliczanie 3, 2, 1.
-- Pod Esc sprawdzisz wynik i składy, zmienisz ustawienia i sterowanie lub wybierzesz ćwiczenie w treningu.
-- Domyślna stabilizacja kamery utrzymuje kąt widzenia i wyłącza wstrząsy. Tempo śledzenia piłki ustawisz podczas gry.
-- Gra działa na Zorza.js z WebGPU lub WebGL 2. Poprawiliśmy kolizje bramek i łuków, przyczepność przy bocznym lądowaniu i prowadzenie kamery przy ścianach.
-- Menu i wyniki mają oprawę muzyczną. Ustaw głośność muzyki i zdecyduj, czy ma grać także w meczu.
-- Strzały, dotknięcia piłki, odbicia od murawy i zderzenia aut grają teraz krótkie, wyraziste próbki dźwięku.
-- Gra śledzi język Stellarr i pozwala wybrać polski lub angielski. Podpowiedzi zmieniają się zależnie od podłączonego kontrolera Xbox lub PS4.
+- Play matches from 1v1 to 4v4 in a voice channel or with bots. Choose the match length and boost rules.
+- Watch or skip replays after a goal. In Classic and Turbo a 3, 2, 1 countdown comes before play restarts.
+- Press Esc to check the score and teams, change settings and controls, or pick a training drill.
+- Camera comfort, on by default, holds the field of view and turns off shake. Set the ball tracking speed during play.
+- The game runs on Zorza.js with WebGPU or WebGL 2. We improved goal and arc collisions, grip on side landings and the camera near walls.
+- The menu and results have music. Set its volume and decide whether it also plays during matches.
+- Shots, ball touches, bounces off the turf and car collisions now play short, distinct samples.
+- The game follows the Stellarr language and lets you choose Polish or English. Hints change to match the connected Xbox or PS4 controller.
 
 ## 0.1.0
 
-- Zagraj w piłkę samochodową na stadionie Orbital 07. Na kanale głosowym dwie osoby mogą rozegrać pięciominutowy pojedynek z dogrywką do pierwszego gola.
-- W trybie solo zmierz się z Viperem na jednym z trzech poziomów trudności, spróbuj minutowego wyzwania strzeleckiego lub przećwicz skoki i salta na pustej murawie.
-- W garażu wybierz Pulsara, Vectora lub Atlasa. Dobierz malowanie, kolor, ślad dopalacza i efekt po zdobyciu bramki.
-- Stellarr zapisuje na koncie ustawienia, wyposażenie garażu i wyniki kariery. Gra obsługuje klawiaturę, mysz, kontroler i ekran dotykowy.
+- Play car football at the Orbital 07 stadium. In a voice channel, two people can play a five-minute duel with overtime to the first goal.
+- In solo play, take on Viper at one of three difficulty levels, try a one-minute shooting challenge or practise jumps and flips on an empty pitch.
+- In the garage, choose Pulsar, Vector or Atlas. Pick a livery, colour, boost trail and goal effect.
+- Stellarr saves your settings, garage equipment and career results to your account. The game supports keyboard, mouse, controller and touch screen.
