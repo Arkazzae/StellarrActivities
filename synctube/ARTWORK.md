@@ -13,5 +13,9 @@ Use case: logo-brand. Square 1:1 finished app icon for SyncTube, a synchronized 
 
 The bundled sample clip uses an earlier cinema illustration created for SyncTube and original synthesized audio made from 110 Hz and 164.81 Hz sine waves.
 
+The sofa (`sofa.webp`) and the explorer (`explorer.webp`) are cut out of the cover. The interface icons were drawn for this project as SVG symbols in `index.html`.
+
+The videos, thumbnails and channel names in the README images are made up and drawn for the screenshots.
+
 Outfit
 © 2021 The Outfit Project Authors. Distributed under the SIL Open Font License 1.1 included in Outfit-LICENSE.txt.

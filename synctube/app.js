@@ -12,7 +12,9 @@ const COMMAND = "watch";
 const TABS = ["queue", "history", "people", "settings"];
 const LANGUAGES = ["auto", "pl", "en"];
 const SPOT_EVERY_MS = 15_000;
-const AVATAR_COLORS = ["#b91c1c", "#2563eb", "#15803d", "#7c3aed", "#c2410c", "#0e7490"];
+// Inks that sit with the cover's plum, cream and tomato. White text reads on each of them.
+const PERSON_COLORS = ["#c4200f", "#8c2a68", "#a8480f", "#6a3591", "#b02a55", "#1f6b6b"];
+const SEATS = 5;
 const SVG = "http://www.w3.org/2000/svg";
 
 let session;
@@ -42,6 +44,9 @@ let lookup = { videoId: null, title: "", author: "", loading: false };
 let lookupTimer;
 let lookupAbort;
 let toastTimer;
+let errorTimer;
+let joinError = null;
+let dockHold;
 let idleTimer;
 let lastNotice;
 let lastSpot = null;
@@ -75,39 +80,16 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-function icon(paths, { filled = false } = {}) {
+// The icons are symbols at the top of index.html.
+function icon(name) {
   const svg = document.createElementNS(SVG, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("class", "icon");
-  for (const d of paths) {
-    const path = document.createElementNS(SVG, "path");
-    path.setAttribute("d", d);
-    if (filled) path.setAttribute("class", "fill");
-    svg.append(path);
-  }
+  svg.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS(SVG, "use");
+  use.setAttribute("href", `#i-${name}`);
+  svg.append(use);
   return svg;
 }
-
-const ICONS = {
-  play: () => icon(["M8 5v14l12-7z"], { filled: true }),
-  up: () => icon(["M12 19V5", "M6 11l6-6 6 6"]),
-  down: () => icon(["M12 5v14", "M6 13l6 6 6-6"]),
-  remove: () => icon(["M5 7h14", "M10 7V4h4v3", "M7 7l1 13h8l1-13"]),
-  add: () => icon(["M12 5v14", "M5 12h14"]),
-  more: () => {
-    const svg = icon([]);
-    for (const cy of [5.5, 12, 18.5]) {
-      const dot = document.createElementNS(SVG, "circle");
-      dot.setAttribute("cx", "12");
-      dot.setAttribute("cy", String(cy));
-      dot.setAttribute("r", "1.8");
-      dot.setAttribute("class", "fill");
-      svg.append(dot);
-    }
-    return svg;
-  },
-};
 
 // Session helpers
 
@@ -180,12 +162,16 @@ function clock(at) {
   return new Date(at).toLocaleTimeString(language === "pl" ? "pl-PL" : "en-GB", { hour: "2-digit", minute: "2-digit" });
 }
 
+function colorOf(person) {
+  const hash = [...person.id].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  return PERSON_COLORS[hash % PERSON_COLORS.length];
+}
+
 function avatarFor(person) {
   const node = el("span", { class: "avatar", "aria-hidden": "true" });
   const own = person.id === me();
-  const hash = [...person.id].reduce((sum, char) => sum + char.charCodeAt(0), 0);
-  node.style.background = own ? "var(--text)" : AVATAR_COLORS[hash % AVATAR_COLORS.length];
-  node.style.color = own ? "var(--bg)" : "#ffffff";
+  node.style.background = own ? "var(--cream)" : colorOf(person);
+  node.style.color = own ? "var(--panel)" : "#ffffff";
   node.textContent = (person.name || "?").trim().slice(0, 1).toUpperCase();
   if (person.avatar) {
     const image = el("img", { alt: "", src: person.avatar, referrerPolicy: "no-referrer" });
@@ -210,6 +196,18 @@ function message(element, text) {
   element.textContent = text || "";
   element.hidden = !text;
   delete element.dataset.hint;
+}
+
+// Room errors lie over the controls while the panel is hidden, so they clear by themselves.
+function roomError(text) {
+  message(ui["room-error"], text);
+  clearTimeout(errorTimer);
+  if (text) errorTimer = setTimeout(() => message(ui["room-error"], null), 8000);
+}
+
+function showError(element, text) {
+  if (element === ui["room-error"]) roomError(text);
+  else message(element, text);
 }
 
 function toast(text) {
@@ -373,10 +371,12 @@ function syncPlayer() {
   ui.seek.disabled = !item || !control() || !duration;
   renderSync();
   if (item?.source === "youtube") {
-    // Narrow rooms show these two as icons, so the label doubles as a tooltip.
-    ui["copy-text"].textContent = ui["copy-link"].title = t("copyAt", formatTime(position));
+    const copy = t("copyAt", formatTime(position));
+    ui["copy-link"].title = copy;
+    ui["copy-link"].setAttribute("aria-label", copy);
     ui["open-youtube"].href = watchUrl(item.videoId, position);
     ui["open-youtube"].title = t("openYt");
+    ui["open-youtube"].setAttribute("aria-label", t("openYt"));
   }
   if (item) {
     lastSpot = { item, position, duration };
@@ -391,10 +391,14 @@ function controlNote() {
   return host === me() ? t("ctrlYou") : t("ctrlHost", nameOf(host));
 }
 
-function renderHeader() {
-  const people = connected();
-  ui["people-label"].textContent = ready ? t("watching", people.length) : t("joining");
-  ui["people-stack"].replaceChildren(...(ready ? people.slice(0, 4).map(avatarFor) : []));
+// The controls live on the bottom edge, where Stellarr's full-screen dock comes up.
+// The activity holds that edge while something plays.
+function holdDock(needed) {
+  if (needed && !dockHold) dockHold = session?.shell?.dock.hold();
+  else if (!needed && dockHold) {
+    dockHold.release();
+    dockHold = undefined;
+  }
 }
 
 function renderStage() {
@@ -405,9 +409,12 @@ function renderStage() {
   mount();
   ui.stage.classList.toggle("is-empty", !item);
   ui.stage.classList.toggle("hosted", item?.source === "youtube" && globalThis.origin === "null");
-  ui.welcome.hidden = Boolean(item) || state.history.length > 0;
-  ui["welcome-text"].textContent = t("welcomeText");
-  ui["ran-out"].hidden = Boolean(item) || state.history.length === 0;
+  holdDock(Boolean(item));
+  ui.lobby.hidden = Boolean(item);
+  ui.lobby.classList.toggle("joining", !ready);
+  ui.welcome.hidden = state.history.length > 0;
+  ui["welcome-text"].textContent = t(ready ? "welcomeText" : "joining");
+  ui["ran-out"].hidden = state.history.length === 0;
   ui.sample.disabled = !online || adding;
   ui.controls.hidden = !item;
   ui.veil.hidden = !item;
@@ -423,7 +430,10 @@ function renderStage() {
   let primary;
   let secondary;
   let link = false;
-  if (ready && connection === "closed") {
+  if (joinError) {
+    title = t("joinFailed");
+    text = joinError === "joinFailed" ? "" : t(joinError);
+  } else if (ready && connection === "closed") {
     title = t("closedTitle");
     text = t("closedText");
   } else if (item && providerState?.kind === "blocked") {
@@ -459,11 +469,21 @@ function renderStage() {
     current.playing ? t("pauseEveryone") : t("playEveryone");
   ui.play.setAttribute("aria-label", playLabel);
   ui.play.title = playLabel;
+  // Whoever may not skip alone votes with the same button.
   const role = skipAs();
-  ui.skip.disabled = !item || !role;
-  const skipLabel = role === "control" ? t("skipNext") : role ? t("skipNowLabel") : t("skipHost", nameOf(host));
+  const ids = connectedIds();
+  const votes = liveVotes(state, ids);
+  const tally = t("ofMax", votes.length, voteThreshold(ids.length));
+  const voted = votes.includes(me());
+  ui.skip.disabled = !item || !online;
+  const skipLabel = { control: t("skipNext"), founder: t("skipNowFounder"), owner: t("skipNowOwner") }[role] ??
+    `${t(voted ? "voted" : "vote")}, ${tally}`;
   ui.skip.setAttribute("aria-label", skipLabel);
   ui.skip.title = skipLabel;
+  if (role) ui.skip.removeAttribute("aria-pressed");
+  else ui.skip.setAttribute("aria-pressed", String(voted));
+  ui["skip-votes"].hidden = votes.length === 0;
+  ui["skip-votes"].textContent = tally;
   ui.rate.hidden = !item;
   ui.rate.disabled = !item || !ctl;
   ui.rate.value = String(state.playback.rate || 1);
@@ -479,38 +499,24 @@ function renderStage() {
 function renderInfo() {
   const item = state.current;
   const title = item ? itemTitle(item) : t("nothingPlaying");
+  ui.now.hidden = !item;
   ui["current-title"].textContent = title;
   ui["current-title"].title = title;
-  const channel = item ? itemChannel(item) : "SyncTube";
-  ui["channel-name"].textContent = channel;
-  ui["channel-avatar"].textContent = channel.slice(0, 1).toUpperCase();
-  ui["added-line"].textContent = !item ? t("addToStart") :
-    item.addedBy === me() ? t("addedByYou") : t("addedBy", nameOf(item.addedBy));
-  ui.actions.hidden = !item;
+  ui["now-meta"].textContent = item ? [itemChannel(item),
+    item.addedBy === me() ? t("addedByYou") : t("addedBy", nameOf(item.addedBy))].join(" · ") : "";
 
   const ids = connectedIds();
   const votes = liveVotes(state, ids);
-  const threshold = voteThreshold(ids.length);
   const voted = votes.includes(me());
-  ui.vote.hidden = !item;
+  // Alone in the room there is nobody to outvote: the player's own button skips.
+  ui.vote.hidden = !item || ids.length < 2;
   ui.vote.disabled = !hostOnline();
   ui.vote.setAttribute("aria-pressed", String(voted));
-  ui["vote-text"].textContent = ui.vote.title = t(voted ? "voted" : "vote");
-  ui["vote-count"].textContent = t("ofMax", votes.length, threshold);
-  ui["vote-pips"].replaceChildren(...Array.from({ length: threshold }, (_, index) =>
-    el("span", { class: index < votes.length ? "on" : "" })));
-
-  const role = skipAs();
-  ui["skip-now"].hidden = !item || !role || role === "control";
-  ui["skip-now"].title = t(role === "owner" ? "skipNowOwner" : "skipNowFounder");
+  ui["vote-text"].textContent = t(voted ? "voted" : "vote");
+  ui["vote-count"].textContent = t("ofMax", votes.length, voteThreshold(ids.length));
   ui["copy-link"].hidden = item?.source !== "youtube";
   ui["open-youtube"].hidden = item?.source !== "youtube";
 
-  const bits = [t("watching", ids.length), controlNote()];
-  bits.push(t(state.settings.autoplay ? "autoOn" : "autoOff"));
-  if (state.settings.repeat) bits.push(t("repeatOn"));
-  if ((state.playback.rate || 1) !== 1) bits.push(t("rateX", state.playback.rate));
-  ui["room-line"].textContent = bits.join(" · ");
   const founder = state.founder && participants.some(person => person.id === state.founder) ? state.founder : null;
   const extra = ownerIds().includes(me()) ? t("roomSubYouOwner") :
     founder === me() ? t("roomSubYouFounder") : founder ? t("roomSubFounder", nameOf(founder)) : "";
@@ -525,9 +531,9 @@ function renderTabs() {
     button.tabIndex = selected ? 0 : -1;
     ui[`panel-${id}`].hidden = !selected;
   }
-  ui["tab-settings"].title = t("tabSettings");
   ui["queue-badge"].textContent = state.queue.length ? String(state.queue.length) : "";
   ui["people-badge"].textContent = ready ? String(connected().length) : "";
+  ui["tab-people"].title = ready ? t("watching", connected().length) : "";
   ui.add.hidden = tab !== "queue";
 }
 
@@ -537,6 +543,7 @@ function renderAddForm() {
   const parsed = value ? parseYouTube(value) : null;
   const full = Boolean(state.current) && state.queue.length >= 50;
   ui.link.disabled = !online;
+  ui["add-button"].hidden = !value;
   ui["add-button"].disabled = !online || adding || !parsed || full;
   ui.field.classList.toggle("invalid", Boolean(value) && !parsed);
   // Hints follow the field; errors from a failed add stay until the next edit.
@@ -547,6 +554,8 @@ function renderAddForm() {
   } else if (ui["add-error"].dataset.hint) {
     message(ui["add-error"], null);
   }
+  ui.ask.hidden = Boolean(state.current);
+  ui["link-kinds"].hidden = Boolean(state.current) || Boolean(value);
   ui.preview.hidden = !parsed;
   if (!parsed) return;
   const known = lookup.videoId === parsed.videoId;
@@ -588,18 +597,15 @@ function menuButton(label, iconNode, disabled, action) {
 function renderQueue() {
   const ctl = control();
   const online = hostOnline();
-  ui["queue-count"].value = t("ofMax", state.queue.length, 50);
-  for (const toggle of [ui["autoplay-quick"], ui["autoplay-setting"]]) {
-    toggle.setAttribute("aria-checked", String(state.settings.autoplay));
-    toggle.disabled = !isHost();
-  }
   ui["lock-note"].hidden = ctl || !online;
-  ui["lock-note"].textContent = t("lockNote", nameOf(host)) + (skipAs() ? t("lockSkip") : "");
+  ui["lock-text"].textContent = t("lockNote", nameOf(host)) + (skipAs() ? t("lockSkip") : "");
   renderResume();
-  ui["queue-empty"].hidden = state.queue.length > 0;
+  ui.sample.hidden = !ready || Boolean(state.current) || !ui.resume.hidden;
+  // An empty room says what to do on the big screen.
+  ui["queue-empty"].hidden = !state.current || state.queue.length > 0;
 
   const signature = JSON.stringify([state.queue, ctl, me(), openMenu, language,
-    participants.map(person => [person.id, person.name])]);
+    participants.map(person => [person.id, person.name, person.avatar])]);
   if (listSignatures.queue === signature) return;
   listSignatures.queue = signature;
   const focused = document.activeElement?.dataset?.action;
@@ -611,31 +617,36 @@ function renderQueue() {
       type: "button", title: t("playNow"), "aria-label": t("playNowLabel", title),
       disabled: !ctl, "data-action": `${item.id}:play`,
     });
+    if (index === 0) playButton.append(el("span", { class: "tag", text: t("upNext") }));
     playButton.onclick = () => run({ type: "select", id: item.id, currentId: state.current?.id });
-    const by = (item.addedBy === me() ? t("addedByYou") : t("addedBy", nameOf(item.addedBy))) +
-      (item.startSeconds ? ` · ${t("from", formatTime(item.startSeconds))}` : "");
+    const by = item.addedBy === me() ? t("addedByYou") : t("addedBy", nameOf(item.addedBy));
+    const person = participants.find(entry => entry.id === item.addedBy);
+    const adder = el("span", { class: "adder", title: by }, person && avatarFor(person), el("span", { class: "sr-only", text: by }));
     const text = el("div", { class: "row-text" },
       el("div", { class: "row-title", text: title, title }),
-      el("div", { class: "row-meta", text: itemChannel(item) }),
-      el("div", { class: "row-meta", text: by }));
+      el("div", { class: "row-meta" }, participants.length > 1 && adder,
+        el("span", { class: "row-channel", text: itemChannel(item) }),
+        item.startSeconds > 0 && el("span", { class: "tabular", text: t("from", formatTime(item.startSeconds)) })));
     const more = el("button", {
       type: "button", class: "icon-button", "aria-label": t("moreLabel", title), "aria-haspopup": "menu",
       "aria-expanded": String(open), "data-action": `${item.id}:menu`,
-    }, ICONS.more());
+    }, icon("more"));
     more.onclick = () => {
       openMenu = open ? null : item.id;
       listSignatures.queue = null;
       renderQueue();
-      if (openMenu) ui.items.querySelector(".menu button:not(:disabled)")?.focus();
+      if (!openMenu) return;
+      ui.items.querySelector(".menu").scrollIntoView({ block: "nearest" });
+      ui.items.querySelector(".menu button:not(:disabled)")?.focus({ preventScroll: true });
     };
     row.append(playButton, text, more);
     if (open) {
       const menu = el("div", { class: "menu", role: "menu", "aria-label": t("moreLabel", title) },
-        menuButton(t("playNow"), ICONS.play(), !ctl, () => run({ type: "select", id: item.id, currentId: state.current?.id })),
-        menuButton(t("moveUp"), ICONS.up(), !ctl || index === 0, () => run({ type: "move", direction: -1, id: item.id })),
-        menuButton(t("moveDown"), ICONS.down(), !ctl || index === state.queue.length - 1,
+        menuButton(t("playNow"), icon("play"), !ctl, () => run({ type: "select", id: item.id, currentId: state.current?.id })),
+        menuButton(t("moveUp"), icon("up"), !ctl || index === 0, () => run({ type: "move", direction: -1, id: item.id })),
+        menuButton(t("moveDown"), icon("down"), !ctl || index === state.queue.length - 1,
           () => run({ type: "move", direction: 1, id: item.id })),
-        menuButton(t("removeItem"), ICONS.remove(), !ctl && item.addedBy !== me(), () => run({ type: "remove", id: item.id })));
+        menuButton(t("removeItem"), icon("remove"), !ctl && item.addedBy !== me(), () => run({ type: "remove", id: item.id })));
       menu.addEventListener("keydown", event => {
         const items = [...menu.querySelectorAll("button:not(:disabled)")];
         const index = items.indexOf(document.activeElement);
@@ -671,51 +682,91 @@ function renderHistory() {
       bar.style.width = `${Math.max(2, share)}%`;
       holder.append(bar);
     }
-    const meta = [t(entry.reason === "ended" ? "watched" : "skipped"), clock(entry.at)];
-    if (entry.reason === "skipped" && entry.reached >= 10) meta.push(t("reachedAt", formatTime(entry.reached)));
+    const meta = [clock(entry.at), entry.reason === "ended" ? t("watched") :
+      entry.reached >= 10 ? t("reachedAt", formatTime(entry.reached)) : t("skipped")];
     const again = el("button", {
       type: "button", class: "icon-button", title: t("queueAgainLabel", title), "aria-label": t("queueAgainLabel", title),
       disabled: !online || full,
-    }, ICONS.add());
+    }, icon("add"));
     again.onclick = async () => {
       if (await run({ type: "replay", id: item.id })) toast(t("backInQueue"));
     };
     return el("li", {}, holder,
       el("div", { class: "row-text" },
         el("div", { class: "row-title", text: title, title }),
-        el("div", { class: "row-meta", text: meta.join(" · ") })),
+        el("div", { class: "row-meta wrap", text: meta.join(" · ") })),
       again);
   }));
+}
+
+function personNotes(person, votes) {
+  const notes = [];
+  if (person.username) notes.push(`@${person.username}`);
+  if (ownerIds().includes(person.id)) notes.push(t("ownerRole"));
+  if (person.id === state.founder) notes.push(t("founderRole"));
+  if (person.id === host) notes.push(t("hostRole"));
+  if (!person.connected) notes.push(t("reconnecting"));
+  if (votes.includes(person.id)) notes.push(t("votedRole"));
+  return notes;
+}
+
+// The people in the room on the cover's sofa. Seats are kept between renders, so a raised hand can move.
+const seats = new Map();
+function renderSofa() {
+  const votes = liveVotes(state, connectedIds());
+  const shown = participants.length > SEATS ? participants.slice(0, SEATS - 1) : participants;
+  for (const [id, seat] of seats) {
+    if (shown.some(person => person.id === id)) continue;
+    seat.node.remove();
+    seats.delete(id);
+  }
+  for (const person of shown) {
+    let seat = seats.get(person.id);
+    if (!seat) {
+      const node = el("span", { class: "seat" });
+      node.style.setProperty("--coat", colorOf(person));
+      seat = { node };
+      seats.set(person.id, seat);
+    }
+    const look = JSON.stringify([person.name, person.avatar, person.id === me()]);
+    if (seat.look !== look) {
+      seat.look = look;
+      const raised = el("span", { class: "raised" }, icon("hand"));
+      const held = el("span", { class: "held" }, icon("remote"));
+      seat.node.replaceChildren(raised, held, el("span", { class: "coat" }), avatarFor(person));
+    }
+    seat.node.title = [person.name, ...personNotes(person, votes)].filter(Boolean).join(" · ");
+    seat.node.classList.toggle("voting", votes.includes(person.id));
+    seat.node.classList.toggle("hosting", person.id === host);
+    seat.node.classList.toggle("away", !person.connected);
+  }
+  const nodes = shown.map(person => seats.get(person.id).node);
+  if (participants.length > shown.length) nodes.push(el("span", { class: "more-people tabular", text: `+${participants.length - shown.length}` }));
+  if (nodes.some((node, index) => ui.seats.children[index] !== node) || ui.seats.children.length !== nodes.length) ui.seats.replaceChildren(...nodes);
+  ui.sofa.setAttribute("aria-label", ready ? t("watching", connected().length) : t("joining"));
 }
 
 function renderPeople() {
   const ids = connectedIds();
   const votes = liveVotes(state, ids);
-  const owners = ownerIds();
   const signature = JSON.stringify([participants, host, state.founder, votes, language, me()]);
   if (listSignatures.people === signature) return;
   listSignatures.people = signature;
   ui.watchers.replaceChildren(...participants.map(person => {
-    const notes = [];
-    if (person.username) notes.push(`@${person.username}`);
-    if (owners.includes(person.id)) notes.push(t("ownerRole"));
-    if (person.id === state.founder) notes.push(t("founderRole"));
-    if (person.id === host) notes.push(t("hostRole"));
-    if (!person.connected) notes.push(t("reconnecting"));
-    if (votes.includes(person.id)) notes.push(t("votedRole"));
+    const notes = personNotes(person, votes);
     const name = person.id === me() ? `${person.name || t("you")} (${t("you")})` : person.name || "?";
     const row = el("li", {}, avatarFor(person),
       el("div", { class: "person-text" },
         el("div", { class: `person-name${person.connected ? "" : " offline"}`, text: name }),
         el("div", { class: "small muted", text: notes.join(" · ") })));
     if (isHost() && person.connected && person.id !== me()) {
-      const transfer = el("button", { type: "button", class: "pill", text: t("makeHost"), "aria-label": t("makeHostLabel", person.name) });
+      const transfer = el("button", { type: "button", class: "button", text: t("makeHost"), "aria-label": t("makeHostLabel", person.name) });
       transfer.onclick = async () => {
         try {
           await session.host.transfer(person.id);
           toast(t("nowHost", person.name));
         } catch (error) {
-          message(ui["room-error"], error?.message ? t(error.message) : t("transferFailed"));
+          roomError(error?.message ? t(error.message) : t("transferFailed"));
         }
       };
       row.append(transfer);
@@ -733,16 +784,17 @@ function renderSettings() {
     button.setAttribute("aria-pressed", String(button.dataset.control === state.settings.control));
     button.disabled = !isHost();
   }
+  ui["autoplay-setting"].setAttribute("aria-checked", String(state.settings.autoplay));
+  ui["autoplay-setting"].disabled = !isHost();
   ui["repeat-setting"].setAttribute("aria-checked", String(state.settings.repeat));
   ui["repeat-setting"].disabled = !isHost();
 }
 
 function render() {
-  // Cinema mode hides the side panel and its button lives in the player controls,
-  // so it ends when nothing is playing.
+  // The button that hides the side panel lives in the player controls,
+  // so the panel comes back when nothing is playing.
   if (!state.current) cinema = false;
   document.body.classList.toggle("cinema", cinema);
-  renderHeader();
   renderStage();
   renderInfo();
   renderTabs();
@@ -750,6 +802,7 @@ function render() {
   renderQueue();
   renderHistory();
   renderPeople();
+  renderSofa();
   renderSettings();
   applyVolume();
   syncPlayer();
@@ -758,12 +811,12 @@ function render() {
 // Commands
 
 async function run(action, { quiet = false, id, errorElement = ui["room-error"] } = {}) {
-  message(errorElement, null);
+  showError(errorElement, null);
   try {
     return await session.commands.submit(COMMAND, action, id ? { id } : {});
   } catch (error) {
     if (quiet) throw error;
-    message(errorElement, error?.message ? t(error.message) : t("confirmFailed"));
+    showError(errorElement, error?.message ? t(error.message) : t("confirmFailed"));
     return undefined;
   }
 }
@@ -939,10 +992,7 @@ ui.stage.addEventListener("pointerleave", event => {
   if (event.pointerType === "mouse" && state.current && playback().playing) ui.stage.classList.add("idle");
 });
 ui.skip.onclick = () => {
-  if (state.current) void run({ type: "skip", currentId: state.current.id });
-};
-ui["skip-now"].onclick = () => {
-  if (state.current) void run({ type: "skip", currentId: state.current.id });
+  if (state.current) void run({ type: skipAs() ? "skip" : "vote", currentId: state.current.id });
 };
 ui.vote.onclick = async () => {
   if (!state.current) return;
@@ -986,15 +1036,12 @@ ui.seek.onchange = async () => {
   syncPlayer();
 };
 ui.seek.onpointercancel = () => { dragging = false; };
-ui["people-button"].onclick = () => {
-  // Cinema mode hides the side panel, so showing the People tab leaves it.
+ui.sofa.onclick = () => {
   tab = "people";
-  cinema = false;
   render();
   ui["tab-people"].focus();
 };
 ui["clear-history"].onclick = () => run({ type: "clearHistory" });
-ui["autoplay-quick"].onclick = () => settings({ autoplay: !state.settings.autoplay });
 ui["autoplay-setting"].onclick = () => settings({ autoplay: !state.settings.autoplay });
 ui["repeat-setting"].onclick = () => settings({ repeat: !state.settings.repeat });
 ui["control-mode"].onclick = event => {
@@ -1046,17 +1093,18 @@ document.addEventListener("keydown", event => {
     return;
   }
   if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
-  if (event.target.closest?.("input, textarea, select, button, a, summary, [contenteditable='true']")) return;
+  // Letters work with a button or a slider focused; Space and the arrows belong to that control.
+  if (event.target.closest?.("input:not([type='range']), textarea, select, [contenteditable='true']")) return;
+  const key = event.key.toLowerCase();
+  if (key === "m") return toggleMute();
+  if (key === "t") return toggleCinema();
+  if (event.target.closest?.("input, button, a, summary")) return;
   if (event.code === "Space") {
     event.preventDefault();
     togglePlay();
   } else if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
     event.preventDefault();
     seekBy(event.key === "ArrowRight" ? 5 : -5);
-  } else if (event.key.toLowerCase() === "m") {
-    toggleMute();
-  } else if (event.key.toLowerCase() === "t") {
-    toggleCinema();
   }
 });
 document.addEventListener("visibilitychange", () => {
@@ -1090,10 +1138,8 @@ function announce(notice) {
   else toast(t(notice.kind === "owner" ? "noticeOwner" : "noticeFounder", nameOf(notice.by)));
 }
 
-translateStatic();
-buildRates();
-applyVolume();
-render();
+// The browser's language until Stellarr reports its own.
+applyLanguage();
 
 try {
   session = await connect({ initialState: emptyRoom() });
@@ -1156,6 +1202,10 @@ try {
     connection = value;
     render();
   });
+  // A visible dock covers the bottom of the frame, so the room moves up by its height.
+  const liftOverDock = dock => document.documentElement.style.setProperty("--dock", `${dock?.height || 0}px`);
+  liftOverDock(session.shell?.dock.get());
+  session.shell?.dock.subscribe(liftOverDock);
   session.media.volume.subscribe(value => {
     roomVolume = value;
     applyVolume();
@@ -1171,7 +1221,6 @@ try {
   }, 5_000);
 } catch (error) {
   ready = false;
+  joinError = error?.message || "joinFailed";
   render();
-  ui["people-label"].textContent = t("joinFailed");
-  message(ui["room-error"], error?.message ? t(error.message) : t("joinFailed"));
 }

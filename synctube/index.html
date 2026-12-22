@@ -4,286 +4,280 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="origin">
-  <meta name="theme-color" content="#121214">
+  <meta name="theme-color" content="#181116">
   <title>SyncTube</title>
   <link rel="icon" href="./assets/icon.png">
   <link rel="stylesheet" href="./styles.css">
   <script type="module" src="./app.js"></script>
 </head>
 <body>
-  <div class="app">
-    <header class="masthead">
-      <div class="brand">
-        <svg viewBox="0 0 34 26" width="32" height="24" aria-hidden="true">
-          <rect x="1" y="2" width="24" height="17" rx="4" fill="#e3241b" transform="rotate(-6 13 10)"/>
-          <rect x="7" y="6" width="26" height="19" rx="5" fill="#f4f4f5"/>
-          <path d="M17 11v9l8-4.5z" fill="#e3241b"/>
-        </svg>
-        <span>SyncTube</span>
+  <svg class="symbols" aria-hidden="true">
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M6.4 3.6 20.6 11.7 7 20.6z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M5.2 4.2 10.4 3.8 10.1 20.2 5.6 19.8zM13.8 4 18.9 4.4 18.5 20.2 13.5 19.8z"/></symbol>
+    <symbol id="i-skip" viewBox="0 0 24 24"><path d="M3.4 4.2 15 11.8 3.9 20.1z"/><path class="ink" d="M16.8 4.5 21 4.1 20.6 20.1 16.6 19.6z"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 24 24"><path d="M2.4 8.8 6.8 8.5 13 3.4 12.6 20.7 6.7 15.7 2.7 15.4z"/><path class="ink line" d="M15.7 8.6c1.9 1.9 1.9 4.9 0 6.9M18.7 5.5c3.6 3.7 3.5 9.3 0 13"/></symbol>
+    <symbol id="i-muted" viewBox="0 0 24 24"><path d="M2.4 8.8 6.8 8.5 13 3.4 12.6 20.7 6.7 15.7 2.7 15.4z"/><path class="ink line" d="M15.6 8.9 21.6 15.3M21.5 8.7 15.7 15.4"/></symbol>
+    <symbol id="i-panel" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M1.6 4.2 22.4 3.7 22 20.4 2 19.9zM4.6 7 4.8 17.1 19.2 17.4 19.4 6.7z"/><path class="ink panel-side" d="M13.4 5.6 21 5.4 20.8 18.8 13.2 18.6z"/></symbol>
+    <symbol id="i-full" viewBox="0 0 24 24"><path d="M2.8 3.2 9.8 2.9 9.6 6 6 6.1 5.9 9.7 2.7 9.8zM21.2 20.8 14.2 21.1 14.4 18 18 17.9 18.1 14.3 21.3 14.2z"/><path class="ink" d="M21.1 3 14.3 3.2 14.5 6.1 17.9 6 18.1 9.5 21.3 9.6zM2.9 21 9.7 20.8 9.5 17.9 6.1 18 5.9 14.5 2.7 14.4z"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path class="line" d="M13.6 10.2a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/><path class="ink line" d="M10.4 13.8a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2"/></symbol>
+    <symbol id="i-out" viewBox="0 0 24 24"><path d="M10.8 4.5 3.2 4.8 3.5 20.8 19.4 20.4 19.2 13 16.2 13.1 16.3 17.4 6.4 17.7 6.2 7.7 10.9 7.5z"/><path class="ink" d="M12.9 2.6 21.8 2.2 21.4 11.2 18.5 8.3 12.4 14.4 9.7 11.7 15.8 5.6z"/></symbol>
+    <symbol id="i-queue" viewBox="0 0 24 24"><path d="M2.4 3.4 14.8 3 15 12.9 2.8 13.3zM2.7 15.9 21.3 15.5 21.2 18 2.8 18.4z"/><path class="ink" d="M16.8 4 21.6 7.9 17 12.1zM2.8 20 14.8 19.7 14.7 22 2.9 22.2z"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path class="line" d="M5.6 7.6A8.2 8.2 0 1 1 3.9 13"/><path d="M1.6 3.4 9.6 9 1.9 11.4z"/><path class="ink line" d="M12.2 7.6 12.1 12.7 15.8 14.8"/></symbol>
+    <symbol id="i-people" viewBox="0 0 24 24"><path class="ink" d="M13.6 6.9a3.6 3.6 0 1 1 2.6 3.7 6.4 6.4 0 0 0-2.6-3.7zM15.7 12.5c4.2-.5 6.9 2.2 7 7.4l-4.6.2c0-3.3-.8-5.8-2.4-7.6z"/><path d="M8.3 4.3a4.2 4.2 0 1 1-.1 8.4 4.2 4.2 0 0 1 .1-8.4zM1.1 21c.1-5 2.9-7.4 7.2-7.4s7.2 2.5 7.3 7.2z"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M2.4 5.7 21.5 5.4 21.4 8.3 2.5 8.5zM2.5 15.6 21.4 15.3 21.5 18.2 2.4 18.4z"/><path class="ink" d="M13.2 2.7 18.6 2.9 18.3 11.1 13 10.9zM5.5 12.8 10.9 12.5 11.1 20.8 5.7 21.1z"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><path d="M9.9 2.8 14.2 2.6 14.1 6.9 9.8 7.1zM9.8 9.9 14.1 9.8 14.2 14.1 9.9 14.2zM9.9 17 14.2 16.9 14 21.2 9.8 21.3z"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 2.4 20.6 11.7 15.1 11.8 15.3 21.3 9 21.5 8.9 12 3.3 11.9z"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12.1 21.6 3.4 12.3 8.9 12.2 8.7 2.7 15 2.5 15.1 12 20.7 12.1z"/></symbol>
+    <symbol id="i-remove" viewBox="0 0 24 24"><path d="M4.9 9.4 19.3 9 18 21.5 6.4 21.7z"/><path class="ink" d="M3 5.2 8.9 4.9 9.2 2.5 15 2.3 15.2 4.7 21 4.4 21.1 7.4 3.2 7.8z"/></symbol>
+    <symbol id="i-add" viewBox="0 0 24 24"><path d="M9.8 2.7 14.2 2.5 14.3 9.7 21.4 9.6 21.5 14 14.4 14.1 14.5 21.3 10 21.5 9.9 14.3 2.6 14.4 2.5 10 9.7 9.9z"/></symbol>
+    <symbol id="i-hand" viewBox="0 0 24 24"><path d="M6.4 12 5 5.7 7.7 5.1 9 9.8 8.9 2.5 11.7 2.3 12.1 9.5 13 2.9 15.8 3.3 15 10.3 17.4 5.8 19.7 7 17.5 13.5c-.3 3.4-1.7 5.2-2.5 5.9l-6.5.1C5.7 16.7 3.6 13.7 2.3 12l2.1-1.7z"/><path class="ink" d="M7.7 20.5 15.7 20.3 15.9 23.3 7.9 23.5z"/></symbol>
+    <symbol id="i-remote" viewBox="0 0 24 24"><path class="ink" d="M7.8 1.5 16.3 1.3 16.5 22.4 7.5 22.6z"/><path class="on-ink" d="M12.1 4a2.3 2.3 0 1 1-.1 4.6 2.3 2.3 0 0 1 .1-4.6zM9.7 11.2 11.4 11.1 11.4 13 9.7 13.1zM12.9 11.1 14.6 11 14.6 12.9 12.9 13zM9.7 15.1 11.4 15 11.4 16.9 9.7 17zM12.9 15 14.6 14.9 14.6 16.8 12.9 16.9z"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><path class="ink line" d="M8 11V8a4 4 0 0 1 8 0v3"/><path d="M4.4 10.5 19.7 10.2 19.4 21.4 4.8 21.7z"/></symbol>
+  </svg>
+  <main id="room" class="room">
+    <section class="watch" aria-labelledby="current-title">
+      <div id="stage" class="stage is-empty">
+        <div id="screen" class="screen" hidden></div>
+        <div id="veil" class="veil" hidden></div>
+
+        <div id="lobby" class="lobby">
+          <div class="poster">
+            <span class="back"></span>
+            <span class="front"></span>
+            <div id="welcome" class="lobby-text">
+              <h2 data-i18n="welcomeTitle"></h2>
+              <p id="welcome-text"></p>
+            </div>
+            <div id="ran-out" class="lobby-text" hidden>
+              <h2 data-i18n="queueRanOut"></h2>
+              <p data-i18n="queueRanOutSub"></p>
+            </div>
+          </div>
+        </div>
+
+        <button id="big-play" class="big-play" type="button" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>
+        </button>
+
+        <div id="paused-note" class="note-card" hidden>
+          <strong data-i18n="paused"></strong>
+          <span id="paused-text"></span>
+        </div>
+
+        <div id="notice" class="overlay notice" hidden>
+          <strong id="notice-title"></strong>
+          <span id="notice-text"></span>
+          <div class="row">
+            <button id="notice-secondary" class="button" type="button" hidden></button>
+            <button id="notice-primary" class="button light" type="button" hidden></button>
+          </div>
+          <a id="notice-link" target="_blank" rel="noopener noreferrer" data-i18n="openYt" hidden></a>
+        </div>
+
+        <div id="controls" class="controls" hidden>
+          <button id="play" class="ctl" type="button" disabled>
+            <svg class="icon when-paused" aria-hidden="true"><use href="#i-play"/></svg>
+            <svg class="icon when-playing" aria-hidden="true"><use href="#i-pause"/></svg>
+          </button>
+          <button id="skip" class="ctl" type="button" disabled>
+            <svg class="icon" aria-hidden="true"><use href="#i-skip"/></svg>
+            <span id="skip-votes" class="tabular" hidden></span>
+          </button>
+          <output id="time" class="time">0:00 / –:––</output>
+          <input id="seek" class="seek" type="range" min="0" max="1" value="0" step="0.1" disabled>
+          <button id="mute" class="ctl" type="button" aria-pressed="false">
+            <svg class="icon when-sound" aria-hidden="true"><use href="#i-sound"/></svg>
+            <svg class="icon when-muted" aria-hidden="true"><use href="#i-muted"/></svg>
+          </button>
+          <input id="volume" class="volume" type="range" min="0" max="100" value="100">
+          <button id="sync" class="ctl wide" type="button">
+            <svg class="icon frames" viewBox="0 0 24 24" aria-hidden="true">
+              <path class="ink back" d="M4.2 5.9 18.7 5.4 19.1 16.8 4.7 17.4z"/>
+              <path class="front" d="M4.3 5.9 19.3 5.4 19.6 18 4.6 18.5z"/>
+              <path class="glyph g-ok" d="M8.2 12.3 11 15 15.8 9.3"/>
+              <path class="glyph g-late" d="M8.6 8.8 11.8 12 8.6 15.2M12.6 8.8 15.8 12 12.6 15.2"/>
+              <path class="glyph g-off" d="M9 9 15 15M15 9 9 15"/>
+              <path class="glyph g-bad" d="M12 8V12.6M12 15.1V16"/>
+            </svg>
+            <span id="sync-label"></span>
+          </button>
+          <select id="rate" class="rate" hidden></select>
+          <button id="cinema" class="ctl" type="button" aria-pressed="false">
+            <svg class="icon" aria-hidden="true"><use href="#i-panel"/></svg>
+          </button>
+          <button id="fullscreen" class="ctl" type="button">
+            <svg class="icon" aria-hidden="true"><use href="#i-full"/></svg>
+          </button>
+        </div>
       </div>
-      <p id="room-error" class="room-error" role="alert" hidden></p>
-      <button id="people-button" class="pill people-pill" type="button">
-        <span id="people-stack" class="stack" aria-hidden="true"></span>
-        <span id="people-label"></span>
-      </button>
-    </header>
+    </section>
 
-    <main class="layout">
-      <section class="watch" aria-labelledby="current-title">
-        <div id="stage" class="stage is-empty">
-          <div id="screen" class="screen" hidden></div>
-          <div id="veil" class="veil" hidden></div>
-
-          <div id="welcome" class="overlay">
-            <h2 data-i18n="welcomeTitle"></h2>
-            <p id="welcome-text"></p>
-            <button id="sample" class="pill light" type="button" data-i18n="trySample" disabled></button>
-            <small data-i18n="sampleNote"></small>
-          </div>
-
-          <div id="ran-out" class="overlay" hidden>
-            <h2 data-i18n="queueRanOut"></h2>
-            <p data-i18n="queueRanOutSub"></p>
-          </div>
-
-          <button id="big-play" class="big-play" type="button" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l12-7z"/></svg>
+    <aside class="side" data-i18n-label="roomPanel">
+      <div id="now" class="now" hidden>
+        <h1 id="current-title" class="title"></h1>
+        <p id="now-meta" class="now-meta"></p>
+        <div class="now-links">
+          <button id="copy-link" class="icon-button" type="button">
+            <svg class="icon" aria-hidden="true"><use href="#i-link"/></svg>
           </button>
+          <a id="open-youtube" class="icon-button" target="_blank" rel="noopener noreferrer">
+            <svg class="icon" aria-hidden="true"><use href="#i-out"/></svg>
+          </a>
+        </div>
+        <button id="vote" class="button" type="button" aria-pressed="false" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#i-hand"/></svg>
+          <span id="vote-text"></span>
+          <span id="vote-count" class="tabular"></span>
+        </button>
+      </div>
 
-          <div id="paused-note" class="note-card" hidden>
-            <strong data-i18n="paused"></strong>
-            <span id="paused-text"></span>
-          </div>
+      <div id="tabs" class="tabs" role="tablist" data-i18n-label="roomPanel">
+        <button id="tab-queue" class="tab" type="button" role="tab" data-tab="queue" aria-controls="panel-queue">
+          <svg class="icon" aria-hidden="true"><use href="#i-queue"/></svg>
+          <span><span data-i18n="tabQueue"></span> <span id="queue-badge" class="badge"></span></span>
+        </button>
+        <button id="tab-history" class="tab" type="button" role="tab" data-tab="history" aria-controls="panel-history">
+          <svg class="icon" aria-hidden="true"><use href="#i-history"/></svg>
+          <span><span data-i18n="tabHistory"></span></span>
+        </button>
+        <button id="tab-people" class="tab" type="button" role="tab" data-tab="people" aria-controls="panel-people">
+          <svg class="icon" aria-hidden="true"><use href="#i-people"/></svg>
+          <span><span data-i18n="tabPeople"></span> <span id="people-badge" class="badge"></span></span>
+        </button>
+        <button id="tab-settings" class="tab" type="button" role="tab" data-tab="settings" aria-controls="panel-settings">
+          <svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>
+          <span><span data-i18n="tabSettings"></span></span>
+        </button>
+      </div>
 
-          <div id="notice" class="overlay notice" hidden>
-            <strong id="notice-title"></strong>
-            <span id="notice-text"></span>
-            <div class="row">
-              <button id="notice-secondary" class="pill" type="button" hidden></button>
-              <button id="notice-primary" class="pill light" type="button" hidden></button>
-            </div>
-            <a id="notice-link" target="_blank" rel="noopener noreferrer" data-i18n="openYt" hidden></a>
-          </div>
-
-          <div id="controls" class="controls" hidden>
-            <input id="seek" class="seek" type="range" min="0" max="1" value="0" step="0.1" disabled>
-            <div class="bar">
-              <button id="play" class="ctl" type="button" disabled>
-                <svg class="when-paused" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l12-7z"/></svg>
-                <svg class="when-playing" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
-              </button>
-              <button id="skip" class="ctl" type="button" disabled>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5v13l10-6.5z"/><path class="stroke" d="M18.5 6v12"/></svg>
-              </button>
-              <button id="mute" class="ctl" type="button" aria-pressed="false">
-                <svg class="when-sound" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3l5-4v13l-5-4H4z"/><path class="stroke" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>
-                <svg class="when-muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3l5-4v13l-5-4H4z"/><path class="stroke" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>
-              </button>
-              <input id="volume" class="volume" type="range" min="0" max="100" value="100">
-              <output id="time" class="time">0:00 / –:––</output>
-              <span class="spacer"></span>
-              <button id="sync" class="ctl wide" type="button">
-                <svg class="sync-ok" viewBox="0 0 24 24" aria-hidden="true"><circle class="stroke" cx="12" cy="12" r="9"/><path class="stroke" d="M8 12.5l2.8 2.8L16 9.5"/></svg>
-                <svg class="sync-late" viewBox="0 0 24 24" aria-hidden="true"><path class="stroke" d="M20 12a8 8 0 1 1-3-6.2M20 4v4h-4M12 8v4l2.5 2"/></svg>
-                <svg class="sync-busy" viewBox="0 0 24 24" aria-hidden="true"><path class="stroke" d="M12 3a9 9 0 1 0 9 9"/></svg>
-                <svg class="sync-off" viewBox="0 0 24 24" aria-hidden="true"><path class="stroke" d="M10 14a4 4 0 0 0 5.7 0l1.5-1.5M14 10a4 4 0 0 0-5.7 0l-1.5 1.5M4 4l16 16"/></svg>
-                <svg class="sync-bad" viewBox="0 0 24 24" aria-hidden="true"><path class="stroke" d="M12 3l9.5 17h-19zM12 10v4M12 17.2v.1"/></svg>
-                <span id="sync-label"></span>
-              </button>
-              <select id="rate" class="rate" hidden></select>
-              <button id="cinema" class="ctl" type="button" aria-pressed="false">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect class="stroke cinema-box" x="2.5" y="7.5" width="19" height="9" rx="2"/></svg>
-              </button>
-              <button id="fullscreen" class="ctl" type="button">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path class="stroke" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
-              </button>
-            </div>
+      <form id="add" class="add" novalidate>
+        <label for="link" class="sr-only" data-i18n="pasteLabel"></label>
+        <h2 id="ask" class="ask" data-i18n="ask"></h2>
+        <div id="field" class="field">
+          <input id="link" type="text" inputmode="url" autocomplete="off" spellcheck="false" maxlength="2048" data-i18n-placeholder="pastePlaceholder" disabled>
+          <button id="add-button" class="button light" type="submit" data-i18n="add" hidden></button>
+        </div>
+        <p id="link-kinds" class="small muted" data-i18n="linkKinds"></p>
+        <p id="add-error" class="form-error" role="alert" hidden></p>
+        <div id="preview" class="preview" hidden>
+          <img id="preview-thumb" class="preview-thumb" alt="">
+          <div class="preview-body">
+            <label for="preview-title" class="small muted" data-i18n="title"></label>
+            <input id="preview-title" type="text" maxlength="180">
+            <span id="preview-note" class="small muted"></span>
           </div>
         </div>
+      </form>
 
-        <div class="info">
-          <h1 id="current-title" class="title"></h1>
-          <div class="meta-row">
-            <div class="channel">
-              <span id="channel-avatar" class="avatar" aria-hidden="true"></span>
-              <div class="channel-text">
-                <div id="channel-name" class="channel-name"></div>
-                <div id="added-line" class="small muted"></div>
-              </div>
+      <div id="panel-queue" class="panel" role="tabpanel" aria-labelledby="tab-queue" tabindex="0">
+        <p id="lock-note" class="lock-note" hidden><svg class="icon" aria-hidden="true"><use href="#i-remote"/></svg><span id="lock-text"></span></p>
+        <div id="resume" class="resume" hidden>
+          <div class="resume-head">
+            <h2 data-i18n="resumeTitle"></h2>
+            <span class="small muted with-icon">
+              <svg class="icon tiny" aria-hidden="true"><use href="#i-lock"/></svg>
+              <span data-i18n="resumeOnlyYou"></span>
+            </span>
+          </div>
+          <div class="row-item">
+            <span class="thumb"><img id="resume-thumb" alt=""><span id="resume-bar" class="watched"></span></span>
+            <div class="row-text">
+              <div id="resume-title" class="row-title"></div>
+              <div id="resume-meta" class="small muted"></div>
             </div>
-            <div id="actions" class="actions" hidden>
-              <button id="vote" class="pill" type="button" aria-pressed="false" hidden>
-                <svg class="icon small vote-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M5 5.5v13l10-6.5z"/><path d="M18.5 6v12"/></svg>
-                <span id="vote-text"></span>
-                <span id="vote-pips" class="pips" aria-hidden="true"></span>
-                <span id="vote-count" class="tabular"></span>
-              </button>
-              <button id="skip-now" class="pill" type="button" hidden>
-                <svg class="icon small accent" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path class="fill" d="M10 9v6l5-3z"/></svg>
-                <span data-i18n="skipNow"></span>
-              </button>
-              <button id="copy-link" class="pill" type="button">
-                <svg class="icon small" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>
-                <span id="copy-text"></span>
-              </button>
-              <a id="open-youtube" class="pill" target="_blank" rel="noopener noreferrer">
-                <svg class="icon small" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg>
-                <span data-i18n="openYt"></span>
-              </a>
-            </div>
+          </div>
+          <div class="resume-actions">
+            <button id="resume-start" class="button light grow" type="button"></button>
+            <button id="resume-forget" class="button" type="button" data-i18n="forget"></button>
           </div>
         </div>
-      </section>
-
-      <aside class="side" data-i18n-label="roomPanel">
-        <div id="tabs" class="tabs" role="tablist" data-i18n-label="roomPanel">
-          <button id="tab-queue" class="tab" type="button" role="tab" data-tab="queue" aria-controls="panel-queue">
-            <span data-i18n="tabQueue"></span><span id="queue-badge" class="badge"></span>
-          </button>
-          <button id="tab-history" class="tab" type="button" role="tab" data-tab="history" aria-controls="panel-history">
-            <span data-i18n="tabHistory"></span>
-          </button>
-          <button id="tab-people" class="tab" type="button" role="tab" data-tab="people" aria-controls="panel-people">
-            <span data-i18n="tabPeople"></span><span id="people-badge" class="badge"></span>
-          </button>
-          <button id="tab-settings" class="tab" type="button" role="tab" data-tab="settings" aria-controls="panel-settings">
-            <span data-i18n="tabSettings"></span>
-            <svg class="icon tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
-          </button>
+        <button id="sample" class="thumb framed" type="button" disabled hidden>
+          <img src="./assets/cinema.webp" alt=""><span class="tag" data-i18n="trySample"></span>
+        </button>
+        <ol id="items" class="list"></ol>
+        <div id="queue-empty" class="empty">
+          <img src="./assets/explorer.webp" alt="" width="425" height="182">
+          <h2 data-i18n="whatNext"></h2>
+          <p data-i18n="nothingNextSub"></p>
         </div>
+      </div>
 
-        <form id="add" class="add" novalidate>
-          <label for="link" class="sr-only" data-i18n="pasteLabel"></label>
-          <div id="field" class="field">
-            <svg class="icon small muted-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>
-            <input id="link" type="text" inputmode="url" autocomplete="off" spellcheck="false" maxlength="2048" data-i18n-placeholder="pastePlaceholder" disabled>
-            <button id="add-button" class="pill light" type="submit" data-i18n="add" disabled></button>
-          </div>
-          <p id="add-error" class="form-error" role="alert" hidden></p>
-          <div id="preview" class="preview" hidden>
-            <img id="preview-thumb" class="preview-thumb" alt="">
-            <div class="preview-body">
-              <label for="preview-title" class="small muted" data-i18n="title"></label>
-              <input id="preview-title" type="text" maxlength="180">
-              <span id="preview-note" class="small muted"></span>
-            </div>
-          </div>
-        </form>
+      <div id="panel-history" class="panel" role="tabpanel" aria-labelledby="tab-history" tabindex="0" hidden>
+        <div class="panel-head">
+          <h2 data-i18n="playedSession"></h2>
+          <button id="clear-history" class="button" type="button" data-i18n="clear" hidden></button>
+        </div>
+        <ol id="history" class="list"></ol>
+        <div id="history-empty" class="empty">
+          <svg class="icon" aria-hidden="true"><use href="#i-history"/></svg>
+          <h2 data-i18n="nothingPlayed"></h2>
+          <p data-i18n="nothingPlayedSub"></p>
+        </div>
+      </div>
 
-        <div id="panel-queue" class="panel" role="tabpanel" aria-labelledby="tab-queue" tabindex="0">
-          <div class="panel-head">
-            <div>
-              <h2 data-i18n="upNext"></h2>
-              <output id="queue-count" class="small muted tabular"></output>
-            </div>
-            <div class="switch-row">
-              <span id="autoplay-label" class="small muted" data-i18n="autoplay"></span>
-              <button id="autoplay-quick" class="switch" type="button" role="switch" aria-labelledby="autoplay-label" aria-checked="true"><span></span></button>
-            </div>
+      <div id="panel-people" class="panel" role="tabpanel" aria-labelledby="tab-people" tabindex="0" hidden>
+        <ul id="watchers" class="people"></ul>
+        <p class="small muted" data-i18n="peopleFoot"></p>
+      </div>
+
+      <div id="panel-settings" class="panel" role="tabpanel" aria-labelledby="tab-settings" tabindex="0" hidden>
+        <h2 data-i18n="thisDevice"></h2>
+        <div class="setting stacked">
+          <div>
+            <div id="language-label" data-i18n="language"></div>
+            <div id="language-sub" class="small muted"></div>
           </div>
-          <p id="lock-note" class="lock-note" hidden></p>
-          <div id="resume" class="resume" hidden>
-            <div class="resume-head">
-              <h2 data-i18n="resumeTitle"></h2>
-              <span class="small muted with-icon">
-                <svg class="icon tiny" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
-                <span data-i18n="resumeOnlyYou"></span>
-              </span>
-            </div>
-            <div class="row-item">
-              <span class="thumb"><img id="resume-thumb" alt=""><span id="resume-bar" class="watched"></span></span>
-              <div class="row-text">
-                <div id="resume-title" class="row-title"></div>
-                <div id="resume-meta" class="small muted"></div>
-              </div>
-            </div>
-            <div class="resume-actions">
-              <button id="resume-start" class="pill light grow" type="button"></button>
-              <button id="resume-forget" class="pill" type="button" data-i18n="forget"></button>
-            </div>
-          </div>
-          <ol id="items" class="list"></ol>
-          <div id="queue-empty" class="empty">
-            <h3 data-i18n="nothingNext"></h3>
-            <p data-i18n="nothingNextSub"></p>
+          <div id="language" class="segments" role="group" aria-labelledby="language-label">
+            <button type="button" class="segment" data-language="auto" data-i18n="langAuto"></button>
+            <button type="button" class="segment" data-language="pl" lang="pl">Polski</button>
+            <button type="button" class="segment" data-language="en" lang="en">English</button>
           </div>
         </div>
-
-        <div id="panel-history" class="panel" role="tabpanel" aria-labelledby="tab-history" tabindex="0" hidden>
-          <div class="panel-head">
-            <h2 data-i18n="playedSession"></h2>
-            <button id="clear-history" class="pill" type="button" data-i18n="clear" hidden></button>
+        <div class="setting">
+          <div>
+            <div data-i18n="myVolume"></div>
+            <div class="small muted" data-i18n="volumeSub"></div>
           </div>
-          <ol id="history" class="list"></ol>
-          <div id="history-empty" class="empty">
-            <h3 data-i18n="nothingPlayed"></h3>
-            <p data-i18n="nothingPlayedSub"></p>
-          </div>
+          <input id="volume-settings" class="volume wide" type="range" min="0" max="100" value="100" data-i18n-label="myVolume">
         </div>
 
-        <div id="panel-people" class="panel" role="tabpanel" aria-labelledby="tab-people" tabindex="0" hidden>
-          <h2 data-i18n="inRoom"></h2>
-          <ul id="watchers" class="people"></ul>
-          <p class="small muted" data-i18n="peopleFoot"></p>
+        <h2 class="section" data-i18n="theRoom"></h2>
+        <p id="room-note" class="small muted"></p>
+        <div id="control-setting" class="setting stacked">
+          <div id="control-label" data-i18n="whoControls"></div>
+          <div id="control-mode" class="segments" role="group" aria-labelledby="control-label">
+            <button type="button" class="segment" data-control="everyone" data-i18n="everyone"></button>
+            <button type="button" class="segment" data-control="host" data-i18n="hostOnly"></button>
+          </div>
+          <p id="room-sub" class="small muted"></p>
+        </div>
+        <div class="setting">
+          <div id="autoplay-setting-label" data-i18n="autoplayNext"></div>
+          <button id="autoplay-setting" class="switch" type="button" role="switch" aria-labelledby="autoplay-setting-label" aria-checked="true"><span></span></button>
+        </div>
+        <div class="setting">
+          <div id="repeat-label" data-i18n="repeat"></div>
+          <button id="repeat-setting" class="switch" type="button" role="switch" aria-labelledby="repeat-label" aria-checked="false"><span></span></button>
         </div>
 
-        <div id="panel-settings" class="panel" role="tabpanel" aria-labelledby="tab-settings" tabindex="0" hidden>
-          <h2 data-i18n="thisDevice"></h2>
-          <div class="setting stacked">
-            <div>
-              <div id="language-label" data-i18n="language"></div>
-              <div id="language-sub" class="small muted"></div>
-            </div>
-            <div id="language" class="segments" role="group" aria-labelledby="language-label">
-              <button type="button" class="segment" data-language="auto" data-i18n="langAuto"></button>
-              <button type="button" class="segment" data-language="pl" lang="pl">Polski</button>
-              <button type="button" class="segment" data-language="en" lang="en">English</button>
-            </div>
-          </div>
-          <div class="setting">
-            <div>
-              <div data-i18n="myVolume"></div>
-              <div class="small muted" data-i18n="volumeSub"></div>
-            </div>
-            <input id="volume-settings" class="volume wide" type="range" min="0" max="100" value="100" data-i18n-label="myVolume">
-          </div>
+        <details class="shortcuts">
+          <summary data-i18n="shortcuts"></summary>
+          <dl>
+            <dt><kbd data-i18n="space"></kbd></dt><dd data-i18n="kPlay"></dd>
+            <dt><kbd>← →</kbd></dt><dd data-i18n="kJump"></dd>
+            <dt><kbd>M</kbd></dt><dd data-i18n="kMute"></dd>
+            <dt><kbd>T</kbd></dt><dd data-i18n="kCinema"></dd>
+            <dt><kbd>Esc</kbd></dt><dd data-i18n="kEsc"></dd>
+          </dl>
+        </details>
+      </div>
 
-          <h2 class="section" data-i18n="theRoom"></h2>
-          <div class="room-box">
-            <div id="room-line" class="room-line"></div>
-            <div id="room-sub" class="small muted"></div>
-          </div>
-          <p id="room-note" class="small muted"></p>
-          <div id="control-setting" class="setting stacked">
-            <div id="control-label" data-i18n="whoControls"></div>
-            <div id="control-mode" class="segments" role="group" aria-labelledby="control-label">
-              <button type="button" class="segment" data-control="everyone" data-i18n="everyone"></button>
-              <button type="button" class="segment" data-control="host" data-i18n="hostOnly"></button>
-            </div>
-          </div>
-          <div class="setting">
-            <div id="autoplay-setting-label" data-i18n="autoplayNext"></div>
-            <button id="autoplay-setting" class="switch" type="button" role="switch" aria-labelledby="autoplay-setting-label" aria-checked="true"><span></span></button>
-          </div>
-          <div class="setting">
-            <div id="repeat-label" data-i18n="repeat"></div>
-            <button id="repeat-setting" class="switch" type="button" role="switch" aria-labelledby="repeat-label" aria-checked="false"><span></span></button>
-          </div>
-
-          <details class="shortcuts">
-            <summary data-i18n="shortcuts"></summary>
-            <dl>
-              <dt><kbd data-i18n="space"></kbd></dt><dd data-i18n="kPlay"></dd>
-              <dt><kbd>← →</kbd></dt><dd data-i18n="kJump"></dd>
-              <dt><kbd>M</kbd></dt><dd data-i18n="kMute"></dd>
-              <dt><kbd>T</kbd></dt><dd data-i18n="kCinema"></dd>
-              <dt><kbd>Esc</kbd></dt><dd data-i18n="kEsc"></dd>
-            </dl>
-          </details>
-        </div>
-      </aside>
-    </main>
-  </div>
-  <div id="toast" class="toast" role="status" hidden></div>
+      <button id="sofa" class="sofa" type="button"><span id="seats" class="seats"></span></button>
+    </aside>
+    <div class="messages">
+      <p id="room-error" class="message error" role="alert" hidden></p>
+      <p id="toast" class="message" role="status" hidden></p>
+    </div>
+  </main>
 </body>
 </html>

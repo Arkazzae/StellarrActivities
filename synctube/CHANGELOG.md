@@ -1,5 +1,19 @@
 # SyncTube changelog
 
+## 0.3.0
+
+- A larger picture. It runs to the edges of the frame with a single row of controls under it. The title, the vote and the video links moved to the side panel, and the header is gone.
+- Hide the side panel with the button in the controls or `T`, and the picture takes the full width. This replaces cinema mode.
+- When only the host controls playback, the skip button votes. The vote count shows beside it, also while the panel is hidden.
+- A look taken from the SyncTube cover: plum, cream and tomato red, paper-cut buttons, a halftone timeline and a new set of two-color icons.
+- The people in the room sit on a sofa at the foot of the panel. A vote raises a hand, and the host holds the remote.
+- The next video shows as a large frame when the panel is tall enough.
+- An empty room shows two frames that meet when the room connects. The sample clip moved to the panel.
+- Fixed: a jump on the timeline right after a YouTube video started could be lost.
+- The queue shows who added each video by their avatar. The autoplay switch is now only in **Settings**.
+- In full screen the controls keep the bottom edge, and Stellarr's dock opens from its handle.
+- The first screen appears in the browser's language while the room is connecting.
+
 ## 0.2.1
 
 - YouTube playback uses the Stellarr SDK 0.4 embed API. The shared speed control now works on the instance hostname as well as dedicated activity hosts.

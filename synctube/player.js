@@ -61,7 +61,8 @@ function mountYouTube(item, mount, events, embed) {
       case "infoDelivery":
       case "initialDelivery":
         if (Number.isFinite(info?.currentTime)) time = info.currentTime;
-        if (Number.isFinite(info?.duration)) duration = info.duration;
+        // YouTube reports 0 for a moment while a video starts; the length already known still holds.
+        if (Number.isFinite(info?.duration) && info.duration > 0) duration = info.duration;
         if (Number.isFinite(info?.playerState)) state = info.playerState;
         break;
       case "onStateChange":

@@ -16,7 +16,7 @@ Drop any YouTube link into the side panel to start a watch party. The first vide
 - **Frame-tight room playback:** play, pause, scrub and change speed (`0.5×` to `2×`) for everyone at once. Late joiners land on the current timestamp automatically.
 - **Democratic skip votes:** anyone can vote to skip, and the room moves on as soon as more than half of the viewers agree. The host, room founder and instance owner can skip right away.
 - **Saved spots per account:** SyncTube remembers where you stopped in unfinished videos. Open an empty room later to resume from that exact second.
-- **Personal device controls:** set your own volume on top of Stellarr's Game audio slider and press `T` for cinema mode.
+- **Personal device controls:** set your own volume on top of Stellarr's Game audio slider and press `T` to hide the side panel.
 
 **[See the full SyncTube tour and screenshots →](synctube/)**
 

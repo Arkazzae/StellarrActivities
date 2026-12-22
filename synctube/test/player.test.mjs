@@ -33,6 +33,8 @@ test("YouTube uses the SDK embed for playback, speed, volume and teardown", t =>
   assert.deepEqual(commands.setVolume, [42]);
   callbacks.onMessage({ id, event: "infoDelivery", info: { duration: 62, currentTime: 61 } });
   assert.equal(player.getDuration(), 62);
+  callbacks.onMessage({ id, event: "infoDelivery", info: { duration: 0 } });
+  assert.equal(player.getDuration(), 62, "a passing 0 does not drop the known length");
   callbacks.onMessage({ id, event: "onStateChange", info: 0 });
   callbacks.onMessage({ id, event: "onError", info: 101 });
   assert.deepEqual(statuses.at(-1), ["error", "errEmbedDisabled"]);
