@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.2.0
+
+### New tools
+
+- **6** selects the hydraulic crusher. Its jaws tear a wide section out of a wall.
+- **7** selects the tunnel borer. Hold the button to bore a passage up to 4 m into an obstacle.
+- **8** selects the gravity grip. Lift debris or pull a piece of wall free, move it with the mouse and release the button to drop it.
+- **9** selects the cutting laser. It cuts from up to 25 m away and can ignite the edge of the cut.
+- **0** selects the pulse charge. Attach up to three to solid surfaces, then press **G** to trigger them in the order you placed them.
+- The mouse wheel goes through all ten tools. The crusher, borer, laser and pulse also damage vehicles.
+
+### Fire
+
+- Fire can spread across the whole district. The limit rises from 110 burning cells to 24,576.
+- During a very large fire, the picture of distant buildings may update with a delay.
+- **Fire & smoke** in **Settings** adjusts flame detail and smoke density. It does not change how fire spreads.
+
+### Beyond the shoreline
+
+- The streets and tracks no longer end at the edge of the map. Look for a tram depot to the north, workshops and townhouses to the south, a container terminal to the east and islands with a lighthouse to the west.
+- This 20 m strip replaces the distant coast and the **Distant scenery** setting. Players and tools cannot reach it.
+
+### Playing with a crew
+
+- You can see the moving parts of other players' tools and the beams of their grips and lasers.
+- Everyone in the crew needs version 0.2.0. It cannot share a session with 0.1.1. A demolition history saved in the room by an earlier version still loads.
+
 ## 0.1.1
 
 ### Demolition
