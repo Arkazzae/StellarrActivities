@@ -1,5 +1,5 @@
 /**
- * Game sounds, as in Multiversal Chess: a recorded piece move (public/audio/chess-move.wav)
+ * Game sounds, as in Multiversal Chess: a recorded piece move (public/audio/chess-move.ogg)
  * and a synthesised capture made of three band-passed noise knocks. Everything plays through
  * one gain node, so volume and mute apply everywhere. Stellarr's per-listener Game audio slider
  * scales that gain on top of the player's own volume.
@@ -55,7 +55,7 @@ export function resumeAudio(): void {
   void preloadSounds();
 }
 
-export function preloadSounds(url = "audio/chess-move.wav"): Promise<void> {
+export function preloadSounds(url = "audio/chess-move.ogg"): Promise<void> {
   if (loading) return loading;
   const a = audio();
   if (!a) return Promise.resolve();

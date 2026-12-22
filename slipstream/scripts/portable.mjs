@@ -19,7 +19,7 @@ const html = read('dist/index.html')
   })
   .replace(/<script type="module"[^>]+src="([^"]+)"[^>]*><\/script>/, (_, path) => {
     const source = read(resolve('dist', path))
-      .replaceAll('./solstice.png', data('solstice.png', 'image/png'))
+      .replaceAll('./solstice.webp', data('solstice.webp', 'image/webp'))
       .replace(
         /\.\/(euphoric-ascent|where-the-colors-change|we-come-alive|ball-shot-alt|ball-shot|ball-touch|ball-turf|car-crash|goal-explosion-alt2|goal-explosion-alt|goal-explosion|ui-click|paint-spray|boost-loop)\.ogg/g,
         (_, name) => data(name + '.ogg', 'audio/ogg'),

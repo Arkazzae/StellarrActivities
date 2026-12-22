@@ -2,6 +2,8 @@
 
 > The first wordmark (`logo-petla`) and the first cover (`cover`) were replaced by the Gif Me a Break versions in section 7. They were removed on 2026-12-22 and remain in the git history.
 
+> The finished files are stored in `artwork/` as lossless WebP under the same names (`cat-hello.png` is now `cat-hello.webp`). The brief keeps the original `.png` names. Convert new exports with `cwebp -lossless -exact -z 9 <name>.png -o <name>.webp` before committing them.
+
 Pętla is a party game for a Discord-like voice channel. A topic appears, every
 player searches for the GIF that fits it best, then the memes are shown one by
 one, everyone reacts and votes. The screens are designed on a canvas; this brief

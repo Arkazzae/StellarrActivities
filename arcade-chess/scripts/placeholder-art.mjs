@@ -23,7 +23,7 @@ const icon = `<!doctype html><html><body style="margin:0;background:transparent"
   <div style="background:#739552;display:grid;place-items:center"><img src="${inline(king)}" style="width:210px"></div><div style="background:#ebecd0"></div>
 </div></body></html>`;
 
-const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".wav": "audio/wav", ".woff2": "font/woff2", ".woff": "font/woff" };
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".ogg": "audio/ogg", ".woff2": "font/woff2", ".woff": "font/woff" };
 const server = createServer((req, res) => {
   const path = join(dist, decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/\/$/, "/index.html"));
   let body;

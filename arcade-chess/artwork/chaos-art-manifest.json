@@ -2,247 +2,247 @@
   "version": 1,
   "assets": {
     "royal_guard": {
-      "file": "royal_guard.png",
+      "file": "royal_guard.webp",
       "width": 768,
       "height": 512,
       "alt": "Ivory king protected by a violet tower shield."
     },
     "blink": {
-      "file": "blink.png",
+      "file": "blink.webp",
       "width": 768,
       "height": 512,
       "alt": "Chess knight phasing through a violet portal."
     },
     "second_wind": {
-      "file": "second_wind.png",
+      "file": "second_wind.webp",
       "width": 768,
       "height": 512,
       "alt": "Pawn restored by a spiral of mint wind."
     },
     "pawn_surge": {
-      "file": "pawn_surge.png",
+      "file": "pawn_surge.webp",
       "width": 768,
       "height": 512,
       "alt": "Pawn lunging forward with magical afterimages."
     },
     "knight_forge": {
-      "file": "knight_forge.png",
+      "file": "knight_forge.webp",
       "width": 768,
       "height": 512,
       "alt": "Dark steel knight glowing on an arcane anvil."
     },
     "bishops_oath": {
-      "file": "bishops_oath.png",
+      "file": "bishops_oath.webp",
       "width": 768,
       "height": 512,
       "alt": "Ivory bishop bound by a luminous vow ring."
     },
     "rook_foundry": {
-      "file": "rook_foundry.png",
+      "file": "rook_foundry.webp",
       "width": 768,
       "height": 512,
       "alt": "Dark rook rising from an amber foundry."
     },
     "queens_gambit": {
-      "file": "queens_gambit.png",
+      "file": "queens_gambit.webp",
       "width": 768,
       "height": 512,
       "alt": "Regal queen offering a small golden pawn."
     },
     "kings_grace": {
-      "file": "kings_grace.png",
+      "file": "kings_grace.webp",
       "width": 768,
       "height": 512,
       "alt": "Ivory king restored beneath a mint halo."
     },
     "echo_move": {
-      "file": "echo_move.png",
+      "file": "echo_move.webp",
       "width": 768,
       "height": 512,
       "alt": "Knight leap repeated by spectral echoes."
     },
     "time_thief": {
-      "file": "time_thief.png",
+      "file": "time_thief.webp",
       "width": 768,
       "height": 512,
       "alt": "Shadowed knight carrying a stolen clockwork gear."
     },
     "hourglass": {
-      "file": "hourglass.png",
+      "file": "hourglass.webp",
       "width": 768,
       "height": 512,
       "alt": "Cracked hourglass filled with chess fragments."
     },
     "sanctuary": {
-      "file": "sanctuary.png",
+      "file": "sanctuary.webp",
       "width": 768,
       "height": 512,
       "alt": "Pawn sheltered inside a luminous sanctuary."
     },
     "iron_pawns": {
-      "file": "iron_pawns.png",
+      "file": "iron_pawns.webp",
       "width": 768,
       "height": 512,
       "alt": "Heavy iron pawn with a glowing core."
     },
     "thorn_mail": {
-      "file": "thorn_mail.png",
+      "file": "thorn_mail.webp",
       "width": 768,
       "height": 512,
       "alt": "Chess knight wrapped in enchanted thorn armor."
     },
     "phoenix_piece": {
-      "file": "phoenix_piece.png",
+      "file": "phoenix_piece.webp",
       "width": 768,
       "height": 512,
       "alt": "Pawn reborn within a blazing phoenix."
     },
     "necromancy": {
-      "file": "necromancy.png",
+      "file": "necromancy.webp",
       "width": 768,
       "height": 512,
       "alt": "Broken bishop reassembled by a spectral hand."
     },
     "blood_price": {
-      "file": "blood_price.png",
+      "file": "blood_price.webp",
       "width": 768,
       "height": 512,
       "alt": "Pawn offering a glowing drop to a balance."
     },
     "bounty_hunter": {
-      "file": "bounty_hunter.png",
+      "file": "bounty_hunter.webp",
       "width": 768,
       "height": 512,
       "alt": "Hooded knight marked by an amber target."
     },
     "momentum": {
-      "file": "momentum.png",
+      "file": "momentum.webp",
       "width": 768,
       "height": 512,
       "alt": "Rook surging forward through violet energy."
     },
     "mirror_shield": {
-      "file": "mirror_shield.png",
+      "file": "mirror_shield.webp",
       "width": 768,
       "height": 512,
       "alt": "Mirrored rook shield reflecting magical force."
     },
     "gravity_well": {
-      "file": "gravity_well.png",
+      "file": "gravity_well.webp",
       "width": 768,
       "height": 512,
       "alt": "Violet singularity bending a chessboard inward."
     },
     "frozen_file": {
-      "file": "frozen_file.png",
+      "file": "frozen_file.webp",
       "width": 768,
       "height": 512,
       "alt": "Rook sealed inside a frozen chessboard file."
     },
     "cursed_square": {
-      "file": "cursed_square.png",
+      "file": "cursed_square.webp",
       "width": 768,
       "height": 512,
       "alt": "Dark chess square split by a violet curse."
     },
     "safe_passage": {
-      "file": "safe_passage.png",
+      "file": "safe_passage.webp",
       "width": 768,
       "height": 512,
       "alt": "Pawn crossing a protected bridge of light."
     },
     "last_stand": {
-      "file": "last_stand.png",
+      "file": "last_stand.webp",
       "width": 768,
       "height": 512,
       "alt": "Lone king standing among fallen pieces."
     },
     "underdog": {
-      "file": "underdog.png",
+      "file": "underdog.webp",
       "width": 768,
       "height": 512,
       "alt": "Small pawn casting a vast crowned shadow."
     },
     "chain_reaction": {
-      "file": "chain_reaction.png",
+      "file": "chain_reaction.webp",
       "width": 768,
       "height": 512,
       "alt": "Chess pieces falling in an arcane chain reaction."
     },
     "tactical_reset": {
-      "file": "tactical_reset.png",
+      "file": "tactical_reset.webp",
       "width": 768,
       "height": 512,
       "alt": "Chess formation rewinding inside a violet mechanism."
     },
     "chaos_swap": {
-      "file": "chaos_swap.png",
+      "file": "chaos_swap.webp",
       "width": 768,
       "height": 512,
       "alt": "Rook and knight exchanging through an infinity portal."
     },
     "piece_storm": {
-      "file": "piece_storm.png",
+      "file": "piece_storm.webp",
       "width": 768,
       "height": 512,
       "alt": "Chess pieces twisting inside a violet storm."
     },
     "promotion_rush": {
-      "file": "promotion_rush.png",
+      "file": "promotion_rush.webp",
       "width": 768,
       "height": 512,
       "alt": "Pawn ascending rapidly into a radiant queen."
     },
     "royal_decree": {
-      "file": "royal_decree.png",
+      "file": "royal_decree.webp",
       "width": 768,
       "height": 512,
       "alt": "Royal scroll sealed with a cracked crown."
     },
     "scavenger": {
-      "file": "scavenger.png",
+      "file": "scavenger.webp",
       "width": 768,
       "height": 512,
       "alt": "Black knight collecting a luminous chess shard."
     },
     "arcane_reserve": {
-      "file": "arcane_reserve.png",
+      "file": "arcane_reserve.webp",
       "width": 768,
       "height": 512,
       "alt": "Pawn-shaped vial holding violet magic."
     },
     "forked_fate": {
-      "file": "forked_fate.png",
+      "file": "forked_fate.webp",
       "width": 768,
       "height": 512,
       "alt": "Knight choosing between two luminous paths."
     },
     "gamblers_coin": {
-      "file": "gamblers_coin.png",
+      "file": "gamblers_coin.webp",
       "width": 768,
       "height": 512,
       "alt": "Spinning coin bearing a king and cracked crown."
     },
     "void_tax": {
-      "file": "void_tax.png",
+      "file": "void_tax.webp",
       "width": 768,
       "height": 512,
       "alt": "Pawn paying a glowing fragment into the void."
     },
     "marching_orders": {
-      "file": "marching_orders.png",
+      "file": "marching_orders.webp",
       "width": 768,
       "height": 512,
       "alt": "Pawn standard planted on a branching battle map."
     },
     "crown_of_chance": {
-      "file": "crown_of_chance.png",
+      "file": "crown_of_chance.webp",
       "width": 768,
       "height": 512,
       "alt": "Cracked crown hovering above a violet chance crystal."
     },
     "card_back": {
-      "file": "card_back.png",
+      "file": "card_back.webp",
       "width": 512,
       "height": 768,
       "alt": "Cracked crown above a branching tree of fate."

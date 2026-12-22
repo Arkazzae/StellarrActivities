@@ -45,9 +45,10 @@ try {
       const target=output.getContext('2d')
       target.imageSmoothingEnabled=false
       target.drawImage(canvas,0,0,output.width,output.height)
-      return output.toDataURL().split(',')[1]
+      // The manifest icon stays PNG. Quality 1 makes the WebP cover lossless.
+      return output.toDataURL(icon?'image/png':'image/webp',1).split(',')[1]
     },name)
-    await writeFile('public/'+name+'.png',Buffer.from(bytes,'base64'))
+    await writeFile('public/'+(name==='icon'?'icon.png':'cover.webp'),Buffer.from(bytes,'base64'))
   }
 } finally {
   await browser.close()

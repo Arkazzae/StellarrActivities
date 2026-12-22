@@ -11,11 +11,11 @@ import {
 import type { EnemyArchetype, TankClassId, TankPaintId } from './types.ts';
 
 export const ASSET_PATHS = {
-  menuHangarBg: '/assets/images/menu_hangar_bg_1795884250271.jpg',
-  ground: '/assets/images/tex_ground_asphalt_1795875772928.jpg',
-  water: '/assets/images/tex_tile_water_1795875776263.jpg',
-  forest: '/assets/images/tex_tile_forest_1795875776828.jpg',
-  supplyCrate: '/assets/images/tex_supply_crate_1795884254164.jpg',
+  menuHangarBg: '/assets/images/menu_hangar_bg.webp',
+  ground: '/assets/images/tex_ground_asphalt.webp',
+  water: '/assets/images/tex_tile_water.webp',
+  forest: '/assets/images/tex_tile_forest.webp',
+  supplyCrate: '/assets/images/tex_supply_crate.webp',
 } as const;
 
 export interface PixelTextureAtlas {
