@@ -1,6 +1,6 @@
 # Tidekin
 
-![Tidekin, a reef of swimming pixel creatures](public/cover.png)
+![Tidekin, a reef of swimming pixel creatures](public/cover.webp)
 
 Guide a tiny swimmer through three generations. Eat, find sunlight or hunt, then decide which traits to pass on. Join friends on a shared reef or play a solo adventure.
 

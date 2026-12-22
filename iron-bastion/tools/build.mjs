@@ -42,7 +42,7 @@ try {
   // No fonts directory yet.
 }
 
-// The baked 16px texture atlas (JPGs) ships with the activity too.
+// The baked 16px texture atlas (WebP) ships with the activity too.
 try {
   await cp(new URL("assets/", root), new URL("assets/", output), { recursive: true });
 } catch {

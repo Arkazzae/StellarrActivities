@@ -206,7 +206,7 @@ A 3D programming game about automating a farm with code-driven drones. Write Pyt
 
 ## [Tidekin](tidekin/)
 
-[![Tidekin's three starter species on the reef](tidekin/public/cover.png)](tidekin/)
+[![Tidekin's three starter species on the reef](tidekin/public/cover.webp)](tidekin/)
 
 Bring your own swimmer to a shared reef in a voice channel or play a solo adventure. Find friends on the map, share energy and evolve through three generations to establish colonies together. Each player can join mid-session with a starter or a species from their own creature lab.
 

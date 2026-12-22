@@ -5,7 +5,7 @@
   "description": "Documents and notes built from blocks: headings, lists, to-dos, toggles, code, images and files. Write solo in private pages, or together with everyone in a voice channel as people type. Everything is saved on the server.",
   "version": "0.1.0",
   "icon": "assets/icon.png",
-  "cover": "assets/cover.png",
+  "cover": "assets/cover.webp",
   "permissions": ["storage.shared"],
   "launchModes": ["voice", "personal"]
 }

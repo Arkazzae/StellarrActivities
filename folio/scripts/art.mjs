@@ -1,10 +1,12 @@
 /**
- * Draws assets/icon.png (512×512) and assets/cover.png (1280×720) from HTML
- * with the bundled font, through Playwright's Chromium.
+ * Draws assets/icon.png (512×512) and assets/cover.webp (1280×720) from HTML
+ * with the bundled font, through Playwright's Chromium. Needs cwebp for the cover.
  *
  *   PLAYWRIGHT=…/node_modules/@playwright/test/index.mjs node scripts/art.mjs
  */
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const { chromium } = await import(process.env.PLAYWRIGHT ?? "@playwright/test");
@@ -69,6 +71,8 @@ await page.screenshot({ path: join(root, "assets/icon.png"), omitBackground: tru
 await page.setViewportSize({ width: 1280, height: 720 });
 await page.setContent(cover);
 await page.evaluate(() => document.fonts.ready);
-await page.screenshot({ path: join(root, "assets/cover.png") });
+const png = join(mkdtempSync(join(tmpdir(), "folio-")), "cover.png");
+await page.screenshot({ path: png });
+execFileSync("cwebp", ["-quiet", "-lossless", "-z", "9", png, "-o", join(root, "assets/cover.webp")]);
 await browser.close();
-console.log("assets/icon.png and assets/cover.png drawn");
+console.log("assets/icon.png and assets/cover.webp drawn");

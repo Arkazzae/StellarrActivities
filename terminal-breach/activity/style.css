@@ -142,7 +142,7 @@ h1 small, .title-line { display: block; color: var(--phosphor); font: .7em/1.2 v
 .log .echo { color: var(--phosphor); }
 .crt-interference {
   position: absolute; left: -2%; right: -2%; opacity: 0; pointer-events: none;
-  background: url('./assets/tracking-noise.png') repeat;
+  background: url('./assets/tracking-noise.webp') repeat;
   image-rendering: pixelated;
   mask-image: linear-gradient(to bottom, transparent 4%, black 4% 7%, transparent 7% 26%, black 26% 39%,
     transparent 39% 43%, black 43% 45%, transparent 45% 78%, black 78% 81%, transparent 81%);

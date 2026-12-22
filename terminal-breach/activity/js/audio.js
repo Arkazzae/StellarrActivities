@@ -10,7 +10,7 @@ class AudioEngine {
   init() {
     if (!this.enabled || this.sounds || typeof Howl === 'undefined') return;
     const sample = (name, volume, loop = false) => new Howl({
-      src: [`${ASSETS_BASE}/${name}.wav`], volume, loop,
+      src: [`${ASSETS_BASE}/${name}.ogg`], volume, loop,
     });
     this.sounds = {
       startup: sample('startup', .88),

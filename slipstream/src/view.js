@@ -23,7 +23,7 @@ export async function makeView(canvas, match, profile) {
   // The frame has an opaque origin in Stellarr. Request CORS permission
   // so either GPU backend can read the decoded pixels.
   image.crossOrigin = 'anonymous'
-  image.src = './solstice.png'
+  image.src = './solstice.webp'
   await image.decode()
   const world = group()
   const sky = group(world),

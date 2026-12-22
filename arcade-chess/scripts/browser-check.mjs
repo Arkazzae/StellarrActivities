@@ -408,7 +408,7 @@ async function simulatorRun(browser) {
   }
 }
 
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".wav": "audio/wav", ".woff2": "font/woff2", ".woff": "font/woff" };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".ogg": "audio/ogg", ".woff2": "font/woff2", ".woff": "font/woff" };
 
 /** Stellarr's policy for an installed activity's files (live.rs), for a release served under `files`. */
 function activityPolicy(origin, files) {
