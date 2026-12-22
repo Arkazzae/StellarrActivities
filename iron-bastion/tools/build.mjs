@@ -9,7 +9,7 @@
  * beyond the engine itself.
  */
 
-import { cp, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { stripTypeScriptTypes } from "node:module";
 
 const root = new URL("../", import.meta.url);
@@ -18,6 +18,8 @@ export const output = new URL("dist/", root);
 const REQUIRED = ["index.html", "style.css", "stellarr.json"];
 const OPTIONAL = ["icon.png", "cover.webp", "mark.svg"];
 
+// Start empty, so files removed from the sources do not linger in the package.
+await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
 for (const name of REQUIRED) {
   await cp(new URL(name, root), new URL(name, output));
