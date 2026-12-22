@@ -12,7 +12,6 @@ import {
   type WorldPreset,
   type WorldState,
 } from './types.ts';
-import { createInitialWeather } from './weather.ts';
 
 export type Rng = () => number;
 
@@ -515,6 +514,7 @@ export function generateWorld(
     buildings: [],
     boats: [],
     caravans: [],
+    parties: [],
     kingdoms: [],
     cities: [],
     alliances: [],
@@ -531,14 +531,12 @@ export function generateWorld(
     month: 1,
     totalDeaths: 0,
     totalExplosions: 0,
-    terrainDirty: true,
-    floraDirty: true,
-    bordersDirty: true,
     screenFlash: 0,
     screenFlashColor: '#ffffff',
     trauma: 0,
-    hitstop: 0,
     events: [],
-    weather: createInitialWeather('clear'),
+    weather: { state: 'clear', timer: 40, duration: 40, intensity: 0, windX: 0.35, lightningCooldown: 3 },
+    omen: { id: null, timer: 75, duration: 0, strength: 0, last: null },
+    story: { tension: 0, nextBeat: 14, told: {} },
   };
 }

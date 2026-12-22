@@ -1,52 +1,27 @@
-/**
- * Drawing helpers shared by the entity and FX passes: flat white quads and
- * baked atlas sprites, both routed through the lane slot pools.
- */
+/** Small helpers the draw passes share. */
 
-import type { SpriteDef } from "../atlas.ts";
-import type { LinearRgba } from "../colors.ts";
-import type { PassHost } from "../context.ts";
-import type { SpriteLane } from "../lanes.ts";
+import type { PassHost, ViewInfo } from "../context.ts";
 
-export const WHITE = "#ffffff";
-
-/** Shared art scale: sprite pixels to world units at any zoom (old 0.145·zoom). */
+/** Tiles per art pixel of buildings, boats and other props. */
 export const ENTITY_SCALE = 0.145;
-/** Flora scale: the 8px-per-tile art grid maps 1:1 onto world tiles. */
-export const FLORA_SCALE = 1 / 8;
 
-/** One flat quad of the 1×1 white texture, tinted and layered. */
-export function quad(
-  host: PassHost,
-  lane: SpriteLane,
-  key: string,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  tint: LinearRgba,
-  layer: number,
-): void {
-  if (tint[3] <= 0.004 || w <= 0 || h <= 0) return;
-  lane.draw(key, { texture: host.white(), region: host.bank.whiteRegion }, { x, y, width: w, height: h, tint, layer });
+const NO_REALM = "#94a3b8";
+
+export function realmColor(host: PassHost, kingdomId: number): string {
+  return host.sim.kingdoms.get(kingdomId)?.borderColor ?? NO_REALM;
 }
 
-/** One baked atlas sprite, skipping invisible draws and missing art. */
-export function drawDef(
-  host: PassHost,
-  lane: SpriteLane,
-  key: string,
-  def: SpriteDef | null,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  tint: LinearRgba,
-  layer: number,
-  angle = 0,
-): void {
-  if (!def || tint[3] <= 0.004) return;
-  const region = host.bank.regionFor(def);
-  if (!region) return;
-  lane.draw(key, region, { x, y, width: w, height: h, angle, tint, layer });
+/** Position between the last tick and this one; a jump (landing, boarding) is not smeared. */
+export function blend(from: number, to: number, share: number): number {
+  const step = to - from;
+  return step > 1.5 || step < -1.5 ? to : from + step * share;
+}
+
+export function inView(view: ViewInfo, x: number, y: number, margin: number): boolean {
+  return x >= view.minTx - margin && x <= view.maxTx + margin && y >= view.minTy - margin && y <= view.maxTy + margin + 1;
+}
+
+/** A length of `pixels` on screen, but never less than `tiles` in the world. */
+export function atLeast(view: ViewInfo, pixels: number, tiles: number): number {
+  return Math.max(pixels / view.zoom, tiles);
 }

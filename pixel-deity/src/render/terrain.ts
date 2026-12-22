@@ -1,27 +1,22 @@
 /**
- * The terrain raster layers.
+ * The ground: tile art, plant shadows and the colours of the realms, painted on
+ * the CPU and uploaded as small rectangles.
  *
- * The ground is painted once per changed tile into a CPU-side RGBA buffer —
- * 8×8 pixels of hand-shaded tile art per world tile — and uploaded to the GPU
- * as dirty rectangles. A per-tile signature (type, biome, flora, variant, road
- * level and the building presence around it) makes the diff exact, so painting
- * a brush only re-rasters the touched tiles and their orthogonal neighbours,
- * whose contours and dithering depend on them.
- *
- * The same scan rebuilds the animated water point lists, the standing-flora
- * entries for the depth-sorted pass, and the flat flora shadow texture that
- * lies on the ground beneath every standing object.
+ * The simulation reports every tile it changes, so nothing here ever compares
+ * the whole map with what was drawn before. A changed tile is painted again
+ * with its four neighbours, whose contours and dithering depend on it; plant
+ * shadows and borders follow the same rule on textures of their own.
  */
 
-import { getFloraSortY } from "../game/depthSort.ts";
-import { ROAD_COBBLE, getRoadNeighborMask, getTileRoadLevel } from "../game/roads.ts";
 import type { BiomeType, FloraType, TileData, TileType, WorldState } from "../game/types.ts";
 import { isWaterTile } from "../game/worldGen.ts";
+import type { Sim } from "../sim/sim.ts";
 import { hexRgb, type Rgb } from "./colors.ts";
-import { floraSprite } from "./art/flora.ts";
 
 export const TERRAIN_PX = 8; // high-detail pixel art per tile
 export const BORDER_PX = 4; // territory overlay resolution per tile
+/** Pixel row of a tile where the shadow of what stands on it begins. */
+const SHADOW_ROW = 6;
 
 const PAL: Record<string, Rgb> = {
   deepOceanA: hexRgb("#19498f"),
@@ -114,46 +109,18 @@ const PAL: Record<string, Rgb> = {
   flowerBlue: hexRgb("#93c5fd"),
 };
 
-const TILE_TYPES: TileType[] = [
+const TILE_TYPES: readonly TileType[] = [
   "deep_ocean", "close_ocean", "shallow_water", "sand", "soil", "grass",
   "hills", "mountain", "snow_peak", "lava", "scorched",
 ];
-const BIOMES: BiomeType[] = ["none", "grassland", "savanna", "jungle", "snow", "corrupted", "infernal"];
-const FLORAS: FloraType[] = [
-  "none", "sapling", "oak", "pine", "snow_pine", "palm", "acacia", "corrupted_tree",
-  "infernal_tree", "bush", "stone_ore", "gold_ore", "tnt", "volcano", "farm", "road",
-];
+const BIOMES: readonly BiomeType[] = ["none", "grassland", "savanna", "jungle", "snow", "corrupted", "infernal"];
 const TILE_CODE = new Map(TILE_TYPES.map((t, i) => [t, i]));
 const BIOME_CODE = new Map(BIOMES.map((b, i) => [b, i]));
-const FLORA_CODE = new Map(FLORAS.map((f, i) => [f, i]));
 
-export interface WaterWavePoint {
-  tx: number;
-  ty: number;
-  kind: "deep" | "close" | "shallow";
-}
+/** Second level of a road: paved. */
+const COBBLE = 2;
 
-export interface ShoreFoamPoint {
-  tx: number;
-  ty: number;
-  edge: number;
-}
-
-export interface TilePoint {
-  tx: number;
-  ty: number;
-}
-
-/** A standing tree/prop for the depth-sorted pass, resolved to art on draw. */
-export interface FloraEntry {
-  tx: number;
-  ty: number;
-  sortY: number;
-  flora: FloraType;
-  variant: number;
-}
-
-/** Merged upload rectangle in terrain-buffer pixels. */
+/** An upload rectangle in pixels of the layer it belongs to. */
 export interface UploadRect {
   x: number;
   y: number;
@@ -161,20 +128,72 @@ export interface UploadRect {
   height: number;
 }
 
-function tileSignature(tile: TileData, buildingMask: number): number {
-  const type = TILE_CODE.get(tile.type) ?? 0;
-  const biome = BIOME_CODE.get(tile.biome) ?? 0;
-  const flora = FLORA_CODE.get(tile.flora) ?? 0;
-  const variant = tile.variant & 255;
-  const road = getTileRoadLevel(tile) & 3;
-  return (
-    type |
-    (biome << 4) |
-    (flora << 8) |
-    (variant << 12) |
-    (road << 20) |
-    (buildingMask << 22)
-  );
+/** Lists of tiles the effect passes animate, so they never walk the whole map. */
+export interface GroundPoints {
+  /** Sparse open water, and what it is: 0 deep, 1 close, 2 shallow. */
+  waves: number[];
+  waveKinds: number[];
+  /** Shallows beside land, and the side the land is on: 0 north, 1 south, 2 west, 3 east. */
+  foam: number[];
+  foamEdges: number[];
+  lava: number[];
+  farms: number[];
+  /** A few trees that shed leaves and a few snowfields that glitter. */
+  leaves: number[];
+  frost: number[];
+}
+
+/** The parts of a plant the ground art depends on: fields, the roots of leafy trees, anything else, nothing. */
+function rootClass(flora: FloraType): number {
+  if (flora === "none") return 0;
+  if (flora === "farm") return 1;
+  if (flora === "oak" || flora === "pine") return 2;
+  return 3;
+}
+
+function roadLevel(tile: TileData): number {
+  return tile.road ?? 0;
+}
+
+/** Merge tiles into runs along rows, closing small gaps so uploads stay few. */
+export function tileRuns(tiles: Iterable<number>, width: number, px: number): UploadRect[] {
+  const rows = new Map<number, number[]>();
+  for (const i of tiles) {
+    const row = Math.floor(i / width);
+    const list = rows.get(row);
+    if (list) list.push(i % width);
+    else rows.set(row, [i % width]);
+  }
+  const rects: UploadRect[] = [];
+  for (const [row, columns] of rows) {
+    columns.sort((a, b) => a - b);
+    let from = columns[0];
+    let to = from;
+    const close = (): void => {
+      rects.push({ x: from * px, y: row * px, width: (to - from + 1) * px, height: px });
+    };
+    for (const column of columns) {
+      if (column - to > 12) {
+        close();
+        from = column;
+      }
+      to = column;
+    }
+    close();
+  }
+  return rects;
+}
+
+/** The tiles themselves and the four beside each, whose edges depend on them. */
+function withNeighbours(tiles: readonly number[], width: number, height: number, into: Set<number>): void {
+  for (const i of tiles) {
+    const x = i % width;
+    into.add(i);
+    if (x > 0) into.add(i - 1);
+    if (x < width - 1) into.add(i + 1);
+    if (i >= width) into.add(i - width);
+    if (i < width * (height - 1)) into.add(i + width);
+  }
 }
 
 export class TerrainLayer {
@@ -182,17 +201,17 @@ export class TerrainLayer {
   readonly height: number;
   /** Tight RGBA8 tile art, `width*TERRAIN_PX` × `height*TERRAIN_PX`. */
   readonly pixels: Uint8Array;
-  /** Flat grounded shadows under flora, same dimensions as `pixels`. */
+  /** Flat shadows at the foot of every plant and rock, same dimensions. */
   readonly shadows: Uint8Array;
-  readonly waterWavePoints: WaterWavePoint[] = [];
-  readonly shoreFoamPoints: ShoreFoamPoint[] = [];
-  readonly lavaPoints: TilePoint[] = [];
-  readonly volcanoPoints: TilePoint[] = [];
-  readonly floraEntries: FloraEntry[] = [];
+  points: GroundPoints = { waves: [], waveKinds: [], foam: [], foamEdges: [], lava: [], farms: [], leaves: [], frost: [] };
 
-  private readonly signatures: Uint32Array;
+  private readonly looks: Uint32Array;
   private readonly bufW: number;
-  private buildingCoords = new Set<number>();
+  /** Tiles waiting to be painted again. */
+  private readonly stale = new Set<number>();
+  private pointsStale = false;
+  private pointsAt = -1e9;
+  private sim!: Sim;
 
   constructor(width: number, height: number) {
     this.width = width;
@@ -200,173 +219,165 @@ export class TerrainLayer {
     this.bufW = width * TERRAIN_PX;
     this.pixels = new Uint8Array(this.bufW * height * TERRAIN_PX * 4);
     this.shadows = new Uint8Array(this.pixels.length);
-    this.signatures = new Uint32Array(width * height);
+    this.looks = new Uint32Array(width * height);
   }
 
-  /**
-   * Scan the world once: rebuild the point lists and flora entries, diff tile
-   * signatures and return the tile indices whose 8×8 block must be re-rastered
-   * (changed tiles plus their orthogonal neighbours, whose contours and
-   * dithering read them). Empty result means the ground is up to date.
-   */
-  sync(world: WorldState): number[] {
-    const { width, height, tiles } = world;
-    this.buildingCoords.clear();
-    for (const b of world.buildings) this.buildingCoords.add(b.ty * width + b.tx);
-
-    this.waterWavePoints.length = 0;
-    this.shoreFoamPoints.length = 0;
-    this.lavaPoints.length = 0;
-    this.volcanoPoints.length = 0;
-    this.floraEntries.length = 0;
-
-    const dirty = new Set<number>();
-    for (let ty = 0; ty < height; ty++) {
-      for (let tx = 0; tx < width; tx++) {
-        const idx = ty * width + tx;
-        const tile = tiles[idx];
-        const mask = getRoadNeighborMask(world, tx, ty, this.buildingCoords);
-        const signature = tileSignature(tile, mask);
-        if (signature !== this.signatures[idx]) {
-          this.signatures[idx] = signature;
-          dirty.add(idx);
-          // Neighbours read this tile for contours, cliffs, dithering and foam.
-          if (tx > 0) dirty.add(idx - 1);
-          if (tx < width - 1) dirty.add(idx + 1);
-          if (ty > 0) dirty.add(idx - width);
-          if (ty < height - 1) dirty.add(idx + width);
-        }
-        this.collectPoint(tile, tx, ty, world);
-      }
-    }
-    return [...dirty];
-  }
-
-  /** Full rasterization after a world swap or as a safety net. */
-  rasterizeAll(world: WorldState): void {
-    for (let ty = 0; ty < this.height; ty++) {
-      for (let tx = 0; tx < this.width; tx++) {
-        this.rasterizeTile(world, ty * this.width + tx);
-      }
-    }
-  }
-
-  /** Re-raster the given tiles and merge them into row-run upload rects. */
-  rasterizeDirty(world: WorldState, dirty: Iterable<number>): UploadRect[] {
-    const rects: UploadRect[] = [];
-    const rows = new Map<number, { min: number; max: number }>();
-    for (const idx of dirty) {
-      this.rasterizeTile(world, idx);
-      const tx = idx % this.width;
-      const ty = (idx / this.width) | 0;
-      const row = rows.get(ty);
-      if (row) {
-        row.min = Math.min(row.min, tx);
-        row.max = Math.max(row.max, tx);
-      } else {
-        rows.set(ty, { min: tx, max: tx });
-      }
-    }
-    for (const [ty, row] of rows) {
-      rects.push({
-        x: row.min * TERRAIN_PX,
-        y: ty * TERRAIN_PX,
-        width: (row.max - row.min + 1) * TERRAIN_PX,
-        height: TERRAIN_PX,
-      });
-    }
-    return rects;
-  }
-
-  /**
-   * Rebuild the flat flora shadow texture: one soft dark slab per standing
-   * tree, ore or volcano, baked on the ground beneath every sprite.
-   */
-  rebuildShadows(world: WorldState): void {
+  /** Paint the whole world: a new one, or one just restored. */
+  paintAll(sim: Sim): void {
+    this.sim = sim;
+    this.stale.clear();
     this.shadows.fill(0);
-    const { width, tiles } = world;
-    for (let ty = 0; ty < this.height; ty++) {
-      for (let tx = 0; tx < this.width; tx++) {
-        const tile = tiles[ty * width + tx];
-        if (tile.flora === "none" || tile.flora === "farm" || tile.flora === "road") continue;
-        const def = floraSprite(tile.flora, tile.variant);
-        if (!def) continue;
-        const sw = def.rows?.[0]?.length ?? def.width ?? 0;
-        if (sw === 0) continue;
-        const drawX = Math.round((tx + 0.5) * TERRAIN_PX - sw * 0.5);
-        const x0 = Math.round(drawX + sw * 0.16);
-        const y0 = Math.round((ty + 0.74) * TERRAIN_PX);
-        const w = Math.max(4, Math.round(sw * 0.68));
-        // rgba(12, 22, 16, 0.30) — the shadow blends over the terrain sprite.
-        for (let y = y0; y < y0 + 2; y++) {
-          if (y < 0 || y >= this.height * TERRAIN_PX) continue;
-          for (let x = x0; x < x0 + w; x++) {
-            if (x < 0 || x >= this.bufW) continue;
-            const o = (y * this.bufW + x) * 4;
-            this.shadows[o] = 12;
-            this.shadows[o + 1] = 22;
-            this.shadows[o + 2] = 16;
-            this.shadows[o + 3] = 77;
+    for (let i = 0; i < sim.n; i++) {
+      this.looks[i] = this.look(i);
+      this.paintTile(sim.world, i);
+      this.castShadow(i);
+    }
+    this.collectPoints();
+  }
+
+  /** Take in changed tiles: those whose ground looks different wait for `paintStale`. */
+  note(sim: Sim, changed: readonly number[]): void {
+    this.sim = sim;
+    const moved: number[] = [];
+    for (const i of changed) {
+      const look = this.look(i);
+      if (look === this.looks[i]) continue;
+      this.looks[i] = look;
+      moved.push(i);
+    }
+    if (moved.length > 0) withNeighbours(moved, this.width, this.height, this.stale);
+    this.pointsStale = true;
+  }
+
+  /** Paint up to `budget` waiting tiles and return what to upload. */
+  paintStale(budget: number): UploadRect[] {
+    if (this.stale.size === 0) return [];
+    const painted: number[] = [];
+    for (const i of this.stale) {
+      this.stale.delete(i);
+      this.paintTile(this.sim.world, i);
+      painted.push(i);
+      if (painted.length >= budget) break;
+    }
+    return tileRuns(painted, this.width, TERRAIN_PX);
+  }
+
+  /** Cast the shadows of changed tiles again; wide ones reach over their neighbours. */
+  refreshShadows(changed: readonly number[]): UploadRect[] {
+    const cleared = new Set<number>();
+    const casting = new Set<number>();
+    for (const i of changed) {
+      const row = i - (i % this.width);
+      const x = i % this.width;
+      for (let c = Math.max(0, x - 2); c <= Math.min(this.width - 1, x + 2); c++) cleared.add(row + c);
+      for (let c = Math.max(0, x - 4); c <= Math.min(this.width - 1, x + 4); c++) casting.add(row + c);
+    }
+    for (const i of cleared) {
+      const left = (i % this.width) * TERRAIN_PX;
+      const top = Math.floor(i / this.width) * TERRAIN_PX;
+      for (let y = top + SHADOW_ROW; y < top + TERRAIN_PX; y++) {
+        const from = (y * this.bufW + left) * 4;
+        this.shadows.fill(0, from, from + TERRAIN_PX * 4);
+      }
+    }
+    for (const i of casting) this.castShadow(i);
+    return tileRuns(casting, this.width, TERRAIN_PX);
+  }
+
+  /** Bring the lists of animated tiles up to date, at most twice a second. */
+  refreshPoints(now: number): void {
+    if (!this.pointsStale || now - this.pointsAt < 500) return;
+    this.pointsAt = now;
+    this.collectPoints();
+  }
+
+  /** Everything about a tile its ground art depends on, packed into a number. */
+  private look(i: number): number {
+    const tile = this.sim.world.tiles[i];
+    return (
+      TILE_CODE.get(tile.type)! |
+      (BIOME_CODE.get(tile.biome)! << 4) |
+      (rootClass(tile.flora) << 8) |
+      ((tile.variant & 255) << 12) |
+      ((roadLevel(tile) & 3) << 20) |
+      ((this.sim.site[i] !== 0 ? 1 : 0) << 22)
+    );
+  }
+
+  /** A soft dark slab at the foot of a plant, rock or crater. */
+  private castShadow(i: number): void {
+    const tile = this.sim.world.tiles[i];
+    if (tile.flora === "none" || tile.flora === "farm") return;
+    const wide = tile.flora === "volcano" ? 15 : tile.flora === "sapling" || tile.flora === "bush" ? 5 : tile.flora === "tnt" ? 6 : 8;
+    const x0 = Math.round((i % this.width + 0.5) * TERRAIN_PX - wide / 2);
+    const y0 = Math.floor(i / this.width) * TERRAIN_PX + SHADOW_ROW;
+    for (let y = y0; y < y0 + TERRAIN_PX - SHADOW_ROW; y++) {
+      for (let x = Math.max(0, x0); x < Math.min(this.bufW, x0 + wide); x++) {
+        const o = (y * this.bufW + x) * 4;
+        this.shadows[o] = 12;
+        this.shadows[o + 1] = 22;
+        this.shadows[o + 2] = 16;
+        this.shadows[o + 3] = 77;
+      }
+    }
+  }
+
+  private collectPoints(): void {
+    this.pointsStale = false;
+    const { width, height } = this;
+    const { tiles } = this.sim.world;
+    const points: GroundPoints = { waves: [], waveKinds: [], foam: [], foamEdges: [], lava: [], farms: [], leaves: [], frost: [] };
+    const dry = (i: number): boolean => !isWaterTile(tiles[i].type);
+    for (let i = 0; i < tiles.length; i++) {
+      const tile = tiles[i];
+      const tx = i % width;
+      const ty = (i / width) | 0;
+      switch (tile.type) {
+        case "lava":
+          points.lava.push(i);
+          continue;
+        case "shallow_water": {
+          const edge = ty > 0 && dry(i - width) ? 0 : ty < height - 1 && dry(i + width) ? 1 : tx > 0 && dry(i - 1) ? 2 : tx < width - 1 && dry(i + 1) ? 3 : -1;
+          if (edge >= 0) {
+            if (((tx + ty) & 1) === 0) {
+              points.foam.push(i);
+              points.foamEdges.push(edge);
+            }
+            continue;
           }
+          break;
         }
+        case "deep_ocean":
+        case "close_ocean":
+          break;
+        default:
+          if (tile.flora === "farm") points.farms.push(i);
+          else if ((tile.flora === "oak" || tile.flora === "pine" || tile.flora === "acacia") && ((tx * 11 + ty * 17) & 31) === 0) points.leaves.push(i);
+          else if ((tile.type === "snow_peak" || tile.biome === "snow") && ((tx * 13 + ty * 19) & 15) === 0) points.frost.push(i);
+          continue;
+      }
+      if (((tx * 7 + ty * 13) & 31) === 0) {
+        points.waves.push(i);
+        points.waveKinds.push(tile.type === "deep_ocean" ? 0 : tile.type === "close_ocean" ? 1 : 2);
       }
     }
+    this.points = points;
   }
 
-  /** Rebuild flora entries after a flora-only change. */
-  rebuildFloraEntries(world: WorldState): void {
-    this.floraEntries.length = 0;
-    const { width, tiles } = world;
-    for (let ty = 0; ty < this.height; ty++) {
-      for (let tx = 0; tx < this.width; tx++) {
-        const tile = tiles[ty * width + tx];
-        if (tile.flora === "none" || tile.flora === "farm" || tile.flora === "road") continue;
-        if (!floraSprite(tile.flora, tile.variant)) continue;
-        this.floraEntries.push({
-          tx,
-          ty,
-          sortY: getFloraSortY(ty, tile.flora),
-          flora: tile.flora,
-          variant: tile.variant,
-        });
-      }
-    }
+  /** Which sides a street continues to: roads and doorsteps, as bits N 1, E 2, S 4, W 8. */
+  private streetMask(i: number): number {
+    const { sim, width } = this;
+    const joins = (n: number): boolean => roadLevel(sim.world.tiles[n]) > 0 || sim.site[n] !== 0;
+    const x = i % width;
+    let mask = 0;
+    if (i >= width && joins(i - width)) mask |= 1;
+    if (x < width - 1 && joins(i + 1)) mask |= 2;
+    if (i < sim.n - width && joins(i + width)) mask |= 4;
+    if (x > 0 && joins(i - 1)) mask |= 8;
+    return mask;
   }
 
-  private collectPoint(tile: TileData, tx: number, ty: number, world: WorldState): void {
-    if (tile.flora === "volcano") {
-      this.volcanoPoints.push({ tx, ty });
-    }
-    if (tile.type === "lava") {
-      this.lavaPoints.push({ tx, ty });
-      return;
-    }
-    const { width, height, tiles } = world;
-    const idx = ty * width + tx;
-    const northLand = ty > 0 && !isWaterTile(tiles[idx - width].type);
-    const southLand = ty < height - 1 && !isWaterTile(tiles[idx + width].type);
-    const westLand = tx > 0 && !isWaterTile(tiles[idx - 1].type);
-    const eastLand = tx < width - 1 && !isWaterTile(tiles[idx + 1].type);
-    if (tile.type === "shallow_water" && (northLand || southLand || westLand || eastLand)) {
-      if (((tx + ty) & 1) === 0) {
-        const edge = northLand ? 0 : southLand ? 1 : westLand ? 2 : 3;
-        this.shoreFoamPoints.push({ tx, ty, edge });
-      }
-      return;
-    }
-    if (
-      ((tx * 7 + ty * 13) & 31) === 0 &&
-      (tile.type === "deep_ocean" || tile.type === "close_ocean" || tile.type === "shallow_water")
-    ) {
-      this.waterWavePoints.push({
-        tx,
-        ty,
-        kind: tile.type === "deep_ocean" ? "deep" : tile.type === "close_ocean" ? "close" : "shallow",
-      });
-    }
-  }
-
-  private rasterizeTile(world: WorldState, idx: number): void {
+  private paintTile(world: WorldState, idx: number): void {
     const { width, height, tiles } = world;
     const tx = idx % width;
     const ty = (idx / width) | 0;
@@ -506,8 +517,8 @@ export class TerrainLayer {
     const farmS = tile.flora === "farm" && sTile?.flora !== "farm";
     const farmW = tile.flora === "farm" && wTile?.flora !== "farm";
     const farmE = tile.flora === "farm" && eTile?.flora !== "farm";
-    const roadLevel = getTileRoadLevel(tile);
-    const roadMask = roadLevel > 0 ? getRoadNeighborMask(world, tx, ty, this.buildingCoords) : 0;
+    const road = roadLevel(tile);
+    const roadMask = road > 0 ? this.streetMask(idx) : 0;
     const rN = (roadMask & 1) !== 0;
     const rE = (roadMask & 2) !== 0;
     const rS = (roadMask & 4) !== 0;
@@ -536,7 +547,7 @@ export class TerrainLayer {
           } else {
             rgb = (sx + sy) % 3 === 0 ? PAL.farmWheatHi! : PAL.farmWheat!;
           }
-        } else if (roadLevel > 0) {
+        } else if (road > 0) {
           // Auto-tiled 4-connected street bed with directional arms.
           const inCore = sx >= 2 && sx <= 5 && sy >= 2 && sy <= 5;
           const inNorth = rN && sx >= 2 && sx <= 5 && sy < 2;
@@ -554,7 +565,7 @@ export class TerrainLayer {
               (rE && sy >= 1 && sy <= 6 && sx > 5));
 
           if (onRoadSurface) {
-            if (roadLevel >= ROAD_COBBLE) {
+            if (road >= COBBLE) {
               // Medieval cobblestone paving with recessed mortar joints.
               const joint =
                 (sy === 3 || sy === 6) && ((sx + tx) & 1) === 0
@@ -566,7 +577,7 @@ export class TerrainLayer {
               rgb = hash > 185 ? PAL.dirtPathEdge! : ((sx + sy + tile.variant) & 1) === 0 ? PAL.dirtPathA! : PAL.dirtPathB!;
             }
           } else if (onShoulder) {
-            if (roadLevel >= ROAD_COBBLE) {
+            if (road >= COBBLE) {
               rgb = (sx + sy + tile.variant) % 5 === 0 ? PAL.roadMoss! : PAL.roadCurb!;
             } else if (((sx + sy + tile.variant) & 1) === 0) {
               rgb = PAL.dirtPathEdge!;
@@ -844,16 +855,24 @@ function pickTileBaseColors(tile: TileData): { a: Rgb; b: Rgb; accent: Rgb } {
   }
 }
 
+type Rgba = readonly [number, number, number, number];
+const RIM: Rgba = [255, 255, 255, 61];
+const DIVIDER: Rgba = [255, 255, 255, 92];
+const CLEAR: Rgba = [0, 0, 0, 0];
+/** Opacity of the wash a realm lays over its land. */
+const WASH = 64;
+
 /**
- * The kingdom territory overlay: a 4px-per-tile texture with each kingdom's
- * fill, its bold border line on territory edges, a bright inner rim and dashed
- * province dividers between a kingdom's cities.
+ * The territory overlay: a 4px-per-tile texture with each realm's wash, its
+ * bold line along the frontier, a bright inner rim and dashed dividers between
+ * the lands of its towns.
  */
 export class BorderLayer {
   readonly width: number;
   readonly height: number;
   readonly pixels: Uint8Array;
   private readonly bufW: number;
+  private readonly inks = new Map<string, { wash: Rgba; line: Rgba }>();
 
   constructor(width: number, height: number) {
     this.width = width;
@@ -862,99 +881,67 @@ export class BorderLayer {
     this.pixels = new Uint8Array(this.bufW * height * BORDER_PX * 4);
   }
 
-  rebuild(world: WorldState): void {
-    const { width, height, tiles, kingdoms } = world;
-    this.pixels.fill(0);
-    if (kingdoms.length === 0) return;
+  paintAll(sim: Sim): void {
+    for (let i = 0; i < sim.n; i++) this.paintTile(sim, i);
+  }
 
-    const kMap = new Map(kingdoms.map((k) => [k.id, k]));
-    const fill = new Map<number, [number, number, number, number]>();
-    const border = new Map<number, [number, number, number, number]>();
-    const rim: [number, number, number, number] = [255, 255, 255, 61];
-    const divider: [number, number, number, number] = [255, 255, 255, 92];
+  /** Paint tiles that changed hands, with their neighbours, and return what to upload. */
+  refresh(sim: Sim, claimed: readonly number[]): UploadRect[] {
+    const tiles = new Set<number>();
+    withNeighbours(claimed, this.width, this.height, tiles);
+    for (const i of tiles) this.paintTile(sim, i);
+    return tileRuns(tiles, this.width, BORDER_PX);
+  }
 
-    for (const k of kingdoms) {
-      // Territory fills arrive as rgba() strings; parse them by hand.
-      fill.set(k.id, parseRgba(k.color));
-      border.set(k.id, parseHex(k.borderColor));
+  private ink(color: string): { wash: Rgba; line: Rgba } {
+    let ink = this.inks.get(color);
+    if (!ink) {
+      const [r, g, b] = hexRgb(color);
+      ink = { wash: [r, g, b, WASH], line: [r, g, b, 255] };
+      this.inks.set(color, ink);
     }
+    return ink;
+  }
 
-    for (let ty = 0; ty < height; ty++) {
-      for (let tx = 0; tx < width; tx++) {
-        const tile = tiles[ty * width + tx];
-        if (tile.kingdomId === 0) continue;
-        const k = kMap.get(tile.kingdomId);
-        if (!k) continue;
-        const f = fill.get(k.id)!;
-        const e = border.get(k.id)!;
+  private paintTile(sim: Sim, i: number): void {
+    const { width, height } = this;
+    const { tiles } = sim.world;
+    const tile = tiles[i];
+    const tx = i % width;
+    const ty = (i / width) | 0;
+    const x0 = tx * BORDER_PX;
+    const y0 = ty * BORDER_PX;
+    const owner = tile.kingdomId;
+    const realm = owner === 0 ? undefined : sim.kingdoms.get(owner);
+    if (!realm) return this.fill(x0, y0, BORDER_PX, BORDER_PX, CLEAR);
+    const { wash, line } = this.ink(realm.borderColor);
+    const last = BORDER_PX - 1;
+    this.fill(x0, y0, BORDER_PX, BORDER_PX, wash);
+    const north = ty === 0 || tiles[i - width].kingdomId !== owner;
+    const south = ty === height - 1 || tiles[i + width].kingdomId !== owner;
+    const west = tx === 0 || tiles[i - 1].kingdomId !== owner;
+    const east = tx === width - 1 || tiles[i + 1].kingdomId !== owner;
+    if (north) this.fill(x0, y0, BORDER_PX, 1, line);
+    if (south) this.fill(x0, y0 + last, BORDER_PX, 1, line);
+    if (west) this.fill(x0, y0, 1, BORDER_PX, line);
+    if (east) this.fill(x0 + last, y0, 1, BORDER_PX, line);
+    if (north) this.fill(x0 + (west ? 1 : 0), y0 + 1, BORDER_PX - (west ? 1 : 0) - (east ? 1 : 0), 1, RIM);
+    if (west) this.fill(x0 + 1, y0 + (north ? 1 : 0), 1, BORDER_PX - (north ? 1 : 0) - (south ? 1 : 0), RIM);
+    if (((tx + ty) & 1) === 0) {
+      if (!north && (tiles[i - width].cityId ?? 0) !== (tile.cityId ?? 0)) this.fill(x0, y0, last, 1, DIVIDER);
+      if (!west && (tiles[i - 1].cityId ?? 0) !== (tile.cityId ?? 0)) this.fill(x0, y0, 1, last, DIVIDER);
+    }
+  }
 
-        const px = tx * BORDER_PX;
-        const py = ty * BORDER_PX;
-        for (let y = 0; y < BORDER_PX; y++) {
-          for (let x = 0; x < BORDER_PX; x++) {
-            writePixel(this.pixels, this.bufW, px + x, py + y, f);
-          }
-        }
-
-        const bN = ty === 0 || tiles[(ty - 1) * width + tx].kingdomId !== tile.kingdomId;
-        const bS = ty === height - 1 || tiles[(ty + 1) * width + tx].kingdomId !== tile.kingdomId;
-        const bW = tx === 0 || tiles[ty * width + (tx - 1)].kingdomId !== tile.kingdomId;
-        const bE = tx === width - 1 || tiles[ty * width + (tx + 1)].kingdomId !== tile.kingdomId;
-
-        if (bN) for (let x = 0; x < BORDER_PX; x++) writePixel(this.pixels, this.bufW, px + x, py, e);
-        if (bS) for (let x = 0; x < BORDER_PX; x++) writePixel(this.pixels, this.bufW, px + x, py + BORDER_PX - 1, e);
-        if (bW) for (let y = 0; y < BORDER_PX; y++) writePixel(this.pixels, this.bufW, px, py + y, e);
-        if (bE) for (let y = 0; y < BORDER_PX; y++) writePixel(this.pixels, this.bufW, px + BORDER_PX - 1, py + y, e);
-
-        // Subtle inner bright rim inside the territory perimeter.
-        if (bN) for (let x = (bW ? 1 : 0); x < BORDER_PX - (bE ? 1 : 0); x++) writePixel(this.pixels, this.bufW, px + x, py + 1, rim);
-        if (bW) for (let y = (bN ? 1 : 0); y < BORDER_PX - (bS ? 1 : 0); y++) writePixel(this.pixels, this.bufW, px + 1, py + y, rim);
-
-        // Dashed intra-kingdom city province dividers.
-        if (tile.cityId && ((tx + ty) & 1) === 0) {
-          const cN =
-            !bN &&
-            ty > 0 &&
-            tiles[(ty - 1) * width + tx].cityId !== undefined &&
-            tiles[(ty - 1) * width + tx].cityId !== tile.cityId;
-          const cW =
-            !bW &&
-            tx > 0 &&
-            tiles[ty * width + (tx - 1)].cityId !== undefined &&
-            tiles[ty * width + (tx - 1)].cityId !== tile.cityId;
-          if (cN) for (let x = 0; x < BORDER_PX - 1; x++) writePixel(this.pixels, this.bufW, px + x, py, divider);
-          if (cW) for (let y = 0; y < BORDER_PX - 1; y++) writePixel(this.pixels, this.bufW, px, py + y, divider);
-        }
+  private fill(x0: number, y0: number, w: number, h: number, [r, g, b, a]: Rgba): void {
+    for (let y = y0; y < y0 + h; y++) {
+      for (let x = x0; x < x0 + w; x++) {
+        const o = (y * this.bufW + x) * 4;
+        this.pixels[o] = r;
+        this.pixels[o + 1] = g;
+        this.pixels[o + 2] = b;
+        this.pixels[o + 3] = a;
       }
     }
   }
-}
-
-function writePixel(
-  data: Uint8Array,
-  bufW: number,
-  x: number,
-  y: number,
-  rgba: readonly [number, number, number, number],
-): void {
-  const o = (y * bufW + x) * 4;
-  data[o] = rgba[0];
-  data[o + 1] = rgba[1];
-  data[o + 2] = rgba[2];
-  data[o + 3] = rgba[3];
-}
-
-function parseHex(hex: string): [number, number, number, number] {
-  const [r, g, b] = hexRgb(hex);
-  return [r, g, b, 255];
-}
-
-/** Parse `rgba(r, g, b, a)` territory fills into straight RGBA8. */
-function parseRgba(color: string): [number, number, number, number] {
-  const m = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+))?\s*\)/.exec(color);
-  if (!m) {
-    const [r, g, b] = hexRgb(color);
-    return [r, g, b, 255];
-  }
-  return [+m[1], +m[2], +m[3], Math.round((m[4] === undefined ? 1 : +m[4]) * 255)];
 }

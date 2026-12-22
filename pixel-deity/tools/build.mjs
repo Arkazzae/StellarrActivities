@@ -4,9 +4,9 @@
  * Every TypeScript source is stripped to plain JavaScript with Node's built-in
  * `stripTypeScriptTypes` (relative `.ts` imports rewritten to `.js`), the
  * static shell (HTML, CSS, manifest, icon, fonts) is copied verbatim, and the
- * Zorza engine is vendored from `node_modules` so the browser reaches it
- * through the import map in `index.html` — no bundler, no runtime dependencies
- * beyond the engine itself.
+ * 2D half of the Zorza engine is vendored from `node_modules`, where the import
+ * map in `index.html` finds it — no bundler, no runtime dependencies beyond the
+ * engine itself.
  */
 
 import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
@@ -44,14 +44,30 @@ try {
   // No fonts directory yet.
 }
 
-// Vendor the compiled Zorza engine (ES modules + WGSL shader packs + notices).
+// Vendor the 2D engine: its entry module and everything that one can reach,
+// so the 3D half of the package stays out of the activity.
 const zorza = new URL("node_modules/zorzajs/", root);
-await cp(new URL("dist/src", zorza), new URL("vendor/zorzajs/src", output), { recursive: true });
-await cp(new URL("dist/shaders", zorza), new URL("vendor/zorzajs/shaders", output), { recursive: true });
-try {
-  await cp(new URL("THIRD_PARTY_NOTICES.md", zorza), new URL("vendor/zorzajs/THIRD_PARTY_NOTICES.md", output));
-} catch {
-  // Some releases omit the notices file; the LICENSE stays with the package.
+const engine = new URL("dist/", zorza);
+const vendored = new Set();
+const vendor = async (path) => {
+  if (vendored.has(path)) return;
+  vendored.add(path);
+  const source = await readFile(new URL(path, engine), "utf8");
+  const target = new URL(`vendor/zorzajs/${path}`, output);
+  await mkdir(new URL("./", target), { recursive: true });
+  await writeFile(target, source);
+  for (const [, specifier] of source.matchAll(/(?:\bfrom|\bimport)\s*\(?\s*["'](\.[^"']+)["']/g)) {
+    await vendor(new URL(specifier, new URL(path, "file:///")).pathname.slice(1));
+  }
+};
+await vendor("src/2d/index.js");
+for (const name of ["LICENSE", "THIRD_PARTY_NOTICES.md"]) {
+  try {
+    // The host serves files by extension, and LICENSE has none.
+    await cp(new URL(name, zorza), new URL(`vendor/zorzajs/${name.includes(".") ? name : `${name}.txt`}`, output));
+  } catch {
+    // Some releases leave the notices to the package page.
+  }
 }
 
 // Strip every .ts under src/ into dist/src/, rewriting relative .ts imports.

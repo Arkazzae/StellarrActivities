@@ -7,6 +7,8 @@
  * menu; every subscriber (HUD, toolbar, modals) re-renders on change.
  */
 
+import type { WorldEventLog } from "../game/types.ts";
+import { EVENTS_EN, EVENTS_PL, tellEvent } from "./strings/events.ts";
 import { POWERS_EN, TABS_EN } from "./strings/powers-en.ts";
 import { POWERS_PL, TABS_PL } from "./strings/powers-pl.ts";
 import { BRANCHES_EN, EPOCHS_EN, TECH_EN } from "./strings/tech-en.ts";
@@ -101,7 +103,7 @@ const CHROME: Record<Lang, Record<string, string>> = {
     "creator.inhabited": "Zamieszkany",
     "creator.empty": "Pusty",
     "creator.wildlife": "Dzikie zwierzęta",
-    "creator.wildlife.desc": "Owce na start; stada i wilki pojawiają się same",
+    "creator.wildlife.desc": "Stada, wilki i niedźwiedzie; wracają same",
     "creator.preview": "Podgląd",
     "creator.seed": "Ziarno",
     "creator.reroll": "Losuj",
@@ -197,22 +199,65 @@ const CHROME: Record<Lang, Record<string, string>> = {
     "diplo.status.friendly": "Przyjazny",
     "diplo.status.allied": "Sojusznik",
     "diplo.status.truce": "Rozejm do roku {year}",
-    "diplo.factor.sameRace": "Wspólna rasa",
-    "diplo.factor.kinRace": "Pokrewne ludy",
-    "diplo.factor.otherRace": "Odmienna rasa",
-    "diplo.factor.diplomatic": "Dyplomatyczny dwór",
-    "diplo.factor.aggressive": "Agresywna polityka",
-    "diplo.factor.alliance": "Wspólny sojusz",
-    "diplo.factor.enemy": "Wspólny wróg",
-    "diplo.factor.trade": "Handel morski",
-    "diplo.factor.border": "Spory graniczne",
-    "diplo.factor.rebellion": "Rozłam i bunt",
-    "diplo.factor.army": "Obawa przed armią",
-    "diplo.factor.war": "Stan wojny",
-    "diplo.factor.truce": "Rozejm do roku {year}",
-    "diplo.warKind.conquest": "Wojna o wpływy",
-    "diplo.warKind.coalition": "Wojna koalicyjna",
+    "diplo.factor.kin": "Pokrewieństwo",
+    "diplo.factor.border": "Spór o granicę",
+    "diplo.factor.trade": "Handel",
+    "diplo.factor.league": "Wspólny sojusz",
+    "diplo.factor.common_foe": "Wspólny wróg",
+    "diplo.factor.at_war": "Stan wojny",
+    "diplo.factor.temper": "Charakter dworu",
+    "diplo.factor.hegemon": "Strach przed potęgą",
+    "diplo.factor.omen": "Znak na niebie",
+    "diplo.factor.memory": "Dawne sprawy",
+    "diplo.warKind.conquest": "Podbój",
+    "diplo.warKind.raid": "Wyprawa po łupy",
+    "diplo.warKind.revenge": "Wojna odwetowa",
+    "diplo.warKind.independence": "Wojna o niepodległość",
     "diplo.warKind.civil_war": "Wojna domowa",
+    "diplo.warKind.coalition": "Wojna koalicyjna",
+    "omen.comet": "Kometa",
+    "omen.comet.desc": "Królestwa łatwiej sięgają po broń.",
+    "omen.long_winter": "Długa zima",
+    "omen.long_winter.desc": "Pola dają mniej niż połowę plonów.",
+    "omen.golden_harvest": "Złote żniwa",
+    "omen.golden_harvest.desc": "Plony są znacznie większe.",
+    "omen.black_sun": "Czarne słońce",
+    "omen.black_sun.desc": "Polegli wstają z grobów.",
+    "omen.aurora": "Zorza",
+    "omen.aurora.desc": "Badania przyspieszają, a dwory są łagodniejsze.",
+    "omen.red_moon": "Czerwony księżyc",
+    "omen.red_moon.desc": "Bestie wpadają w szał.",
+    "omen.great_drought": "Wielka susza",
+    "omen.great_drought.desc": "Deszcz nie pada, lasy łatwo się zapalają.",
+    "omen.starfall": "Deszcz gwiazd",
+    "omen.starfall.desc": "Meteoryty niszczą i zostawiają rudę.",
+    "task.idle": "Odpoczywa chwilę",
+    "task.walk": "Idzie przed siebie",
+    "task.chop": "Rąbie drewno",
+    "task.mine": "Wydobywa kruszec",
+    "task.farm": "Uprawia pole",
+    "task.forage": "Zbiera owoce",
+    "task.build": "Buduje",
+    "task.haul": "Niesie zapasy",
+    "task.rest": "Śpi",
+    "task.chat": "Rozmawia",
+    "task.patrol": "Pilnuje miasta",
+    "task.march": "Maszeruje",
+    "task.fight": "Walczy",
+    "task.flee": "Ucieka",
+    "task.firefight": "Gasi pożar",
+    "task.settle": "Szuka nowego domu",
+    "task.graze": "Pasie się",
+    "task.hunt": "Poluje",
+    "task.sail": "Płynie",
+    "inspector.sick": "Choroba",
+    "inspector.house": "Ród",
+    "inspector.hero": "Żywa legenda",
+    "inspector.building.progress": "Budowa",
+    "inspector.ruler": "Rządzi",
+    "inspector.soldiers": "Wojsko",
+    "inspector.founded": "Rok założenia",
+    "hud.showEvent": "Pokaż na mapie",
     "diplo.versus": "{attackers} przeciw {defenders}",
     "diplo.losses": "Straty {attackers} : {defenders}",
     "diplo.loyalty": "lojalność {value}%",
@@ -257,7 +302,7 @@ const CHROME: Record<Lang, Record<string, string>> = {
     "diplo.foundCity": "+ Załóż nowe miasto",
     "diplo.foundCityHint": "Wybiera moc Miasto. Kliknij na mapie, gdzie ma stanąć.",
     "diplo.citiesHead": "Miasta i lojalność ({count})",
-    "diplo.rebelHint": "bunt poniżej 18%",
+    "diplo.rebelHint": "poniżej 32% grozi bunt",
     "diplo.relationsHead": "Relacje dyplomatyczne ({count})",
     "diplo.opinionHint": "opinia od −100 do +100",
     "diplo.residents": "mieszkańcy: {value}",
@@ -313,7 +358,7 @@ const CHROME: Record<Lang, Record<string, string>> = {
     "creator.inhabited": "Inhabited",
     "creator.empty": "Empty",
     "creator.wildlife": "Wildlife",
-    "creator.wildlife.desc": "Sheep at the start; flocks and wolves appear on their own",
+    "creator.wildlife.desc": "Herds, wolves and bears; they come back on their own",
     "creator.preview": "Preview",
     "creator.seed": "Seed",
     "creator.reroll": "Reroll",
@@ -409,22 +454,65 @@ const CHROME: Record<Lang, Record<string, string>> = {
     "diplo.status.friendly": "Friendly",
     "diplo.status.allied": "Ally",
     "diplo.status.truce": "Truce until year {year}",
-    "diplo.factor.sameRace": "Same people",
-    "diplo.factor.kinRace": "Kindred peoples",
-    "diplo.factor.otherRace": "Foreign people",
-    "diplo.factor.diplomatic": "Diplomatic court",
-    "diplo.factor.aggressive": "Aggressive policy",
-    "diplo.factor.alliance": "Shared alliance",
-    "diplo.factor.enemy": "Common enemy",
-    "diplo.factor.trade": "Sea trade",
-    "diplo.factor.border": "Border disputes",
-    "diplo.factor.rebellion": "Breakaway grudge",
-    "diplo.factor.army": "Fear of their army",
-    "diplo.factor.war": "At war",
-    "diplo.factor.truce": "Truce until year {year}",
-    "diplo.warKind.conquest": "War of influence",
-    "diplo.warKind.coalition": "Coalition war",
+    "diplo.factor.kin": "Kinship",
+    "diplo.factor.border": "Border dispute",
+    "diplo.factor.trade": "Trade",
+    "diplo.factor.league": "Shared alliance",
+    "diplo.factor.common_foe": "Common enemy",
+    "diplo.factor.at_war": "At war",
+    "diplo.factor.temper": "Temper of the court",
+    "diplo.factor.hegemon": "Fear of their might",
+    "diplo.factor.omen": "Sign in the sky",
+    "diplo.factor.memory": "Old deeds",
+    "diplo.warKind.conquest": "Conquest",
+    "diplo.warKind.raid": "Raid for plunder",
+    "diplo.warKind.revenge": "War of revenge",
+    "diplo.warKind.independence": "War of independence",
     "diplo.warKind.civil_war": "Civil war",
+    "diplo.warKind.coalition": "Coalition war",
+    "omen.comet": "Comet",
+    "omen.comet.desc": "Kingdoms reach for their swords more easily.",
+    "omen.long_winter": "Long winter",
+    "omen.long_winter.desc": "Fields yield less than half their crops.",
+    "omen.golden_harvest": "Golden harvest",
+    "omen.golden_harvest.desc": "Crops are far richer.",
+    "omen.black_sun": "Black sun",
+    "omen.black_sun.desc": "The fallen rise from their graves.",
+    "omen.aurora": "Aurora",
+    "omen.aurora.desc": "Research speeds up and courts grow milder.",
+    "omen.red_moon": "Red moon",
+    "omen.red_moon.desc": "Beasts fall into a frenzy.",
+    "omen.great_drought": "Great drought",
+    "omen.great_drought.desc": "No rain falls and woods catch fire easily.",
+    "omen.starfall": "Starfall",
+    "omen.starfall.desc": "Meteors destroy, and leave ore behind.",
+    "task.idle": "Taking a breather",
+    "task.walk": "Walking about",
+    "task.chop": "Chopping wood",
+    "task.mine": "Mining",
+    "task.farm": "Tending a field",
+    "task.forage": "Picking berries",
+    "task.build": "Building",
+    "task.haul": "Carrying supplies",
+    "task.rest": "Sleeping",
+    "task.chat": "Chatting",
+    "task.patrol": "Guarding the town",
+    "task.march": "Marching",
+    "task.fight": "Fighting",
+    "task.flee": "Fleeing",
+    "task.firefight": "Putting out a fire",
+    "task.settle": "Looking for a new home",
+    "task.graze": "Grazing",
+    "task.hunt": "Hunting",
+    "task.sail": "At sea",
+    "inspector.sick": "Illness",
+    "inspector.house": "House",
+    "inspector.hero": "Living legend",
+    "inspector.building.progress": "Construction",
+    "inspector.ruler": "Ruler",
+    "inspector.soldiers": "Army",
+    "inspector.founded": "Founded in year",
+    "hud.showEvent": "Show on the map",
     "diplo.versus": "{attackers} against {defenders}",
     "diplo.losses": "Losses {attackers} : {defenders}",
     "diplo.loyalty": "loyalty {value}%",
@@ -469,7 +557,7 @@ const CHROME: Record<Lang, Record<string, string>> = {
     "diplo.foundCity": "+ Found a new city",
     "diplo.foundCityHint": "Picks the City power. Click the map where it should stand.",
     "diplo.citiesHead": "Cities and loyalty ({count})",
-    "diplo.rebelHint": "revolt below 18%",
+    "diplo.rebelHint": "revolt looms below 32%",
     "diplo.relationsHead": "Diplomatic relations ({count})",
     "diplo.opinionHint": "opinion from −100 to +100",
     "diplo.residents": "residents: {value}",
@@ -532,12 +620,12 @@ export function onLangChange(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-/** Translate a chrome key, `power.<id>`, `tab.<id>` or `creature.<id>`. */
 /** A whole number in the current language's digit grouping. */
 export function formatNumber(value: number): string {
   return new Intl.NumberFormat(lang === "pl" ? "pl-PL" : "en-US", { maximumFractionDigits: 0 }).format(value);
 }
 
+/** Translate a chrome key, `power.<id>`, `tab.<id>`, `creature.<id>` or `building.<id>`. */
 export function t(key: string, vars?: Record<string, string | number>): string {
   let text: string;
   if (key.startsWith("power.desc.")) {
@@ -590,27 +678,19 @@ export function branchAccent(id: string): string {
 export function epochString(level: number): EpochString {
   return EPOCHS[lang][level] ?? EPOCHS_PL[level] ?? EPOCHS_PL[1];
 }
-/** The simulation labels relation factors in Polish; map them to keys. */
-const FACTOR_KEYS: Record<string, string> = {
-  "Wspólna rasa": "diplo.factor.sameRace",
-  "Pokrewne ludy": "diplo.factor.kinRace",
-  "Odmienna rasa": "diplo.factor.otherRace",
-  "Dyplomatyczny dwór": "diplo.factor.diplomatic",
-  "Agresywna polityka": "diplo.factor.aggressive",
-  "Wspólny sojusz": "diplo.factor.alliance",
-  "Wspólny wróg": "diplo.factor.enemy",
-  "Handel morski": "diplo.factor.trade",
-  "Spory graniczne": "diplo.factor.border",
-  "Rozłam i bunt": "diplo.factor.rebellion",
-  "Obawa przed armią": "diplo.factor.army",
-  "Stan wojny": "diplo.factor.war",
-};
 
-/** Localized relation factor label; unknown labels pass through unchanged. */
+/** What a kingdom's opinion of another is made of. */
 export function factorLabel(label: string): string {
-  const key = FACTOR_KEYS[label];
-  if (key) return t(key);
-  const truce = /^Rozejm do roku (\d+)$/.exec(label);
-  if (truce) return t("diplo.factor.truce", { year: truce[1] });
-  return label;
+  return t(`diplo.factor.${label}`);
+}
+
+/** A line of the chronicle in the current language. Lines of old saves come as finished text. */
+export function eventText(event: WorldEventLog): string {
+  const told = tellEvent(lang === "pl" ? EVENTS_PL : EVENTS_EN, event.key, event.args, {
+    building: (id) => t(`building.${id}`),
+    people: (id) => t(`creature.${id}`),
+    tech: (id) => techString(id).name,
+    era: (level) => epochString(level).name,
+  });
+  return told ?? event.text ?? event.key;
 }

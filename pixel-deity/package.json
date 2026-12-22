@@ -1,6 +1,6 @@
 {
   "name": "pixel-deity",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -16,7 +16,7 @@
     "pack": "npm run build && stellarr pack --dir dist --out .stellarr-release"
   },
   "dependencies": {
-    "zorzajs": "0.6.0"
+    "zorzajs": "0.8.2"
   },
   "devDependencies": {
     "@stellarr/sdk": "0.6.3",

@@ -7,8 +7,8 @@
  * filtering. Baking is append-only: regions never move, so live sprite slots
  * keep valid atlas coordinates for the whole session.
  *
- * Definitions that flash on hit also get a white silhouette baked next to the
- * base sprite; the renderer overlays it with a tinted alpha for the flash.
+ * Things that flash on a hit also get a white silhouette, baked the first time
+ * they are struck.
  */
 
 import type { Engine2D, Region2D, Texture2D } from "zorzajs/2d";
@@ -30,7 +30,7 @@ export type Palette = Readonly<Record<string, string>>;
  * A sprite as data. `rows` + `palette` describe hand-authored pixel art
  * (`.` and space are transparent, every other character indexes the palette);
  * `rects` describe procedural recipes. `flip` mirrors the art horizontally for
- * left-facing units. `flash` also bakes the white hit-flash silhouette.
+ * left-facing units.
  */
 export interface SpriteDef {
   /** Stable cache key — the same key rasterizes exactly once per bank. */
@@ -41,13 +41,25 @@ export interface SpriteDef {
   width?: number;
   height?: number;
   flip?: boolean;
-  flash?: boolean;
 }
 
 /** A baked sprite location: which atlas texture holds it and where. */
 export interface AtlasRegion {
   texture: Texture2D;
   region: Region2D;
+}
+
+/** A baked sprite with its size in art pixels and the views cut from it on demand. */
+export interface Art extends AtlasRegion {
+  def: SpriteDef;
+  width: number;
+  height: number;
+  /** White silhouette for the flash of a hit; see `AtlasBank.flash`. */
+  flash: AtlasRegion | null;
+  /** Lower parts of a building going up, by eighths. */
+  rising: (AtlasRegion | undefined)[];
+  /** The part of a swimmer above the water. */
+  afloat: AtlasRegion | null;
 }
 
 /**
@@ -115,62 +127,44 @@ export class AtlasBank {
   private readonly engine: Engine2D;
   private readonly size: number;
   private sheets: AtlasSheet[] = [];
-  private readonly base = new Map<string, AtlasRegion>();
-  private readonly flashes = new Map<string, AtlasRegion>();
-  readonly white: Texture2D;
-  readonly whiteRegion: Region2D = { x: 0, y: 0, width: 1, height: 1 };
+  private readonly baked = new Map<string, Art>();
+  /** One white texel inside the first sheet: flat quads share a texture with the art. */
+  readonly white: AtlasRegion;
 
-  constructor(engine: Engine2D, atlasSize = 1024) {
+  constructor(engine: Engine2D, atlasSize = 2048) {
     this.engine = engine;
     this.size = atlasSize;
-    this.white = engine.createTexture({
-      width: 1,
-      height: 1,
-      data: new Uint8Array([255, 255, 255, 255]),
-    });
+    const block = this.pack(3, 3, new Uint8Array(3 * 3 * 4).fill(255));
+    this.white = { texture: block.texture, region: { x: block.region.x + 1, y: block.region.y + 1, width: 1, height: 1 } };
   }
 
-  /** The base sprite region, rasterizing and packing it on first request. */
-  regionFor(def: SpriteDef): AtlasRegion | null {
-    const cached = this.base.get(def.key);
+  /** The baked sprite, rasterized and packed on first request. */
+  art(def: SpriteDef): Art {
+    const cached = this.baked.get(def.key);
     if (cached) return cached;
-    const size = spriteSize(def);
-    if (size === null) return null;
-    const pixels = rasterize(def, size.width, size.height, false);
-    const region = this.pack(size.width, size.height, pixels);
-    this.base.set(def.key, region);
-    return region;
+    const { width, height } = defSize(def);
+    if (width === 0 || height === 0) throw new Error(`pixel-deity: sprite "${def.key}" has no pixels`);
+    const spot = this.pack(width, height, rasterize(def, width, height, false));
+    const art: Art = { ...spot, def, width, height, flash: null, rising: [], afloat: null };
+    this.baked.set(def.key, art);
+    return art;
   }
 
-  /**
-   * The white hit-flash silhouette of any definition, baked on first request:
-   * opaque pixels become white keeping their alpha, the renderer overlays it
-   * with a tinted alpha when an entity takes a hit.
-   */
-  flashRegionFor(def: SpriteDef): AtlasRegion | null {
-    const cached = this.flashes.get(def.key);
-    if (cached) return cached;
-    const size = spriteSize(def);
-    if (size === null) return null;
-    const silhouette = rasterize(def, size.width, size.height, true);
-    const region = this.pack(size.width, size.height, silhouette);
-    this.flashes.set(def.key, region);
-    return region;
+  /** The white silhouette of a sprite, laid over it when it takes a hit. */
+  flash(art: Art): AtlasRegion {
+    art.flash ??= this.pack(art.width, art.height, rasterize(art.def, art.width, art.height, true));
+    return art.flash;
   }
 
-  /** Total atlases allocated and baked sprites — for stats and tests. */
-  stats(): { atlases: number; sprites: number; pixels: number } {
-    let pixels = 0;
-    for (const region of this.base.values()) pixels += region.region.width * region.region.height;
-    return { atlases: this.sheets.length, sprites: this.base.size, pixels };
+  /** Atlases allocated and sprites baked, for the debug counters. */
+  stats(): { atlases: number; sprites: number } {
+    return { atlases: this.sheets.length, sprites: this.baked.size };
   }
 
   destroy(): void {
     for (const sheet of this.sheets) this.engine.destroyTexture(sheet.texture);
-    this.engine.destroyTexture(this.white);
     this.sheets = [];
-    this.base.clear();
-    this.flashes.clear();
+    this.baked.clear();
   }
 
   private pack(width: number, height: number, pixels: Uint8Array): AtlasRegion {
@@ -213,26 +207,9 @@ function findSpot(sheet: AtlasSheet, w: number, h: number, size: number): { x: n
   return spot;
 }
 
-/** Pixel dimensions of a definition without rasterizing it. */
-export function defSize(def: SpriteDef): { width: number; height: number } {
+function defSize(def: SpriteDef): { width: number; height: number } {
   if (def.rows) return { width: def.rows[0]?.length ?? 0, height: def.rows.length };
   return { width: def.width ?? 0, height: def.height ?? 0 };
-}
-
-function spriteSize(def: SpriteDef): { width: number; height: number } | null {
-  if (def.rows) {
-    const height = def.rows.length;
-    const width = def.rows[0]?.length ?? 0;
-    if (height === 0 || width === 0) return null;
-    return { width, height };
-  }
-  if (def.rects) {
-    const width = def.width ?? 0;
-    const height = def.height ?? 0;
-    if (width === 0 || height === 0) return null;
-    return { width, height };
-  }
-  return null;
 }
 
 /** Rasterize a definition to tightly packed sRGB RGBA8, top-to-bottom. */

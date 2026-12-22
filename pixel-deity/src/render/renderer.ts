@@ -1,278 +1,219 @@
 /**
- * The world renderer: a Zorza 2D engine, three CPU-rastered textures (tile
- * art, flora shadows, territory overlay) and the sprite lanes that carry
- * everything else.
+ * The world renderer on Zorza 2D.
  *
- * One frame walks the dirty flags the simulation sets, re-rasters only the
- * changed tile blocks, computes the view (zoom, LOD, alpha ramps, shaken
- * camera), lets the entity and FX passes fill the lanes, refreshes the CSS
- * weather overlays and the DOM name plaques, and presents. Everything above
- * the canvas — wash, vignette, whiteout, labels — is interface, so it lives
- * in DOM per Zorza's "game rules belong to the caller" contract.
+ * A frame takes in what the simulation reports as changed (tiles that look
+ * different, tiles that changed hands), works out the view, lets the passes
+ * fill their pools and presents. Plants, ground and borders cost nothing while
+ * they stay the same; the rest is position writes. The flash, the vignette and
+ * the name plaques are interface and live in the DOM above the canvas.
  */
 
 import { createEngine2D } from "zorzajs/2d";
-import type { Camera2D, Engine2D, Scene2D, Texture2D } from "zorzajs/2d";
+import type { Camera2D, Engine2D, Scene2D, Sprite2D, Texture2D } from "zorzajs/2d";
 import type { WorldState } from "../game/types.ts";
-import { AtlasBank } from "./atlas.ts";
-import { hexRgb, linearRgb, srgbToLinear, type LinearRgba } from "./colors.ts";
-import type { CameraState, Lanes, PassHost, RenderOptions, ViewInfo } from "./context.ts";
+import { TICK, simOf, type Sim } from "../sim/sim.ts";
+import { ArtBook } from "./artbook.ts";
+import { AtlasBank, type AtlasRegion } from "./atlas.ts";
+import { linearColor } from "./colors.ts";
+import type { CameraState, PassHost, Ping, Pools, RenderOptions, ViewInfo } from "./context.ts";
+import { FloraLayer } from "./flora.ts";
 import { LabelLayer } from "./labels.ts";
-import { LAYER, LineLane, SpriteLane } from "./lanes.ts";
-import { getLodTier, type LodTier } from "./lod.ts";
+import { LAYER, LineLane, SpriteLane, SpriteStream, type Budget } from "./lanes.ts";
+import { getLodTier } from "./lod.ts";
+import { PING_COLOR, PING_SECONDS, drawFxPasses } from "./passes/fx.ts";
 import { drawWorldEntities } from "./passes/world.ts";
-import { drawFxPasses } from "./passes/fx.ts";
-import { BORDER_PX, BorderLayer, TERRAIN_PX, TerrainLayer } from "./terrain.ts";
+import { BORDER_PX, BorderLayer, TERRAIN_PX, TerrainLayer, type UploadRect } from "./terrain.ts";
 
-/** Sprite and line budgets: the whole world's flora plus peak FX still fits. */
-const SPRITE_CAPACITY = 24_576;
-const LINE_CAPACITY = 4_096;
-/** The seamless deep-ocean backdrop behind the island (old canvas clear). */
-const OCEAN_BACKDROP = "#1a4b93";
-const WHITE_TINT: LinearRgba = [1, 1, 1, 1];
+/** Room for units, buildings and passing marks, on top of one plant a tile. */
+const MOVING_CAPACITY = 14_000;
+const LINE_CAPACITY = 6_000;
+/** Changed tiles painted per frame; a nuke's worth is spread over a few. */
+const PAINT_BUDGET = 700;
+/** The deep ocean around the island. */
+const BACKDROP = "#1a4b93";
 
 export class WorldRenderer implements PassHost {
-  private engineRef!: Engine2D;
-  private sceneRef!: Scene2D;
-  private cameraRef!: Camera2D;
-  private bankRef!: AtlasBank;
-  private lanesRef!: Lanes;
-  private terrainRef!: TerrainLayer;
-  private worldRef!: WorldState;
-  private optionsRef!: RenderOptions;
-  private viewRef!: ViewInfo;
+  book!: ArtBook;
+  white!: AtlasRegion;
+  world!: WorldState;
+  sim!: Sim;
+  options!: RenderOptions;
+  view!: ViewInfo;
+  pools!: Pools;
+  terrain!: TerrainLayer;
+  readonly pings: Ping[] = [];
 
-  private canvasEl!: HTMLCanvasElement;
+  private engine!: Engine2D;
+  private scene!: Scene2D;
+  private camera!: Camera2D;
+  private bank!: AtlasBank;
+  private flora!: FloraLayer;
+  private borders!: BorderLayer;
+  private budget!: Budget;
+
   private stage!: HTMLDivElement;
-  private washEl!: HTMLDivElement;
-  private vignetteEl!: HTMLDivElement;
-  private flashEl!: HTMLDivElement;
+  private canvasEl!: HTMLCanvasElement;
+  private vignette!: HTMLDivElement;
+  private flash!: HTMLDivElement;
   private labels!: LabelLayer;
 
-  private terrainTex!: Texture2D;
-  private borderTex!: Texture2D;
-  private shadowTex!: Texture2D;
-  private terrainQuad = 0;
-  private borderQuad = 0;
-  private shadowQuad = 0;
-  private borderLayerRef!: BorderLayer;
+  private ground: Texture2D | null = null;
+  private groundSprite!: Sprite2D;
+  private shade!: Texture2D;
+  private shadeSprite!: Sprite2D;
+  private realms!: Texture2D;
+  private realmsSprite!: Sprite2D;
 
-  private worldWidth = 0;
-  private worldHeight = 0;
   private cssWidth = 0;
   private cssHeight = 0;
-  private needsFullRaster = true;
-  private lastTerrainSyncMs = -1e9;
-  private lastFloraSyncMs = -1e9;
-  private lastBorderSyncMs = -1e9;
-  private lastBorderAlpha = -1;
+  private lastEventId = -1;
+  private lastVignette = "";
+  private lastFlash = "";
+  private readonly projected = { x: 0, y: 0 };
 
-  private readonly tintCache = new Map<string, LinearRgba>();
-  private readonly parseCache = new Map<string, readonly [number, number, number, number]>();
-  private kColorMap = new Map<number, string>();
-  private kEraMap = new Map<number, number>();
-  private lineCursor = 0;
-  private readonly projectPoint = { x: 0, y: 0 };
-
-  private lastWashKey = "";
-  private lastVignetteKey = -1;
-  private lastFlashKey = "";
-
-  get bank(): AtlasBank {
-    return this.bankRef;
-  }
-  get world(): WorldState {
-    return this.worldRef;
-  }
-  get options(): RenderOptions {
-    return this.optionsRef;
-  }
-  get view(): ViewInfo {
-    return this.viewRef;
-  }
-  get lanes(): Lanes {
-    return this.lanesRef;
-  }
-  get terrain(): TerrainLayer {
-    return this.terrainRef;
-  }
-  /** True once the GPU device is lost; the host should rebuild the renderer. */
+  /** True once the GPU device is lost for good. */
   get lost(): boolean {
-    return this.engineRef?.lost ?? false;
+    return this.engine.lost;
   }
 
-  /** The canvas the engine presents to, for pointer input wiring. */
+  /** The canvas the engine presents to, for pointer input. */
   get canvas(): HTMLCanvasElement {
     return this.canvasEl;
   }
 
-  static async create(host: HTMLElement, worldWidth: number, worldHeight: number): Promise<WorldRenderer> {
+  static async create(host: HTMLElement, width: number, height: number): Promise<WorldRenderer> {
     const renderer = new WorldRenderer();
-    await renderer.init(host, worldWidth, worldHeight);
+    await renderer.init(host, width, height);
     return renderer;
   }
 
-  private async init(host: HTMLElement, worldWidth: number, worldHeight: number): Promise<void> {
-    this.stage = document.createElement("div");
-    this.stage.className = "pd-stage";
+  private async init(host: HTMLElement, width: number, height: number): Promise<void> {
+    const layer = (className: string): HTMLDivElement => {
+      const element = document.createElement("div");
+      element.className = className;
+      return element;
+    };
+    this.stage = layer("pd-stage");
     this.canvasEl = document.createElement("canvas");
-    this.stage.appendChild(this.canvasEl);
-    this.washEl = document.createElement("div");
-    this.washEl.className = "pd-overlay pd-wash";
-    this.vignetteEl = document.createElement("div");
-    this.vignetteEl.className = "pd-overlay pd-vignette";
-    this.stage.appendChild(this.washEl);
-    this.stage.appendChild(this.vignetteEl);
+    this.vignette = layer("pd-overlay pd-vignette");
+    this.flash = layer("pd-overlay pd-flash");
+    this.stage.append(this.canvasEl, this.vignette);
     host.appendChild(this.stage);
 
-    this.engineRef = await createEngine2D(this.canvasEl, {
+    this.engine = await createEngine2D(this.canvasEl, {
       onError: (error) => console.error("[pixel-deity] renderer error", error),
     });
-    this.sceneRef = this.engineRef.createScene({
-      spriteCapacity: SPRITE_CAPACITY,
+    const spriteCapacity = width * height + MOVING_CAPACITY;
+    this.scene = this.engine.createScene({
+      spriteCapacity,
       lineCapacity: LINE_CAPACITY,
-      clearColor: linearRgb(OCEAN_BACKDROP),
+      clearColor: linearColor(BACKDROP),
+      // Ground, borders, plants and people come from different textures in one painter order.
+      batchTextures: true,
     });
-    this.cameraRef = this.engineRef.createCamera({
-      x: worldWidth * 0.5,
-      y: worldHeight * 0.5,
-      zoom: 6,
-      pixelSnap: true,
-    });
-    this.bankRef = new AtlasBank(this.engineRef);
-    this.lanesRef = {
-      flat: new SpriteLane(this.sceneRef, 0, 0),
-      centered: new SpriteLane(this.sceneRef, 0.5, 0.5),
-      units: new SpriteLane(this.sceneRef, 0.5, 1),
-      unitFx: new SpriteLane(this.sceneRef, 0, 0),
-      lines: new LineLane(this.sceneRef),
-    };
+    this.camera = this.engine.createCamera({ x: width * 0.5, y: height * 0.5, zoom: 6, pixelSnap: true });
+    this.budget = { left: spriteCapacity - 3 };
+    this.bank = new AtlasBank(this.engine);
+    this.book = new ArtBook(this.bank);
+    this.white = this.bank.white;
+    this.pools = this.createPools();
+    this.flora = new FloraLayer(this.scene, this.budget, this.book);
     this.labels = new LabelLayer(this.stage);
-    this.flashEl = document.createElement("div");
-    this.flashEl.className = "pd-overlay pd-flash";
-    this.stage.appendChild(this.flashEl);
-    this.buildWorldLayers(worldWidth, worldHeight);
+    this.stage.appendChild(this.flash);
+    this.buildWorldLayers(width, height);
+    await this.scene.ready;
   }
 
-  /** (Re)create the raster layers and their textures for a world size. */
+  private createPools(): Pools {
+    const { scene, budget } = this;
+    const stream = (layer: number, anchor = 0): SpriteStream => new SpriteStream(scene, budget, layer, anchor);
+    return {
+      bodies: new SpriteLane(scene, budget, 0, 0),
+      units: new SpriteLane(scene, budget, 0.5, 1),
+      gear: new SpriteLane(scene, budget, 0, 0),
+      water: stream(LAYER.water),
+      glints: stream(LAYER.glints),
+      glows: stream(LAYER.glows),
+      shadows: stream(LAYER.shadows),
+      emotes: stream(LAYER.emotes),
+      air: stream(LAYER.atmosphere),
+      hud: stream(LAYER.hud),
+      banners: stream(LAYER.banners),
+      shots: stream(LAYER.projectiles, 0.5),
+      dragons: stream(LAYER.dragons),
+      particles: stream(LAYER.particles),
+      gulls: stream(LAYER.gulls),
+      clouds: stream(LAYER.clouds),
+      storm: stream(LAYER.storm),
+      sky: stream(LAYER.sky),
+      brush: stream(LAYER.brush),
+      rain: stream(LAYER.rain),
+      lines: new LineLane(scene, LINE_CAPACITY),
+    };
+  }
+
+  /** The textures the size of the world: ground, plant shadows and realms. */
   private buildWorldLayers(width: number, height: number): void {
-    if (this.worldWidth === width && this.worldHeight === height) return;
-    if (this.terrainTex) this.releaseWorldLayers();
-    this.worldWidth = width;
-    this.worldHeight = height;
-    this.terrainRef = new TerrainLayer(width, height);
-    this.borderLayerRef = new BorderLayer(width, height);
-    this.terrainTex = this.engineRef.createTexture({
-      width: width * TERRAIN_PX,
-      height: height * TERRAIN_PX,
-      data: this.terrainRef.pixels,
-    });
-    this.shadowTex = this.engineRef.createTexture({
-      width: width * TERRAIN_PX,
-      height: height * TERRAIN_PX,
-      data: this.terrainRef.shadows,
-    });
-    this.borderTex = this.engineRef.createTexture({
-      width: width * BORDER_PX,
-      height: height * BORDER_PX,
-      data: this.borderLayerRef.pixels,
-    });
-    this.terrainQuad = this.sceneRef.addSprite({
-      texture: this.terrainTex, x: 0, y: 0, width, height, layer: LAYER.terrain, tint: WHITE_TINT,
-    });
-    this.borderQuad = this.sceneRef.addSprite({
-      texture: this.borderTex, x: 0, y: 0, width, height, layer: LAYER.borders, tint: [1, 1, 1, 0],
-    });
-    this.shadowQuad = this.sceneRef.addSprite({
-      texture: this.shadowTex, x: 0, y: 0, width, height, layer: LAYER.floraShadows, tint: WHITE_TINT,
-    });
-    this.needsFullRaster = true;
-    this.lastTerrainSyncMs = -1e9;
-    this.lastBorderSyncMs = -1e9;
-    this.lastBorderAlpha = -1;
+    this.releaseWorldLayers();
+    this.terrain = new TerrainLayer(width, height);
+    this.borders = new BorderLayer(width, height);
+    const cover = (texture: Texture2D, layer: number): Sprite2D =>
+      this.scene.addSprite({ texture, x: 0, y: 0, width, height, anchorX: 0, anchorY: 0, layer });
+    this.ground = this.engine.createTexture({ width: width * TERRAIN_PX, height: height * TERRAIN_PX, data: this.terrain.pixels });
+    this.shade = this.engine.createTexture({ width: width * TERRAIN_PX, height: height * TERRAIN_PX, data: this.terrain.shadows });
+    this.realms = this.engine.createTexture({ width: width * BORDER_PX, height: height * BORDER_PX, data: this.borders.pixels });
+    this.groundSprite = cover(this.ground, LAYER.terrain);
+    this.shadeSprite = cover(this.shade, LAYER.floraShadows);
+    this.realmsSprite = cover(this.realms, LAYER.borders);
   }
 
   private releaseWorldLayers(): void {
-    for (const handle of [this.terrainQuad, this.borderQuad, this.shadowQuad]) {
-      if (handle) this.sceneRef.remove(handle);
-    }
-    this.engineRef.destroyTexture(this.terrainTex);
-    this.engineRef.destroyTexture(this.borderTex);
-    this.engineRef.destroyTexture(this.shadowTex);
-    this.terrainQuad = this.borderQuad = this.shadowQuad = 0;
+    if (!this.ground) return;
+    for (const sprite of [this.groundSprite, this.shadeSprite, this.realmsSprite]) sprite.remove();
+    for (const texture of [this.ground, this.shade, this.realms]) this.engine.destroyTexture(texture);
+    this.ground = null;
   }
 
   resize(cssWidth: number, cssHeight: number, dpr: number): void {
     this.cssWidth = cssWidth;
     this.cssHeight = cssHeight;
-    this.engineRef.resize(cssWidth, cssHeight, dpr);
+    this.engine.resize(cssWidth, cssHeight, dpr);
   }
 
-  /** Render one frame of `world` through `cameraState` with `options`. */
-  render(world: WorldState, cameraState: CameraState, options: RenderOptions): void {
-    if (this.engineRef.lost) return;
-    this.worldRef = world;
-    this.optionsRef = options;
-    if (world.width !== this.worldWidth || world.height !== this.worldHeight) {
-      this.buildWorldLayers(world.width, world.height);
+  /** Draw one frame of `world` through `camera`. */
+  render(world: WorldState, camera: CameraState, options: RenderOptions): void {
+    if (this.engine.lost) return;
+    const sim = simOf(world);
+    this.options = options;
+    if (world !== this.world || sim !== this.sim) {
+      if (world.width !== this.terrain.width || world.height !== this.terrain.height) this.buildWorldLayers(world.width, world.height);
+      this.world = world;
+      this.sim = sim;
+      sim.repaint = true;
+      this.pings.length = 0;
+      this.lastEventId = world.events[0]?.id ?? -1;
     }
+    this.takeChanges();
+    this.notePings();
+    this.look(camera);
+    this.showRealms();
 
-    this.syncDirty(world);
-    const view = this.computeView(world, cameraState);
-    this.viewRef = view;
-
-    // Palette lookups for this frame's kingdoms.
-    this.kColorMap = new Map(world.kingdoms.map((k) => [k.id, k.borderColor]));
-    this.kEraMap = new Map(world.kingdoms.map((k) => [k.id, k.era ?? 1]));
-
-    this.cameraRef.setView(
-      cameraState.x - view.shakeWorldX,
-      cameraState.y - view.shakeWorldY,
-      view.zoom,
-    );
-
-    // Territory overlay opacity per LOD, only when borders are on.
-    const borderAlpha =
-      options.showBorders && world.kingdoms.length > 0
-        ? view.lod === "strategic"
-          ? 1.0
-          : view.lod === "closeup"
-          ? 0.55
-          : 0.85
-        : 0;
-    if (borderAlpha !== this.lastBorderAlpha) {
-      this.sceneRef.setTint(this.borderQuad, 1, 1, 1, borderAlpha);
-      this.lastBorderAlpha = borderAlpha;
-    }
-
-    for (const lane of [this.lanesRef.flat, this.lanesRef.centered, this.lanesRef.units, this.lanesRef.unitFx]) {
-      lane.beginFrame();
-    }
-    this.lineCursor = 0;
-
+    for (const pool of Object.values(this.pools)) pool.beginFrame();
     drawWorldEntities(this);
     drawFxPasses(this);
+    for (const pool of Object.values(this.pools)) pool.endFrame();
 
-    this.lanesRef.flat.endFrame();
-    this.lanesRef.centered.endFrame();
-    this.lanesRef.units.endFrame();
-    this.lanesRef.unitFx.endFrame();
-    this.lanesRef.lines.endFrame(this.lineCursor);
-
-    this.updateOverlays(world);
-    this.labels.update(
-      world,
-      { showBorders: options.showBorders, zoom: view.zoom, lod: view.lod, width: this.cssWidth, height: this.cssHeight },
-      (x, y) => this.projectTo(x, y),
-    );
-
-    this.engineRef.render(this.sceneRef, this.cameraRef);
+    this.updateOverlays();
+    this.labels.update(world, {
+      showBorders: options.showBorders, zoom: this.view.zoom, lod: this.view.lod, width: this.cssWidth, height: this.cssHeight,
+    }, (x, y) => this.projectTo(x, y));
+    this.engine.render(this.scene, this.camera);
   }
 
-  /** Screen CSS pixels of a world point (for interface pinning). */
+  /** Screen CSS pixels of a world point. The result is reused by the next call. */
   projectTo(worldX: number, worldY: number): { x: number; y: number } {
-    this.engineRef.worldToScreen(this.cameraRef, worldX, worldY, this.projectPoint);
-    return this.projectPoint;
+    this.engine.worldToScreen(this.camera, worldX, worldY, this.projected);
+    return this.projected;
   }
 
   /** World tile coordinates under a browser client point. */
@@ -280,232 +221,138 @@ export class WorldRenderer implements PassHost {
     const rect = this.canvas.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return null;
     const out = { x: 0, y: 0 };
-    this.engineRef.screenToWorld(this.cameraRef, clientX - rect.left, clientY - rect.top, out);
+    this.engine.screenToWorld(this.camera, clientX - rect.left, clientY - rect.top, out);
     return out;
   }
 
-  /** Engine, atlas and lane counters for the debug HUD. */
-  stats(): Record<string, number | string | boolean | null> {
-    return {
-      ...this.engineRef.stats,
-      atlases: this.bankRef.stats().atlases,
-      bakedSprites: this.bankRef.stats().sprites,
-      liveSlots:
-        this.lanesRef.flat.live + this.lanesRef.centered.live +
-        this.lanesRef.units.live + this.lanesRef.unitFx.live,
-    };
+  /** Engine, atlas and pool counters for debugging. */
+  stats(): Record<string, unknown> {
+    let live = this.flora.live;
+    for (const pool of Object.values(this.pools)) if (!(pool instanceof LineLane)) live += pool.live;
+    return { ...this.engine.stats, ...this.bank.stats(), plants: this.flora.live, live, budget: this.budget.left };
   }
 
   destroy(): void {
-    for (const lane of [this.lanesRef.flat, this.lanesRef.centered, this.lanesRef.units, this.lanesRef.unitFx]) {
-      lane.clear();
-    }
-    this.lanesRef.lines.clear();
+    for (const pool of Object.values(this.pools)) pool.clear();
+    this.flora.clear();
     this.releaseWorldLayers();
     this.labels.destroy();
-    this.bankRef.destroy();
-    this.sceneRef.destroy();
-    this.engineRef.destroy();
+    this.bank.destroy();
+    this.scene.destroy();
+    this.engine.destroy();
     this.stage.remove();
   }
 
-  // -------------------------------------------------------- PassHost ---
+  // -------------------------------------------------- what changed ---
 
-  tint(color: string, alpha = 1): LinearRgba {
-    const quantized = Math.round(alpha * 255);
-    const key = `${color}|${quantized}`;
-    const cached = this.tintCache.get(key);
-    if (cached) return cached;
-    const [r, g, b, base] = parseColor(color, this.parseCache);
-    const tuple: LinearRgba = [
-      srgbToLinear(r / 255),
-      srgbToLinear(g / 255),
-      srgbToLinear(b / 255),
-      (base / 255) * (quantized / 255),
-    ];
-    this.tintCache.set(key, tuple);
-    return tuple;
-  }
-
-  white(): Texture2D {
-    return this.bankRef.white;
-  }
-
-  kingdomColor(kingdomId: number): string {
-    return this.kColorMap.get(kingdomId) ?? "#60a5fa";
-  }
-
-  kingdomEra(kingdomId: number): number {
-    return this.kEraMap.get(kingdomId) ?? 1;
-  }
-
-  lineSlot(): number {
-    return this.lineCursor++;
-  }
-
-  lineSlots(count: number): number {
-    const first = this.lineCursor;
-    this.lineCursor += count;
-    return first;
-  }
-
-  // ---------------------------------------------------------- internals ---
-
-  private syncDirty(world: WorldState): void {
-    const nowMs = performance.now();
-    const bufW = world.width * TERRAIN_PX;
-
-    if (this.needsFullRaster) {
-      // A fresh world (or a resized layer): raster everything once and prime
-      // the signatures so later diffs stay exact.
-      this.terrainRef.rasterizeAll(world);
-      this.terrainRef.sync(world);
-      this.terrainRef.rebuildFloraEntries(world);
-      this.terrainRef.rebuildShadows(world);
-      this.engineRef.writeTexture(this.terrainTex, this.terrainRef.pixels);
-      this.engineRef.writeTexture(this.shadowTex, this.terrainRef.shadows);
-      this.needsFullRaster = false;
-      this.lastTerrainSyncMs = nowMs;
-      this.lastFloraSyncMs = nowMs;
-      world.terrainDirty = false;
-      world.floraDirty = false;
-    } else if (world.terrainDirty && nowMs - this.lastTerrainSyncMs > 120) {
-      const dirty = this.terrainRef.sync(world);
-      if (dirty.length > 0) {
-        for (const rect of this.terrainRef.rasterizeDirty(world, dirty)) {
-          this.engineRef.writeTextureRegion(this.terrainTex, rect, this.terrainRef.pixels, {
-            offset: (rect.y * bufW + rect.x) * 4,
-            bytesPerRow: bufW * 4,
-          });
-        }
-        this.terrainRef.rebuildFloraEntries(world);
-        this.terrainRef.rebuildShadows(world);
-        this.engineRef.writeTexture(this.shadowTex, this.terrainRef.shadows);
-      }
-      this.lastTerrainSyncMs = nowMs;
-      this.lastFloraSyncMs = nowMs;
-      world.terrainDirty = false;
-      world.floraDirty = false;
+  private takeChanges(): void {
+    const { sim } = this;
+    if (sim.repaint) {
+      sim.repaint = false;
+      this.drain();
+      this.terrain.paintAll(sim);
+      this.borders.paintAll(sim);
+      this.flora.plantAll(sim);
+      this.engine.writeTexture(this.ground!, this.terrain.pixels);
+      this.engine.writeTexture(this.shade, this.terrain.shadows);
+      this.engine.writeTexture(this.realms, this.borders.pixels);
+      return;
     }
-
-    if (world.floraDirty && nowMs - this.lastFloraSyncMs > 90) {
-      this.terrainRef.rebuildFloraEntries(world);
-      this.terrainRef.rebuildShadows(world);
-      this.engineRef.writeTexture(this.shadowTex, this.terrainRef.shadows);
-      this.lastFloraSyncMs = nowMs;
-      world.floraDirty = false;
+    const { width } = this.terrain;
+    if (sim.changed.length > 0) {
+      this.flora.refresh(sim, sim.changed);
+      this.terrain.note(sim, sim.changed);
+      this.upload(this.shade, this.terrain.shadows, width * TERRAIN_PX, this.terrain.refreshShadows(sim.changed));
     }
+    this.upload(this.ground!, this.terrain.pixels, width * TERRAIN_PX, this.terrain.paintStale(PAINT_BUDGET));
+    this.terrain.refreshPoints(performance.now());
+    if (sim.claimed.length > 0) {
+      this.upload(this.realms, this.borders.pixels, width * BORDER_PX, this.borders.refresh(sim, sim.claimed));
+    }
+    this.drain();
+  }
 
-    if (world.bordersDirty && nowMs - this.lastBorderSyncMs > 140) {
-      this.borderLayerRef.rebuild(world);
-      this.engineRef.writeTexture(this.borderTex, this.borderLayerRef.pixels);
-      this.lastBorderSyncMs = nowMs;
-      world.bordersDirty = false;
+  private drain(): void {
+    const { sim } = this;
+    for (const i of sim.changed) sim.changedFlag[i] = 0;
+    for (const i of sim.claimed) sim.claimedFlag[i] = 0;
+    sim.changed.length = 0;
+    sim.claimed.length = 0;
+  }
+
+  private upload(texture: Texture2D, pixels: Uint8Array, stride: number, rects: readonly UploadRect[]): void {
+    for (const rect of rects) {
+      this.engine.writeTextureRegion(texture, rect, pixels, { offset: (rect.y * stride + rect.x) * 4, bytesPerRow: stride * 4 });
     }
   }
 
-  private computeView(world: WorldState, cameraState: CameraState): ViewInfo & { shakeWorldX: number; shakeWorldY: number } {
-    const zoom = cameraState.zoom;
-    const shakeAmt = world.trauma * world.trauma * 16;
-    const shakeX = shakeAmt > 0.1 ? Math.sin(world.time * 73) * shakeAmt : 0;
-    const shakeY = shakeAmt > 0.1 ? Math.cos(world.time * 61) * shakeAmt : 0;
-    const shakeWorldX = shakeX / zoom;
-    const shakeWorldY = shakeY / zoom;
+  /** News of weight since the last frame call for attention where they happened. */
+  private notePings(): void {
+    const { events, time } = this.world;
+    for (const event of events) {
+      if (event.id <= this.lastEventId) break;
+      if (event.weight >= 2 && event.x >= 0) this.pings.push({ x: event.x + 0.5, y: event.y + 0.5, color: PING_COLOR[event.kind], bornAt: time });
+    }
+    this.lastEventId = Math.max(this.lastEventId, events[0]?.id ?? -1);
+    while (this.pings.length > 0 && time - this.pings[0].bornAt > PING_SECONDS) this.pings.shift();
+  }
 
-    // Cull against the shaken view, exactly like the old offset-based code.
-    const centerX = cameraState.x - shakeWorldX;
-    const centerY = cameraState.y - shakeWorldY;
-    const viewW = this.cssWidth / zoom;
-    const viewH = this.cssHeight / zoom;
-    const left = centerX - viewW * 0.5;
-    const top = centerY - viewH * 0.5;
-    const minTx = Math.max(0, Math.floor(left) - 2);
-    const maxTx = Math.min(world.width - 1, Math.ceil(left + viewW) + 2);
-    const minTy = Math.max(0, Math.floor(top) - 2);
-    const maxTy = Math.min(world.height - 1, Math.ceil(top + viewH) + 2);
+  // -------------------------------------------------------- the view ---
 
-    return {
+  private look({ x, y, zoom }: CameraState): void {
+    const { world, sim } = this;
+    const time = world.time + (sim.alpha - 1) * TICK;
+    const tremor = world.trauma * world.trauma * 16;
+    const shakeX = tremor > 0.1 ? (Math.sin(performance.now() * 0.073) * tremor) / zoom : 0;
+    const shakeY = tremor > 0.1 ? (Math.cos(performance.now() * 0.061) * tremor) / zoom : 0;
+    const width = this.cssWidth / zoom;
+    const height = this.cssHeight / zoom;
+    const left = x - width * 0.5;
+    const top = y - height * 0.5;
+    this.view = {
       zoom,
       lod: getLodTier(zoom),
-      unitLodAlpha: Math.max(0, Math.min(1, (zoom - 4.2) / 2.2)),
-      closeupAlpha: Math.max(0, Math.min(1, (zoom - 15.5) / 5.5)),
-      time: world.time,
-      wavePhase: Math.floor(world.time * 2.5),
-      flameFrame: Math.floor(world.time * 7),
-      minTx,
-      maxTx,
-      minTy,
-      maxTy,
-      // Screen-space passes anchor to the unshaken viewport.
-      viewLeft: cameraState.x - viewW * 0.5,
-      viewTop: cameraState.y - viewH * 0.5,
-      viewRight: cameraState.x + viewW * 0.5,
-      viewBottom: cameraState.y + viewH * 0.5,
-      viewportW: this.cssWidth,
-      viewportH: this.cssHeight,
-      shakeWorldX,
-      shakeWorldY,
+      closeup: Math.max(0, Math.min(1, (zoom - 15.5) / 5.5)),
+      time,
+      blend: sim.alpha,
+      beat: Math.max(0, Math.floor(time * 7)),
+      minTx: Math.max(0, Math.floor(left) - 3),
+      maxTx: Math.min(world.width - 1, Math.ceil(left + width) + 3),
+      minTy: Math.max(0, Math.floor(top) - 3),
+      maxTy: Math.min(world.height - 1, Math.ceil(top + height) + 3),
+      left,
+      top,
+      width,
+      height,
     };
+    this.camera.setView(x - shakeX, y - shakeY, zoom);
   }
 
-  private updateOverlays(world: WorldState): void {
-    const intensity = world.weather?.intensity ?? 0;
+  private showRealms(): void {
+    const { options, view, world } = this;
+    const alpha = !options.showBorders || world.kingdoms.length === 0 ? 0 : view.lod === "strategic" ? 1 : view.lod === "closeup" ? 0.55 : 0.85;
+    if (this.realmsSprite.alpha !== alpha) this.realmsSprite.alpha = alpha;
+  }
 
-    if (intensity > 0.02) {
-      const stormy = intensity > 0.72;
-      const alpha = stormy ? Math.min(0.32, intensity * 0.31) : Math.min(0.2, intensity * 0.24);
-      const color = stormy ? "#0b1830" : "#183052";
-      const key = `${color}|${alpha.toFixed(3)}`;
-      if (key !== this.lastWashKey) {
-        this.washEl.style.background = color;
-        this.washEl.style.opacity = alpha.toFixed(3);
-        this.lastWashKey = key;
-      }
-    } else if (this.lastWashKey !== "") {
-      this.washEl.style.opacity = "0";
-      this.lastWashKey = "";
+  private updateOverlays(): void {
+    const { world } = this;
+    // The gradient peaks at 0.38; its opacity brings it to the strength wanted.
+    const vignette = ((0.24 + world.weather.intensity * 0.14) / 0.38).toFixed(2);
+    if (vignette !== this.lastVignette) {
+      this.vignette.style.opacity = vignette;
+      this.lastVignette = vignette;
     }
-
-    const vignetteKey = Math.round((0.24 + intensity * 0.14) * 50);
-    if (vignetteKey !== this.lastVignetteKey) {
-      // The CSS gradient peaks at 0.38 alpha; opacity scales it to target.
-      this.vignetteEl.style.opacity = ((0.24 + intensity * 0.14) / 0.38).toFixed(3);
-      this.lastVignetteKey = vignetteKey;
+    const flash = world.screenFlash > 0.01 ? `${world.screenFlashColor}|${Math.min(0.85, world.screenFlash).toFixed(2)}` : "";
+    if (flash === this.lastFlash) return;
+    this.lastFlash = flash;
+    if (flash === "") {
+      this.flash.style.opacity = "0";
+      return;
     }
-
-    if (world.screenFlash > 0.01) {
-      const key = `${world.screenFlashColor}|${world.screenFlash.toFixed(2)}`;
-      if (key !== this.lastFlashKey) {
-        this.flashEl.style.background = world.screenFlashColor;
-        this.flashEl.style.opacity = Math.min(0.85, world.screenFlash).toFixed(2);
-        this.lastFlashKey = key;
-      }
-    } else if (this.lastFlashKey !== "") {
-      this.flashEl.style.opacity = "0";
-      this.lastFlashKey = "";
-    }
+    const [color, opacity] = flash.split("|");
+    this.flash.style.background = color;
+    this.flash.style.opacity = opacity;
   }
 }
 
-/** Parse `#hex` or `rgb(a)` into RGBA with a per-color cache. */
-function parseColor(
-  color: string,
-  cache: Map<string, readonly [number, number, number, number]>,
-): readonly [number, number, number, number] {
-  const cached = cache.get(color);
-  if (cached) return cached;
-  let parsed: readonly [number, number, number, number];
-  if (color.startsWith("#")) {
-    const [r, g, b] = hexRgb(color);
-    parsed = [r, g, b, 255];
-  } else {
-    const m = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+))?\s*\)/.exec(color);
-    parsed = m
-      ? [+m[1], +m[2], +m[3], Math.round((m[4] === undefined ? 1 : +m[4]) * 255)]
-      : [255, 0, 255, 255];
-  }
-  cache.set(color, parsed);
-  return parsed;
-}
-
-export type { CameraState, RenderOptions, LodTier };
+export type { CameraState, RenderOptions };

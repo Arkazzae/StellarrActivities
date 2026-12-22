@@ -1,98 +1,104 @@
 /**
- * Shared types between the world renderer and its draw passes.
- *
- * A pass receives a `PassHost` — the scene, the atlas bank, the live world,
- * the computed view (zoom, LOD, alpha ramps, visible tile rect) and the sprite
- * lanes — and never touches the engine directly. That keeps every pass a pure
- * function of the frame state and the atlas the renderer owns.
+ * What the renderer hands to its draw passes: the world and its runtime, the
+ * view of this frame, the art and the pools to draw into. A pass never touches
+ * the engine itself.
  */
 
-import type { Texture2D } from "zorzajs/2d";
 import type { WorldState } from "../game/types.ts";
-import type { AtlasBank } from "./atlas.ts";
-import type { LinearRgba } from "./colors.ts";
-import type { LineLane, SpriteLane } from "./lanes.ts";
+import type { Sim } from "../sim/sim.ts";
+import type { ArtBook } from "./artbook.ts";
+import type { AtlasRegion } from "./atlas.ts";
+import type { LineLane, SpriteLane, SpriteStream } from "./lanes.ts";
 import type { LodTier } from "./lod.ts";
 import type { TerrainLayer } from "./terrain.ts";
 
-/** Camera in the old renderer's terms: world-tile center and pixels per tile. */
+/** World tile at the centre of the screen, and CSS pixels per tile. */
 export interface CameraState {
   x: number;
   y: number;
   zoom: number;
 }
 
-/** Per-frame interface toggles, mirroring the old canvas renderer options. */
+/** What the interface asks the renderer to show. */
 export interface RenderOptions {
   showBorders: boolean;
   showClouds: boolean;
-  showEmotes?: boolean;
+  showEmotes: boolean;
   hoverTile: { tx: number; ty: number } | null;
   brushRadius: number;
   showBrush: boolean;
   inspectedUnitId: number | null;
 }
 
-/** Everything derived from the camera and world time for one frame. */
+/** Everything derived from the camera and the clock for one frame. */
 export interface ViewInfo {
   zoom: number;
   lod: LodTier;
-  /** 0 at the strategic minimum zoom, 1 once units are full size. */
-  unitLodAlpha: number;
-  /** 0 until the closeup diorama zoom, 1 at maximum detail. */
-  closeupAlpha: number;
+  /** 0 until the closeup zoom, 1 at maximum detail. */
+  closeup: number;
+  /** World seconds, smooth between two ticks of the simulation. */
   time: number;
-  /** Quantized shimmer phase, `floor(time * 2.5)`. */
-  wavePhase: number;
-  /** Flame/banner animation frame, `floor(time * 7)`. */
-  flameFrame: number;
+  /** Share of the current tick already elapsed: positions blend from the last one by it. */
+  blend: number;
+  /** Beat of flames and banners. */
+  beat: number;
+  /** Visible tiles, with a margin. */
   minTx: number;
   maxTx: number;
   minTy: number;
   maxTy: number;
-  /** Viewport corners in world tiles, unshaken — anchors screen-space passes. */
-  viewLeft: number;
-  viewTop: number;
-  viewRight: number;
-  viewBottom: number;
-  /** Viewport size in CSS pixels, for screen-space weather math. */
-  viewportW: number;
-  viewportH: number;
+  /** Viewport in world tiles, without the shake of the camera. */
+  left: number;
+  top: number;
+  width: number;
+  height: number;
 }
 
-/**
- * The sprite lanes, grouped by pivot convention (a Zorza pivot is fixed at
- * add time). Keys inside a lane are globally unique with a type prefix
- * (`flora:`, `bld:`, `unit:` …).
- */
-export interface Lanes {
-  /** Top-left anchored quads: terrain art, shadows, decorations, weather. */
-  flat: SpriteLane;
-  /** Center anchored quads: particles, projectiles, dragons, glow discs. */
-  centered: SpriteLane;
-  /** Feet anchored (pivot 0.5, 1): ground units, rotated around their feet. */
+/** The pools, one per anchor for things with an identity and one per layer for passing marks. */
+export interface Pools {
+  /** Placed by the top left corner: buildings, boats, carts, fires. */
+  bodies: SpriteLane;
+  /** Placed by the feet and leaning around them: units. */
   units: SpriteLane;
-  /** Top-left attachments rotated around the unit's feet by the renderer. */
-  unitFx: SpriteLane;
+  /** What units carry, wear and give off. */
+  gear: SpriteLane;
+  water: SpriteStream;
+  glints: SpriteStream;
+  glows: SpriteStream;
+  shadows: SpriteStream;
+  emotes: SpriteStream;
+  air: SpriteStream;
+  hud: SpriteStream;
+  banners: SpriteStream;
+  shots: SpriteStream;
+  dragons: SpriteStream;
+  particles: SpriteStream;
+  gulls: SpriteStream;
+  clouds: SpriteStream;
+  storm: SpriteStream;
+  sky: SpriteStream;
+  brush: SpriteStream;
+  rain: SpriteStream;
   lines: LineLane;
 }
 
+/** An event worth a glance: rings spread from where it happened. */
+export interface Ping {
+  x: number;
+  y: number;
+  color: string;
+  bornAt: number;
+}
+
 export interface PassHost {
-  readonly bank: AtlasBank;
+  readonly book: ArtBook;
+  /** White texel every flat mark is cut from. */
+  readonly white: AtlasRegion;
   readonly world: WorldState;
+  readonly sim: Sim;
   readonly options: RenderOptions;
   readonly view: ViewInfo;
-  readonly lanes: Lanes;
-  /** The terrain layer: animated water points, foam, lava and flora entries. */
+  readonly pools: Pools;
   readonly terrain: TerrainLayer;
-  /** Cached linear tint for `#hex` or `rgba()` colors at the given alpha. */
-  tint(color: string, alpha?: number): LinearRgba;
-  /** The 1×1 white texture every flat quad tints from. */
-  white(): Texture2D;
-  kingdomColor(kingdomId: number): string;
-  kingdomEra(kingdomId: number): number;
-  /** Next free line-segment index in this frame's shared stream. */
-  lineSlot(): number;
-  /** Reserve `count` consecutive line slots; returns the first index. */
-  lineSlots(count: number): number;
+  readonly pings: readonly Ping[];
 }

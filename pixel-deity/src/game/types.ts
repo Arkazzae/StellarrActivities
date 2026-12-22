@@ -1,8 +1,5 @@
 export const WORLD_WIDTH = 240;
 export const WORLD_HEIGHT = 156;
-export const TILE_PX = 4; // 4x4 crisp pixel-art sub-pixels per tile (960x624 terrain buffer)
-
-
 
 export type GameScreenState = 'title' | 'playing' | 'paused';
 
@@ -73,8 +70,7 @@ export type FloraType =
   | 'gold_ore'
   | 'tnt'
   | 'volcano'
-  | 'farm'
-  | 'road';
+  | 'farm';
 
 export type RaceType = 'humans' | 'elves' | 'dwarves' | 'orcs';
 
@@ -92,30 +88,27 @@ export type CreatureKind =
 
 export type UnitRole = 'villager' | 'soldier' | 'king' | 'archer' | 'wild' | 'monster';
 
-export type UnitAiState =
+/** What a unit is busy with; the inspector shows it and the brains switch on it. */
+export type UnitTask =
   | 'idle'
-  | 'wander'
-  | 'gather'
-  | 'deliver'
-  | 'need_eat'
-  | 'need_rest'
-  | 'social'
-  | 'board_ship'
-  | 'attack_unit'
-  | 'kite'
-  | 'siege_building'
-  | 'flee'
-  | 'march_war'
-  | 'defend_home'
+  | 'walk'
+  | 'chop'
+  | 'mine'
+  | 'farm'
+  | 'forage'
+  | 'build'
+  | 'haul'
+  | 'rest'
+  | 'chat'
   | 'patrol'
+  | 'march'
+  | 'fight'
+  | 'flee'
+  | 'firefight'
+  | 'settle'
+  | 'graze'
   | 'hunt'
-  | 'swim'
-  | 'nomad_settle';
-
-export interface PathPoint {
-  x: number;
-  y: number;
-}
+  | 'sail';
 
 export type ResourceType = 'wood' | 'stone' | 'food' | 'gold';
 
@@ -155,7 +148,7 @@ export type TechId =
 
 export type BoatKind = 'fishing' | 'trade' | 'transport';
 
-export type BoatState = 'docked' | 'boarding' | 'sailing' | 'landing' | 'returning';
+export type BoatState = 'docked' | 'sailing' | 'fishing' | 'returning';
 
 export type InteractionKind =
   | 'chat'
@@ -170,83 +163,6 @@ export type InteractionKind =
   | 'birth';
 
 export type UnitSex = 'M' | 'F';
-
-export type GeneId =
-  | 'titan_blood'
-  | 'swift_legs'
-  | 'iron_skin'
-  | 'keen_eye'
-  | 'fertile'
-  | 'longevity'
-  | 'genius_mind'
-  | 'berserker_fury'
-  | 'hardy_lungs'
-  | 'silver_tongue'
-  | 'slow_metabolism'
-  | 'fragile_bones';
-
-export type GeneSource = 'ancestral' | 'mother' | 'father' | 'both' | 'mutation';
-
-export interface UnitGene {
-  id: GeneId;
-  potency: 1 | 2 | 3;
-  source: GeneSource;
-}
-
-export interface GenomeModifiers {
-  hpMult: number;
-  dmgMult: number;
-  speedMult: number;
-  armorBonus: number;
-  lifespanBonus: number;
-  fertilityMult: number;
-  researchMult: number;
-  hungerMult: number;
-  socialMult: number;
-  scaleMult: number;
-}
-
-export interface LineageRecord {
-  id: number;
-  name: string;
-  familyName: string;
-  kind: CreatureKind;
-  role: UnitRole;
-  sex: UnitSex;
-  kingdomId: number;
-  bornYear: number;
-  diedYear?: number;
-  alive: boolean;
-  generation: number;
-  motherId?: number;
-  fatherId?: number;
-  partnerId?: number;
-  childrenIds: number[];
-  friendIds: number[];
-  genes: UnitGene[];
-}
-
-export interface GenealogyNodeSnapshot {
-  id: number;
-  name: string;
-  familyName: string;
-  sex: UnitSex;
-  alive: boolean;
-  ageOrYears: string;
-  generation: number;
-  role: UnitRole;
-  genesCount: number;
-}
-
-export interface FriendSnapshot {
-  id: number;
-  name: string;
-  familyName: string;
-  affinity: number;
-  alive: boolean;
-  isPartner: boolean;
-  role: UnitRole;
-}
 
 export type TraitId =
   | 'strong'
@@ -342,84 +258,131 @@ export interface TileData {
   variant: number; // 0..255 deterministic visual dither seed
   watered: number; // 0..1 moisture timer
   road?: number; // 0 = none, 1 = dirt path, 2 = paved cobblestone road
-  roadWear?: number; // accumulated foot traffic wearing organic trails
 }
 
+/**
+ * One creature. Every field exists from birth (see `blankUnit`), so all units
+ * share one object shape and the tick stays fast with thousands of them.
+ */
 export interface Unit {
   id: number;
-  name: string;
   kind: CreatureKind;
   role: UnitRole;
-  kingdomId: number; // 0 = wild/monster
-  x: number; // in tile coordinates (float)
+  name: string;
+  /** Family name; rulers of one house form a dynasty. */
+  house: string;
+  sex: UnitSex;
+  /** 0 for the wild. */
+  kingdomId: number;
+  cityId: number;
+  /** The party (army, raid, settlers, pack) the unit belongs to, 0 for none. */
+  partyId: number;
+  /** Index into the hostility table; derived from the kingdom or the nature of the beast. */
+  side: number;
+  /** Position in tiles, and where the unit stood one tick ago: rendering blends the two. */
+  x: number;
   y: number;
+  px: number;
+  py: number;
+  /** Tiles per second covered in the last tick. */
   vx: number;
   vy: number;
+  facing: number;
+  walkPhase: number;
   hp: number;
   maxHp: number;
   damage: number;
+  /** Tiles per second on open grass. */
   speed: number;
+  /** Attack distance in tiles. */
+  reach: number;
+  weaponTier: number;
+  armorTier: number;
   age: number;
+  lifespan: number;
   kills: number;
   traits: TraitId[];
-  facing: number; // -1 left, 1 right
-  walkPhase: number;
+  favorite: boolean;
+  /** Set once a unit earned a name of its own in the chronicle. */
+  hero: boolean;
+  satiety: number;
+  energy: number;
+  mood: number;
+  social: number;
+  /** Seconds of plague left; 0 for the healthy. */
+  sick: number;
+  task: UnitTask;
+  /** The tile or thing the task is about. */
+  taskX: number;
+  taskY: number;
+  taskRef: number;
+  workTimer: number;
+  carryType: ResourceType | null;
+  carryAmount: number;
+  /** World tick of the next decision. */
+  thinkAt: number;
+  foeId: number;
+  /** How the unit gets where it is going: standing, straight, along `path`, or down a flow field. */
+  move: 0 | 1 | 2 | 3;
+  goalX: number;
+  goalY: number;
+  path: number[];
+  pathAt: number;
+  fieldKey: number;
+  stuck: number;
   attackCooldown: number;
   hitFlash: number;
-  koTimer: number; // > 0 means dying topple animation
-  targetX: number;
-  targetY: number;
-  aiTimer: number;
-  favorite: boolean;
+  /** Counts down while the body topples; the unit is gone at zero. */
+  koTimer: number;
   onBoat: boolean;
-  boatId?: number | null;
-  boardingBoatId?: number | null;
-  altitude: number; // > 0 for flying dragon
-  breathTimer: number; // dragon fire breath cooldown
-  carryType?: ResourceType | null;
-  carryAmount?: number;
-  gatherTx?: number;
-  gatherTy?: number;
-  workTimer?: number;
-  weaponTier?: number; // 0=base, 1=iron, 2=steel, 3=mithril
-  armorTier?: number; // 0=none, 1=leather, 2=chainmail, 3=plate
-  satiety?: number; // 0..100 (100 = full, <35 = hungry)
-  energy?: number; // 0..100 (100 = rested, <28 = tired)
-  mood?: number; // 0..100 (100 = joyful)
-  social?: number; // 0..100 (100 = fulfilled)
-  friendsCount?: number;
-  interactionKind?: InteractionKind | null;
-  interactionTimer?: number;
-  interactionCooldown?: number;
-  interactionPartnerId?: number | null;
-  activityLabel?: string;
-  pastureId?: number | null; // building id for domesticated pasture livestock
-  aiState?: UnitAiState;
-  path?: PathPoint[];
-  pathGoalX?: number;
-  pathGoalY?: number;
-  pathRepathTimer?: number;
-  stuckTimer?: number;
-  lastProgressX?: number;
-  lastProgressY?: number;
-  siegeBuildingId?: number | null;
-  cityId?: number;
-  isSwimming?: boolean;
-  allowSwimPath?: boolean;
-  settleTimer?: number; // Countdown before a wandering nomad gets the thought to found a village
-  settleThoughtTimer?: number; // Brief pause while displaying the golden idea bubble before founding
-  sex?: UnitSex;
-  familyName?: string;
-  generation?: number;
-  motherId?: number;
-  fatherId?: number;
-  partnerId?: number;
-  childrenIds?: number[];
-  friendIds?: number[];
-  relationships?: Record<number, number>; // unitId -> affinity (-100..+100)
-  reproCooldown?: number;
-  genes?: UnitGene[];
-  maxAge?: number;
+  boatId: number;
+  isSwimming: boolean;
+  /** Above zero for flyers. */
+  altitude: number;
+  breathTimer: number;
+  interactionKind: InteractionKind | null;
+  interactionTimer: number;
+}
+
+/** What a party set out to do. */
+export type PartyKind = 'army' | 'raid' | 'settlers' | 'refugees' | 'horde' | 'pack' | 'undead' | 'demons' | 'bandits';
+
+export type PartyState = 'muster' | 'march' | 'embark' | 'sail' | 'siege' | 'camp' | 'retreat';
+
+/**
+ * A group that moves as one. The anchor walks the flow field and the members
+ * keep formation around it, so a thousand marching soldiers cost one route.
+ */
+export interface Party {
+  id: number;
+  kind: PartyKind;
+  state: PartyState;
+  name: string;
+  kingdomId: number;
+  /** Index into the hostility table, like a unit's. */
+  side: number;
+  captainId: number;
+  x: number;
+  y: number;
+  px: number;
+  py: number;
+  /** Heading of the column, a unit vector. */
+  dirX: number;
+  dirY: number;
+  homeCityId: number;
+  goalCityId: number;
+  goalX: number;
+  goalY: number;
+  /** Flow field the anchor follows, 0 for none. */
+  fieldKey: number;
+  size: number;
+  /** Head count at the start of the march; losses are read against it. */
+  strength: number;
+  morale: number;
+  timer: number;
+  age: number;
+  /** World tick of the next decision. */
+  thinkAt: number;
 }
 
 export interface Building {
@@ -434,6 +397,10 @@ export interface Building {
   maxHp: number;
   level: number;
   hitFlash: number;
+  /** 0..1 while it is being raised, 1 once it stands. */
+  progress: number;
+  /** Countdown of whatever the building does: arrows, wages, nets. */
+  timer: number;
 }
 
 export interface Boat {
@@ -444,22 +411,21 @@ export interface Boat {
   state: BoatState;
   x: number;
   y: number;
+  px: number;
+  py: number;
   vx: number;
   vy: number;
-  angle: number;
   hp: number;
-  homePortX: number;
-  homePortY: number;
-  targetX: number;
-  targetY: number;
-  targetKingdomId: number;
+  /** The harbor it belongs to. */
+  cityId: number;
+  targetCityId: number;
+  partyId: number;
+  goalX: number;
+  goalY: number;
+  fieldKey: number;
   passengerIds: number[];
-  cargoAmount: number;
-  stateTimer: number;
-  path?: PathPoint[];
-  pathGoalX?: number;
-  pathGoalY?: number;
-  pathRepathTimer?: number;
+  cargo: number;
+  timer: number;
 }
 
 export interface Caravan {
@@ -467,27 +433,18 @@ export interface Caravan {
   kingdomId: number;
   race: RaceType;
   originCityId: number;
-  targetKingdomId: number;
   targetCityId: number;
-  originX: number;
-  originY: number;
-  targetX: number;
-  targetY: number;
   x: number;
   y: number;
-  vx: number;
-  vy: number;
+  px: number;
+  py: number;
   facing: number;
   walkPhase: number;
-  state: 'outbound' | 'returning';
-  cargoGold: number;
-  cargoResource: ResourceType;
-  cargoAmount: number;
+  returning: boolean;
+  gold: number;
   hp: number;
-  path?: PathPoint[];
-  pathRepathTimer?: number;
-  stuckTimer?: number;
   age: number;
+  stuck: number;
 }
 
 export type DiplomacyTrait =
@@ -522,40 +479,64 @@ export interface City {
   id: number;
   name: string;
   kingdomId: number;
+  /** The people who live there; it can differ from the kingdom's after a conquest. */
   race: RaceType;
   tx: number;
   ty: number;
   isCapital: boolean;
-  loyalty: number; // 0..100
-  unrestTimer: number;
+  /** 0..100 loyalty to the crown. */
+  loyalty: number;
   foundedYear: number;
   population: number;
+  housing: number;
+  /** Tiles claimed, and how far the claim reaches. */
   tileCount: number;
-  captureProgress?: number; // 0..100 siege progress toward surrender or total destruction
-  capturingKingdomId?: number;
+  radius: number;
+  /** Births saved up; a child is born at one. */
+  growth: number;
+  /** Seconds until the council plans the next building. */
+  buildTimer: number;
+  /** Seconds of unrest, plague and celebration left. */
+  unrest: number;
+  plague: number;
+  festival: number;
+  /** World time of the last enemy blow inside the walls. */
+  alarmAt: number;
+  /** The quay: the land tile and the water tile beside it, -1 when landlocked. */
+  quay: number;
+  quaySea: number;
+  captureProgress: number; // 0..100 siege progress toward surrender
+  capturingKingdomId: number;
 }
 
 export interface Alliance {
   id: number;
   name: string;
-  motto: string;
   color: string;
   founderId: number;
   memberIds: number[];
   foundedYear: number;
 }
 
-export type WarKind = 'conquest' | 'civil_war' | 'coalition';
+export type WarKind = 'conquest' | 'raid' | 'revenge' | 'independence' | 'civil_war' | 'coalition';
 
 export interface WarRecord {
   id: number;
   name: string;
   kind: WarKind;
   startedYear: number;
+  /** World time of the declaration and of the last blow struck in it. */
+  startedAt: number;
+  lastBlowAt: number;
   attackers: number[];
   defenders: number[];
   attackerCasualties: number;
   defenderCasualties: number;
+  /** The city the war is about, 0 when any will do. */
+  goalCityId: number;
+  /** Cities taken by each side; it decides the terms. */
+  attackerScore: number;
+  defenderScore: number;
   warExhaustion: number; // 0..100
 }
 
@@ -565,33 +546,45 @@ export interface Kingdom {
   race: RaceType;
   color: string;
   borderColor: string;
+  /** Slot in the hostility table, 1..40. */
+  slot: number;
   capitalX: number;
   capitalY: number;
-  kingId: number | null;
+  capitalCityId: number;
+  kingId: number;
+  /** The reigning family, and how many of them have ruled. */
+  house: string;
+  reign: number;
+  /** World time the ruler took the throne. */
+  crownedAt: number;
   food: number;
   wood: number;
   stone: number;
   gold: number;
   population: number;
+  soldiers: number;
   tileCount: number;
   wars: number[]; // list of enemy kingdom IDs
   foundedYear: number;
   bannerSeed: number;
-  buildCooldown: number;
-  spawnCooldown: number;
-  era?: EpochLevel;
-  researchedTechs?: TechId[];
-  activeTech?: TechId | null;
-  researchProgress?: number;
-  priorityTech?: TechId | null;
-  researchRate?: number;
-  allianceId?: number | null;
-  diplomacyTrait?: DiplomacyTrait;
-  relations?: Record<number, DiplomaticRelation>;
-  warExhaustion?: number;
-  rebellionCooldown?: number;
-  colonizeCooldown?: number;
-  parentKingdomId?: number | null;
+  era: EpochLevel;
+  researchedTechs: TechId[];
+  activeTech: TechId | null;
+  researchProgress: number;
+  priorityTech: TechId | null;
+  researchRate: number;
+  allianceId: number | null;
+  diplomacyTrait: DiplomacyTrait;
+  relations: Record<number, DiplomaticRelation>;
+  warExhaustion: number;
+  /** Seconds before the realm starts another war, colony or revolt of its own accord. */
+  warCooldown: number;
+  colonyCooldown: number;
+  /** World time before which no new offensive sets out. */
+  musterAt: number;
+  /** Seconds the crown has gone hungry. */
+  famine: number;
+  parentKingdomId: number;
 }
 
 export interface Cloud {
@@ -627,7 +620,10 @@ export interface Projectile {
   targetY: number;
   progress: number; // 0..1
   duration: number;
-  ownerKingdomId: number;
+  /** Side slot and unit that loosed it, 0 for the heavens. */
+  ownerSide: number;
+  ownerId: number;
+  targetId: number;
   damage: number;
   altitude: number;
 }
@@ -657,11 +653,58 @@ export interface Particle {
   gravity: number;
 }
 
+export type WorldEventKind = 'kingdom' | 'war' | 'disaster' | 'peace' | 'omen';
+
+/** Names, numbers and vocabulary keys an event is told with. */
+export type EventArgs = Record<string, string | number>;
+
+/**
+ * One line of the chronicle. The simulation records what happened (`key` and
+ * `args`) and where; the interface words it in the reader's language.
+ */
 export interface WorldEventLog {
   id: number;
   year: number;
-  text: string;
-  kind: 'kingdom' | 'war' | 'disaster' | 'peace';
+  kind: WorldEventKind;
+  key: string;
+  args: EventArgs;
+  /** Tile the event happened at, -1 when it concerns the whole world. */
+  x: number;
+  y: number;
+  /** 1 a footnote, 2 news, 3 history in the making. */
+  weight: 1 | 2 | 3;
+  /** Chronicle lines of older saves were stored as finished text. */
+  text?: string;
+}
+
+/** Signs in the sky: long spells that bend the rules for everyone. */
+export type OmenId =
+  | 'comet'
+  | 'long_winter'
+  | 'golden_harvest'
+  | 'black_sun'
+  | 'aurora'
+  | 'red_moon'
+  | 'great_drought'
+  | 'starfall';
+
+export interface OmenState {
+  id: OmenId | null;
+  /** Seconds left of the omen, or of the quiet before the next one. */
+  timer: number;
+  duration: number;
+  /** 0..1, blended in and out for the light over the world. */
+  strength: number;
+  last: OmenId | null;
+}
+
+/** What the storyteller remembers between beats. */
+export interface StoryState {
+  /** 0 a sleepy world, 100 a world on fire. */
+  tension: number;
+  nextBeat: number;
+  /** World time each kind of beat was last told. */
+  told: Record<string, number>;
 }
 
 export interface WorldState {
@@ -677,11 +720,12 @@ export interface WorldState {
   units: Unit[];
   buildings: Building[];
   boats: Boat[];
-  caravans?: Caravan[];
+  caravans: Caravan[];
+  parties: Party[];
   kingdoms: Kingdom[];
-  cities?: City[];
-  alliances?: Alliance[];
-  activeWars?: WarRecord[];
+  cities: City[];
+  alliances: Alliance[];
+  activeWars: WarRecord[];
   clouds: Cloud[];
   tornados: Tornado[];
   projectiles: Projectile[];
@@ -689,23 +733,22 @@ export interface WorldState {
   particles: Particle[];
   particleCursor: number;
   nextId: number;
+  /** Simulated seconds since the beginning. */
   time: number;
   year: number;
   month: number;
   totalDeaths: number;
   totalExplosions: number;
-  terrainDirty: boolean;
-  floraDirty: boolean;
-  bordersDirty: boolean;
   screenFlash: number;
   screenFlashColor: string;
   trauma: number;
-  hitstop: number;
   events: WorldEventLog[];
-  weather?: GlobalWeatherState;
-  genealogy?: Record<number, LineageRecord>;
+  weather: GlobalWeatherState;
+  omen: OmenState;
+  story: StoryState;
 }
 
+/** What the top bar shows; cheap enough to rebuild several times a second. */
 export interface HudSnapshot {
   year: number;
   month: number;
@@ -715,165 +758,70 @@ export interface HudSnapshot {
   buildingCount: number;
   totalDeaths: number;
   totalExplosions: number;
-  weather: {
-    state: WeatherType;
-    label: string;
-    description: string;
-    cropGrowthPct: number; // e.g. 100, 135, 75
-    seaTravelPct: number; // e.g. 100, 85, 50
-  };
-  topKingdoms: Array<{
-    id: number;
-    name: string;
-    race: RaceType;
-    color: string;
-    population: number;
-    warsCount: number;
-    era: EpochLevel;
-  }>;
-  kingdomsTech: Array<{
-    id: number;
-    name: string;
-    race: RaceType;
-    color: string;
-    era: EpochLevel;
-    population: number;
-    wood: number;
-    stone: number;
-    food: number;
-    gold: number;
-    researchedTechs: TechId[];
-    activeTech: TechId | null;
-    researchProgress: number;
-    researchCost: number;
-    researchRate: number;
-    priorityTech: TechId | null;
-    hasCoastalAccess: boolean;
-    hasOreAccess: boolean;
-  }>;
-  diplomacy: {
-    kingdoms: Array<{
-      id: number;
-      name: string;
-      race: RaceType;
-      color: string;
-      era: EpochLevel;
-      population: number;
-      armyCount: number;
-      diplomacyTrait: DiplomacyTrait;
-      allianceId: number | null;
-      allianceName: string | null;
-      allianceColor: string | null;
-      wars: number[];
-      warExhaustion: number;
-      cities: Array<{
-        id: number;
-        name: string;
-        isCapital: boolean;
-        loyalty: number;
-        population: number;
-        tx: number;
-        ty: number;
-      }>;
-      relations: Array<{
-        otherId: number;
-        otherName: string;
-        otherColor: string;
-        otherRace: RaceType;
-        opinion: number;
-        status: RelationStatus;
-        truceUntilYear: number;
-        tradeCount: number;
-        factors: DiplomaticFactor[];
-      }>;
-    }>;
-    alliances: Array<{
-      id: number;
-      name: string;
-      motto: string;
-      color: string;
-      foundedYear: number;
-      memberIds: number[];
-    }>;
-    activeWars: Array<{
-      id: number;
-      name: string;
-      kind: WarKind;
-      startedYear: number;
-      attackers: number[];
-      defenders: number[];
-      attackerCasualties: number;
-      defenderCasualties: number;
-      warExhaustion: number;
-    }>;
-    recentEvents: WorldEventLog[];
-  };
+  weather: WeatherType;
+  omen: OmenId | null;
+  /** Harvest and sailing under this sky, in percent of a clear day. */
+  crops: number;
+  sea: number;
   latestEvent: WorldEventLog | null;
-  inspectedUnit: {
+}
+
+export interface KingdomTechView {
+  id: number;
+  name: string;
+  race: RaceType;
+  color: string;
+  era: EpochLevel;
+  population: number;
+  wood: number;
+  stone: number;
+  food: number;
+  gold: number;
+  researchedTechs: TechId[];
+  activeTech: TechId | null;
+  researchProgress: number;
+  researchCost: number;
+  researchRate: number;
+  priorityTech: TechId | null;
+}
+
+export interface DiplomacySnapshot {
+  kingdoms: Array<{
     id: number;
     name: string;
-    kind: CreatureKind;
-    role: UnitRole;
-    kingdomId: number;
-    kingdomName: string | null;
-    kingdomColor: string | null;
-    kingdomEra: EpochLevel;
-    activeTech: TechId | null;
-    activeTechProgressPct: number;
-    hp: number;
-    maxHp: number;
-    damage: number;
-    age: number;
-    kills: number;
-    traits: TraitId[];
-    favorite: boolean;
-    carryType: ResourceType | null;
-    carryAmount: number;
-    isWorking: boolean;
-    onBoat: boolean;
-    weaponTier: number;
-    armorTier: number;
-    satiety: number;
-    energy: number;
-    mood: number;
-    social: number;
-    friendsCount: number;
-    activityLabel: string;
-    interactionKind: InteractionKind | null;
-    sex: UnitSex;
-    familyName: string;
-    generation: number;
-    maxAge: number;
-    isChild: boolean;
-    genes: UnitGene[];
-    genomeModifiers: GenomeModifiers;
-    familyTree: {
-      grandparents: GenealogyNodeSnapshot[];
-      parents: GenealogyNodeSnapshot[];
-      siblings: GenealogyNodeSnapshot[];
-      partner: GenealogyNodeSnapshot | null;
-      children: GenealogyNodeSnapshot[];
-      grandchildren: GenealogyNodeSnapshot[];
-    };
-    friends: FriendSnapshot[];
-    kingdomResources: {
-      wood: number;
-      stone: number;
-      food: number;
-      gold: number;
-    } | null;
-    kingdomBuildings: {
-      farms: number;
-      mines: number;
-      ports: number;
-      armories: number;
-      markets: number;
-      pastures: number;
-      livestock: number;
-      towers: number;
-      academies: number;
-      citadels: number;
-      boats: number;
-    } | null;
-  } | null;
+    race: RaceType;
+    color: string;
+    era: EpochLevel;
+    population: number;
+    armyCount: number;
+    diplomacyTrait: DiplomacyTrait;
+    allianceId: number | null;
+    allianceName: string | null;
+    allianceColor: string | null;
+    wars: number[];
+    warExhaustion: number;
+    cities: Array<{
+      id: number;
+      name: string;
+      isCapital: boolean;
+      loyalty: number;
+      population: number;
+      tx: number;
+      ty: number;
+    }>;
+    relations: Array<{
+      otherId: number;
+      otherName: string;
+      otherColor: string;
+      otherRace: RaceType;
+      opinion: number;
+      status: RelationStatus;
+      truceUntilYear: number;
+      tradeCount: number;
+      factors: DiplomaticFactor[];
+    }>;
+  }>;
+  alliances: Alliance[];
+  activeWars: WarRecord[];
+  recentEvents: WorldEventLog[];
 }

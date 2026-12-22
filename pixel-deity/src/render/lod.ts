@@ -1,6 +1,6 @@
 /**
- * Level-of-detail tiers for the world renderer, keyed by camera zoom in pixels per tile.
- * The strategic tier draws compact nano sprites, the closeup tier the full diorama detail.
+ * Level-of-detail tiers, keyed by camera zoom in pixels per tile: the strategic
+ * tier shows bodies and banners, the closeup tier every glint and ember.
  */
 
 export type LodTier = "strategic" | "standard" | "closeup";

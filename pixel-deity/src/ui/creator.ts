@@ -6,7 +6,6 @@
  * exact world to the game.
  */
 
-import { STARTER_RACES } from "../game/simulation.ts";
 import type { Climate, RaceType, SeaLevel, Vegetation, WorldPreset, WorldState } from "../game/types.ts";
 import {
   configFromTemplate,
@@ -21,6 +20,7 @@ import {
   type WorldConfig,
 } from "../game/worldConfig.ts";
 import { isWaterTile } from "../game/worldGen.ts";
+import { STARTER_RACES } from "../sim/world.ts";
 import { el, iconNode } from "./dom.ts";
 import { onLangChange, t } from "./i18n.ts";
 
@@ -459,7 +459,7 @@ function tileColor(type: string, biome: string): [number, number, number] {
 }
 
 function isTree(flora: string): boolean {
-  return flora !== "none" && flora !== "bush" && flora !== "farm" && flora !== "road" && !flora.endsWith("ore") && flora !== "tnt" && flora !== "volcano";
+  return flora !== "none" && flora !== "bush" && flora !== "farm" && !flora.endsWith("ore") && flora !== "tnt" && flora !== "volcano";
 }
 
 function rgb(hex: string): [number, number, number] {

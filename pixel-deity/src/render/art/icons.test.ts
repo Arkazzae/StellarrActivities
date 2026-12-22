@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { POWERS, TABS } from "../../game/powers.ts";
+import { OMENS } from "../../sim/sky.ts";
 import { ICON_GRID, iconPixels } from "./icons.ts";
 
 test("every power, tab and interface icon the UI asks for has a drawing", () => {
@@ -9,7 +10,7 @@ test("every power, tab and interface icon the UI asks for has a drawing", () => 
     .map((name) => readFileSync(new URL(`../../ui/${name}`, import.meta.url), "utf8"))
     .join("\n");
   const literal = [...ui.matchAll(/"(ui_[a-z_]+)"/g)].map((m) => m[1]);
-  const ids = [...POWERS.map((p) => p.id), ...TABS.map((tab) => tab.id), ...literal];
+  const ids = [...POWERS.map((p) => p.id), ...TABS.map((tab) => tab.id), ...OMENS.map((omen) => `omen_${omen.id}`), ...literal];
   const missing = ids.filter((id) => !iconPixels(id));
   assert.deepEqual(missing, []);
 });

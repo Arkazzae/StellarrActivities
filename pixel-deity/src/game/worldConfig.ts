@@ -4,7 +4,7 @@
  * screen edits a `WorldConfig`; a template is a named starting point for it.
  */
 
-import { seedStarterCivilizations, STARTER_RACES } from './simulation.ts';
+import { seedStarterCivilizations, STARTER_RACES } from '../sim/world.ts';
 import {
   DEFAULT_TERRAIN,
   WORLD_HEIGHT,

@@ -7,24 +7,17 @@
 
 import type { ActivityState } from "@stellarr/sdk";
 import { soundEngine } from "../game/audio.ts";
-import type { DiplomacyHooks } from "../game/diplomacy.ts";
-import {
-  applyPower,
-  claimTerritory,
-  createHudSnapshot,
-  findUnitAt,
-  pushWorldEvent,
-  spawnParticle,
-  spawnUnit,
-  stepWorld,
-} from "../game/simulation.ts";
-import { cycleGlobalWeather } from "../game/weather.ts";
 import { POWER_MAP, POWERS, TABS } from "../game/powers.ts";
 import type { BrushSize, PowerId, TabId, WorldState } from "../game/types.ts";
 import { configFromTemplate, createWorld, randomSeed } from "../game/worldConfig.ts";
-import { createRng } from "../game/worldGen.ts";
+import { applyPower, findUnitAt } from "../sim/act.ts";
+import { stepEffects } from "../sim/effects.ts";
+import { dropSim, simOf, type SoundCue } from "../sim/sim.ts";
+import { cycleWeather } from "../sim/sky.ts";
+import { createHudSnapshot, diplomacySnapshot } from "../sim/snapshot.ts";
+import { advance } from "../sim/world.ts";
 import { WorldRenderer, type CameraState } from "../render/renderer.ts";
-import { packSave, restoreWorld, serializeWorld, unpackSave } from "../stellarr/save.ts";
+import { packWorld, restoreWorld, unpackSave } from "../stellarr/save.ts";
 import { connectSession, inStellarr, loadProgress, saveProgress } from "../stellarr/session.ts";
 import { onLangChange, setLang } from "./i18n.ts";
 import { CanvasInput, type InputMode, type TilePoint } from "./input.ts";
@@ -52,7 +45,6 @@ type Inspected = { kind: InspectTarget["kind"]; id: number };
 
 export class Game {
   private world!: WorldState;
-  private rng = createRng(1);
   private camera: CameraState = { x: 0, y: 0, zoom: 6 };
   /** The zoom that fits the whole world on screen; the map control's 1.0×. */
   private fitZoom = 6;
@@ -111,7 +103,6 @@ export class Game {
       const seed = Number.isFinite(seedParam) && seedParam > 0 ? Math.floor(seedParam) : randomSeed();
       this.world = createWorld(configFromTemplate("classic", seed));
     }
-    this.rng = createRng(this.world.seed ^ 0x2026);
     this.resumable = restored !== null;
     this.bootWorldFresh = restored === null;
 
@@ -146,11 +137,11 @@ export class Game {
     window.addEventListener("keydown", (event) => this.keyDown(event));
     window.addEventListener("keyup", (event) => this.keys.delete(event.code));
     window.addEventListener("blur", () => this.releaseInputs());
-    window.addEventListener("pagehide", () => void this.saveWorld());
+    window.addEventListener("pagehide", () => void this.saveWorld(true));
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) return;
       this.releaseInputs();
-      void this.saveWorld();
+      void this.saveWorld(true);
     });
     onLangChange(() => this.refreshHud());
 
@@ -180,10 +171,14 @@ export class Game {
     requestAnimationFrame(frame);
   }
 
-  /** Store the world through the host session; standalone play keeps none. */
-  private async saveWorld(): Promise<void> {
+  /**
+   * Store the world through the host session; standalone play keeps none.
+   * During play the work is spread over a few frames, on the way out it is not.
+   */
+  private async saveWorld(leaving = false): Promise<void> {
     if (!inStellarr() || !this.resumable) return;
-    const packed = await packSave(serializeWorld(this.world));
+    const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 30));
+    const packed = await packWorld(this.world, leaving ? {} : { pause });
     await saveProgress(packed as unknown as ActivityState);
   }
 
@@ -224,6 +219,7 @@ export class Game {
         soundEngine.playUiClick();
         this.zoomBy(direction > 0 ? 1.25 : 1 / 1.25);
       },
+      onShowEvent: (event) => this.showPlace(event.x, event.y),
     });
 
     this.toolbar = new Toolbar(
@@ -291,16 +287,14 @@ export class Game {
         this.diplomacy.root.hidden = true;
       },
       {
-        hooks: () => this.diplomacyHooks(),
-        rng: () => this.rng,
         changed: () => this.refreshHud(),
         showTile: (tx, ty) => {
-          soundEngine.playUiClick();
           this.diplomacy.root.hidden = true;
-          this.following = false;
-          this.camera = { x: tx + 0.5, y: ty + 0.5, zoom: Math.max(this.camera.zoom, Math.min(MAX_ZOOM, this.fitZoom * 3)) };
-          this.clampCamera();
-          this.syncHud();
+          this.showPlace(tx, ty);
+        },
+        showEvent: (event) => {
+          this.diplomacy.root.hidden = true;
+          this.showPlace(event.x, event.y);
         },
         foundCity: () => {
           this.diplomacy.root.hidden = true;
@@ -368,20 +362,6 @@ export class Game {
     this.syncToolbar();
   }
 
-  /** The hooks the diplomacy rules use for chronicle, sound, particles and settlers. */
-  private diplomacyHooks(): DiplomacyHooks {
-    const world = this.world;
-    return {
-      claimTerritory,
-      spawnCitizen: (w, kingdom, x, y, rng) => spawnUnit(w, kingdom.race, x, y, rng, kingdom.id),
-      pushEvent: pushWorldEvent,
-      emitParticle: (x, y, vx, vy, color, size, life) => spawnParticle(world, x, y, vx, vy, color, size, life),
-      onSound: (kind) => {
-        soundEngine.playCue({ kind: kind === "war" ? "war" : kind === "build" ? "build" : "peace" });
-      },
-    };
-  }
-
   // ------------------------------------------------------------ screens ---
 
   private showTitle(): void {
@@ -398,7 +378,7 @@ export class Game {
     this.closeInspector();
     this.hud.root.hidden = true;
     this.toolbar.root.hidden = true;
-    const hud = createHudSnapshot(this.world, null);
+    const hud = createHudSnapshot(this.world);
     this.title.show(
       this.resumable,
       this.resumable ? { year: hud.year, population: hud.population, kingdoms: hud.kingdomCount } : null,
@@ -420,8 +400,8 @@ export class Game {
   }
 
   private startWorld(world: WorldState): void {
+    dropSim(this.world);
     this.world = world;
-    this.rng = createRng(world.seed ^ 0x2026);
     this.closeInspector();
     this.tech.root.hidden = true;
     this.diplomacy.root.hidden = true;
@@ -524,12 +504,35 @@ export class Game {
   }
 
   private cycleWeather(): void {
-    const next = cycleGlobalWeather(this.world, pushWorldEvent);
-    if (next.state === "stormy") soundEngine.playCue({ kind: "lightning" });
-    else if (next.state === "rainy") soundEngine.playCue({ kind: "splash" });
+    const next = cycleWeather(simOf(this.world)).state;
+    if (next === "stormy") soundEngine.playCue({ kind: "lightning" });
+    else if (next === "rainy") soundEngine.playCue({ kind: "splash" });
     else soundEngine.playUiClick();
     this.refreshHud();
   }
+
+  /** Bring a tile to the middle of the screen, close enough to see what happens there. */
+  private showPlace(tx: number, ty: number): void {
+    if (tx < 0 || ty < 0) return;
+    soundEngine.playUiClick();
+    this.following = false;
+    this.camera = { x: tx + 0.5, y: ty + 0.5, zoom: Math.max(this.camera.zoom, Math.min(MAX_ZOOM, this.fitZoom * 3)) };
+    this.clampCamera();
+    this.syncHud();
+  }
+
+  /** Sounds of the world, quieter the farther they are from the view. */
+  private readonly playWorldCue = (cue: SoundCue): void => {
+    if (cue.x === undefined || cue.y === undefined) {
+      soundEngine.playCue(cue);
+      return;
+    }
+    const canvas = this.renderer?.canvas;
+    const reach = Math.max(18, (canvas?.clientWidth ?? 1200) / this.camera.zoom / 2);
+    const away = Math.hypot(cue.x - this.camera.x, cue.y - this.camera.y) / reach;
+    const volume = away <= 1 ? 1 : 1 - (away - 1) / 1.5;
+    if (volume > 0.05) soundEngine.playCue(cue, volume);
+  };
 
   private fitCamera(): void {
     // Centre on the world first, so an unmeasured canvas still shows the middle of it.
@@ -567,7 +570,7 @@ export class Game {
     const unit = findUnitAt(this.world, tile.tx + 0.5, tile.ty + 0.5);
     const building = unit ? undefined : this.world.buildings.find((b) => b.tx === tile.tx && b.ty === tile.ty);
     const kingdomId = this.world.tiles[tile.ty * this.world.width + tile.tx]?.kingdomId ?? 0;
-    const kingdom = unit || building ? undefined : this.world.kingdoms.find((k) => k.id === kingdomId);
+    const kingdom = unit || building ? undefined : simOf(this.world).kingdoms.get(kingdomId);
     this.following = false;
     if (unit) this.inspected = { kind: "unit", id: unit.id };
     else if (building) this.inspected = { kind: "building", id: building.id };
@@ -585,24 +588,25 @@ export class Game {
   private applyAt(tile: TilePoint): void {
     const def = POWER_MAP[this.activePower];
     const radius = def?.usesBrush ? this.brushSize : 1;
-    applyPower(this.world, this.activePower, tile.tx, tile.ty, radius, this.rng, (cue) =>
-      soundEngine.playCue(cue),
-    );
+    // Powers are heard while the world stands still too.
+    simOf(this.world).sound = this.playWorldCue;
+    applyPower(this.world, this.activePower, tile.tx, tile.ty, radius);
   }
 
   /** The live object under inspection, or null once it is gone. */
   private inspectTarget(): InspectTarget | null {
     const sel = this.inspected;
     if (!sel) return null;
+    const sim = simOf(this.world);
     if (sel.kind === "unit") {
-      const unit = this.world.units.find((u) => u.id === sel.id);
+      const unit = sim.units.get(sel.id);
       return unit ? { kind: "unit", unit } : null;
     }
     if (sel.kind === "building") {
-      const building = this.world.buildings.find((b) => b.id === sel.id);
+      const building = sim.buildings.get(sel.id);
       return building ? { kind: "building", building } : null;
     }
-    const kingdom = this.world.kingdoms.find((k) => k.id === sel.id);
+    const kingdom = sim.kingdoms.get(sel.id);
     return kingdom ? { kind: "kingdom", kingdom } : null;
   }
 
@@ -611,24 +615,7 @@ export class Game {
   }
 
   private syncHud(): void {
-    this.hud.update(createHudSnapshot(this.world, this.inspectedUnitId()), {
-      speed: this.speed,
-      showBorders: this.showBorders,
-      showClouds: this.showClouds,
-      showEmotes: this.showEmotes,
-      muted: this.muted,
-      zoomLabel: this.zoomLabel(),
-    });
-    this.toolbar.update(this.activeTab, this.activePower, this.brushSize);
-  }
-
-  private syncToolbar(): void {
-    this.toolbar.update(this.activeTab, this.activePower, this.brushSize);
-  }
-
-  private refreshHud(): void {
-    const snapshot = createHudSnapshot(this.world, this.inspectedUnitId());
-    this.hud.update(snapshot, {
+    this.hud.update(createHudSnapshot(this.world), {
       speed: this.speed,
       showBorders: this.showBorders,
       showClouds: this.showClouds,
@@ -637,13 +624,21 @@ export class Game {
       zoomLabel: this.zoomLabel(),
     });
     this.syncToolbar();
+  }
+
+  private syncToolbar(): void {
+    this.toolbar.update(this.activeTab, this.activePower, this.brushSize);
+  }
+
+  private refreshHud(): void {
+    this.syncHud();
     if (this.inspector.isOpen) {
       const target = this.inspectTarget();
       if (!target) this.inspected = null;
       this.inspector.update(this.world, target);
     }
     if (this.tech.isOpen) this.tech.update(this.world);
-    if (this.diplomacy.isOpen) this.diplomacy.update(this.world, snapshot.diplomacy);
+    if (this.diplomacy.isOpen) this.diplomacy.update(this.world, diplomacySnapshot(this.world));
   }
 
   // ------------------------------------------------------------- runtime ---
@@ -724,10 +719,12 @@ export class Game {
     if (panning) this.following = false;
     const followed = this.inspectedUnitId();
     if (this.following && followed !== null) {
-      const unit = this.world.units.find((u) => u.id === followed && u.koTimer <= 0);
-      if (unit) {
-        this.camera.x = unit.x;
-        this.camera.y = unit.y;
+      const sim = simOf(this.world);
+      const unit = sim.units.get(followed);
+      if (unit && unit.koTimer <= 0) {
+        // Between two ticks, exactly where the renderer draws the unit.
+        this.camera.x = unit.px + (unit.x - unit.px) * sim.alpha;
+        this.camera.y = unit.py + (unit.y - unit.py) * sim.alpha;
       } else {
         this.following = false;
       }
@@ -763,16 +760,8 @@ export class Game {
 
   private stepSimulation(dt: number): void {
     if (!this.active()) return;
-    if (this.speed > 0) {
-      const subSteps = this.speed >= 5 ? 3 : this.speed >= 2 ? 2 : 1;
-      const stepDt = (dt * this.speed) / subSteps;
-      for (let i = 0; i < subSteps; i++) {
-        stepWorld(this.world, stepDt, this.rng, (cue) => soundEngine.playCue(cue));
-      }
-    } else {
-      if (this.world.screenFlash > 0) this.world.screenFlash = Math.max(0, this.world.screenFlash - dt * 2);
-      if (this.world.trauma > 0) this.world.trauma = Math.max(0, this.world.trauma - dt * 2);
-    }
+    if (this.speed > 0) advance(this.world, dt, this.speed, this.playWorldCue);
+    stepEffects(this.world, dt, this.speed === 0);
   }
 
   private renderFrame(): void {
