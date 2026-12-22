@@ -11,17 +11,10 @@ import {
 import type { EnemyArchetype, TankClassId, TankPaintId } from './types.ts';
 
 export const ASSET_PATHS = {
-  titleKeyArt: '/assets/images/title_key_art_1795875772300.jpg',
   menuHangarBg: '/assets/images/menu_hangar_bg_1795884250271.jpg',
   ground: '/assets/images/tex_ground_asphalt_1795875772928.jpg',
-  brick: '/assets/images/tex_wall_brick_1795875773391.jpg',
-  steel: '/assets/images/tex_wall_steel_1795875776044.jpg',
   water: '/assets/images/tex_tile_water_1795875776263.jpg',
   forest: '/assets/images/tex_tile_forest_1795875776828.jpg',
-  hqBunker: '/assets/images/tex_hq_bunker_1795884251196.jpg',
-  defenseTurret: '/assets/images/tex_defense_turret_1795884251590.jpg',
-  poiPad: '/assets/images/tex_poi_pad_1795884252724.jpg',
-  fuelBarrel: '/assets/images/tex_fuel_barrel_1795884254057.jpg',
   supplyCrate: '/assets/images/tex_supply_crate_1795884254164.jpg',
 } as const;
 
