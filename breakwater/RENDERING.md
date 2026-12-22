@@ -1,120 +1,120 @@
-# Jak powstaje klatka Breakwater
+# How a Breakwater frame is made
 
-[Gra i sterowanie](README.md) · [Kod renderera](src/render.js) · [Materiały WGSL](src/shaders.js)
+[Game and controls](README.md) · [Renderer code](src/render.js) · [WGSL materials](src/shaders.js)
 
-Wybierz **Free demolition** i pojedź z **Hotel Square** na wschód, za **Fish Market**. Za bramą PORT obejrzyj kałuże pod wózkiem widłowym. W **Settings → Lighting and weather** zmień **After rain** na **Dusk**. Na placu stoczni zobaczysz, jak zmieniają się kierunek cieni, kolor mgły i odbicia lamp. Oba ujęcia poniżej pochodzą z gry.
+Choose **Free demolition** and drive east from **Hotel Square**, past the **Fish Market**. Beyond the PORT gate, look at the puddles under the forklift. In **Settings → Lighting and weather**, change **After rain** to **Dusk**. In the shipyard you will see the direction of the shadows, the colour of the fog and the lamp reflections change. Both views below come from the game.
 
 | After rain | Dusk |
 | --- | --- |
-| ![Plac stoczni w dzień](../docs/breakwater/dzien.webp) | ![Światła hali o zmierzchu](../docs/breakwater/zmierzch.webp) |
+| ![The shipyard by day](../docs/breakwater/shipyard-day.webp) | ![The hall lights at dusk](../docs/breakwater/shipyard-dusk.webp) |
 
-## Od siatki wokseli do obrazu
+## From voxel grid to picture
 
-[Analiza Juana Diego Montoyi](https://juandiegomontoya.github.io/teardown_breakdown.html) pokazuje, jak połączyć zmienną geometrię, widoczność, światło, odbicia i efekty kamery. W Breakwater te zadania są podzielone między symulację w JavaScripcie, materiały WGSL i potok graficzny [Zorza.js 0.7.1](https://github.com/Arkazzae/zorza.js). Mapa, narzędzia, tekstury, shadery i animacje powstały na potrzeby tej gry.
+[Juan Diego Montoya's analysis](https://juandiegomontoya.github.io/teardown_breakdown.html) shows how changing geometry, visibility, light, reflections and camera effects can work together. In Breakwater these tasks are split between a simulation in JavaScript, WGSL materials and the [Zorza.js 0.7.1](https://github.com/Arkazzae/zorza.js) graphics pipeline. The map, tools, textures, shaders and animations were made for this game.
 
-| Etap | Rozwiązanie w Breakwater |
+| Stage | Approach in Breakwater |
 | --- | --- |
-| Widoczność powierzchni | [Świat](src/world.js) przechowuje identyfikatory materiałów nad ziemią w siatce **1920 × 1152 × 160 wokseli** (X × Z × Y). Obejmuje ona 240 × 144 m terenu i morza oraz 20 m wysokości. [Generator siatki](src/mesh.js) odrzuca zakryte ściany i łączy sąsiadujące prostokąty o zgodnym materiale, normalnych i oświetleniu. |
-| Edycja w czasie gry | Fragment ma bok 32 wokseli, czyli 4 m. Siatka dzieli się na **10 800 fragmentów** (60 × 36 × 5). Przy pierwszej zmianie fragmentu gra zachowuje jego pierwotne komórki na potrzeby restartu. Po wycięciu otworu gra oznacza zmienione fragmenty i sąsiadów na granicach. Jedna transakcja Zorzy podmienia ich geometrię i odpowiadające im części tekstury odbić. Kolejne zmiany czekają w zbiorze do następnej transakcji. |
-| Krawędzie i szkło | Normalne na wypukłych narożnikach lekko odchylają się ku sąsiedniej ścianie. Wklęsłe krawędzie zachowują ostry cień. Szyby mają oddzielny zakres indeksów z mieszaniem przezroczystości. Po ich wybiciu pozostają widoczne ściany wewnętrzne. |
-| Światło rozproszone | Podczas budowania siatki cztery skośne promienie i pionowy test widoczności nieba dają przybliżony poziom światła. Przesłonięcie narożników jest liczone osobno. Shader pobiera osiem próbek otoczenia, żeby dodać kolor pobliskich ścian i przyciemnić miejsca styku. |
-| Słońce i lampy | Trzy kaskady map cieni obejmują plac. Latarka ma własny stożek światła i cień. Oprawy powiązane z wokselami gasną po zniszczeniu ostatniego świecącego elementu. Dodatkowe światła obsługują rozgrzane miejsce i płomienie. |
-| Materiały | [Paleta](src/materials.js) ustala kolor bazowy. Shader wylicza między innymi kierunek słojów, spoiny cegieł, ubytki farby i zabrudzenia u podstawy ściany. Chropowatość i metaliczność różnicują blachę, drewno i szkło. |
-| Roślinność | [Drzewa](src/trees.js), [ogrody](src/garden.js) i [rośliny nabrzeża](src/dunes.js) powstają z wokseli. Światło rozjaśnia liście od tyłu, zależnie od kierunku słońca i widoczności nieba. Plamki światła przesuwają się po koronie bez zmiany położenia gałęzi. Kora brzozy ma poziome pręgi, a pozostałych drzew pionowe bruzdy. |
-| Kamera i obraz końcowy | Pięć promieni wokół celownika wyznacza medianę odległości dla opcjonalnej głębi ostrości. Zorza obsługuje adaptację ekspozycji, mapowanie tonów ACES, AgX lub Neutral, poświatę, winietę, ziarno i TAA tam, gdzie jest dostępne. Interfejs HTML jest rysowany nad sceną. |
+| Surface visibility | The [world](src/world.js) stores material identifiers above ground in a grid of **1920 × 1152 × 160 voxels** (X × Z × Y). It covers 240 × 144 m of land and sea and 20 m of height. The [mesh generator](src/mesh.js) discards covered faces and merges neighbouring rectangles with matching material, normals and lighting. |
+| Editing during play | A chunk has a side of 32 voxels, or 4 m. The grid is divided into **10,800 chunks** (60 × 36 × 5). When a chunk first changes, the game keeps its original cells for a restart. After an opening is cut, the game marks the changed chunks and their neighbours at the boundaries. One Zorza transaction replaces their geometry and the matching parts of the reflection texture. Further changes wait in a set for the next transaction. |
+| Edges and glass | Normals on convex corners tilt slightly towards the neighbouring face. Concave edges keep a sharp shadow. Panes have a separate index range with transparency blending. After they are broken, the inner walls remain visible. |
+| Diffuse light | While the mesh is built, four slanted rays and a vertical sky visibility test give an approximate light level. Corner occlusion is calculated separately. The shader takes eight samples of the surroundings to add the colour of nearby walls and darken the places where surfaces meet. |
+| Sun and lamps | Three cascades of shadow maps cover the yard. The flashlight has its own cone of light and shadow. Fixtures tied to voxels go dark when their last glowing element is destroyed. Extra lights handle the heated spot and the flames. |
+| Materials | The [palette](src/materials.js) sets the base colour. Among other things, the shader calculates the direction of wood grain, brick joints, missing paint and dirt at the base of a wall. Roughness and metalness set apart sheet metal, wood and glass. |
+| Vegetation | [Trees](src/trees.js), [gardens](src/garden.js) and [waterfront plants](src/dunes.js) are made of voxels. Light brightens leaves from behind, depending on the direction of the sun and the visibility of the sky. Dapples of light move across the crown without changing the position of the branches. Birch bark has horizontal stripes, and other trees have vertical furrows. |
+| Camera and final picture | Five rays around the crosshair give the median distance for optional depth of field. Zorza handles exposure adaptation, ACES, AgX or Neutral tone mapping, bloom, vignette, grain and TAA where they are available. The HTML interface is drawn above the scene. |
 
-### Zmiana jakości w trakcie gry
+### Changing quality during play
 
-[Panel ustawień](src/settings.js) przekazuje preferencje do [renderera](src/render.js). [Konfiguracja kamery i efektów](src/graphics.js) uwzględnia możliwości aktywnego urządzenia. Przy zmianie jakości cieni gra wybiera światła rzucające cień. Rozdzielczość map cieni pozostaje stała. Szczegóły ognia, odbić i wody zmieniają się bez przebudowy miasta. Przy mniejszej liczbie cząstek gra ogranicza widoczne odłamki, kurz i opady, zachowując ten sam krok fizyki.
+The [settings panel](src/settings.js) passes your preferences to the [renderer](src/render.js). The [camera and effects configuration](src/graphics.js) takes the capabilities of the active device into account. When you change shadow quality, the game chooses which lights cast shadows. The resolution of the shadow maps stays fixed. The detail of fire, reflections and water changes without rebuilding the city. With fewer particles, the game limits visible fragments, dust and precipitation while keeping the same physics step.
 
-Kiedy bryła się rozpada, jej poprzednia siatka pozostaje widoczna do chwili, gdy silnik opublikuje siatki obu części lub nowy kształt gruzu. Dzięki temu klatka pośrednia podczas przesyłania geometrii do GPU nie pokazuje pustego miejsca.
+When a body breaks apart, its previous mesh stays visible until the engine publishes the meshes of both parts or the new shape of the debris. This way, an intermediate frame does not show an empty space while geometry is being sent to the GPU.
 
-## Widoczność za ścianą
+## Visibility behind a wall
 
-Zorza sprawdza, czy bryła ograniczająca siatkę przecina pole widzenia kamery. Każdy [fragment mapy](src/mesh.js) ma teraz własny środek. Dzięki temu rozmiar bryły zależy od geometrii fragmentu i pozostaje mały także w odległym rogu miasta.
+Zorza checks whether the bounding volume of a mesh intersects the camera's field of view. Each [map chunk](src/mesh.js) now has its own centre. The size of the volume therefore depends on the geometry of the chunk and stays small even in a distant corner of the city.
 
-[Test zasłonięcia](src/occlusion.js) działa na CPU. Dla każdego fragmentu o boku 4 m gra szuka między kamerą a fragmentem przekroju w całości wypełnionego nieprzezroczystymi wokselami. Sprawdza prostokąt obejmujący promienie z całej komórki kamery do wszystkich narożników fragmentu. Dziura o szerokości jednego woksela albo szkło wyklucza dany przekrój. Wynik można zachować przy obrocie kamery w miejscu.
+The [occlusion test](src/occlusion.js) runs on the CPU. For each chunk with a side of 4 m, the game looks for a cross-section between the camera and the chunk that is completely filled with opaque voxels. It checks a rectangle that covers the rays from the whole camera cell to all corners of the chunk. A hole one voxel wide, or glass, rules out that cross-section. The result can be kept while the camera turns on the spot.
 
-Gra szuka przesłon w zasięgu 32 m i rzadziej próbkuje dalsze warstwy. Może przez to wysłać do rysowania więcej geometrii, ale zasięg widoku pozostaje taki sam. Przy zmianie terenu gra pomija jako przesłony fragmenty czekające na przesłanie do GPU, a po zatwierdzeniu zmian ponownie sprawdza widoczność. Pojazdy, odłamane bryły i gracze pozostają poza tym testem.
+The game looks for occluders within 32 m and samples farther layers less often. It may therefore send more geometry to be drawn, but the view distance stays the same. When the terrain changes, the game does not use chunks waiting to be sent to the GPU as occluders, and it checks visibility again once the changes are committed. Vehicles, detached bodies and players are outside this test.
 
-[Lokalna poprawka Zorzy 0.7.1](patches/zorzajs@0.7.1.patch) dodaje `scene.setCameraVisible` do wspólnego kodu WebGPU i WebGL 2. Zasłonięty fragment nadal rzuca cienie, uczestniczy w odbiciach i zderzeniach. pnpm nakłada poprawkę podczas instalacji. Porównaj [widok z testem zasłonięcia](http://localhost:5189/) i [widok bez testu](http://localhost:5189/?occlusion=0). W obu wariantach działa odrzucanie poza kadrem.
+A [local patch for Zorza 0.7.1](patches/zorzajs@0.7.1.patch) adds `scene.setCameraVisible` to the code shared by WebGPU and WebGL 2. An occluded chunk still casts shadows and takes part in reflections and collisions. pnpm applies the patch during installation. Compare the [view with the occlusion test](http://localhost:5189/) and the [view without the test](http://localhost:5189/?occlusion=0). Culling outside the frame works in both.
 
-| Hall 07 przed uderzeniem | Widok przez wyłom |
+| Hall 07 before the strike | View through the breach |
 | --- | --- |
-| ![Ściana między oknami hali](../docs/breakwater/sciana.webp) | ![Przez otwór widać kadłub łodzi, lampy i więźbę dachu](../docs/breakwater/wylom.webp) |
+| ![The wall between the hall's windows](../docs/breakwater/wall.webp) | ![Through the opening you can see the boat's hull, lamps and roof trusses](../docs/breakwater/breach.webp) |
 
-## Odbicia i pogoda
+## Reflections and weather
 
-[Atlas odbić](src/mesh.js) ma **3072 × 3636 pikseli**. Każdy fragment świata zajmuje kafel **32 × 32 teksele**. W rzędzie mieści się 96 kafli, więc wszystkie fragmenty zajmują 113 rzędów. Pozostałe 20 wierszy tekstury przeznaczono na paletę i pojazd.
+The [reflection atlas](src/mesh.js) measures **3072 × 3636 pixels**. Each chunk of the world takes up a tile of **32 × 32 texels**. A row holds 96 tiles, so all the chunks take up 113 rows. The remaining 20 lines of the texture are set aside for the palette and a vehicle.
 
-Gra wybiera jeden materiał na każde 2 × 2 × 2 woksele. Z fragmentu powstaje więc 16 × 16 × 16 próbek. Cztery kanały RGBA każdego teksela mieszczą cztery indeksy materiałów z kolejnych warstw wysokości. Indeks zero oznacza powietrze.
+The game picks one material for every 2 × 2 × 2 voxels. A chunk therefore gives 16 × 16 × 16 samples. The four RGBA channels of each texel hold four material indices from successive height layers. Index zero means air.
 
-[Shader](src/shaders.js) wybiera kanał na podstawie wysokości i pobiera kolor oraz informację o emisji z osobnego wiersza palety. Promienie z mokrego betonu, szyb i wybranych metali mogą trafić w budynek poza kadrem. Po rozbiórce gra przesyła do atlasu tylko zmienione kafle.
+The [shader](src/shaders.js) picks a channel based on height and takes the colour and emission information from a separate palette line. Rays from wet concrete, panes and selected metals can hit a building outside the frame. After a demolition, the game sends only the changed tiles to the atlas.
 
-Osobny pas atlasu mieści **jeden pojazd** w pełnej rozdzielczości. [Renderer](src/render.js) wybiera pojazd prowadzony przez gracza. Kiedy gracz idzie pieszo, do atlasu trafia pojazd najbliższy kamerze w płaszczyźnie XZ. Pozostałe auta są widoczne w scenie, ale brakuje ich w odbiciach. Shader przelicza promień do układu lokalnego pojazdu i porównuje odległość trafienia z odległością do zabudowy. Ruch wymaga jedynie zmiany pozycji i kąta. Zmiana pojazdu albo uszkodzenie jego karoserii wymaga aktualizacji pasa atlasu.
+A separate strip of the atlas holds **one vehicle** at full resolution. The [renderer](src/render.js) picks the vehicle the player is driving. When the player is on foot, the vehicle nearest to the camera in the XZ plane goes into the atlas. Other cars are visible in the scene but missing from reflections. The shader converts a ray to the vehicle's local coordinates and compares the hit distance with the distance to the buildings. Movement only requires a change of position and angle. Changing the vehicle or damaging its body requires an update of the atlas strip.
 
-Na placu kałuże zmieniają barwę i chropowatość betonu. W deszczu zachodzące na siebie kręgi odkształcają odbicie. [Emitery opadów](src/weather.js) sprawdzają osłonę nad graczem i miejscem powstania kropli lub płatków. Na morzu dwie warstwy fal zmieniają normalne, a pozycja słońca wyznacza smugę światła.
+In the yard, puddles change the colour and roughness of the concrete. In rain, overlapping rings distort the reflection. The [precipitation emitters](src/weather.js) check for cover above the player and above the place where drops or flakes appear. On the sea, two layers of waves change the normals, and the position of the sun sets the streak of light.
 
-![Kabina wózka odbita na mokrej płycie](../docs/breakwater/wozek.webp)
+![The forklift's cab reflected on a wet slab](../docs/breakwater/forklift.webp)
 
-## Linia brzegowa i odległe wybrzeże
+## Shoreline and distant coast
 
-Zachodni brzeg parku ma jeden wspólny obrys. Funkcja [`shore(z)`](src/geography.js) wyznacza współrzędną X co 25 cm wzdłuż osi Z i zaokrągla ją do szerokości woksela, czyli 12,5 cm. Korzystają z niej mapa, testy granic lądu i [generator plaży](src/coast.js). Górna krawędź plaży leży na poziomie drogi. Poniżej pięć stopni o szerokości 25 cm i wysokości 16 cm schodzi do morza. Dzięki temu widoczna krawędź terenu pokrywa się z granicą ruchu.
+The western shore of the park has one shared outline. The function [`shore(z)`](src/geography.js) gives the X coordinate every 25 cm along the Z axis and rounds it to the width of a voxel, 12.5 cm. The map, the land boundary tests and the [beach generator](src/coast.js) all use it. The upper edge of the beach lies at road level. Below it, five steps 25 cm wide and 16 cm high go down to the sea. The visible edge of the land therefore matches the movement boundary.
 
-Na wschodzie południowa część [nabrzeża](src/waterfront.js) kończy się 205 m od początku siatki. Północne 48 m zajmuje stocznia sięgająca 240 m w głąb zatoki. [Geometria drogi](src/geography.js) wyznacza łuk od bramy, zwężenie przy magazynie i dwa łuki o promieniu 7,75 m za kliniką. [Shader nawierzchni](src/shaders.js) odtwarza je z tych samych wymiarów i dodaje ślady kół, linie ustąpienia pierwszeństwa oraz żółte oznaczenia stref przeładunku.
+In the east, the southern part of the [waterfront](src/waterfront.js) ends 205 m from the origin of the grid. The northern 48 m is taken up by the shipyard, which juts another 48 m into the bay and ends 240 m from the origin. The [road geometry](src/geography.js) sets the bend from the gate, the narrowing by the warehouse and two bends with a radius of 7.75 m beyond the clinic. The [road surface shader](src/shaders.js) recreates them from the same dimensions and adds wheel tracks, give way lines and yellow markings for the cargo areas.
 
-[Generator otoczenia](src/extension.js) przedłuża teren o **20 m**. Na [północy](src/north-extension.js) stoją sklepy, zajezdnia, wiadukt i młyn. Na [południu](src/south-extension.js) ulice biegną między warsztatami i zabudową mieszkalną. Na [zachodzie](src/west-extension.js) szlak prowadzi do lasu, a na wyspie stoi latarnia. Na [wschodzie](src/east-extension.js) widać terminal kontenerowy, prom i kutry.
+The [surroundings generator](src/extension.js) extends the land by **20 m**. To the [north](src/north-extension.js) there are shops, a depot, a viaduct and a mill. To the [south](src/south-extension.js), streets run between workshops and housing. To the [west](src/west-extension.js), a trail leads to a forest, and a lighthouse stands on an island. To the [east](src/east-extension.js) you can see a container terminal, a ferry and fishing boats.
 
-Przy ładowaniu gry generator zapisuje komórki o boku 12,5 cm w tymczasowych blokach. Zakładka o szerokości jednej komórki pozwala usunąć wewnętrzne ściany i obliczyć zacienienie narożników na łączeniach. Gra scala płaskie powierzchnie o tym samym materiale i oświetleniu, a następnie zwalnia tymczasowe dane. Każdy sektor o podstawie **16 × 16 m** ma jedną siatkę niezależnie od odległości kamery. Używa tych samych materiałów ścian, szyb i nawierzchni co miasto i rzuca cienie. Nie trafia do siatki kolizji, symulacji ognia ani atlasu odbić.
+While the game loads, the generator writes cells with a side of 12.5 cm into temporary blocks. An overlap one cell wide makes it possible to remove inner walls and calculate corner shading at the joins. The game merges flat surfaces with the same material and lighting, then frees the temporary data. Each sector with a **16 × 16 m** base has one mesh regardless of the distance from the camera. It uses the same wall, glass and road surface materials as the city and casts shadows. It is not included in the collision grid, the fire simulation or the reflection atlas.
 
-## Warstwy pod nawierzchnią
+## Layers under the pavement
 
-[Ziemia](src/earth.js) korzysta z osobnych fragmentów o wymiarach 32 × 32 × 64 wokseli. Gra tworzy je dopiero przy drążeniu [jaskiń](src/caves.js), [kanałów](src/sewers.js) lub własnego wykopu. W pozostałych miejscach materiał wynika z głębokości i położenia. [Generator ścian](src/subsoil-mesh.js) scala sąsiednie powierzchnie o zgodnym materiale i zacienieniu narożników. Przy edycji na granicy komórek sąsiednie fragmenty również otrzymują nową siatkę.
+The [ground](src/earth.js) uses separate chunks measuring 32 × 32 × 64 voxels. The game creates them only when carving [caves](src/caves.js), [sewers](src/sewers.js) or your own excavation. Elsewhere, the material follows from depth and position. The [wall generator](src/subsoil-mesh.js) merges neighbouring surfaces with matching material and corner shading. When you edit at a cell boundary, the neighbouring chunks get a new mesh too.
 
-[Generator nawierzchni](src/undercroft.js) łączy pasy gruntu i pomija otwory. Nowa geometria ulicy i ściany wykopu trafiają do tej samej aktualizacji sceny. Siatka morza kończy się przy brzegu. Dzięki temu woda nie przecina schodów ani korytarzy pod poziomem morza.
+The [road surface generator](src/undercroft.js) joins strips of ground and skips openings. The new street geometry and the excavation walls go into the same scene update. The sea mesh ends at the shore. This keeps the water from cutting through stairs or corridors below sea level.
 
-## Plan miasta i postacie
+## City map and characters
 
-[Plan pod klawiszem Tab](src/map.js) ma 1500 × 900 pikseli. W tej samej skali pokazuje zachodnie pagórki, miasto i stocznię **North Shipyard**. [Kształt lądu](src/geography.js) wyznacza nieregularny brzeg na zachodzie i wysunięte na wschód nabrzeże stoczni.
+The [map under the Tab key](src/map.js) measures 1500 × 900 pixels. It shows the western hills, the city and the **North Shipyard** at the same scale. The [shape of the land](src/geography.js) gives the irregular shore in the west and the shipyard quay that juts out to the east.
 
-Plan pokazuje materiał i wysokość najwyższej ocalałej komórki w każdej kolumnie. Pierwsze otwarcie wymaga odczytania całej siatki. Po zmianach gra ponownie skanuje obszary edytowanych fragmentów, wyznacza cienie wzdłuż przekątnych i zachowuje obraz terenu do kolejnej aktualizacji. W pustych kolumnach plan odtwarza przebieg ulic i torowiska, które w widoku gracza rysuje shader nawierzchni.
+The map shows the material and height of the highest surviving cell in each column. Opening it for the first time means reading the whole grid. After changes, the game rescans the areas of the edited chunks, sets shadows along the diagonals and keeps the terrain picture until the next update. In empty columns, the map recreates the course of the streets and tram tracks, which the road surface shader draws in the player's view.
 
-Pojazdy, miejsca, przełączniki i gracze są osobną warstwą nad planem. Współrzędne punktów z mapy są podane w wokselach, a pozycje graczy i aut w metrach. Kolory strzałek pozostałych graczy odpowiadają ich [kamizelkom](src/crew.js). Gra wygładza ruch i kierunek patrzenia zdalnych postaci między kolejnymi komunikatami. Stan zniszczeń wynika z kolejności zdarzeń ustalonej przez gospodarza.
+Vehicles, places, switches and players form a separate layer above the map. The coordinates of map points are given in voxels, and the positions of players and cars in metres. The arrow colours of the other players match their [vests](src/crew.js). The game smooths the movement and view direction of remote characters between messages. The state of destruction follows from the order of events set by the host.
 
-Po zejściu poniżej −1 m [mapa](src/map.js) wyświetla przestrzeń podziemną. Odczytuje prześwity i głębokości z bieżących fragmentów ziemi. Zapis ostatniej rewizji pozwala odświeżać zmienione miejsca niezależnie od kolejności przesyłania siatek do karty graficznej.
+Below −1 m, the [map](src/map.js) shows the underground space. It reads clearances and depths from the current ground chunks. A record of the last revision makes it possible to refresh changed places regardless of the order in which meshes are sent to the graphics card.
 
-## Obraz w ruchu
+## The picture in motion
 
-[Analiza renderera](https://juandiegomontoya.github.io/teardown_breakdown.html) omawia przesunięcia próbek obrazu o ułamki piksela. Kołysanie widoku podczas chodzenia ma w Breakwater osobny [model ruchu](src/motion.js). Częstotliwość kroków wynika z przebytej drogi, a płynny szum lekko różnicuje każdy krok. Przy chodzie w bok kamera się przechyla, po lądowaniu wraca do równowagi jak tłumiona sprężyna. Uderzenia dużych fragmentów wywołują krótkie drgania zależne od odległości. Można je wyłączyć razem z kołysaniem w **Settings → Camera motion**.
+The [renderer analysis](https://juandiegomontoya.github.io/teardown_breakdown.html) discusses shifting image samples by fractions of a pixel. In Breakwater, view bobbing while walking has a separate [motion model](src/motion.js). The step frequency follows from the distance covered, and smooth noise varies each step slightly. When you walk sideways, the camera tilts. After a landing, it returns to balance like a damped spring. Impacts of large sections cause short shakes that depend on distance. You can turn them off together with the bobbing in **Settings → Camera motion**.
 
-## Rozbiórka i animacja
+## Demolition and animation
 
-[Dziesięć modeli](src/tools.js) składa się z prostych brył. Na młocie widać przetarte końce obucha, nasadę i usłojenie trzonka. Shader używa współrzędnych lokalnych narzędzia, więc wzór podąża za zamachem. Tarcza przecinarki obraca się niezależnie od korpusu. Palnik i gaśnica mają ruchome dźwignie. Kruszarka zaciska szczęki, a głowica wiertnicy obraca się wokół osi wiercenia. [Efekty narzędzi](src/field-visuals.js) łączą wyloty chwytaka i lasera z celem. U innych graczy położenie wylotu pochodzi z animacji postaci.
+The [ten models](src/tools.js) are made of simple shapes. On the hammer you can see the worn ends of the head, the socket and the grain of the handle. The shader uses the tool's local coordinates, so the pattern follows the swing. The saw blade turns independently of the body. The blowtorch and the extinguisher have moving levers. The crusher closes its jaws, and the borer's head turns around the drilling axis. The [tool effects](src/field-visuals.js) connect the muzzles of the gravity grip and the laser with the target. For other players, the position of the muzzle comes from the character animation.
 
-W [nagraniu z Teardown](https://www.youtube.com/watch?v=guIN0bSt0uo&t=812s) widać pozycję obucha w spoczynku i ruch ku środkowi kadru. W Breakwater autorska animacja młota trwa 600 ms. [Sterownik gry](src/game.js) sprawdza trafienie po 38% cyklu, czyli po 228 ms z dokładnością do kroku symulacji. W tym samym momencie obuch przecina linię celowania. Po chybieniu zachowuje prędkość, a po trafieniu odbija się mocniej od betonu niż od szkła. Materiał wpływa też na [dźwięk uderzenia](src/sound.js) i siłę drgnięcia kamery. W trybie sieciowym gracz widzi odbicie od razu. O zmianach w ścianie decyduje gospodarz.
+A [Teardown recording](https://www.youtube.com/watch?v=guIN0bSt0uo&t=812s) shows the resting position of the hammer head and its movement towards the centre of the frame. In Breakwater, the original hammer animation lasts 600 ms. The [game controller](src/game.js) checks for a hit after 38% of the cycle, which is after 228 ms, to the nearest simulation step. At the same moment the head crosses the line of aim. After a miss it keeps its speed, and after a hit it rebounds harder from concrete than from glass. The material also affects the [sound of the impact](src/sound.js) and the strength of the camera jolt. In network play, you see the rebound immediately. The host decides on changes to the wall.
 
-[Oderwane fragmenty](PHYSICS.md) spadają, obracają się i po osadzeniu wracają do edytowalnej siatki. [Przewody](src/cables.js) to łańcuchy punktów połączonych odcinkami o zadanej długości. Zniszczenie mocowania zwalnia odpowiedni koniec. Przewody nie podtrzymują konstrukcji.
+[Detached sections](PHYSICS.md) fall, rotate and return to the editable grid once they settle. [Cables](src/cables.js) are chains of points joined by segments of a set length. Destroying a mounting releases the matching end. Cables do not hold up the structure.
 
-![Otwór w ścianie hali i odłamki w chwili uderzenia](../docs/breakwater/rozbiorka.webp)
+![An opening in the hall wall and fragments at the moment of impact](../docs/breakwater/demolition.webp)
 
-## Ogień i dym
+## Fire and smoke
 
-![Kilkaset fragmentów miasta objętych pożarem w próbie obciążenia](../docs/breakwater/pozar-miasta.webp)
+![Several hundred city chunks on fire in the load test](../docs/breakwater/city-fire.webp)
 
-Przy dużej liczbie uszkodzeń gra łączy kolejne zmiany w tym samym bloku. Priorytet mają otoczenie kamery i najdłużej oczekujące fragmenty. [Wątek roboczy](src/mesh-worker.js) przebudowuje dalsze ulice na podstawie [kopii otoczenia](src/mesh-dispatch.js). W przeglądarce bez obsługi wątków pracę przejmuje główny wątek. Podczas rozległych zniszczeń widok odległych budynków może aktualizować się z opóźnieniem.
+When there is a lot of damage, the game combines successive changes in the same chunk. The camera's surroundings and the chunks that have waited longest take priority. A [worker thread](src/mesh-worker.js) rebuilds farther streets from a [copy of their surroundings](src/mesh-dispatch.js). In a browser without worker support, the main thread takes over. During extensive destruction, the view of distant buildings may update late.
 
-[Analiza Juana Diego Montoyi](https://juandiegomontoya.github.io/teardown_breakdown.html) pokazuje geometrię i cieniowanie dymu oraz lokalne oświetlenie pożaru. Nie zawiera pełnego shadera płomienia ani algorytmu rozchodzenia się ognia.
+[Juan Diego Montoya's analysis](https://juandiegomontoya.github.io/teardown_breakdown.html) shows the geometry and shading of smoke and the local lighting of a fire. It does not contain a full flame shader or an algorithm for the spread of fire.
 
-[Symulacja spalania](src/fire.js) śledzi do **24 576** płonących komórek, maksymalnie 256 w jednym bloku o boku 4 m. Każdy blok aktualizuje się co ćwierć sekundy. Podział na 20 grup rozkłada obciążenie w czasie. Wycięcie ściany od razu unieważnia źródła ognia w zmienionym bloku i przy jego krawędziach. Odsłonięte powierzchnie mogą się zająć od sąsiadów, zwęglić i wypalić. Gaśnica chłodzi komórki i na krótko ogranicza ponowny zapłon.
+The [burning simulation](src/fire.js) tracks up to **24,576** burning cells, with at most 256 in one chunk with a side of 4 m. Each chunk updates every quarter of a second. Splitting them into 20 groups spreads the load over time. Cutting out a wall immediately invalidates fire sources in the changed chunk and at its edges. Exposed surfaces can catch fire from their neighbours, char and burn through. The extinguisher cools cells and briefly limits re-ignition.
 
-Niebieska struga zaczyna się na końcu ruchomej dyszy i skraca się przy przeszkodzie. [Punkt styku palnika](src/contact.js) ma lokalne światło, iskry i gasnący ślad na materiale. Struga i płomienie korzystają z dwóch skrzyżowanych prostokątów. Własny shader WGSL rozjaśnia rdzeń strugi, a na płonącym materiale wygina i rozdziela języki ognia. Każdy z nich ma fazę zależną od położenia komórki. Podstawa trzyma się odsłoniętej strony woksela. Blask na spodzie obłoków słabnie wraz z wysokością nad źródłem.
+The blue jet starts at the end of the moving nozzle and shortens at an obstacle. The [torch's contact point](src/contact.js) has a local light, sparks and a fading mark on the material. The jet and the flames use two crossed rectangles. A custom WGSL shader brightens the core of the jet, and on burning material it bends and splits the tongues of fire. Each one has a phase that depends on the position of its cell. The base holds to the exposed side of the voxel. The glow on the underside of the clouds weakens with height above the source.
 
-[Efekty pożaru](src/combustion.js) rozdzielają płomienie, unoszące się iskry i sadzę między maksymalnie 16 grup emiterów oraz cztery migoczące światła. Opcja **Fire & smoke** ustawia limit 6, 11 lub 16 grup. Na średnim i wysokim poziomie pole gęstości 40 × 60 × 40 przenosi dym w górę i na boki. Zorza uwzględnia w nim cienie oraz światła lokalne. [Wypukłe obłoki](src/billows.js) mają zmienny obrys i normalne reagujące na światło. Po ugaszeniu dym rozwiewa się jeszcze przez kilka sekund. Przy dobieraniu kontrastu płomieni i dymu pomagało [nagranie pożaru w grze referencyjnej](https://www.youtube.com/watch?v=CsdIRHpfowk&t=48s).
+The [fire effects](src/combustion.js) divide flames, rising sparks and soot between at most 16 groups of emitters and four flickering lights. The **Fire & smoke** option sets the limit to 6, 11 or 16 groups. At the medium and high levels, a 40 × 60 × 40 density field carries smoke upwards and sideways. Zorza takes shadows and local lights into account in it. The [convex clouds](src/billows.js) have a changing outline and normals that react to light. After the fire is out, the smoke keeps dispersing for a few seconds. A [recording of a fire in the reference game](https://www.youtube.com/watch?v=CsdIRHpfowk&t=48s) helped in choosing the contrast of flames and smoke.
 
-| Płonące wrota | Wnętrze Hall 07 |
+| Burning gate | Inside Hall 07 |
 | --- | --- |
-| ![Ogień, iskry i dym na drewnianych wrotach](../docs/breakwater/pozar.webp) | ![Światła hali, łódź i dym widziany od środka](../docs/breakwater/hala.webp) |
+| ![Fire, sparks and smoke on the wooden gate](../docs/breakwater/fire.webp) | ![The hall lights, the boat and smoke seen from inside](../docs/breakwater/hall-interior.webp) |
 
-## Granice uproszczeń
+## Limits of the simplifications
 
-Główny obraz powstaje z trójkątów. Własne śledzenie promieni służy wybranym odbiciom i testom widoczności. Gra pomija pełne odroczone renderowanie wokseli oraz osobne filtry czasowo-przestrzenne dla każdego rodzaju oświetlenia opisane w analizie. Odbite światło jest lokalnym przybliżeniem. Cienkie elementy mogą zniknąć w odbiciu, a lecący gruz trafia do atlasu dopiero po osadzeniu. Jedno pole gęstości obejmuje rejon pobliskiego pożaru. [Odległe ogniska](src/fire-view.js) korzystają z uproszczonych płomieni i unoszących się obłoków.
+The main picture is made of triangles. Custom ray tracing is used for selected reflections and visibility tests. The game leaves out full deferred rendering of voxels and the separate spatio-temporal filters for each kind of lighting described in the analysis. Reflected light is a local approximation. Thin elements may disappear in a reflection, and flying debris goes into the atlas only after it settles. One density field covers the area of the nearby fire. [Distant fires](src/fire-view.js) use simplified flames and rising clouds.

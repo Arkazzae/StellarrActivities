@@ -1,34 +1,36 @@
 # Farm it!
 
-3D gra programistyczna o automatyzacji farmy. Drony sterujesz skryptami w stylu Pythona: zbierają siano z trawy, drewno z krzewów, marchew, dynie (połączone grządki zbierają się razem i więdnią w suszy), słoneczniki dają Moc, kaktusy rosną miarą. Za zasoby odblokowujesz technologie — tempo drona, nowe uprawy, orkę, kondensator wody, czapki i turbo — a pole rośnie od 3×3 aż do 30×30 na pływającej wyspie, której model zmienia się z rozmiarem farmy.
+A 3D programming game about automating a farm. You control drones with Python-style scripts: they gather hay from grass, wood from bushes, carrots and pumpkins (merged patches are harvested together and wither in a drought). Sunflowers give Power, and cacti grow in measured sizes. Spend resources to unlock technologies such as drone speed, new crops, tilling, a water condenser, hats and turbo. The field grows from 3×3 to 30×30 on a floating island whose model changes with the size of the farm.
 
-Scena renderuje wyłącznie przez [Zorza.js](https://github.com/Arkazzae/zorza.js) (WebGPU, a przy jego braku WebGL 2): proceduralne uprawy, chmury i mgła z tych samych proceduralnych gęstości, gwiazdy ze geometrii, drony z animacjami obrotu, przechyłu i akrobacji. Interfejs jest w czystym JavaScript, a gra łączy się ze Stellarr SDK.
+[Zorza.js](https://github.com/Arkazzae/zorza.js) renders the whole scene (WebGPU, or WebGL 2 when it is unavailable): procedural crops, clouds and fog from the same procedural densities, stars made of geometry, and drones with turning, banking and stunt animations. The interface is plain JavaScript, and the game connects to the Stellarr SDK.
 
-## Tryby
+The game's interface is in Polish. This document gives the button names as they appear in the game.
 
-| Tryb | Reguły |
+## Modes
+
+| Mode | Rules |
 | --- | --- |
-| Kampania (solo) | Start na 3×3 z pustym ekwipunkiem i jednym dronem. Podświetlony cel pokazuje następne odblokowanie i jego koszty; `expand_10` czeka na pierwszą połączoną dynię. Postęp zapisuje się na twoim koncie (Stellarr) albo w przeglądarce. |
-| Showcase (solo) | Stok 10×10 z wszystkimi gatunkami i narzędziami debugowania: rozmiary pola, limit dronów, roje, wzrost 100%, podlewanie, orka, wypełnianie, +1000 zasobów. |
-| Kanał głosowy (archipelag) | Każdy gra na swojej wyspie i swojej kampanii (ten sam zapis co solo, więc postęp zostaje). Wyspy innych graczy wiszą obok twojej z etykietami; klik w etykietę albo w panelu Archipelag (`A`) pokazuje cudzą farmę na żywo, a twoja pracuje w tym czasie dalej. Gdy w kampanii są co najmniej dwie osoby z kanału, pojawia się wspólne zlecenie (kilka linii plonów, rozmiar według mediany postępu); dostawy idą z magazynu kampanii, a po zamknięciu zlecenia każdy, kto dołożył, dostaje swoje plony z powrotem i połowę więcej. Nikt nie liczy cudzego skryptu: pokój przechowuje tylko karty wysp i zlecenie, a odwiedziny to strumień migawek wysyłany wyłącznie do odwiedzającego. |
-| Próba | Zakładka edytora porównuje twój skrypt ze wzorcem na kopiach bieżącej farmy przez 60 sekund gry: netto zasobów, zużyta woda, zwiędłe rośliny, połączone zbiory. Wzorce dobierają się do odblokowań (marchew, dynia). |
+| Campaign (solo) | Start on 3×3 with an empty inventory and one drone. The highlighted goal shows the next unlock and its cost; `expand_10` waits for your first merged pumpkin. Progress is saved to your account (Stellarr) or in the browser. |
+| Showcase (solo) | A 10×10 field with every species and the debugging tools: field sizes, drone limit, swarms, 100% growth, watering, tilling, filling, +1000 resources. |
+| Voice channel (archipelago) | Everyone plays on their own island and in their own campaign (the same save as solo, so progress stays). Other players' islands float beside yours with labels. Click a label, or an entry in the Archipelag panel (`A`), to watch that farm live while yours keeps working. When at least two people from the channel are in the campaign, a shared order appears (several lines of crops, sized by the median progress). Deliveries come from your campaign storage, and when the order is complete everyone who contributed gets their crops back plus half as much again. Nobody runs anyone else's script: the room stores only island cards and the order, and a visit is a stream of snapshots sent only to the visitor. |
+| Trial (Próba) | An editor tab compares your script with a reference on copies of the current farm over 60 seconds of game time: net resources, water used, withered plants and merged harvests. The references match your unlocks (carrot, pumpkin). |
 
-## Zapis postępu
+## Saving progress
 
-W Stellarrze kampania korzysta z `session.progress` (SDK 0.6.3, limit 64 KiB). Poza Stellarrem gra zapisuje ją lokalnie w przeglądarce. Autozapis działa co 10 sekund gry w czasie rzeczywistym, przy zakupie ulepszeń, pauzie i ukryciu karty. Po wznowieniu wracają pole, zasoby, kod z edytora, tempo symulacji i śledzenie drona. Skrypt uruchamiasz ponownie przyciskiem **Uruchom**.
+In Stellarr the campaign uses `session.progress` (SDK 0.6.3, 64 KiB limit). Outside Stellarr the game saves it locally in the browser. Autosave runs every 10 seconds of real time during play, and when you buy an upgrade, pause or hide the tab. When you return, the field, resources, editor code, simulation speed and drone tracking are restored. Start the script again with **Uruchom** (Run).
 
-Jeśli inna sesja zapisała nowszy postęp, gra wstrzymuje zapis w starszej karcie. Skopiuj z niej ewentualne zmiany w kodzie i otwórz grę ponownie. Uszkodzony zapis można zastąpić dopiero po potwierdzeniu nowej kampanii.
+If another session has saved newer progress, the game stops saving in the older tab. Copy any code changes from it and open the game again. A damaged save can be replaced only after you confirm a new campaign.
 
-## Sterowanie i efekty
+## Controls and effects
 
-- Przeciąganie obraca kamerę, kółko przybliża; przyciski HUD przełączają śledzenie drona, wyśrodkowanie, prędkość symulacji (1×/2×/4×), dźwięk i pauzę.
-- Skróty: `Esc` pauza (albo zamknięcie drzewa technologii lub archipelagu), `P` pauza, `M` dźwięk, `E` edytor, `D` narzędzia debug (tylko sandbox), `U` ulepszenia, `H` dok, `A` archipelag (kanał głosowy). W edytorze `Ctrl/Cmd+Enter` uruchamia skrypt, `Tab`/`Shift+Tab` wcięcia z auto-indentem po `:`.
-- Zbiory wysyłają ikonę zasobu od uprawy do licznika w HUD; zbieranie, sadzenie, orka, podlewanie, turbo, flip i ulepszenia mają proceduralne dźwięki Web Audio (zero plików sample), a głośność steruje suwak **Game audio** w Stellarrze.
-- Przy `prefers-reduced-motion` animacje pickupów i auto-orbit tytułu wygaszają.
+- Drag to rotate the camera and scroll to zoom. The HUD buttons toggle drone tracking, centring, simulation speed (1×/2×/4×), sound and pause.
+- Shortcuts: `Esc` pause (or close the tech tree or archipelago), `P` pause, `M` sound, `E` editor, `D` debug tools (sandbox only), `U` upgrades, `H` dock, `A` archipelago (voice channel). In the editor `Ctrl/Cmd+Enter` runs the script and `Tab`/`Shift+Tab` indents, with automatic indentation after `:`.
+- Harvests send a resource icon from the crop to its counter in the HUD. Harvesting, planting, tilling, watering, turbo, flips and upgrades have procedural Web Audio sounds (no sample files), and the **Game audio** slider in Stellarr controls the volume.
+- With `prefers-reduced-motion`, pickup animations and the title's automatic orbit are turned off.
 
-## Uruchomienie
+## Running the game
 
-Z katalogu głównego repozytorium uruchom symulator Stellarra (Node.js 24+):
+Start the Stellarr simulator from the root of the repository (Node.js 24+):
 
 ```sh
 pnpm install --frozen-lockfile
@@ -38,19 +40,19 @@ node scripts/stellarr.mjs dev --dir farm-it/dist --mode personal
 node scripts/stellarr.mjs dev --dir farm-it/dist --mode voice
 ```
 
-Do gry bez Stellarra wystarczy serwer statyczny na `farm-it/dist`. `?autostart=1` otwiera showcase 10×10 od startu.
+To play without Stellarr, any static server on `farm-it/dist` is enough. `?autostart=1` opens the 10×10 showcase at launch.
 
-Walidacja i testy:
+Validation and tests:
 
 ```sh
-pnpm --dir farm-it check   # testy + build + stellarr validate
-pnpm --dir farm-it test:browser  # Chrome, symulator Stellarra i zapis lokalny
-MODE=voice BACKEND=webgl2 pnpm --dir farm-it test:browser  # dwie osoby na kanale
+pnpm --dir farm-it check   # tests + build + stellarr validate
+pnpm --dir farm-it test:browser  # Chrome, the Stellarr simulator and the local save
+MODE=voice BACKEND=webgl2 pnpm --dir farm-it test:browser  # two people in a channel
 ```
 
-## Renderer, czcionki i licencje
+## Renderer, fonts and licences
 
-- [Zorza.js 0.7.1](public/licenses/zorzajs.txt) korzysta z WebGPU lub WebGL 2. Jeśli oba są niedostępne, gra wyświetla komunikat o błędzie.
-- Geometria proceduralna (uprawy, wyspa, płot) buduje na własnym porcie podzbioru three.js r187 — bit-identycznym z oryginałem, strzeżonym testami regresyjnymi bez importu three. [Licencja portu geometrii](src/geometry/LICENSE-three.txt) (three.js MIT) · [earcut](src/geometry/earcut.ts) (mapbox/earcut v3.0.2 ISC).
-- Modele wysp i gruzu: 12 plików GLB, dekodowanych własnym minireaderem GLB (zero zależności).
-- Czcionki: Bricolage Grotesque, JetBrains Mono, Plus Jakarta Sans (variable, latin). [OFL Bricolage](src/assets/fonts/OFL-bricolagegrotesque.txt) · [OFL JetBrains Mono](src/assets/fonts/OFL-jetbrainsmono.txt) · [OFL Plus Jakarta Sans](src/assets/fonts/OFL-plusjakartasans.txt).
+- [Zorza.js 0.7.1](public/licenses/zorzajs.txt) uses WebGPU or WebGL 2. If neither is available, the game shows an error message.
+- Procedural geometry (crops, island, fence) builds on our own port of a subset of three.js r187. It is bit-identical to the original and guarded by regression tests that do not import three. [Licence for the geometry port](src/geometry/LICENSE-three.txt) (three.js MIT) · [earcut](src/geometry/earcut.ts) (mapbox/earcut v3.0.2 ISC).
+- Island and debris models: 12 GLB files decoded by our own small GLB reader (no dependencies).
+- Fonts: Bricolage Grotesque, JetBrains Mono, Plus Jakarta Sans (variable, Latin). [OFL Bricolage](src/assets/fonts/OFL-bricolagegrotesque.txt) · [OFL JetBrains Mono](src/assets/fonts/OFL-jetbrainsmono.txt) · [OFL Plus Jakarta Sans](src/assets/fonts/OFL-plusjakartasans.txt).

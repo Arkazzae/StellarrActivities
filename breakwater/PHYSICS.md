@@ -1,175 +1,175 @@
-# Jak zawala się budynek w Breakwater
+# How a building collapses in Breakwater
 
-[Gra i sterowanie](README.md) · [Renderowanie](RENDERING.md) · [Testy konstrukcji](tests/structure.test.js) · [Testy zderzeń](tests/rigid.test.js)
+[Game and controls](README.md) · [Rendering](RENDERING.md) · [Structure tests](tests/structure.test.js) · [Collision tests](tests/rigid.test.js)
 
-W [grze uruchomionej lokalnie](http://localhost:5189/) wybierz **Free demolition**. Na **Hotel Square** podejdź do żółtego pulpitu i naciśnij **E**, gdy zobaczysz **Retract winter garden supports**. W oknach ogrodu zimowego dobrze widać, jak kolejne piętra tracą podparcie. Drugi pulpit, przy wieży ciśnień, pozwala zobaczyć spadanie dużej bryły z większej wysokości. **Tab** pokazuje oba miejsca.
+In the [game running locally](http://localhost:5189/), choose **Free demolition**. In **Hotel Square**, walk up to the yellow panel and press **E** when you see **Retract winter garden supports**. The windows of the winter garden make it easy to see each floor lose its support. The second panel, by the water tower, lets you watch a large body fall from a greater height. **Tab** shows both places.
 
-![Odłamany fragment ogrodu zimowego nad placem](../docs/breakwater/zawalenie.webp)
+![A section of the winter garden broken off above the square](../docs/breakwater/collapse.webp)
 
-## Od uszkodzenia do gruzu
+## From damage to debris
 
-Żółty pulpit [uruchamia mechanizm](src/fixtures.js), który po kolei usuwa krótki odcinek każdej z czterech podpór. O tym, kiedy pęknie strop i co spadnie najpierw, decyduje aktualny stan budynku. Wcześniejsze uszkodzenia mogą zmienić przebieg rozbiórki.
+The yellow panel [starts a mechanism](src/fixtures.js) that removes a short segment of each of the four supports in turn. The current state of the building decides when a floor cracks and what falls first. Earlier damage can change how the demolition unfolds.
 
-### Co jeszcze utrzymuje strop
+### What still holds up a floor
 
-[Symulacja](src/world.js) sprawdza sąsiadów usuniętych komórek. Szuka drogi do podłoża przez wspólne ściany wokseli. Styk narożnikami nie wystarcza. Duże przeszukiwania rozkłada na kolejne kroki. Ten sam test działa po cięciu narzędziem, wypaleniu deski, podkopaniu filaru, kolizji z autem i uderzeniu gruzu.
+The [simulation](src/world.js) checks the neighbours of removed cells. It looks for a path to the ground through shared voxel faces. Touching at a corner is not enough. Large searches are spread over successive steps. The same test runs after a tool cut, a burnt-through plank, an undermined pillar, a collision with a car and an impact from debris.
 
-Strop może pęknąć, gdy wciąż łączy się z resztą budynku. [Model nośności](src/structure.js) zapamiętuje początkową odległość do pionowych podpór na każdej z wyznaczonych kondygnacji. Dzięki temu szeroki wjazd do hali sam w sobie nie powoduje zawalenia. Szkło, lampy i listowie nie liczą się jako podpory.
+A floor can crack while it is still connected to the rest of the building. The [load model](src/structure.js) remembers the original distance to the vertical supports on each of the marked storeys. This way a wide hall entrance does not cause a collapse by itself. Glass, lamps and foliage do not count as supports.
 
-Gdy ubywa podpór, gra ocenia fragmenty stropu o wymiarach **2 × 2 m**. Sprawdza przyrost rozpiętości, skupienie uszkodzeń, materiał stropu i pozostałych podpór. Sumuje też [względne masy](src/materials.js) wokseli od poziomu stropu po dach, z niewielkim marginesem po bokach. Dlatego zdjęcie ciężkiego ładunku przed podcięciem ściany może uratować ten sam drewniany strop. Wśród fragmentów na tym samym etapie załamania pierwszeństwo mają najbardziej przeciążone. Pęknięcie może postępować w górę przez kilka pięter i ominąć sąsiednią część budynku.
+As supports disappear, the game assesses floor sections measuring **2 × 2 m**. It checks how much the span has grown, how concentrated the damage is, and the material of the floor and the remaining supports. It also adds up the [relative masses](src/materials.js) of voxels from the floor level to the roof, with a small margin at the sides. That is why taking off a heavy load before undercutting a wall can save the same wooden floor. Among sections at the same stage of failure, the most overloaded ones go first. A crack can travel up through several storeys and pass by the neighbouring part of the building.
 
-### Jak odłączają się bryły
+### How bodies detach
 
-Po utracie ostatniego połączenia z podłożem fragment budynku może spaść w całości. Przy większych zawaleniach [algorytm podziału](src/fracture.js) dobiera liczbę fragmentów do objętości i kształtu odłączonej części. W wysokiej ścianie zwykle pozostawia większe bryły niż w cienkiej płycie o tej samej liczbie wokseli.
+When it loses its last connection to the ground, a section of the building can fall in one piece. In larger collapses, the [division algorithm](src/fracture.js) matches the number of pieces to the volume and shape of the detached part. A tall wall usually keeps larger bodies than a thin slab with the same number of voxels.
 
-Gra wybiera oddalone od siebie punkty wewnątrz materiału. Z każdego rozrasta się obszar połączonych wokseli, aż zetknie się z sąsiednimi obszarami. Wzdłuż stalowego żebra rozrost przebiega szybko, na granicy materiałów zwalnia, a otwór w ścianie wymusza drogę dookoła. W cienkiej płycie szczeliny przebiegają przez całą grubość. Drobny detal może pozostać przy fragmencie, z którym dzieli najwięcej ścianek. Nierówności krawędzi wynikają ze współrzędnych komórek, więc powtórzenie podziału tej samej płyty daje te same szczeliny bez zmiany stanu generatora losowego gry.
+The game picks points inside the material that are far apart from each other. From each one, a region of connected voxels grows until it meets its neighbours. Growth is fast along a steel rib and slows at the boundary between materials, while an opening in the wall forces it to go around. In a thin slab, the cracks run through the full thickness. A small detail may stay with the piece it shares the most faces with. The uneven edges come from the cell coordinates, so dividing the same slab again gives the same cracks without changing the state of the game's random generator.
 
-Jednocześnie mogą się poruszać **64 bryły**. Pozostałe części czekają w widocznej, edytowalnej siatce. Gra zwykle uwalnia najpierw dolne fragmenty danego podziału. Jeśli spadająca płyta dotknie części czekającej w kolejce, gra próbuje zwolnić ją od razu. Gdy w symulacji jest miejsce, obie mogą spadać razem.
+**64 bodies** can move at once. The remaining parts wait in the visible, editable grid. The game usually releases the lower pieces of a division first. If a falling slab touches a part waiting in the queue, the game tries to release it straight away. When the simulation has room, both can fall together.
 
-### Ruch i zderzenia
+### Motion and collisions
 
-[Zegar gry](src/game.js) pracuje z częstotliwością **90 Hz**, a fizyka brył z częstotliwością **180 Hz**. Niewykorzystany ułamek czasu przechodzi do następnej aktualizacji. W swobodnym spadku drewno, beton i stal przyspieszają tak samo. Rozkład masy wpływa na zderzenia i obrót. Belka z cięższym końcem wysuniętym poza podporę zaczyna przechylać się w jego stronę.
+The [game clock](src/game.js) runs at **90 Hz** and body physics at **180 Hz**. The unused fraction of time carries over to the next update. In free fall, wood, concrete and steel accelerate at the same rate. The distribution of mass affects collisions and rotation. A beam with its heavier end past the support starts to tip towards that end.
 
-| Rodzaj kontaktu | Jak gra go rozstrzyga |
+| Type of contact | How the game resolves it |
 | --- | --- |
-| Dwie ruchome bryły | [Zorza Physics](src/rigid.js) oblicza ich ruch, obrót, tarcie i przekazywanie pędu. Gra grupuje woksele każdej bryły w pełne prostopadłościany i do wykrywania zderzeń wybiera najcięższe z nich. Inny odłamek może przelecieć przez otwór w spadającej ramie. |
-| Bryła i budynek, grunt lub osiadły gruz | [Breakwater](src/world.js) sprawdza proponowane położenie bezpośrednio w aktualnej siatce. Dla małych brył bada każdą komórkę. Dla dużych wybiera najniższy woksel każdej kolumny oraz próbki z pozostałej części bryły. Jeśli ściana blokuje jedynie ruch w bok, belka może ześlizgnąć się w dół. |
-| Uderzenie krawędzią | Gra wyznacza środek i zasięg obszaru styku. Przy odbiciu Zorza Physics przykłada impuls w punkcie kontaktu. Jeśli środek masy wystaje poza obszar podparcia, ciężar bryły może nadal obracać ją wokół krawędzi, nawet gdy prędkość opadania jest już niewielka. |
+| Two moving bodies | [Zorza Physics](src/rigid.js) calculates their motion, rotation, friction and momentum transfer. The game groups the voxels of each body into solid boxes and picks the heaviest ones for collision detection. Another fragment can fly through an opening in a falling frame. |
+| A body and a building, the ground or settled debris | [Breakwater](src/world.js) checks the proposed position directly in the current grid. For small bodies it examines every cell. For large ones it picks the lowest voxel in each column plus samples from the rest of the body. If a wall only blocks sideways motion, a beam can slide down. |
+| Impact on an edge | The game finds the centre and extent of the contact area. On a rebound, Zorza Physics applies the impulse at the contact point. If the centre of mass lies outside the support area, the weight of the body can keep rotating it around the edge even when the falling speed is already low. |
 
-### Kiedy pęka spadający fragment
+### When a falling section cracks
 
-![Ogród zimowy po 2,8 s od uruchomienia pulpitu w wersjach 0.1.0 i 0.1.1](../docs/breakwater/porownanie-0.1.1.webp)
+![The winter garden 2.8 s after using the panel in versions 0.1.0 and 0.1.1](../docs/breakwater/comparison-0.1.1.webp)
 
-Na obu zdjęciach widać to samo ujęcie po 2,8 s od naciśnięcia **E**. W wersji 0.1.1 odłamana część z literami **TEL** nadal się obraca. Pod nią widać fragment ramy z markizą, który osiada na placu.
+Both pictures show the same view 2.8 s after pressing **E**. In version 0.1.1, the broken-off part with the letters **TEL** is still rotating. Below it you can see a piece of the frame with an awning settling on the square.
 
-Ciężka płyta może przebić niższe piętro. Gra odejmuje od energii spadania koszt rozbicia poszczególnych komórek, zależny od ich materiału. Po wybiciu otworu ponownie sprawdza podparcie stropu. Jeśli płyta zachowa dość prędkości, może przebić kolejne piętro.
+A heavy slab can break through a lower floor. From the falling energy, the game subtracts the cost of breaking individual cells, which depends on their material. After an opening is made, it checks the floor's support again. If the slab keeps enough speed, it can break through the next storey.
 
-Sama płyta może [pęknąć przy uderzeniu](src/impact.js) albo później, pod ciężarem końca wystającego poza podporę. Gra przelicza miejsce kontaktu na współrzędne obracającej się bryły. Na podstawie odległości od środka masy i długości bryły wybiera kierunek, w którym szuka słabego przekroju. Liczy się tu wytrzymałość materiału na zginanie. Ściana może pęknąć wzdłuż rzędu okien, a belka w poprzek wysuniętego ramienia.
+The slab itself can [crack on impact](src/impact.js), or later under the weight of an end that overhangs its support. The game converts the contact point into the coordinates of the rotating body. From the distance to the centre of mass and the length of the body, it chooses the direction in which to look for a weak cross-section. The bending strength of the material counts here. A wall can crack along a row of windows, and a beam across an overhanging arm.
 
-Po pęknięciu obie części pozostają w ruchu. Każda dostaje własny środek masy i prędkość uwzględniającą dotychczasowy obrót. Część przy przeszkodzie może się odbić, a swobodny koniec obrócić i spaść dalej. Gra daje nowym bryłom czas na rozdzielenie się przed kolejnym pęknięciem.
+After the crack, both parts stay in motion. Each gets its own centre of mass and a velocity that accounts for the existing rotation. The part at the obstacle can rebound, while the free end rotates and keeps falling. The game gives the new bodies time to separate before the next crack.
 
-### Co zostaje po upadku
+### What remains after the fall
 
-Po łagodnym lądowaniu gra próbuje osadzić cały element zgodnie z osiami siatki. Sprawdza orientację bryły, wolne miejsce i położenie środka masy względem podpór. Półka albo rama okienna może w ten sposób zachować wszystkie połączenia.
+After a gentle landing, the game tries to settle the whole element along the grid axes. It checks the orientation of the body, the free space and the position of the centre of mass relative to the supports. This way a shelf or a window frame can keep all of its connections.
 
-Gdy duża bryła zatrzyma się pod kątem lub mocno uderzy, [algorytm osiadania](src/rubble.js) przenosi jej woksele do siatki w miejscu zatrzymania. Jeśli po obrocie dwa woksele trafią do tej samej komórki, gra szuka wolnego miejsca obok. Następnie od punktów podparcia przechodzi przez wspólne ścianki i osadza połączony materiał. Dzięki temu środek belki opartej na dwóch końcach może pozostać nad pustą przestrzenią.
+When a large body comes to rest at an angle or hits hard, the [settling algorithm](src/rubble.js) moves its voxels into the grid where it stopped. If two voxels land in the same cell after rotation, the game looks for a free place next to it. It then moves outwards from the support points through shared faces and settles the connected material. This lets the middle of a beam resting on both ends stay above empty space.
 
-Większe części, które podczas osiadania straciły połączenie z podporą, mogą znów ruszyć jako osobne bryły. Najłatwiej wykruszają się szyby i materiał przy dolnej krawędzi uderzenia. Luźny gruz rozprasza się i zsuwa z krawędzi. Lampy i szyldy gasną. Zarówno całe elementy, jak i osiadły gruz można ponownie rozbić narzędziem.
+Larger parts that lost their connection to a support while settling can start moving again as separate bodies. Glass and the material at the lower edge of the impact crumble most easily. Loose debris scatters and slides off edges. Lamps and signs go dark. You can break both whole elements and settled debris again with a tool.
 
-### Kurz, dźwięk i kamera
+### Dust, sound and camera
 
-[Gra](src/game.js) osobno sygnalizuje pęknięcie przy kontakcie i ostateczne osiadanie odłamków. Siła efektów zależy od liczby komórek, materiału i kwadratu prędkości uderzenia. [Kurz](src/dust.js) z cegły ma rdzawy odcień, beton daje jasny pył, a szkło i metal wzbijają go mniej. Część emiterów pozostaje dostępna na moment lądowania. Ściany ograniczają boczny ruch obłoków również w podziemiach.
+The [game](src/game.js) signals cracking on contact and the final settling of fragments separately. The strength of the effects depends on the number of cells, the material and the square of the impact speed. [Dust](src/dust.js) from brick has a rusty tint, concrete gives pale dust, and glass and metal raise less of it. Some emitters stay available for the moment of landing. Walls limit the sideways motion of the clouds, underground as well.
 
-[Dźwięk pęknięcia i huk lądowania](src/sound.js) mają osobne limity. Kierunek źródła wpływa na położenie dźwięku w stereo, a odległość na opóźnienie, głośność i wyrazistość wysokich tonów. [Drgania kamery](src/motion.js) słabną wraz z odległością. Gdy wiele fragmentów spada jednocześnie, kolejne uderzenie wzmacnia drgania tylko wtedy, gdy jest silniejsze od trwającego wstrząsu. Możesz je wyłączyć w **Settings → Camera motion**.
+The [sound of cracking and the boom of a landing](src/sound.js) have separate limits. The direction of the source affects the position of the sound in stereo, and the distance affects its delay, volume and the clarity of high tones. [Camera shake](src/motion.js) weakens with distance. When many sections fall at once, another impact strengthens the shake only if it is stronger than the one in progress. You can turn it off in **Settings → Camera motion**.
 
-![Zbiornik wieży ciśnień po utracie podparcia](../docs/breakwater/wieza.webp)
+![The water tower tank after losing its support](../docs/breakwater/water-tower.webp)
 
-## Drzwi i bramy
+## Doors and gates
 
-Gra zapisuje rozpiętość stropów przed montażem [ruchomych drzwi](src/doors.js). Dzięki temu otwarcie bramy nie usuwa podpory stropu. Skrzydło zajmuje komórki w tej samej siatce co ściany. Podczas ruchu zmienia się zarówno kształt przejścia, jak i miejsce, w które trafia narzędzie. Uszkodzenia są przypisane do desek, szyb i segmentów bramy. W ciasnych przejściach skrzydło wsuwa się w ścianę.
+The game records the span of the floors before it installs the [moving doors](src/doors.js). This way, opening a gate does not remove a floor's support. A door panel occupies cells in the same grid as the walls. As it moves, both the shape of the passage and the place a tool hits change. Damage belongs to the planks, panes and segments of the gate. In tight passages, the panel slides into the wall.
 
-W trybie solo skrzydło cofa się, jeśli blokuje je gracz. W sesji Stellarr każdy komputer odtwarza ruch w tym samym kroku symulacji i odsuwa własną postać na wolne miejsce. Pojazdy i gruz mogą zatrzymać bramę w obu trybach. [Testy drzwi](tests/doors.test.js) sprawdzają każde przejście z obu stron, a [test synchronizacji](tests/coop.test.js) odtwarza wybicie szyby i ruch drzwi po dołączeniu kolejnej osoby.
+In solo play, a panel moves back if a player blocks it. In a Stellarr session, every computer replays the motion in the same simulation step and moves its own character to a free spot. Vehicles and debris can stop a gate in both modes. The [door tests](tests/doors.test.js) check every passage from both sides, and the [synchronisation test](tests/coop.test.js) replays a broken pane and the door's motion after another person joins.
 
-## Wykopy i podparcie
+## Excavations and support
 
-Wysokość ulicy to 0 m. [Podłoże](src/earth.js) ma 64 warstwy o grubości 12,5 cm. Najniższa warstwa i zewnętrzna krawędź przy wodzie pozostają stałe. Ten sam promień narzędzia osiąga ścianę na powierzchni, grunt i wnętrze tunelu. Dopiero usunięcie warstwy stykającej się z podstawą filaru odbiera mu podparcie. Gra uwzględnia to zarówno w teście połączeń, jak i w ocenie nośności stropu. Gruz może osiąść na dnie wykopu.
+Street level is at 0 m. The [ground](src/earth.js) has 64 layers, each 12.5 cm thick. The lowest layer and the outer edge by the water stay fixed. The same tool ray reaches a wall on the surface, the ground and the inside of a tunnel. Only removing the layer that touches the base of a pillar takes away its support. The game accounts for this both in the connection test and when assessing the load capacity of a floor. Debris can settle at the bottom of an excavation.
 
-Położenie kół wyznacza, czy [pojazd](src/lift.js) może kontynuować jazdę. Koło może przejechać nad szczeliną, jeśli część bieżnika nadal ma podparcie. Głęboki ubytek na całej szerokości styku zatrzymuje pojazd. Samochody pozostają na poziomie ulicy. Gra nie symuluje ich spadania w przepaść, zalewania szybów ani osuwania mas ziemi. Wykute w gruncie sklepienia zachowują kształt, dopóki gracz ich nie usunie.
+The position of the wheels determines whether a [vehicle](src/lift.js) can keep going. A wheel can pass over a gap if part of the tread still has support. A deep hole across the full width of the contact area stops the vehicle. Cars stay at street level. The game does not simulate them falling into a hole, shafts flooding or earth sliding. Vaults carved into the ground keep their shape until a player removes them.
 
-[Test wykopów](tests/excavation.test.js) sprawdza przebicie ulicy, warstwę skały, utratę podparcia filaru, ruch gruzu, odtworzenie terenu i piesze przejście przez podziemia.
+The [excavation test](tests/excavation.test.js) checks breaking through a street, the rock layer, loss of support under a pillar, debris motion, restoring the terrain and walking through the underground.
 
-## Drzewa
+## Trees
 
-[Drzewa](src/trees.js) na zachodnich wzgórzach, w mieście i w stoczni podlegają tym samym zasadom. Po przecięciu pnia gra sprawdza, czy odłączony fragment zawiera drewno i koronę. Jeśli tak, zachowuje go jako jedną bryłę nawet na granicy kilku fragmentów mapy. Pojedyncze gałązki i kwiaty odpadają jak inne drobne elementy.
+[Trees](src/trees.js) in the western hills, the city and the shipyard follow the same rules. Once a trunk is cut through, the game checks whether the detached part contains wood and a crown. If it does, the game keeps it as one body even across the boundary of several map chunks. Single twigs and flowers fall off like other small elements.
 
-[Obrót drzewa](src/topple.js) zaczyna się przy dolnej krawędzi przeciętego drewna. Pień obracający się wokół miejsca cięcia ma własny model ruchu i nie uczestniczy w zderzeniach między swobodnie spadającymi bryłami. Kierunek zależy od położenia środka masy i strony uderzenia. Grawitacja przyspiesza obrót, a moment bezwładności zależy od rozkładu drewna i znacznie lżejszego listowia. W modelu zderzeń końcówki gałęzi ustępują pod ciężarem pnia. Upadek zatrzymuje kontakt drewna lub środkowej części korony z przeszkodą. Gra osadza wtedy materiał w siatce, gdzie można go ponownie zniszczyć.
+The [rotation of a tree](src/topple.js) starts at the lower edge of the cut wood. A trunk rotating around the cut has its own motion model and does not take part in collisions between freely falling bodies. The direction depends on the position of the centre of mass and the side of the strike. Gravity speeds up the rotation, and the moment of inertia depends on the distribution of the wood and the much lighter foliage. In the collision model, the tips of the branches give way under the weight of the trunk. The fall stops when the wood or the middle of the crown meets an obstacle. The game then settles the material in the grid, where you can destroy it again.
 
-| Świerk po uderzeniu młotem | Po upadku |
+| Spruce after a hammer strike | After the fall |
 | --- | --- |
-| ![Pień obraca się wokół miejsca cięcia](../docs/breakwater/sciecie.webp) | ![Świerk leży wzdłuż nabrzeża](../docs/breakwater/po.webp) |
+| ![The trunk rotates around the cut](../docs/breakwater/tree-cut.webp) | ![The spruce lies along the waterfront](../docs/breakwater/felled-spruce.webp) |
 
-[Testy drzew](tests/trees.test.js) obejmują wszystkie sześć gatunków. Sprawdzają też kąt upadku świerka na otwartej przestrzeni po nierównym cięciu powyżej najniższych igieł.
+The [tree tests](tests/trees.test.js) cover all six species. They also check the angle at which a spruce falls in open space after an uneven cut above the lowest needles.
 
-## Galerie, stropy i podwieszone ładunki
+## Galleries, floors and hanging loads
 
-[Power Plant, Cinema i Market Hall](src/east.js) mają różne układy podpór. W elektrowni galerie otaczają otwartą przestrzeń nad turbinami. W kinie balkon zajmuje tylko część sali, a w hali targowej antresola biegnie wzdłuż trzech ścian. Każdy budynek ma własne granice i listę poziomów, na których gra sprawdza zmianę rozpiętości stropów.
+The [Power Plant, Cinema and Market Hall](src/east.js) have different support layouts. In the power plant, galleries surround the open space above the turbines. In the cinema, the balcony takes up only part of the auditorium, and in the market hall the mezzanine runs along three walls. Each building has its own boundaries and a list of levels at which the game checks for changes in floor span.
 
-W [starej części miasta](src/oldtown.js) dzwonnica i nawa kościoła mają osobne podpory. W wiatraku sprawdzane są dwa drewniane stropy i podstawa dachu. Klatki schodowe, piszczałki organów i łopaty wiatraka należą do tej samej siatki co ściany.
+In the [old town](src/oldtown.js), the bell tower and the church nave have separate supports. In the windmill, two wooden floors and the base of the roof are checked. Staircases, organ pipes and the windmill's sails belong to the same grid as the walls.
 
-W stoczni [North Shipyard](src/harbour.js) gra śledzi podparcie dachów trzech budynków (**Hall 07**, **Warehouse**, **Dock Office**) oraz pomostu żurawia. Początek lokalnego układu współrzędnych stoczni leży 192 m na wschód od zachodniej krawędzi siatki. Do sprawdzania uszkodzeń gra używa tego samego układu współrzędnych co w mieście.
+In the [North Shipyard](src/harbour.js), the game tracks the support of the roofs of three buildings (**Hall 07**, **Warehouse**, **Dock Office**) and of the crane platform. The origin of the shipyard's local coordinate system lies 192 m east of the western edge of the grid. To check damage, the game uses the same coordinate system as in the city.
 
-Klawiszem **E** można zwolnić trzy rodzaje mocowań. Każdy z tych pulpitów działa raz na rozgrywkę. Po usunięciu połączeń gra sprawdza, czy pozostała inna droga podparcia. Swobodny ciężar spada na tych samych zasadach co oderwany fragment budynku.
+With **E** you can release three kinds of fastening. Each of these panels works once per game. After the connections are removed, the game checks whether another path of support remains. A free weight falls by the same rules as a section broken off a building.
 
-| Miejsce | Co zwalnia przycisk |
+| Place | What the button releases |
 | --- | --- |
-| [Auto Shop](src/south.js) | Ogniwo wciągnika nad silnikiem |
-| [Crane](src/shipyard.js) | Odcinek liny nad trawersą z kontenerem |
-| [Arena 94](src/campus.js) | Fragmenty obu słupów pod tablicą wyników |
+| [Auto Shop](src/south.js) | The hoist link above the engine |
+| [Crane](src/shipyard.js) | A length of rope above the spreader beam with the container |
+| [Arena 94](src/campus.js) | Sections of both posts under the scoreboard |
 
-## Uszkodzenia pojazdów
+## Vehicle damage
 
-Każdy z [13 pojazdów](src/vehicles.js), w tym oba wózki widłowe, ma własną siatkę obracaną razem z nadwoziem. Gra przelicza kierunek użycia narzędzia do lokalnych współrzędnych pojazdu. Po uszkodzeniu przeszukuje pozostałe komórki po wspólnych ścianach. Największa spójna część zostaje przy pojeździe, mniejsze zamieniają się w odłamki. Gra aktualizuje obrys do zderzeń i sprawdza stan kół, napędu oraz konstrukcji.
+Each of the [13 vehicles](src/vehicles.js), including both forklifts, has its own grid that rotates with the body. The game converts the direction of a tool into the vehicle's local coordinates. After damage, it searches the remaining cells through shared faces. The largest connected part stays with the vehicle, and smaller ones turn into fragments. The game updates the collision outline and checks the state of the wheels, drive and structure.
 
-| Zdarzenie | Skutek w symulacji |
+| Event | Effect in the simulation |
 | --- | --- |
-| Uderzenie w zabudowę | Przy małej prędkości pojazd staje. Mocniejsze uderzenie może wybić otwór w ścianie i uszkodzić pojazd. |
-| Zderzenie pojazdów | Oba zatrzymują się. Gra wykorzystuje prędkości obu maszyn do wyznaczenia uszkodzeń w miejscu zetknięcia. |
-| Spadający gruz | Gra sprawdza kontakt większych fragmentów z wokselami auta. Masa i prędkość wpływają na rozmiar uszkodzeń. Trafienie wyhamowuje gruz. |
-| Nierówno uszkodzone koła | Pojazd może ściągać na bok. Poważne uszkodzenia kół zmniejszają dostępną moc i mogą uniemożliwić jazdę. |
-| Zniszczenie napędu lub konstrukcji | Pojazd traci napęd, gdy stan modelu, silnika lub ramy staje się krytyczny. Gra sprawdza, jaki odsetek komórek zachował się w każdej z tych części. |
+| Hitting a building | At low speed the vehicle stops. A harder impact can break an opening in the wall and damage the vehicle. |
+| Vehicles colliding | Both stop. The game uses the speeds of both machines to determine the damage where they touch. |
+| Falling debris | The game checks contact between larger pieces and the car's voxels. Mass and speed affect the extent of the damage. The hit slows the debris down. |
+| Unevenly damaged wheels | The vehicle may pull to one side. Severe wheel damage reduces the available power and can make driving impossible. |
+| Destroyed drive or structure | The vehicle loses drive when the state of the model, engine or frame becomes critical. The game checks what share of the cells survives in each of these parts. |
 
-[Model jazdy](src/lift.js) prowadzi pojazdy po płaskiej nawierzchni. Samochody i wózki widłowe różnią się położeniem osi skrętu i mocą. Gra upraszcza zderzenia i pomija symulację zawieszenia, przewrotów oraz odkształcania blachy. Uszkodzenia to ubytki w geometrii.
+The [driving model](src/lift.js) moves vehicles over a flat surface. Cars and forklifts differ in the position of the steering axle and in power. The game simplifies collisions and leaves out suspension, rollovers and sheet metal deformation. Damage means missing geometry.
 
-## Wspólna symulacja
+## Shared simulation
 
-W sesji głosowej [gospodarz](src/coop.js) nadaje poleceniom kolejność i numer kroku. W tym samym kroku na każdym komputerze gra przetwarza polecenia, ruch pojazdów, urządzenia, zniszczenia i spalanie. Sterowanie pojazdem zajmuje sześć bitów. Zwolnienie kabiny po odłączeniu kierowcy trafia do wspólnego dziennika, aby późniejsze odtwarzanie historii zachowało tę samą kolejność.
+In a voice session, the [host](src/coop.js) gives commands their order and step number. In the same step on every computer, the game processes commands, vehicle motion, devices, destruction and burning. Vehicle controls take six bits. Freeing the cab after a driver disconnects goes into the shared log, so that later replays of the history keep the same order.
 
-Protokół `breakwater.v6` zachowuje w [zapisie binarnym](src/codec.js) **18 bajtów na zdarzenie**. Współrzędne początku promienia narzędzia mają krok **1/384 m**, czyli 1/48 boku woksela. Przy szerokości mapy 240 m współrzędna X wymaga 17 bitów. Jej najwyższy bit trafia do wolnego miejsca w polu wysokości. Pozostałe 15 bitów pola wysokości zapisuje teraz liczbę ze znakiem. Gra odczytuje także format 5 z tym samym układem współrzędnych i format 4 z wysokością nieujemną. Przy odczycie starszych zapisów w formatach 2 i 3 gra przesuwa pozycje o 48 m na wschód, zgodnie z położeniem miasta względem parku.
+The `breakwater.v6` protocol keeps **18 bytes per event** in its [binary form](src/codec.js). The coordinates of a tool ray's origin have a step of **1/384 m**, or 1/48 of a voxel's side. With a map 240 m wide, the X coordinate needs 17 bits. Its highest bit goes into a free place in the height field. The remaining 15 bits of the height field now store a signed number. The game also reads format 5, which has the same coordinate system, and format 4, with non-negative height. When it reads older saves in formats 2 and 3, the game shifts positions 48 m east to match the position of the city relative to the park.
 
-Ruch pieszych i efekty kamery są lokalne. Podczas gry grupowej symulacja gruzu nie korzysta z pozycji lokalnego gracza przy osadzaniu fragmentów. Po uderzeniu gra osobno sprawdza, czy trzeba wydostać postać z gruzu. Opóźnienia sieci mogą wydłużyć czas między naciśnięciem przycisku a widocznym skutkiem.
+Pedestrian movement and camera effects are local. In group play, the debris simulation does not use the local player's position when it settles pieces. After an impact, the game checks separately whether the character has to be freed from the debris. Network delays can lengthen the time between pressing a button and seeing the effect.
 
-## Co i jak sprawdzić
+## What to check and how
 
-W katalogu gry uruchom `pnpm test`. Samą mechanikę zawalania można sprawdzić krótszym poleceniem.
+In the game directory, run `pnpm test`. You can check the collapse mechanics alone with a shorter command.
 
 ```sh
 node --test tests/load.test.js tests/fragmentation.test.js tests/rigid.test.js tests/structure.test.js
 ```
 
-| Zestaw | Co sprawdza |
+| Suite | What it checks |
 | --- | --- |
-| [Nośność](tests/load.test.js) | Ten sam strop przed zdjęciem ładunku i po nim, wpływ materiałów, uszkodzenia skupione i rozproszone, kolejność pękania oraz podkopanie podstawy. |
-| [Podział na fragmenty](tests/fragmentation.test.js) | Ciągłość kawałków, zachowanie wszystkich wokseli przy podziale, wpływ stalowych żeber i powtarzalność szczelin. |
-| [Zderzenia i osiadanie](tests/rigid.test.js) | Przekazanie pędu w powietrzu, przelot przez otwór, łagodne lądowanie całej płyty, obrót na narożniku i uwolnienie części z kolejki po zetknięciu z inną bryłą. Próby z cegłą i stalą sprawdzają wpływ materiału na pęknięcie. Powtórzenie upadku ceglanej płyty przy różnej liczbie klatek na sekundę sprawdza zgodność wyników. |
-| [Konstrukcje](tests/structure.test.js) | Utrata podparcia jednego skrzydła hotelu, przebicie stropu, ruch obu części pękniętej ściany przed ich osobnym osiadaniem, wygaszenie szyldu oraz kolejka ponad 64 części. Test swobodnego spadku porównuje drogę i prędkość brył o różnych masach i materiałach. |
+| [Load capacity](tests/load.test.js) | The same floor before and after a load is taken off, the effect of materials, concentrated and scattered damage, the order of cracking and undermining the base. |
+| [Division into pieces](tests/fragmentation.test.js) | Pieces staying connected, all voxels being preserved in a division, the effect of steel ribs and the repeatability of cracks. |
+| [Collisions and settling](tests/rigid.test.js) | Momentum transfer in the air, flying through an opening, a gentle landing of a whole slab, rotation on a corner and the release of a queued part after contact with another body. Trials with brick and steel check how the material affects cracking. Repeating the fall of a brick slab at different frame rates checks that the results agree. |
+| [Structures](tests/structure.test.js) | Loss of support in one wing of the hotel, breaking through a floor, the motion of both parts of a cracked wall before they settle separately, a sign going dark and a queue of more than 64 parts. The free fall test compares the distance and speed of bodies with different masses and materials. |
 
-[Testy dzielnicy](tests/district.test.js) sprawdzają także oba pulpity i odtworzenie siatki po restarcie. Osobne próby obejmują [kurz](tests/dust.test.js), [dźwięk](tests/sound.test.js) i [reakcję kamery](tests/motion.test.js).
+The [district tests](tests/district.test.js) also check both panels and the restored grid after a restart. Separate trials cover [dust](tests/dust.test.js), [sound](tests/sound.test.js) and the [camera response](tests/motion.test.js).
 
-## Granice modelu
+## Limits of the model
 
-Model nośności przybliża zachowanie budynków na potrzeby gry. Względne masy, wytrzymałość i progi pękania nie służą do obliczeń inżynierskich. Ograniczona liczba prostopadłościanów i próbek kontaktu pozwala symulować duże zawalenia, ale drobne występy mogą czasem minąć się bez zderzenia.
+The load model approximates the behaviour of buildings for the needs of the game. The relative masses, strengths and cracking thresholds are not meant for engineering calculations. A limited number of boxes and contact samples makes large collapses possible to simulate, but small protrusions can sometimes pass each other without colliding.
 
-Gra ogranicza liczbę kolejnych pęknięć tej samej bryły. Gdy wszystkie **64 miejsca** są zajęte, spadająca bryła nie dzieli się przy uderzeniu, a fragmenty oderwane przy osiadaniu trafiają do luźnego gruzu. Najdrobniejsze odpryski mają osobną pulę i z czasem znikają. Gracz nie otrzymuje obrażeń.
+The game limits the number of successive cracks in the same body. When all **64 places** are taken, a falling body does not split on impact, and pieces that break off while settling become loose debris. The smallest chips have a separate pool and disappear over time. The player takes no damage.
 
-[Granice lądu](src/geography.js) ograniczają ruch graczy i pojazdów oraz miejsca osadzania gruzu. Od zachodu granica biegnie wzdłuż nieregularnej linii brzegowej parku. Na wschodzie obejmuje wysunięte nabrzeże stoczni i 13-metrowy pas lądu z drogą do przystani. [Test trasy](tests/coast.test.js) sprawdza obrys auta na łukach, przy wjazdach i w otwartej strefie przeładunku. Promienie mogą przecinać przestrzeń nad wodą.
+The [land boundaries](src/geography.js) limit the movement of players and vehicles and the places where debris can settle. To the west, the boundary follows the irregular shoreline of the park. To the east, it takes in the protruding shipyard quay and the 13-metre strip of land with the road to the landing. The [route test](tests/coast.test.js) checks the outline of a car on the bends, at the entrances and in the open cargo area. Rays can cross the space above the water.
 
-[Dodatkowe 20 m otoczenia](RENDERING.md#linia-brzegowa-i-odległe-wybrzeże) ma oddzielną geometrię. Nie ma tam kolizji, podpór ani paliwa dla ognia. Chwytak i impulsy działają wyłącznie w świecie symulowanym.
+The [extra 20 m of surroundings](RENDERING.md#shoreline-and-distant-coast) has separate geometry. It has no collisions, supports or fuel for fire. The grip and pulses only work in the simulated world.
 
-## Chwytak i impulsy
+## Gravity grip and pulses
 
-[Chwytak](src/field-tools.js) może wyrwać fragment ze ściany albo przejąć swobodną bryłę do 1350 wokseli. Gra zmienia jej prędkość w kierunku punktu przed graczem i tłumi obrót. Zorza nadal liczy zderzenia. Zwolnienie przycisku, przesiadka do pojazdu lub przerwanie strumienia poleceń zwalnia uchwyt.
+The [gravity grip](src/field-tools.js) can tear a piece out of a wall or take hold of a free body of up to 1,350 voxels. The game changes its velocity towards a point in front of the player and damps its rotation. Zorza still calculates collisions. Releasing the button, getting into a vehicle or an interrupted command stream lets go of the hold.
 
-Każdy z czterech graczy może przyczepić do trzech znaczników. Gdy powierzchnia zniknie przed wyzwoleniem, odpada również znacznik. Po wyzwoleniu symulacja przetwarza kolejne impulsy w odstępach około 0,14 s. Gospodarz zapisuje w dzienniku działania graczy. Po dołączeniu do pokoju kolejna osoba odtwarza je z tym samym krokiem symulacji.
+Each of the four players can attach up to three markers. If the surface disappears before the trigger, the marker falls off too. After the trigger, the simulation processes the pulses one after another about 0.14 s apart. The host records the players' actions in the log. When another person joins the room, their game replays them with the same simulation step.
 
-## Materiały porównawcze
+## Reference material
 
-[Analiza renderera Juana Diego Montoyi](https://juandiegomontoya.github.io/teardown_breakdown.html) opisuje budowę obrazu. Nie zawiera pełnego modelu wytrzymałości budynków ani krzywej ruchu kamery podczas chodu. Domyślna grawitacja pochodzi z [dokumentacji SetGravity](https://teardowngame.com/modding/api.html#SetGravity). [Wpis Dennisa Gustafssona](https://blog.voxagon.se/2020/11/18/teardown-quicksave.html) opisuje reprezentację danych wokselowych do fizyki. [Film z wieżowcami](https://www.youtube.com/watch?v=KvLGiK7ma6k&t=573s) pokazuje rozpad dużych fragmentów w zmodyfikowanej grze. Służył do oceny wyglądu i tempa.
+[Juan Diego Montoya's renderer analysis](https://juandiegomontoya.github.io/teardown_breakdown.html) describes how the picture is built. It does not contain a full model of building strength or a camera motion curve for walking. The default gravity comes from the [SetGravity documentation](https://teardowngame.com/modding/api.html#SetGravity). [Dennis Gustafsson's post](https://blog.voxagon.se/2020/11/18/teardown-quicksave.html) describes how voxel data is represented for physics. A [video with skyscrapers](https://www.youtube.com/watch?v=KvLGiK7ma6k&t=573s) shows large sections breaking up in a modified game. It was used to judge the look and pace.
 
-| Projekt | Rozwiązanie przydatne do porównania |
+| Project | Approach useful for comparison |
 | --- | --- |
-| [three-voxel-destruction](https://github.com/sbobyn/three-voxel-destruction) · [demo](https://three-voxel-destruction.vercel.app/) | Scena miejska z 94 tys. wokseli. Każdy woksel jest bryłą w solverze GPU. Projekt dobiera limit luźnych elementów do wydajności urządzenia. |
-| [PhoxelVase](https://github.com/nickponline/PhoxelVase) | Budynek składa się z brył połączonych w graf. Obliczenia obciążeń wskazują, które połączenia pękają. Rapier odpowiada za ruch uwolnionych elementów. |
-| [Tetrafract](https://github.com/sh1ftmaker/tetrafract) · [demo](https://sh1ftmaker.github.io/tetrafract/) | Rozrywanie siatki czworościanów na GPU i odrębne efekty dla szkła, drewna, stali i kamienia. |
-| [Voxel Demolition](https://github.com/JerzySukiennik/voxel-demolition) | Przeglądarkowa gra z mapami do rozbiórki i pojazdami. Korzysta z Three.js i Rapiera w WebAssembly. |
+| [three-voxel-destruction](https://github.com/sbobyn/three-voxel-destruction) · [demo](https://three-voxel-destruction.vercel.app/) | A city scene with 94,000 voxels. Each voxel is a body in a GPU solver. The project matches the limit on loose elements to the device's performance. |
+| [PhoxelVase](https://github.com/nickponline/PhoxelVase) | A building consists of bodies connected in a graph. Load calculations show which connections break. Rapier handles the motion of released elements. |
+| [Tetrafract](https://github.com/sh1ftmaker/tetrafract) · [demo](https://sh1ftmaker.github.io/tetrafract/) | Tearing a tetrahedral mesh on the GPU, with separate effects for glass, wood, steel and stone. |
+| [Voxel Demolition](https://github.com/JerzySukiennik/voxel-demolition) | A browser game with demolition maps and vehicles. It uses Three.js and Rapier in WebAssembly. |
 
-W Breakwater woksel ma bok 12,5 cm. Wspólny ruch większych fragmentów pozwala zachować drobne detale bez symulowania osobnej bryły dla każdej kostki. Te projekty służyły jako porównanie. Kod gry i budynki powstały osobno, a silnikiem pozostała [Zorza.js](https://github.com/Arkazzae/zorza.js).
+In Breakwater, a voxel has a side of 12.5 cm. Moving larger sections as a whole keeps small details without simulating a separate body for every cube. These projects served as a comparison. The game's code and buildings were made separately, and the engine remains [Zorza.js](https://github.com/Arkazzae/zorza.js).
