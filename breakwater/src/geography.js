@@ -5,6 +5,7 @@ export const WEST = 48, EAST = WEST+144, QUAY = 48, WIDTH = EAST+QUAY, DEPTH = 1
 // An apron beyond the old city grid carries the coast road and footpath.
 // The two bends behind the clinic join it to the last north/south street.
 export const WATERFRONT = EAST+13
+export const EXTENSION = 20
 export const COAST_ROAD = {
   gate:200.75, avenue:196.5, returnX:165.75, south:132, radius:7.75,
   start:34.5, gateRadius:5, narrow:2.375, wide:3.25,

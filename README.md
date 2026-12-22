@@ -151,10 +151,11 @@ Play **1v1, 2v2, 3v3 or 4v4** in a voice channel or against bots. The host choos
 - Undermine a foundation or cut through a loaded floor. As the load shifts, cracks spread through the structure. Falling sections can knock into each other and break through the floor below.
 - Open doors and gates with **E**. Damage stays visible as the panels move, even in a shared session.
 - Dig through the pavement with the jackhammer or enter the sewers at the bus stop. Follow the galleries to the mine, the crystal grotto or the waterfront. Press **Tab** for the underground map and **R** to resurface.
-- Play the organ in the old town, drop a container from the dockside crane or sound the horn in the Dock Office. Five handheld tools let you cut through walls, start fires and put them out.
+- Play the organ in the old town, drop a container from the dockside crane or sound the horn in the Dock Office.
+- Switch between ten tools with the number keys. Bore a tunnel, lift debris with the gravity grip or trace a cut with the laser. Use **0** to place up to three pulse charges and **G** to trigger them in sequence.
 - Drive **13 vehicles**, including two forklifts, four hatchbacks, four pickups and three vans. Damage to tyres, chassis and engine affects handling.
 - Explore and demolish at your own pace, solo or with up to four players in a Stellarr voice channel. The host can rebuild the district for everyone.
-- Look out to sea for the striped lighthouse and the distant port. Scenery beyond the playable shoreline has no collisions or destruction physics.
+- Follow the tram tracks to the depot or look across the bay at the lighthouse. A 20 m strip of fixed scenery continues the streets, woodland and shipyard beyond the playable boundary.
 - The desktop game has an English interface and uses [Zorza.js](https://github.com/Arkazzae/zorza.js) on WebGPU or WebGL 2.
 
 **[Controls, local setup, rendering and physics notes →](breakwater/)**

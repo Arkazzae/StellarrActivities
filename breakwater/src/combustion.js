@@ -1,5 +1,6 @@
 import { quat, vec3 } from 'zorzajs/core'
 import { tips } from './tools.js'
+import { FireView } from './fire-view.js'
 import { Billows } from './billows.js'
 import { buildMesh } from 'zorzajs'
 
@@ -189,7 +190,7 @@ export function createCombustion(scene,game,firstLight) {
   const fx = scene.particles, plume = new Plume()
   const ribbon = () => scene.spawn('jet',{visible:false,castShadows:false})
   const beam = ribbon(), tongues = Array.from({length:pockets},ribbon)
-  const patches = []
+  const view = new FireView(), patches=view.flames
   const caps = new Billows(scene,game.world)
   const make = name=>fx.addEmitter(name)
   const jets = {3:make('pilot'),4:make('foam')}
@@ -199,34 +200,22 @@ export function createCombustion(scene,game,firstLight) {
   const light = (i,x,y,z,intensity,range=5) => scene.setLight(firstLight+i,{
     kind:'point',position:[x,y,z],color:[1,.282,.043],range,intensity,
   })
-  function update(eye,dt,yaw=0,pitch=0) {
-    const cells = game.fire.cells
-    if (!dt) return
+  function update(eye,dt,yaw=0,pitch=0,budget=pockets) {
+    if (!dt) return patches[0]
     if (game.tool!==3 || !game.spraying) scene.setVisible(beam,false)
-    plume.update(scene,cells,dt)
     jitter += dt
-    // A dense wall shares emitters. Greedy spacing favours established
-    // flames and holds each phase steady when the front grows.
-    patches.length = 0
-    for (const cell of cells) {
-      let crowded = false
-      for (const p of patches) {
-        if ((cell.x-p.x)**2+(cell.z-p.z)**2+.36*(cell.y-p.y)**2 < .049) {
-          crowded = true
-          break
-        }
-      }
-      if (!crowded) patches.push(cell)
-      if (patches.length === pockets) break
-    }
-    const n = patches.length
+    const near=view.select(game.fire,eye,yaw,budget)
+    view.skyline(scene,jitter,yaw,pitch,budget)
+    if(budget>=11) plume.update(scene,near,dt)
+    else if(plume.origin) plume.clear(scene)
+    const n=patches.length
     let loudest = 0
     for (let i=0;i<n;i++) {
       const c = patches[i]
       const [dx,dy,dz] = outward(game.world,c)
       const x=c.x+dx*.131,y=c.y+dy*.102,z=c.z+dz*.131
       const group = sources[i]
-      const strength = c.heat*(1+Math.min(1.7,cells.length/42))
+      const strength = c.heat*(1+Math.min(1.7,view.counts[i]/42))
       const phase = ((c.key*109)%997)*.012
       const pulse = Math.sin(jitter*8.6+phase)
       const width = .20+.14*c.heat+.052*strength
@@ -243,7 +232,7 @@ export function createCombustion(scene,game,firstLight) {
         const num = Math.floor([9,2.4,2.7][k]*strength*dt+Math.random())
         if (num) fx.burst(group[k],num)
       }
-      const rate = Math.min(5*strength,32/n)
+      const rate = Math.min(5*strength,2*budget/n)
       const amount = Math.floor(rate*dt+Math.random())
       for (let j=0;j<amount;j++) caps.smoke(x,y,z,dx,dz,strength)
       loudest = Math.max(loudest,strength/(1+.24*Math.hypot(x-eye[0],y-eye[1],z-eye[2])))
@@ -258,6 +247,7 @@ export function createCombustion(scene,game,firstLight) {
     lit = Math.min(n,4)
     caps.update(eye,dt,yaw,pitch)
     game.sound.fire(Math.min(1,loudest))
+    return patches[0]
   }
   function jet(state,position,rotation,scale,dt,point) {
     const {tool,dir,eye} = state
@@ -298,7 +288,7 @@ export function createCombustion(scene,game,firstLight) {
     for (let i=0;i<previous;i++) scene.setVisible(tongues[i],false)
     for (let i=0;i<lit;i++) light(i,0,-25,0,0)
     previous = lit = jitter = 0
-    patches.length = 0
+    view.clear(scene)
   }
   return {update,jet,reset}
 }

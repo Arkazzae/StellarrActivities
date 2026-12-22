@@ -115,17 +115,22 @@ export class Vehicle extends Lift {
     return {id:hit.id,distance:hit.distance,point:eye.map((v,i)=>v+dir[i]*delta),normal,vehicle:this}
   }
 
-  strike(hit,tool) {
+  strike(hit,tool,dir) {
     const centre=hit.point.map((v,i)=>v-hit.normal[i]*.062)
-    return this.damage(centre,hit.normal,[.4,.225,.87,.144][tool])
+    const radius={0:.4,1:.225,2:.87,3:.144,5:1.875,6:1.09,8:.15,9:2.25}[tool]
+    return radius ? this.damage(centre,hit.normal,radius,tool===6 ? dir : null) : 0
   }
 
   // Break free disconnected fragments as soon as the last joint is cut.
   // Only the largest remaining island moves with the chassis.
-  damage([x,y,z],normal,radius) {
+  damage([x,y,z],normal,radius,axis) {
     const [f,r]=this.local(x,z), dropped=[], kept=[]
+    const s=Math.sin(this.yaw), c=Math.cos(this.yaw)
+    const df=axis ? axis[0]*s-axis[2]*c : 0, dr=axis ? axis[0]*c+axis[2]*s : 0
+    const dy=axis?.[1]??0
     for(const v of this.voxels) {
-      const d=(v[0]-f)**2+(v[1]-y)**2+(v[2]-r)**2
+      const t=Math.max(0,Math.min(4-radius,(v[0]-f)*df+(v[1]-y)*dy+(v[2]-r)*dr))
+      const d=(v[0]-f-t*df)**2+(v[1]-y-t*dy)**2+(v[2]-r-t*dr)**2
       const factor=v[3]===M.Glass?1.62:v[3]===M.Iron?.82:1
       if(d<=(radius*factor)**2) dropped.push(v)
       else kept.push(v)

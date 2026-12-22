@@ -8,6 +8,26 @@ const masonry = new Set([M.Concrete, M.Stone, M.Brick])
 const soft = new Set([M.Leaf, M.Moss, M.Grass, M.Pine, M.Sand, M.Rubber, ...foliage])
 const vary = (base, spread = .12) => base * (1 + spread * (Math.random() * 2 - 1))
 
+// Each held tool winds up once. Slightly detuned partials beat against
+// one another without timers or per-frame retriggering on the game clock.
+const drives = {
+  6: { // loaded motor and clattering teeth
+    noise:[[155,.73,.92],[1380,.93,.32]], rise:.17,
+    tones:[['triangle',32,65,.123],['triangle',96,199,.044]],
+    tail:[68,28,.32,.086],
+  },
+  7: { // slow, wavering field
+    noise:[[490,1.3,.14]], rise:.19,
+    tones:[['sine',69,138,.074],['sine',101,142,.053],['sine',336,276,.022]],
+    tail:[279,69,.29,.061],
+  },
+  8: { // high current and air through the cooling fins
+    noise:[[3120,.9,.16],[890,1.18,.18]], rise:.049,
+    tones:[['sine',190,382,.042],['triangle',405,777,.018]],
+    tail:[754,204,.135,.034],
+  },
+}
+
 // All sources are synthesized locally. Zorza owns the graph, bus faders,
 // convolution, limiter and the gesture / tab visibility lifecycle.
 export class Sound {
@@ -60,7 +80,7 @@ export class Sound {
 
   // Independently filtered streams share an envelope. Reuse them
   // across frames until a jet stops or the last nearby fire dies out.
-  noiseBed(layers) {
+  noiseBed(layers, tones=[], rise=.03) {
     const ctx = this.ctx
     const level = ctx.createGain()
     level.gain.value = 0
@@ -77,6 +97,16 @@ export class Sound {
       source.start(0, Math.random() * 4)
       return source
     })
+    for (const [type,from,to,volume] of tones) {
+      const source=ctx.createOscillator(), gain=ctx.createGain()
+      source.type=type
+      source.frequency.setValueAtTime(from,ctx.currentTime)
+      source.frequency.exponentialRampToValueAtTime(to,ctx.currentTime+rise)
+      gain.gain.value=volume
+      source.connect(gain).connect(level)
+      source.start()
+      sources.push(source)
+    }
     return {
       volume: (amount, lag) => level.gain.setTargetAtTime(amount, ctx.currentTime, lag),
       stop() {
@@ -121,13 +151,25 @@ export class Sound {
       this.jet.volume(vary(flow, .095), .023)
       return
     }
+    const tail=drives[this.jet?.tool]?.tail
+    if (tail) this.voice('triangle',...tail)
     if (this.jet?.tool === 3) {
       this.voice('noise', 1670, 183, .175, .29, 0, .009, .15)
       this.voice('triangle', 1340, 437, .05, .047, .015, .001, .15)
     }
     this.jet?.stop()
     this.jet = null
-    if ((tool !== 3 && tool !== 4) || this.paused) return
+    if (this.paused) return
+    const drive=drives[tool]
+    if (drive) {
+      this.jet=this.noiseBed(drive.noise,drive.tones,drive.rise)
+      this.jet.tool=tool
+      this.jet.volume(1,drive.rise*.45)
+      if (tool===6) this.voice('noise',780,164,.18,.43,.01,.004,.14)
+      if (tool===8) this.voice('sine',1320,730,.078,.037,0,.005,.14)
+      return
+    }
+    if (tool !== 3 && tool !== 4) return
     const torch = tool === 3
     this.jet = this.noiseBed(torch ? [[245, .7, .89], [820, 1.03, .55], [3520, .92, .18]] :
       [[1280, .65, .35], [4970, .81, .21]])
@@ -309,12 +351,41 @@ export class Sound {
         this.voice('sine', 128, 28, .34, .29, delay)
         this.voice('noise', 1380, 217, .21, .53, delay)
       }
+    } else if (tool===5) {
+      const hit=durations[tool]*contactPhase
+      this.voice('triangle',73,224,hit+.06,.117,0,hit-.074,.1)
+      this.voice('noise',284,1010,hit+.025,.47,0,hit-.046,.16)
+      this.voice('noise',2700,610,.093,.37,hit,.001,.04)
+      this.voice('sine',144,53,.28,.134,hit)
+      this.voice('noise',1670,273,.31,.32,durations[tool]*.51,.032,.17)
+    } else if (tool===9) {
+      const tap=durations[tool]*contactPhase
+      this.voice('noise',3120,941,.043,.26,tap,.001,.15)
+      this.voice('sine',672,670,.093,.062,tap+.008)
+      this.voice('sine',1008,1006,.151,.056,tap+.084)
     }
   }
 
   impact(tool, material, count = 1) {
-    if (tool > 2) return
-    const power = [.8, .49, 1.17][tool]
+    // At five cuts per second the head needs short material transients.
+    // The underlying motor is already running on the continuous bus.
+    if (tool===6) {
+      const hard=metal.has(material) || glass.has(material)
+      const grain=hard?3730:soft.has(material)?740:2050
+      this.voice('noise',vary(grain),grain*.21,.125,.32)
+      this.voice('triangle',vary(hard?508:136),hard?281:59,.174,.07)
+      this.voice('noise',vary(337),88,.192,.66,.013,.008)
+      return
+    }
+    if (tool===9) {
+      this.voice('sine',756,55,.24,.14)
+      this.voice('sine',96,27,.91,.29,.017,.024)
+      this.voice('noise',1920,86,.74,.72,.01,.023)
+      this.voice('triangle',336,91,.51,.06,.053,.08)
+      return
+    }
+    if (tool>2 && tool!==5) return
+    const power = tool===5 ? 1.27 : [.8, .49, 1.17][tool]
     const grit = Math.min(1, .38 + Math.sqrt(count) / 22) * power
     if (tool === 0) {
       // Let the surface speak first, then the shock through the handle.

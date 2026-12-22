@@ -1,5 +1,6 @@
 import { M } from './materials.js'
 import { Game } from './game.js'
+import { chargeLimit, slots } from './equipment.js'
 import { Sound } from './sound.js'
 import { makeView } from './render.js'
 import { YardMap } from './map.js'
@@ -14,7 +15,6 @@ const session = import.meta.env.MODE === 'demo' ? null : await connect()
 const voice = session?.context.launchMode === 'voice'
 const game = new Game(sound,notify,fail)
 const map = new YardMap(el('map'),game.world)
-const names = ['Sledgehammer','Circular saw','Jackhammer','Blowtorch','Extinguisher']
 let view, screen = 'load', back = 'home', hadLock = false
 const {config,refresh} = bindSettings(applySettings)
 let toastTime = 0, drag = false, dockVolume = 1
@@ -154,9 +154,10 @@ document.addEventListener('keydown',e=>{
   if (e.repeat || showMap()) return
   if (k === 'KeyE') game.interact()
   if (k === 'KeyR') game.surface()
+  if (k === 'KeyG') game.trigger()
   if (k === 'KeyF' && !game.driving) game.torch = !game.torch
   if (k === 'KeyP') pause()
-  if (/^Digit[12345]$/.test(k)) game.select(Number(k[5])-1)
+  if (/^Digit[0-9]$/.test(k)) game.select((Number(k[5])+slots.length-1)%slots.length)
 })
 document.addEventListener('keyup',e=>{
   game.keys.delete(e.code)
@@ -188,7 +189,7 @@ canvas.addEventListener('wheel',e=>{
     map.zoomBy(-Math.sign(e.deltaY),game.player)
     return
   }
-  game.select((game.requested+Math.sign(e.deltaY)+5)%5)
+  game.select((game.requested+Math.sign(e.deltaY)+slots.length)%slots.length)
 },{passive:false})
 
 function hud(dt) {
@@ -217,12 +218,15 @@ function hud(dt) {
   const condition = driving && (!driving.power?'Vehicle disabled':driving.tyres?'Wheel damaged':
     driving.engine<.78?'Engine damaged':'WASD  Drive   ·   Shift  Accelerate   ·   Space  Brake')
   write('hint',driving?condition:
-    game.tool===2 && target?.id===M.Bedrock?'Bedrock':
+    target?.id===M.Bedrock?'Bedrock':
+    game.tool===9 ? game.placed+' / '+chargeLimit+' placed  ·  '+(target?.vehicle?'Aim at a fixed surface':'Click to place  ·  G  Trigger'):
+    game.tool===7 ? game.field.grips.has(game.localId)?'Release to drop':'Hold to lift debris or pull a piece free':
+    game.placed?'G  Trigger pulse  ·  '+game.placed+' placed':
     p.y<-.4?Math.abs(p.y).toFixed(1)+' m below ground  ·  Tab  '+(p.y< -1?'Underground map':'Map'):
     game.displaced>250?voxels(game.displaced)+' displaced':
     game.time<10?'E  Interact   ·   Tab  Find control panels':'')
-  write('slot',driving?'':String(game.tool+1))
-  write('name',driving?driving.name+'  ·  '+Math.round(Math.abs(driving.speed)*3.6)+' km/h  ·  '+Math.round(driving.health*100)+'%':names[game.tool])
+  write('slot',driving?'':String((game.tool+1)%10))
+  write('name',driving?driving.name+'  ·  '+Math.round(Math.abs(driving.speed)*3.6)+' km/h  ·  '+Math.round(driving.health*100)+'%':slots[game.tool].name)
   el('aim').hidden = !!driving
   el('aim').className = (target?'reach':'')+(game.hitPulse?' hit':'')
   el('keys').hidden = game.time>12 || !!driving

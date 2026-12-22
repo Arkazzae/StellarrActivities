@@ -4,6 +4,8 @@ import { Player } from './player.js'
 import { Fleet, driveMask } from './vehicles.js'
 import { buildDistrict } from './district.js'
 import { durations, contactPhase } from './tools.js'
+import { action, slots } from './equipment.js'
+import { FieldTools } from './field-tools.js'
 import { M, density } from './materials.js'
 import { Fire } from './fire.js'
 import { Cable } from './cables.js'
@@ -11,7 +13,6 @@ import { CameraMotion } from './motion.js'
 import { Fixtures } from './fixtures.js'
 import { Doors } from './doors.js'
 
-const reach = [2.4,2.1,2.65,2.85,5.2]
 const clamp = (x,lo,hi) => Math.min(hi,Math.max(lo,x))
 const towards = (yaw,pitch) => [Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)]
 
@@ -85,6 +86,8 @@ export class Game {
     this.resistance = 0
     this.displaced = this.destroyed = this.swayX = this.swayY = this.hitPulse = 0
     this.attacking = this.torch = false
+    this.field = new FieldTools(this)
+    this.holding = this.placing = false
     this.sprayTime = this.cutTime = 0
     this.cutPoint = null
   }
@@ -112,10 +115,28 @@ export class Game {
   }
   pose(paused) {
     const {x,y,z,yaw,pitch,crouched} = this.player
-    return {x,y,z,yaw,pitch,crouched,paused,tool:this.tool,phase:this.phase,torch:this.torch}
+    return {x,y,z,yaw,pitch,crouched,paused,tool:this.tool,phase:this.phase,torch:this.torch,using:this.spraying}
   }
   submit(tool) {
     return this.coop.submit({tool,eye:this.player.eye,dir:this.player.dir})
+  }
+  command(tool) {
+    if (this.coop) return this.submit(tool)
+    this.applyAction({id:this.localId,tool,eye:this.player.eye,dir:this.player.dir})
+    return true
+  }
+  get charges() { return this.field.charges }
+  get placed() { return this.field.count(this.localId) }
+  trigger() {
+    if (!this.driving && (this.placed || this.tool===9)) this.command(action.pulse)
+  }
+  beam(id=this.localId) {
+    if (id===this.localId) {
+      return this.spraying ? this.field.beam(id,this.tool,this.player.eye,this.player.dir) : null
+    }
+    const p=this.coop?.peers?.get(id)
+    if (!p?.using || p.paused || this.fleet.driving(id)) return null
+    return this.field.beam(id,p.tool,[p.x,p.y+(p.crouched?.97:1.65),p.z],towards(p.yaw,p.pitch))
   }
   get localId() { return this.coop?.id ?? 'solo' }
   get driving() { return this.fleet.driving(this.localId) }
@@ -132,7 +153,7 @@ export class Game {
     this.resend = .26
   }
   select(i) {
-    if (this.driving || this.requested === i) return
+    if (!slots[i] || this.driving || this.requested === i) return
     this.requested = i
     this.cutTime = this.sprayTime = 0
     this.phase = 0
@@ -179,7 +200,11 @@ export class Game {
     } else if (!net.ready || !this.submit(5)) this.pendingUse = pending
   }
   startSwing() {
-    if (this.tool>=3 || this.phase || this.swap || this.driving) return
+    if (slots[this.tool].continuous || this.phase || this.swap || this.driving) return
+    if (this.tool===9) {
+      if (this.placing) return
+      this.placing=true
+    }
     this.resistance = 0
     this.phase = 0.0001
     this.sound.swing(this.tool)
@@ -189,28 +214,35 @@ export class Game {
     this.destroyed += count
     if (this.replaying) return
     if (local) {
-      this.shake = [0.011+this.resistance*.011,0.008,0.046][tool]
+      this.shake = {0:.011+this.resistance*.011,1:.008,2:.046,5:.059,6:.024,9:.074}[tool] ?? .01
       this.hitPulse = 0.11
     }
     this.sound.impact(tool,hit.id,count)
     this.view?.impact(hit.point,hit.id,count,tool===1)
   }
   target() {
-    return this.fleet.ray(this.player.eye,this.player.dir,reach[this.tool])
+    return this.field.target(this.player.eye,this.player.dir,this.tool)
   }
-  strike(hit,tool) {
-    return hit.vehicle ? hit.vehicle.strike(hit,tool) : this.world.hit(hit,tool)
+  strike(hit,tool,dir) {
+    return hit.vehicle ? hit.vehicle.strike(hit,tool,dir) : this.world.hit(hit,tool,dir)
   }
   get spraying() {
-    return this.tool>=3 && !this.swap && !this.driving && this.attacking
+    return !!slots[this.tool].continuous && !this.swap && !this.driving && this.attacking
   }
   continuous(dt) {
     this.phase = clamp(this.phase+(this.spraying ? dt : -dt)/durations[this.tool],0,.5)
     this.sprayTime = Math.max(0,this.sprayTime-dt)
     if (!this.spraying) this.cutPoint = null
     this.cutTime = Math.max(0,this.cutTime-dt)
-    if (!this.spraying || this.sprayTime) return
+    if (!this.spraying || this.sprayTime>1e-8) return
     this.sprayTime = this.coop ? .1 : .085
+    if (this.tool>=6) {
+      this.sprayTime=this.tool===6 ? .2 : .1
+      if (this.tool===7) {
+        if ((this.holding || this.target()) && this.command(action.grip)) this.holding=true
+      } else if (this.target()) this.command(slots[this.tool].command)
+      return
+    }
     const hit = this.target()
     if (this.tool===3) {
       if (!hit) { this.cutPoint = null; return }
@@ -237,7 +269,7 @@ export class Game {
     }
   }
   extinguish(eye,dir,hit) {
-    const end = hit?.distance ?? reach[4]
+    const end = hit?.distance ?? slots[4].range
     for (let t=.3;t<end;t+=.45) this.fire.extinguish(eye.map((v,i)=>v+dir[i]*t),.28+t*.16)
     if (hit) this.fire.extinguish(hit.point,.67+end*.08)
   }
@@ -245,8 +277,14 @@ export class Game {
   // Local camera and tool animations never write to the shared field.
   applyAction({id,tool,eye,dir}) {
     const local = this.localId === id
+    if (tool>=action.crush) {
+      if (!this.fleet.driving(id)) this.field.apply({id,tool,eye,dir})
+      return
+    }
     if (tool>=7) {
+      if (tool===72) this.field.leave(id)
       const changed = this.fleet.action(id,tool,eye,local?this.player:null)
+      if (tool===7 && changed) this.field.release(id)
       if ((tool!==7 && tool!==73) || !local) return
       if (!changed) {
         if(!this.replaying) this.notify(this.driving?'No room to exit':'Vehicle unavailable')
@@ -254,13 +292,13 @@ export class Game {
       }
       this.orbit = this.tilt = this.lookTime = 0
       this.lastInput = this.resend = this.phase = 0
-      this.attacking = this.torch = false
+      this.attacking = this.torch = this.holding = this.placing = false
       this.view?.engine.cut()
       return
     }
     if (this.fleet.driving(id)) return
     if (tool===5) return this.use(this.device({eye,dir}),{eye,dir},local)
-    const hit = this.fleet.ray(eye,dir,reach[tool===6?3:tool])
+    const hit = this.fleet.ray(eye,dir,slots[tool===6?3:tool].range)
     if (tool===4) return this.extinguish(eye,dir,hit)
     if (!hit) return
     if (tool===3) {
@@ -275,6 +313,7 @@ export class Game {
     this.replaying = replay
     this.sharedTime += dt
     for (const action of actions) this.applyAction(action)
+    this.field.step(dt)
     this.fleet.step(dt)
     this.driving?.seat(this.player)
     this.fixtures.step(this,dt)
@@ -328,7 +367,12 @@ export class Game {
         if (this.swap === 1) this.tool = this.requested
       } else this.swap = Math.max(0,this.swap-dt*7)
       if (this.attacking) this.startSwing()
-      if (this.tool>=3) this.continuous(dt)
+      else this.placing=false
+      if (this.holding && !(this.spraying && this.tool===7) && this.command(action.release)) {
+        this.holding=false
+        this.sprayTime=0
+      }
+      if (slots[this.tool].continuous) this.continuous(dt)
       else if (this.phase) {
         const prev = this.phase
         this.phase += dt/durations[this.tool]
@@ -341,8 +385,7 @@ export class Game {
             this.resistance = hard ? 1 : hit.id===M.Glass ? .18 : .68
             this.motion.strike(this.resistance)
           }
-          if (hit && this.coop) this.submit(this.tool)
-          else if (hit) this.contact(hit,this.strike(hit,this.tool),this.tool)
+          if (hit) this.command(slots[this.tool].command)
         }
         if (this.phase >= 1) this.phase = 0
       }

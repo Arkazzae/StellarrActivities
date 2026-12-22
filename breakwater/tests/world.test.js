@@ -58,6 +58,39 @@ test('different cutting footprints, brittle windows and hard support materials',
   assert.equal(world.particles.length,0)
 })
 
+test('a borer follows the sightline for four metres and opens a walkable passage',()=>{
+  const world=new World(96,96), p=new Player({x:6,z:10})
+  world.box(12,0,20,72,32,44,M.Concrete)
+  const hit=world.ray(p.eye,p.dir,4.5)
+  assert.equal(hit.distance,2)
+  assert.ok(world.hit(hit,6,p.dir)>6000)
+  assert.equal(world.ray(p.eye,p.dir,10).distance,6)
+  assert.equal(world.get(57,9,47),M.Concrete)
+  assert.equal(world.particles.length,48)
+  walk(world,p,['KeyW'],74)
+  assert.ok(p.z<5.6)
+  const diagonal = new World(96,96), dir=[.6,0,-.8]
+  diagonal.box(0,0,0,96,32,64,M.Concrete)
+  const start=diagonal.ray([3,1.65,10],dir,4.5)
+  diagonal.hit(start,6,dir)
+  assert.equal(diagonal.get(48,9,44),M.Air)
+  assert.equal(diagonal.get(36,9,44),M.Concrete)
+})
+
+test('crusher takes a broad bite, laser leaves one narrow kerf and fixed material survives',()=>{
+  const wall=tool=>{
+    const world=new World(64,64)
+    world.box(1,0,20,62,48,1,M.Iron)
+    const hit=world.ray([4,3,5],[0,0,-1])
+    return world.hit(hit,tool,[0,0,-1])
+  }
+  assert.equal(wall(8),1)
+  assert.ok(wall(5)>wall(2)*1.8)
+  assert.ok(wall(9)>wall(5))
+  const world=new World(64,64)
+  for (const slot of [5,6,8,9]) assert.equal(world.hit({id:M.Bedrock},slot),0)
+})
+
 test('severing the second support releases the bridge, which falls, turns and becomes editable rubble', () => {
   const world = new World()
   world.box(40,0,40,1,24,1,M.Iron)

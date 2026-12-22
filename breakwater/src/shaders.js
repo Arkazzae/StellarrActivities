@@ -1,4 +1,4 @@
-import { WEST, EAST, WIDTH, DEPTH, QUAY, WATERFRONT, COAST_ROAD as R } from './geography.js'
+import { EXTENSION, WEST, EAST, WIDTH, DEPTH, QUAY, WATERFRONT, COAST_ROAD as R } from './geography.js'
 import { M } from './materials.js'
 import { forkBounds } from './harbour.js'
 import { layout } from './mesh.js'
@@ -470,10 +470,10 @@ fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
   else { v = 0.7*(valueP(drift)-0.5); }
   let w = valueP(p*vec2f(0.86,3.2)-vec2f(0.47*s.time,0.13*s.time))-0.5;
   o.base = vec3f(0.046,0.168,0.205)*(1.0+v*0.8);
-  let start = strand(clamp(p.y,0.0,${DEPTH}.0))-1.0;
+  let start = strand(clamp(p.y,-${EXTENSION}.0,${DEPTH+EXTENSION}.0))-1.0;
   let boardwalk = max(vec2f(start-p.x,p.x-${WATERFRONT}.0),vec2f(0.0));
-  let main = length(vec2f(boardwalk.x+boardwalk.y,max(max(-p.y,p.y-${DEPTH}.0),0.0)));
-  let pier = length(max(max(vec2f(${EAST}.0,0.0)-p,p-vec2f(${WIDTH}.0,${QUAY}.0)),vec2f(0.0)));
+  let main = length(vec2f(boardwalk.x+boardwalk.y,max(max(-${EXTENSION}.0-p.y,p.y-${DEPTH+EXTENSION}.0),0.0)));
+  let pier = length(max(max(vec2f(${EAST}.0,-${EXTENSION}.0)-p,p-vec2f(${WIDTH+EXTENSION}.0,${QUAY}.0)),vec2f(0.0)));
   let shore = min(main,pier);
   o.base = mix(vec3f(0.073,0.273,0.235),o.base,smoothstep(0.0,4.0,shore));
   let crest = p*3.1+vec2f(0.41,-0.26)*s.time;

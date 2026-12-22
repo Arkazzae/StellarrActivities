@@ -1,5 +1,5 @@
 import { buildMesh } from 'zorzajs'
-import { colors } from './materials.js'
+import { colors, M } from './materials.js'
 import { CHUNK, SCALE } from './world.js'
 
 // One mesh per vertical column. A one-cell halo supplies both seam
@@ -73,7 +73,7 @@ function corner(a,b,c) {
 
 // Sample in the empty half-space. Adjacent polygons then agree on the
 // light at each shared vertex, even if different tiles own the faces.
-function shade(f, i, u, v) {
+export function shade(f, i, u, v) {
   const l=f[i-u], r=f[i+u], b=f[i-v], t=f[i+v]
   return corner(l,b,f[i-u-v]) | corner(r,b,f[i+u-v])<<2 |
     corner(r,t,f[i+u+v])<<4 | corner(l,t,f[i-u+v])<<6
@@ -82,7 +82,8 @@ function shade(f, i, u, v) {
 function quad(mesh, axis, slice, u, v, w, h, code) {
   const id = code & 255, reverse = code & 256, ao = code >> 9
   const [r,g,b] = colors[id]
-  const { positions, normals, tangents, uvs, colors:rgb, indices, half, point } = mesh
+  const { positions, normals, tangents, uvs, colors:rgb, half, point } = mesh
+  const indices = mesh.glass && id===M.Glass ? mesh.glass : mesh.indices
   const start = positions.length/3, a=(axis+1)%3, c=(axis+2)%3
   point[axis] = slice
   const sign = reverse ? -1 : 1
@@ -92,8 +93,10 @@ function quad(mesh, axis, slice, u, v, w, h, code) {
     positions.push((point[0]-half[0])/SCALE, (point[1]-half[1])/SCALE, (point[2]-half[2])/SCALE)
     normals.push(axis===0?sign:0, axis===1?sign:0, axis===2?sign:0)
     tangents.push(a===0?1:0, a===1?1:0, a===2?1:0, sign)
-    rgb.push(r,g,b,1)
-    uvs.push(id,light[(ao>>(2*k))&3])
+    const value=light[(ao>>(2*k))&3]
+    const contact=mesh.glass ? .2+.8*value : 1
+    rgb.push(r*contact,g*contact,b*contact,1)
+    uvs.push(id,value)
   }
   // Flip both the winding on negative sides and the interpolation
   // diagonal when the opposite pair of corners is more occluded.
@@ -105,7 +108,7 @@ function quad(mesh, axis, slice, u, v, w, h, code) {
 // Fuse whole rectangles on flat spans and long strips along creases.
 // Merging in one direction is safe only when that pair of edges has
 // identical lighting. Keep uneven corners as individual quads.
-function rectangles(mesh, mask, axis, slice, width, height) {
+export function rectangles(mesh, mask, axis, slice, width, height) {
   for (let v=0; v<height; v++) for (let u=0; u<width; u++) {
     const p=v*width+u, code=mask[p]
     if (!code) continue

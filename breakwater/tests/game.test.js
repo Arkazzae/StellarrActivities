@@ -7,6 +7,8 @@ import { Game } from '../src/game.js'
 import { Coop } from '../src/coop.js'
 import { M } from '../src/materials.js'
 import { contactPhase, durations, pose } from '../src/tools.js'
+import { action } from '../src/equipment.js'
+import { decodeEvent, encodeRay } from '../src/codec.js'
 
 // Only the sound and graphics outputs are substitutes. All interactions use
 // the production clock, picking, tools and the repair hall's rear timber door.
@@ -66,6 +68,118 @@ test('one click lands one timed contact with each demolition tool', () => {
     removed.push(game.destroyed)
   }
   assert.ok(removed[1] < removed[0] && removed[0] < removed[2])
+})
+
+test('crusher lands once at contact, borer repeats only after cooling, laser ignites its cut edge',()=>{
+  const {game,effects,advance,equip,press}=atDoor()
+  equip(5)
+  press()
+  advance(Math.ceil(.9*90*contactPhase)-2)
+  assert.equal(game.destroyed,0)
+  advance(1)
+  assert.ok(game.destroyed>400)
+  assert.equal(effects.hits.at(-1).tool,5)
+  atDoor()
+  equip(6)
+  const ray=game.target()
+  const refill=()=>game.world.set(...ray.point.map((v,i)=>Math.floor(v*SCALE-ray.normal[i]*.01)),M.Wood)
+  game.attacking=true
+  advance(1)
+  assert.equal(effects.sprays.at(-1),6)
+  assert.equal(effects.hits.length,1)
+  refill()
+  advance(17)
+  assert.equal(effects.hits.length,1)
+  advance(1)
+  assert.equal(effects.hits.length,2)
+  atDoor()
+  equip(8)
+  game.attacking=true
+  advance(1)
+  assert.equal(game.beam().tool,8)
+  assert.ok(game.destroyed>0 && game.destroyed<=2)
+  assert.equal(game.fire.cells.length,1)
+  assert.ok(game.target().distance>ray.distance)
+  game.attacking=false
+  advance(1)
+  assert.equal(game.beam(),null)
+})
+
+test('gravity grip pulls an intact piece free, tracks the player and drops it on release',()=>{
+  const {game,advance,equip}=atDoor()
+  equip(7)
+  const target=game.target()
+  game.attacking=true
+  advance(36)
+  const [body]=game.world.clusters
+  assert.ok(body.grip)
+  assert.equal(body.voxels.length,game.displaced)
+  assert.equal(game.destroyed,0)
+  assert.ok(body.z<target.point[2]-.45)
+  assert.deepEqual(game.beam().point,[body.x,body.y,body.z])
+  game.turn(.6,-.3)
+  advance(36)
+  assert.ok(body.x<game.player.x-.35 && body.y>game.player.eye[1])
+  game.attacking=false
+  advance(1)
+  assert.equal(game.beam(),null)
+  assert.equal(body.grip,false)
+  assert.equal(game.field.grips.size,0)
+  advance(150)
+  assert.ok(!game.world.clusters.includes(body))
+})
+
+test('a pulse charge places once per click, remains owner-specific and is cleared by reset',()=>{
+  const {game,advance,equip}=atDoor()
+  equip(9)
+  game.attacking=true
+  advance(110)
+  assert.equal(game.placed,1)
+  assert.equal(game.destroyed,0)
+  const remote={id:'guest',eye:game.player.eye,dir:game.player.dir}
+  game.applyAction({...remote,tool:action.pulse})
+  assert.equal(game.placed,1)
+  game.applyAction({...remote,tool:action.place})
+  assert.equal(game.charges.length,2)
+  game.applyAction({...remote,tool:72})
+  assert.equal(game.charges.length,1)
+  game.attacking=false
+  game.trigger()
+  advance(1)
+  assert.equal(game.charges.length,0)
+  assert.ok(game.destroyed>800)
+  assert.equal(effects.hits.at(-1).tool,9)
+  game.reset()
+  assert.equal(game.placed,0)
+  assert.equal(game.field.pulses.length,0)
+})
+
+test('ordered grip, drop and pulse commands give the same result for a late observer',()=>{
+  const {game}=atDoor()
+  const eye=game.player.eye
+  const ray=(tool,dir=[0,0,1])=>decodeEvent([0,'operator',...encodeRay({eye,dir,tool})])
+  const log=new Map([
+    [0,ray(action.grip)],[9,ray(action.grip,[.6,0,.8])],[18,ray(action.release)],
+    [24,ray(action.place,[0,.4,Math.sqrt(.84)])],[26,ray(action.pulse)],
+  ])
+  function run(id,replay) {
+    game.coop={id,slot:0}
+    game.reset()
+    let position
+    for (let tick=0;tick<48;tick++) {
+      game.sharedStep(1/90,log.has(tick)?[log.get(tick)]:[],replay)
+      if (tick===17) {
+        const {x,y,z}=game.field.grips.get('operator').body
+        position=[x,y,z]
+      }
+      if (tick===24) assert.equal(game.charges.length,1)
+    }
+    assert.equal(game.field.grips.size,0)
+    assert.ok(game.destroyed>0)
+    return [position,game.destroyed,game.displaced,game.world.seed,game.charges.length]
+  }
+  assert.deepEqual(run('operator',false),run('observer',true))
+  game.coop=null
 })
 
 test('hammer breaks timber and kicks once on the contact tick, then swings through the hole', () => {

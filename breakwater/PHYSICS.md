@@ -124,7 +124,7 @@ Każdy z [13 pojazdów](src/vehicles.js), w tym oba wózki widłowe, ma własną
 
 W sesji głosowej [gospodarz](src/coop.js) nadaje poleceniom kolejność i numer kroku. W tym samym kroku na każdym komputerze gra przetwarza polecenia, ruch pojazdów, urządzenia, zniszczenia i spalanie. Sterowanie pojazdem zajmuje sześć bitów. Zwolnienie kabiny po odłączeniu kierowcy trafia do wspólnego dziennika, aby późniejsze odtwarzanie historii zachowało tę samą kolejność.
 
-Protokół `breakwater.v5` zachowuje w [zapisie binarnym](src/codec.js) **18 bajtów na zdarzenie**. Współrzędne początku promienia narzędzia mają krok **1/384 m**, czyli 1/48 boku woksela. Przy szerokości mapy 240 m współrzędna X wymaga 17 bitów. Jej najwyższy bit trafia do wolnego miejsca w polu wysokości. Pozostałe 15 bitów pola wysokości zapisuje teraz liczbę ze znakiem. Format 4 nadal można odczytać z wysokością nieujemną. Przy odczycie starszych zapisów w formatach 2 i 3 gra przesuwa pozycje o 48 m na wschód, zgodnie z położeniem miasta względem parku.
+Protokół `breakwater.v6` zachowuje w [zapisie binarnym](src/codec.js) **18 bajtów na zdarzenie**. Współrzędne początku promienia narzędzia mają krok **1/384 m**, czyli 1/48 boku woksela. Przy szerokości mapy 240 m współrzędna X wymaga 17 bitów. Jej najwyższy bit trafia do wolnego miejsca w polu wysokości. Pozostałe 15 bitów pola wysokości zapisuje teraz liczbę ze znakiem. Gra odczytuje także format 5 z tym samym układem współrzędnych i format 4 z wysokością nieujemną. Przy odczycie starszych zapisów w formatach 2 i 3 gra przesuwa pozycje o 48 m na wschód, zgodnie z położeniem miasta względem parku.
 
 Ruch pieszych i efekty kamery są lokalne. Podczas gry grupowej symulacja gruzu nie korzysta z pozycji lokalnego gracza przy osadzaniu fragmentów. Po uderzeniu gra osobno sprawdza, czy trzeba wydostać postać z gruzu. Opóźnienia sieci mogą wydłużyć czas między naciśnięciem przycisku a widocznym skutkiem.
 
@@ -153,7 +153,13 @@ Gra ogranicza liczbę kolejnych pęknięć tej samej bryły. Gdy wszystkie **64 
 
 [Granice lądu](src/geography.js) ograniczają ruch graczy i pojazdów oraz miejsca osadzania gruzu. Od zachodu granica biegnie wzdłuż nieregularnej linii brzegowej parku. Na wschodzie obejmuje wysunięte nabrzeże stoczni i 13-metrowy pas lądu z drogą do przystani. [Test trasy](tests/coast.test.js) sprawdza obrys auta na łukach, przy wjazdach i w otwartej strefie przeładunku. Promienie mogą przecinać przestrzeń nad wodą.
 
-[Odległe wybrzeże](RENDERING.md#linia-brzegowa-i-odległe-wybrzeże) jest dekoracją. Obiekty za granicami mapy, w tym latarnia na wyspie, statki w odległym porcie i wiadukt, nie mają kolizji ani podpór. Zmiana ich szczegółowości wraz z ruchem kamery nie wpływa na stan symulacji.
+[Dodatkowe 20 m otoczenia](RENDERING.md#linia-brzegowa-i-odległe-wybrzeże) ma oddzielną geometrię. Nie ma tam kolizji, podpór ani paliwa dla ognia. Chwytak i impulsy działają wyłącznie w świecie symulowanym.
+
+## Chwytak i impulsy
+
+[Chwytak](src/field-tools.js) może wyrwać fragment ze ściany albo przejąć swobodną bryłę do 1350 wokseli. Gra zmienia jej prędkość w kierunku punktu przed graczem i tłumi obrót. Zorza nadal liczy zderzenia. Zwolnienie przycisku, przesiadka do pojazdu lub przerwanie strumienia poleceń zwalnia uchwyt.
+
+Każdy z czterech graczy może przyczepić do trzech znaczników. Gdy powierzchnia zniknie przed wyzwoleniem, odpada również znacznik. Po wyzwoleniu symulacja przetwarza kolejne impulsy w odstępach około 0,14 s. Gospodarz zapisuje w dzienniku działania graczy. Po dołączeniu do pokoju kolejna osoba odtwarza je z tym samym krokiem symulacji.
 
 ## Materiały porównawcze
 

@@ -107,6 +107,8 @@ export class Structure {
     this.depth = depth
     this.size = size
     this.plane = size*depth
+    this.columns = Math.ceil(size/32)
+    this.byChunk = []
   }
 
   building(world,x,y,z,w,h,d,decks) {
@@ -129,10 +131,20 @@ export class Structure {
           total++
         }
       }
-      if (total) this.floors.push({
-        x,z,w,d,base,deck,top:y+h,original,total,failed,
-        columns:original.slice(), initial:spans(original,w,d), lost:0,
-      })
+      if (total) {
+        const floor={
+          x,z,w,d,base,deck,top:y+h,original,total,failed,
+          columns:original.slice(), initial:spans(original,w,d), lost:0,
+        }
+        this.floors.push(floor)
+        // A bore can cross thousands of cells in one tick. Keep only the
+        // storeys overlapping each 32-cell footprint, in registration order.
+        const lastX=Math.min(this.size-1,x+w-1)>>5, lastZ=Math.min(this.depth-1,z+d-1)>>5
+        for (let k=Math.max(0,z)>>5;k<=lastZ;k++) for (let i=Math.max(0,x)>>5;i<=lastX;i++) {
+          const bucket=this.byChunk[i+k*this.columns] ??= []
+          bucket.push(floor)
+        }
+      }
       base = deck+1
     }
   }
@@ -140,7 +152,7 @@ export class Structure {
   reset(clear) {
     this.panels.length = 0
     this.changed.clear()
-    if (clear) this.floors.length = 0
+    if (clear) this.floors.length = this.byChunk.length = 0
     for (const floor of this.floors) {
       floor.failed.fill(floor.top)
       floor.columns.set(floor.original)
@@ -158,7 +170,9 @@ export class Structure {
       if (i < -plane) continue
       const y = Math.floor(i/plane), flat = i-y*plane
       const x = flat%size, z = flat/size|0
-      for (const f of this.floors) {
+      const floors=this.byChunk[(x>>5)+(z>>5)*this.columns]
+      if (!floors) continue
+      for (const f of floors) {
         if (Math.max(0,y)<f.base || y>=f.deck || x<f.x || x>=f.x+f.w || z<f.z || z>=f.z+f.d) continue
         const local = x-f.x+(z-f.z)*f.w
         if (!f.original[local]) continue

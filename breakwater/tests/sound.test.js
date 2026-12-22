@@ -96,6 +96,46 @@ test('paused torch is silent and disposing a live torch adds no shutoff voices',
   assert.equal(sound.jet,null)
 })
 
+test('each industrial drive holds one sound graph until release or a tool switch',()=>{
+  const {sound,sources}=rig()
+  for (const tool of [6,7,8]) {
+    const prev=sources.slice()
+    sound.spray(tool)
+    assert.ok(prev.every(n=>Number.isFinite(n.end)))
+    assert.ok(sources.some(n=>n.end===undefined))
+    const count=sources.length
+    for(let i=0;i<120;i++) {
+      sound.ctx.currentTime+=1/120
+      sound.spray(tool)
+    }
+    assert.equal(sources.length,count)
+  }
+  sound.spray(-1)
+  assert.ok(sources.every(n=>Number.isFinite(n.end)))
+})
+
+test('industrial controls have distinct attack and contact envelopes',()=>{
+  const sound=new Sound()
+  const record=fn=>{
+    const voices=[]
+    sound.voice=(type,from,to,length,gain,delay=0,attack=.003)=>{
+      assert.ok(from>0 && to>0 && gain>0 && delay>=0 && attack>0 && attack<length)
+      voices.push({type,length,delay})
+    }
+    fn()
+    assert.ok(voices.length)
+    return voices
+  }
+  for(const i of [5,9]) {
+    const press=record(()=>sound.swing(i))
+    assert.ok(press.some(v=>Math.abs(v.delay-durations[i]*.38)<1e-6))
+    const hit=record(()=>sound.impact(i,M.Brick,200))
+    assert.ok(hit.some(v=>v.length>.4 && v.type==='noise'))
+  }
+  const cut=record(()=>sound.impact(6,M.Brick,200))
+  assert.ok(cut.every(v=>v.length<.2))
+})
+
 test('falling material changes timbre, strength, stereo position and travel time', t=>{
   t.mock.method(Math,'random',()=>.5)
   function record(energy,id,x,yaw=0) {
