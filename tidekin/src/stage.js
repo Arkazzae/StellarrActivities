@@ -3,6 +3,8 @@ import {Pixels} from './pixels.js'
 import {reef} from './ocean.js'
 import {TAU,anatomy} from './body.js'
 import {stream} from './species.js'
+import {Seabed} from './seabed.js'
+import {FULL,eggOf,orbit,warm} from './egg.js'
 
 function bitmap(width,height=width) {
   const canvas=document.createElement('canvas')
@@ -74,6 +76,9 @@ class Stage {
     this.textures=new Map()
     this.sprites=[]
     this.frame=0
+    this.bed=new Seabed(this)
+    this.dark=0
+    this.scope=1
     canvas.dataset.engine=gpu?.backend??'canvas2d'
     this.resize()
   }
@@ -90,6 +95,8 @@ class Stage {
     this.sprites=[]
     for(const t of this.textures.values()) if(t.texture) this.gpu.destroyTexture(t.texture)
     this.textures.clear()
+    this.bed.clear()
+    this.lens=null
   }
   begin(x,y,zoom) {
     this.x=x;this.y=y;this.zoom=zoom;this.used=0;this.frame++
@@ -159,7 +166,7 @@ class Stage {
     })
     this.put(t,x,y,2.1*r,2.1*r,alpha)
   }
-  aquarium(time,actors,edit,selected,still) {
+  tank(time) {
     this.resize()
     this.begin(this.w/2,this.h/2,1)
     const w=this.w,h=this.h,unit=Math.max(2,w/550,h/340)
@@ -174,7 +181,16 @@ class Stage {
       const y=h*(1-((n*.27+time*(.018+k*.024))%1))
       this.put(bubble,x,y,5+n%6*2,5+n%6*2,.28+k*.48)
     }
-    const mobile=w/h<.91
+  }
+  // The evolution screen lays its own controls over the body.
+  dish(time,actor,x,y,scale,still) {
+    this.tank(time)
+    this.swimmer(actor,'portrait',x,y,0,scale,time,still)
+    this.end()
+  }
+  aquarium(time,actors,edit,selected,still) {
+    this.tank(time)
+    const w=this.w,h=this.h,mobile=w/h<.91
     if(edit) {
       const z=Math.min(w*.205,h*.174)/edit.body.radius
       const x=w*.5,y=h*.545
@@ -201,12 +217,22 @@ class Stage {
   world(w,training,still,overlay) {
     this.resize()
     const o=training?w.subject:w.player
-    const zoom=training ? Math.min(this.w/25,this.h/30) :
+    let zoom=training ? Math.min(this.w/25,this.h/30) :
       Math.max(12,Math.min(this.w/16,Math.max(this.w/30,this.h/32),this.h/15))
+    if(!training) {
+      // A larger body sees more of the ocean. Ease into it after hatching.
+      const wide=this.scope*(w.atlas ? 1+.075*Math.max(0,o.body.radius-1.6) : 1)
+      this.lens=still || !this.lens ? wide : this.lens+.12*(wide-this.lens)
+      // Never look past the swimmers that are awake.
+      zoom=Math.max(zoom/this.lens,Math.hypot(this.w,this.h)/66)
+    }
     this.begin(training ? 0:o.x,training ? 0:o.y,zoom)
     overlay?.(w,this)
-    const bg=this.texture('bay-'+w.habitat,840,840,c=>paintBay(c,w.habitat,w.seed))
-    this.put(bg,0,0,w.radius*2)
+    if(w.atlas) this.bed.draw(w.atlas,this.x,this.y,this.w/zoom,this.h/zoom)
+    else {
+      const bg=this.texture('bay-'+w.habitat,840,840,c=>paintBay(c,w.habitat,w.seed))
+      this.put(bg,0,0,w.radius*2)
+    }
     const pool=this.texture('light',128,128,c=>{
       const g=c.createRadialGradient(64,64,3,64,64,63)
       g.addColorStop(0,'#fff79785');g.addColorStop(.83,'#ffec7855');g.addColorStop(1,'#ffda7800')
@@ -218,18 +244,19 @@ class Stage {
         c.fillStyle='#fff6a9';c.fillRect(x,y-2,1,5);c.fillRect(x-2,y,5,1)
       }
     })
-    for(const z of w.suns) this.put(pool,z.x,z.y,2.2*z.r,2.2*z.r,.89,still?0:w.time*.08)
+    for(const z of w.suns) if(z.r>.3) this.put(pool,z.x,z.y,2.2*z.r,2.2*z.r,.89,still?0:w.time*.08)
     for(const f of w.food) {
       if(Math.abs(f.x-this.x)>this.w/(2*zoom)+1 || Math.abs(f.y-this.y)>this.h/(2*zoom)+1) continue
-      const t=this.texture(f.dead?'meat':'food',22,22,c=>{
+      const t=this.texture(f.dead?'meat':f.rich?'treat':'food',22,22,c=>{
         const p=new Pixels(c,22,22)
         if(f.dead) p.remains(11,11,8,true)
-        else p.pellet(11,11,8)
+        else p.pellet(11,11,8,f.rich)
         p.flush()
       })
-      const size=f.dead?1.22:.79
+      const size=(f.dead?1.22:f.rich?.98:.79)*(f.at===undefined || still ? 1 : Math.min(1,.2+(w.time-f.at)*1.6))
       this.put(t,f.x,f.y,size)
     }
+    for(const e of w.eggs) this.egg(w,e,still)
     // Reuse a texture per visible swimmer even as new generations replace
     // old ones in an indefinitely running voice session.
     let slot=0
@@ -246,7 +273,79 @@ class Stage {
       const t=(w.time-e.at)/.55
       this.ring(e.kind==='hit'?'#ff8e7c':'#baffde',e.x,e.y,.45+t*1.6,1-t)
     }
+    if(w.atlas) this.ambience(w,o,still)
     this.end()
+  }
+  // The ring shows how close the mother has to stay, its lights how much
+  // warmth is still missing. It turns red when a hunter is after the egg.
+  egg(w,e,still) {
+    const mother=w.animals.find(o=>o.id===e.mother)
+    if(!mother) return
+    const hot=warm(e),time=still ? 0 : w.time
+    const t=this.texture(hot ? 'egg-warm' : 'egg',26,30,c=>{
+      const p=new Pixels(c,26,30)
+      p.egg(13,16,10,hot)
+      p.flush()
+    })
+    if(eggOf(w)===e) {
+      const r=orbit(mother),lit=Math.floor(24*Math.abs(e.turn)/FULL+1e-6)
+      const risk=w.animals.some(a=>a.design.role==='hunt' && a.body.jaw && !a.kin && !a.owner && a!==w.player && Math.hypot(a.x-e.x,a.y-e.y)<9)
+      if(!hot) this.ring(risk ? '#ff7564' : '#ffdb77',e.x,e.y,r,.55)
+      const pip=this.texture('pip',6,6,c=>{c.fillStyle='#fff3af';c.fillRect(1,1,4,4)})
+      const dull=this.texture('pip-off',6,6,c=>{c.fillStyle='#0a2440';c.fillRect(1,1,4,4)})
+      for(let n=0;n<24;n++) {
+        const a=n*TAU/24-TAU/4
+        this.put(n<lit ? pip : dull,e.x+r*Math.cos(a),e.y+r*Math.sin(a),n<lit ? .46 : .34,n<lit ? .46 : .34,n<lit ? 1 : .6)
+      }
+    }
+    const beat=hot ? 1+.07*Math.sin(time*7) : 1
+    this.put(t,e.x,e.y,1.62*beat,1.87*beat,1,hot ? .12*Math.sin(time*9) : .05*Math.sin(time*2))
+    for(let n=e.hp;n<3;n++) this.ring('#ff8e7c',e.x,e.y,.95+.16*n,.8)
+  }
+  // Plankton, bubbles and streaks show which water this is and where it
+  // is going. In the deep the light ends where the swimmer's senses do.
+  ambience(w,o,still) {
+    if(this.frame%8===1 || !this.mood) {
+      const {biome,edge}=w.atlas.water(o.x,o.y)
+      this.mood={biome,edge,flow:w.atlas.flow(o.x,o.y)}
+    }
+    const {biome,edge,flow}=this.mood,wide=this.w/this.zoom+4,high=this.h/this.zoom+4
+    const wrap=(n,size)=>((n%size)+size)%size-size/2
+    const time=still ? 0 : w.time
+    const mote=this.texture('mote'+biome,7,7,c=>{
+      c.fillStyle=['#a9f5df','#cdeb9a','#c9eaff','#ffb066','#8df3ff'][biome]
+      if(biome===3) {c.strokeStyle=c.fillStyle;c.strokeRect(1.5,1.5,4,4)}
+      else {c.globalAlpha=.4;c.fillRect(1,3,5,1);c.fillRect(3,1,1,5);c.globalAlpha=1;c.fillRect(3,3,1,1)}
+    })
+    const streak=flow && this.texture('streak',32,3,c=>{
+      for(let i=0;i<32;i++) {c.fillStyle='rgba(205,238,255,'+(.75*Math.sin(Math.PI*i/31)).toFixed(2)+')';c.fillRect(i,1,1,1)}
+    })
+    for(let n=0;n<30;n++) {
+      const u=n*.754877666%1,v=n*.569840291%1,near=1+.3*(n%4)/3
+      if(streak && n<22) {
+        const x=wrap(u*wide+time*flow.x*2.6-this.x,wide),y=wrap(v*high+time*flow.y*2.6-this.y,high)
+        this.put(streak,this.x+x,this.y+y,2.4+u,.19,.5*Math.min(1,edge/6),Math.atan2(flow.y,flow.x))
+        continue
+      }
+      const rise=biome===3 ? -1.5-u : .12
+      const x=wrap(u*wide+.5*Math.sin(time*.6+n)-this.x*near,wide),y=wrap(v*high+time*rise-this.y*near,high)
+      const size=(biome===3 ? .25 : .3)+.18*v
+      this.put(mote,this.x+x,this.y+y,size,size,biome===4 ? .55+.4*Math.sin(time*1.7+n*2) : .5)
+    }
+    const goal=biome===4 ? Math.min(1,edge/7) : biome===3 ? .22*Math.min(1,edge/7) : 0
+    this.dark+=(still ? 1 : .04)*(goal-this.dark)
+    if(this.dark<.02) return
+    const gloom=this.texture('gloom',192,192,c=>{
+      const image=c.getImageData(0,0,192,192)
+      for(let j=0;j<192;j++) for(let i=0;i<192;i++) {
+        const d=Math.hypot(i-95.5,j-95.5)/96,t=Math.max(0,Math.min(1,(d-.17)/.25))
+        const step=Math.floor(t*7+((i*2+j*3)&3)/4)/7
+        image.data.set([3,6,22,Math.min(1,step)*232],(j*192+i)*4)
+      }
+      c.putImageData(image,0,0)
+    })
+    const size=Math.max(1.05*Math.hypot(wide,high),2*o.stats.sight/.4)
+    this.put(gloom,this.x,this.y,size,size,this.dark)
   }
 }
 

@@ -1,12 +1,14 @@
-import { bay,canDivide,dna,library,randomPoint,scatter } from './bay.js'
+import { bay,dna,library,randomPoint,scatter } from './bay.js'
 import { spawn,step } from './sea.js'
 import { distance,habitats,roles,issue } from './species.js'
 import { cell,TAU } from './body.js'
+import { cost } from './points.js'
+import { eggOf,lay,tend,warm } from './egg.js'
 
 // A voice room has a single habitat. The first swimmer's choice of training
 // course must not change the water for everyone else.
 export function reef(seed) {
-  const w=bay(seed,null)
+  const w=bay(seed)
   w.roster=new Map()
   w.pvp=false
   w.layout=1
@@ -46,6 +48,13 @@ export function perspective(w,id) {
   if(!player) return
   const generation=player.generation
   return {...w,player,generation,goal:4+4*generation}
+}
+
+export const mayLay=w=>w.generation<3 && !eggOf(w) && dna(w.player)>=w.goal && w.player.energy>=25
+export const mayEvolve=w=>w.generation<3 && warm(eggOf(w))
+export function settleEgg(w,owner,actorId) {
+  const view=perspective(w,owner)
+  return !!view && view.player.id===actorId && (!!eggOf(view) || (mayLay(view) && lay(w,view.player)))
 }
 
 function nest(w,avoid) {
@@ -89,11 +98,14 @@ export function leave(w,owner) {
 }
 export function evolve(w,owner,actorId,design) {
   const view=perspective(w,owner)
-  if(!view || view.player.id!==actorId || !canDivide(view) || issue(design) ||
-      design.genome.length>view.player.design.genome.length+1) return false
-  const p=view.player
+  // The host checks the bill. Unspent DNA ends with the generation, so
+  // selling parts cannot pay for the colony.
+  if(!view || view.player.id!==actorId || !mayEvolve(view) || issue(design) ||
+      cost(view.player.design,design)>dna(view.player)) return false
+  const p=view.player,egg=eggOf(view)
   w.animals=w.animals.filter(o=>o!==p)
-  const child=hatch(w,owner,design,p,p.generation+1)
+  w.eggs=w.eggs.filter(e=>e!==egg)
+  const child=hatch(w,owner,design,{x:egg.x,y:egg.y,angle:p.angle},p.generation+1)
   child.energy=Math.min(100,p.energy/2+32)
   child.sheltered=p.sheltered
   return true
@@ -122,6 +134,7 @@ export function swimTogether(w,controls) {
     return
   }
   step(w,controls)
+  tend(w)
   for(const [id,p] of w.roster) {
     if(p.sheltered) continue
     if(p.energy<=0) {

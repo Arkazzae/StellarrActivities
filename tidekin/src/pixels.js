@@ -13,6 +13,8 @@ const energy = palette('153b48 32e8b6 bcffdf')
 const dormant = palette('292134 47364e 594965 72607a 927780 ac92a0')
 const dim = palette('25334a 3e4d5e 53687a 6a8191 8f9ea9 a8bec5')
 const food = palette('344d40 608141 8bbe50 c5ec77 def89b f9ffbe')
+const shell = palette('3d3150 a8785f dba877 f6d59a ffedc2 fffbe6')
+const treat = palette('4a2338 a3486b e57b72 ffb868 ffd98c fff6cf')
 const colors = [
   '224653 326e74 438989 60bfa9 90dfb5 adebc5',
   '294446 4b7546 67974c 9ec95e bfe570 e0ee88',
@@ -123,8 +125,8 @@ export class Pixels {
     }
   }
 
-  pellet(x, y, r) {
-    const p = food
+  pellet(x, y, r, rich = false) {
+    const p = rich ? treat : food
     if (r < 1.4) return this.dot(x, y, p[3])
     this.disk(x+.5, y+1, r+.4, depth)
     this.disk(x, y, r, p[1])
@@ -135,6 +137,16 @@ export class Pixels {
 
   // A rounded triangular piece of tissue with a dark underside and
   // branching pale fibres. Before the jaw stage it is inert and muted.
+  // An egg leans to the light like everything else. A warm one glows.
+  egg(x,y,r,hot) {
+    for(let j=-Math.ceil(1.25*r);j<=1.2*r;j++) for(let i=-Math.ceil(r);i<=r;i++) {
+      const v=j/r,u=i/r/(v<0 ? 1-.16*v*v : 1),d=u*u+v*v/(v<0 ? 1.5 : 1.2)
+      if(d>1) continue
+      const spot=((i+3)**2+(j-3)**2<5) || ((i-4)**2+(j+2)**2<4) || ((i+2)**2+(j+6)**2<3)
+      const light=Math.max(1,Math.min(5,Math.round(3.4-1.5*u-1.4*v)))
+      this.dot(x+i,y+j,d>.8 ? shell[0] : spot ? hot ? energy[1] : colors[0][3] : shell[Math.min(5,light+(hot ? 1 : 0))])
+    }
+  }
   remains(x,y,r,edible,poison=0) {
     const c = !edible ? dormant : poison ? colors[6] : meat
     if (r < 2) return this.disk(x,y,r,c[3])
@@ -580,7 +592,7 @@ export class Pixels {
     }
     if (body.parts.length>parts.length) {
       for (const p of body.parts) {
-        if (p.hp) continue
+        if (p.hp || !body.plant) continue
         const {cx,cy,r} = budPose(p,x,y,a,scale,alpha)
         const c = muted ? dim : p.growth ? energy : colors[3]
         this.disk(cx,cy,r+1,ink)

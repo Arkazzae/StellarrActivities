@@ -53,7 +53,7 @@ async function check(p,phone) {
   await p.waitForSelector('#trainingProgress')
   await click('#trainBtn')
   await p.waitForSelector('#trainingProgress',{state:'hidden'})
-  assert.equal(await read('#after'),'89%')
+  assert.equal(await read('#after'),'100%')
   await p.selectOption('#rounds','250')
   await click('#trainBtn')
   await p.waitForSelector('#trainingProgress',{state:'hidden'})
@@ -78,7 +78,6 @@ async function check(p,phone) {
   assert.equal(await read('#hero'),'Łowca')
   await click('#dash')
   await p.waitForSelector('#dash:disabled')
-  await click('#bite')
   await snap('play')
   await click('#pause')
   await click('#modalActions button:first-child')
@@ -104,8 +103,18 @@ async function check(p,phone) {
   await snap('start')
   if(!phone) {
     await p.keyboard.down('d')
-    await p.waitForFunction(()=>document.querySelector('#dna').textContent!=='DNA 0 / 8')
+    await p.waitForFunction(()=>document.querySelector('#dna').textContent!=='DNA 0')
     await p.keyboard.up('d')
+    // The wheel looks from further away and stops at both ends.
+    const reach=()=>p.evaluate(()=>parseFloat(document.querySelector('#aim').style.getPropertyValue('--reach')))
+    const near=await reach()
+    await p.mouse.move(700,300)
+    for(let i=0;i<12;i++) await p.mouse.wheel(0,200)
+    await p.waitForFunction(old=>parseFloat(document.querySelector('#aim').style.getPropertyValue('--reach'))<old*.72,near)
+    assert(await reach()>near*.55)
+    await snap('far')
+    for(let i=0;i<14;i++) await p.keyboard.press('+')
+    await p.waitForFunction(old=>parseFloat(document.querySelector('#aim').style.getPropertyValue('--reach'))>old*.97,near)
   }
   await p.close()
 }

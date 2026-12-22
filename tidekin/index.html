@@ -46,7 +46,6 @@
         <div id="underwater">
           <div id="arenaReadout" hidden></div>
           <div id="catalog" role="group" data-label="species"></div>
-          <div id="draftTip" hidden data-i="draftTip"></div>
         </div>
       </div>
       <aside>
@@ -101,13 +100,38 @@
         </div>
       </aside>
     </section>
+    <section id="evolution" hidden>
+      <div class="top">
+        <button id="evolveBack"><i data-icon="left"></i><span data-i="back"></span></button>
+        <div id="purse" data-label="purse"><i data-icon="dna"></i><b id="points"></b><span>DNA</span></div>
+        <button id="undo"><i data-icon="undo"></i><span data-i="undo"></span></button>
+      </div>
+      <div id="shelves"></div>
+      <div id="mold"><div id="sockets"></div></div>
+      <div id="slide" class="plate">
+        <div class="row"><h3 id="cellName"></h3><span id="cellRoom"></span>
+          <button id="discard" class="square" data-label="remove"><i data-icon="trash"></i></button></div>
+        <div id="tissue" aria-hidden="true"></div>
+      </div>
+      <div id="report">
+        <div class="row"><h2 id="kind"></h2><span id="step"></span></div>
+        <div id="stats"></div>
+        <p id="outcome"></p>
+        <button id="hatch" class="gold" data-i="hatch"></button>
+      </div>
+      <p id="advice" role="status" hidden></p>
+    </section>
     <section id="game" hidden>
       <div id="labels"></div>
       <div class="top">
         <div id="energy" class="plate"><div class="row"><span id="hero"></span><b id="hp"></b></div><meter id="hpBar" max="100"></meter></div>
-        <div id="quest" class="plate"><span id="objectiveName"></span><strong id="dna"></strong></div>
+        <div id="quest" class="plate"><span id="objectiveName"></span><strong id="dna"></strong><meter id="growth" max="1" hidden data-label="growth"></meter></div>
         <button id="pause" class="square" data-label="pause"><i data-icon="pause"></i></button>
       </div>
+      <button id="mapOpen" hidden data-label="map">
+        <canvas id="minimap" width="116" height="116"></canvas>
+        <span id="place"></span>
+      </button>
       <div id="aim"></div>
       <div id="crew" hidden>
         <div id="score" class="plate">
@@ -119,9 +143,8 @@
       </div>
       <div class="deck">
         <div id="instructions" class="plate"></div>
-        <button id="divide" class="gold" hidden data-i="evolve"></button>
+        <button id="divide" class="gold" hidden></button>
         <div id="abilities">
-          <button id="bite"><span data-i="bite"></span></button>
           <button id="dash"><i data-icon="dash"></i><span data-i="dash"></span></button>
         </div>
       </div>
@@ -137,6 +160,21 @@
       <p id="pvpHint" aria-live="polite"></p>
     </div>
   </template>
+  <dialog id="chart" aria-labelledby="chartHeading">
+    <canvas id="atlas" width="640" height="640" role="img" data-label="map"></canvas>
+    <div id="legend">
+      <div class="row"><h2 id="chartHeading" data-i="map"></h2><button id="chartClose" class="square" data-label="close"><i data-icon="close"></i></button></div>
+      <h3 data-i="waters"></h3>
+      <ul id="waters"></ul>
+      <h3 data-i="living"></h3>
+      <dl id="census">
+        <div class="graze"><dt data-i="grazers"></dt><dd id="count-graze"></dd></div>
+        <div class="bask"><dt data-i="baskers"></dt><dd id="count-bask"></dd></div>
+        <div class="hunt"><dt data-i="hunters"></dt><dd id="count-hunt"></dd></div>
+      </dl>
+      <p data-i="mapHint"></p>
+    </div>
+  </dialog>
   <dialog id="modal" aria-labelledby="modalHeading">
     <h2 id="modalHeading"></h2>
     <div id="modalText"></div>

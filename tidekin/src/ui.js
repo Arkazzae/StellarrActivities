@@ -12,11 +12,21 @@ import dash from 'pixelarticons/svg/speed-fast.svg?raw'
 import users from 'pixelarticons/svg/users.svg?raw'
 import sliders from 'pixelarticons/svg/sliders.svg?raw'
 import shield from 'pixelarticons/svg/shield.svg?raw'
+import minus from 'pixelarticons/svg/minus.svg?raw'
+import undo from 'pixelarticons/svg/undo.svg?raw'
+import close from 'pixelarticons/svg/close.svg?raw'
 import {t} from './language.js'
 
 export const $=id=>document.getElementById(id)
+// One colour per trait, in the order of the genome.
+export const colors=['#8af5d4','#c4f687','#ffb96e','#ff8a86','#a3c6ff','#ffd777','#dfa0fe','#bad8e9','#79edf3','#ff95ba']
+// Two strands of a helix on a 24 px pixel grid, like the rest of the icons.
+const dna='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">'+
+  [[4,0],[4,2],[6,4],[8,6],[10,8],[12,10],[14,12],[16,14],[18,16],[18,18],[18,20],[18,22]]
+    .map(([x,y])=>`<path d="M${x} ${y}h2v2h-2zM${22-x} ${y}h2v2h-2z"/>`).join('')+
+  '<path opacity=".55" d="M6 2h12v1H6zM8 5h8v1H8zM8 18h10v1H8zM6 21h12v1H6z"/></svg>'
 export function icon(el,key) {
-  el.innerHTML={edit,book,play,pause,left,right,save,reload,plus,trash,dash,users,sliders,shield}[key]
+  el.innerHTML={edit,book,play,pause,left,right,save,reload,plus,trash,dash,users,sliders,shield,minus,undo,close,dna}[key]
   el.setAttribute('aria-hidden','true')
 }
 for(const el of document.querySelectorAll('i[data-icon]')) icon(el,el.dataset.icon)

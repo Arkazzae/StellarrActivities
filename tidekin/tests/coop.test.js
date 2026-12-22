@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import { library,dna } from '../src/bay.js'
 import { DT,spawn } from '../src/sea.js'
 import { newCell,stream } from '../src/species.js'
-import { reef,join,leave,evolve,perspective,packDesign,unpackDesign,swimTogether } from '../src/reef.js'
+import { attach,cost,grow } from '../src/points.js'
+import { FULL,eggOf } from '../src/egg.js'
+import { reef,join,leave,evolve,settleEgg,perspective,packDesign,unpackDesign,swimTogether } from '../src/reef.js'
 import { checkpoint,frame,readFrame,restore } from '../src/packets.js'
 import { Channel } from '../src/coop.js'
 
@@ -23,6 +25,10 @@ function duel() {
   return {w,a,b}
 }
 const controls=(a={},b={})=>new Map([['a',a],['b',b]])
+function brood(w,id) {
+  assert(settleEgg(w,id,w.roster.get(id).id))
+  eggOf(perspective(w,id)).turn=FULL
+}
 const json=value=>JSON.parse(JSON.stringify(value))
 
 test('one pellet can be collected once and helps a nearby ally',()=>{
@@ -43,13 +49,13 @@ test('one pellet can be collected once and helps a nearby ally',()=>{
 test('teammates cannot bite each other but can strike prey together',()=>{
   const {w,a,b}=duel()
   assert.equal(w.pvp,false)
-  for(let i=0;i<42;i++) swimTogether(w,controls({},{bite:i===0}))
+  for(let i=0;i<42;i++) swimTogether(w,controls())
   assert.equal(a.damage,0)
   assert.equal(b.hits,0)
   a.x=-4
   const prey=spawn(w,library[0],3,0)
   prey.script=()=>({})
-  for(let i=0;i<8;i++) swimTogether(w,controls({},{bite:i===0}))
+  for(let i=0;i<8;i++) swimTogether(w,controls())
   assert.equal(b.hits,1)
   assert(prey.damage>0)
   assert(a.helped>0)
@@ -59,7 +65,7 @@ test('a PvP bite costs the victim energy, awards DNA and drops the attacker’s 
   const {w,a,b}=duel()
   w.pvp=true
   b.protectedUntil=12
-  for(let i=0;i<8;i++) swimTogether(w,controls({bite:true},{bite:i===0}))
+  for(let i=0;i<8;i++) swimTogether(w,controls())
   assert(a.damage>0 && a.energy<83)
   assert.equal(b.hits,1)
   assert.equal(dna(b),3)
@@ -79,12 +85,14 @@ test('PvP respects shelter, join protection and both edges of a rules change',()
     if(scenario==='protected') a.protectedUntil=12
     for(let i=0;i<8;i++) {
       if(i===2 && ['on','off'].includes(scenario)) w.pvp=!w.pvp
-      const inputs=controls({},{bite:i===0})
+      const inputs=controls()
       if(scenario==='sheltered') inputs.delete('a')
       swimTogether(w,inputs)
+      if(i<5) assert.equal(a.damage,0,scenario)
     }
-    assert.equal(a.damage,0,scenario)
-    assert.equal(b.hits,0,scenario)
+    // A jaw already touching someone starts over once PvP is on.
+    assert.equal(b.hits,Number(scenario==='on'),scenario)
+    assert.equal(a.damage>0,scenario==='on',scenario)
   }
 })
 
@@ -92,7 +100,7 @@ test('an in-flight PvP attack survives host migration and can trigger a protecte
   const {w,a}=duel()
   w.pvp=true
   a.energy=5
-  swimTogether(w,controls({},{bite:true}))
+  swimTogether(w,controls())
   const save=json(checkpoint(w))
   const copy=restore(save)
   assert.equal(copy.pvp,true)
@@ -116,16 +124,29 @@ test('editing shelters only the editor, evolution is personal, colonies are shar
   assert(b.x>1)
   assert(!evolve(w,'a',a.id,a.design))
   a.meals=8
+  assert(!evolve(w,'a',a.id,a.design),'no egg yet')
+  assert(!settleEgg(w,'b',b.id))
+  assert(!settleEgg(w,'a',b.id))
+  brood(w,'a')
+  assert(settleEgg(w,'a',a.id),'a repeated request is not an error')
+  assert.equal(w.eggs.length,1)
   assert(!evolve(w,'b',a.id,a.design))
   assert(!evolve(w,'a',a.id,{...a.design,genome:[...a.design.genome,newCell(0),newCell(1)]}))
-  assert(evolve(w,'a',a.id,library[1]))
+  // The host charges every body, whatever the client claims to own.
   assert(!evolve(w,'a',a.id,library[1]))
+  const upgrade={...a.design,genome:[grow(a.design.genome[0],2,1)]}
+  upgrade.genome=attach(upgrade.genome,2,0,Math.PI)
+  assert.equal(cost(a.design,upgrade),8)
+  assert(evolve(w,'a',a.id,upgrade))
+  assert(!evolve(w,'a',a.id,upgrade))
   const child=w.roster.get('a')
   assert.equal(child.generation,2)
   assert.equal(perspective(w,'a').goal,12)
   child.sun=12
-  assert(evolve(w,'a',child.id,child.design))
+  brood(w,'a')
+  assert(evolve(w,'a',child.id,library[0]))
   const third=w.roster.get('a')
+  assert.equal(dna(third),0,'selling parts cannot pay for a colony')
   third.sun=16
   swimTogether(w,controls())
   assert.equal(w.colonies,1)
@@ -162,11 +183,20 @@ test('a late join and a promoted host restore the same reef, cells and in-flight
   join(w,'a',library[0]);join(w,'b',library[2])
   const b=w.roster.get('b')
   b.body.parts[1].hp=.7
-  swimTogether(w,controls({push:1},{bite:true}))
+  const prey=spawn(w,library[0],b.x+3,b.y)
+  prey.slot=0
+  w.animals=w.animals.filter(o=>o===prey || o.slot!==0)
+  w.roster.get('a').meals=8
+  assert(settleEgg(w,'a',w.roster.get('a').id))
+  eggOf(perspective(w,'a')).turn=-7.25
+  b.angle=0
+  swimTogether(w,controls({push:1}))
   const copy=restore(json(checkpoint(w)))
   assert.deepEqual(frame(copy),json(frame(w)))
   assert(copy.roster.get('b').strike)
   assert.equal(copy.roster.get('b').body.parts[1].hp,.7)
+  assert(Math.abs(eggOf(perspective(copy,'a')).turn+7.25)<.1)
+  assert.equal(copy.roster.get('a').body.radius,w.roster.get('a').body.radius)
   const old=frame(w)
   for(let i=0;i<100;i++) swimTogether(w,controls({push:.5,angle:i/30}))
   const update=json(frame(w))
@@ -174,6 +204,7 @@ test('a late join and a promoted host restore the same reef, cells and in-flight
   assert(!readFrame(copy,old))
   assert(!readFrame(copy,{...update,tick:110,animals:[...update.animals,update.animals[0]]}))
   assert(!readFrame(copy,{...update,tick:110,layout:w.layout+1}))
+  assert(!readFrame(copy,{...update,tick:110,eggs:[[prey.id,0,0,0,3]]}),'only players lay eggs')
   assert.deepEqual(frame(copy),update)
   swimTogether(copy,controls())
   assert.equal(copy.tick,w.tick+1)
@@ -190,6 +221,7 @@ test('128 participants with eight-cell designs fit the SDK frame and checkpoint 
     assert(join(w,id,d))
     all.set(id,{angle:rand()*6,push:.5})
   }
+  for(const o of w.roster.values()) {o.meals=8;settleEgg(w,o.owner,o.id)}
   for(let i=0;i<30;i++) swimTogether(w,all)
   const save=json(checkpoint(w))
   assert(Buffer.byteLength(JSON.stringify({reef:save}))<256*1024)
@@ -247,12 +279,11 @@ test('the host uses SDK identity, rejects stale input and consumes each button o
   room.accept('b',{...m,seq:2})
   assert.equal(room.world.roster.size,1)
   const actor=room.world.roster.get('b').id
-  const press={boot:1,seq:3,actor,input:[0,1,false,1,1]}
+  const press={boot:1,seq:3,actor,input:[0,1,false,1]}
   room.accept('b',press)
   room.accept('b',{...press,seq:2,input:null})
-  assert.deepEqual(room.controls(now).get('b'),{angle:0,push:1,brake:false,bite:true,dash:true})
+  assert.deepEqual(room.controls(now).get('b'),{angle:0,push:1,brake:false,dash:true})
   room.accept('b',{...press,seq:4})
-  assert(!room.controls(now).get('b').bite)
   assert(!room.controls(now).get('b').dash)
   now+=2000
   room.update(DT,null)

@@ -1,20 +1,20 @@
-import { $,button,popup,toast } from './ui.js'
+import { $,button,colors,popup,toast } from './ui.js'
 import { t,nameOf,language } from './language.js'
 import { SHELVES } from './store.js'
 import { library } from './bay.js'
 import { TICKS,TRAIN_SEED,train,trial } from './training.js'
 import { ACTIONS,step,POLICY_SIZE } from './sea.js'
 import { cell,TYPES } from './body.js'
-import { roles,habitats,newCell,removeCell,setShare,attributes,issue,clamp } from './species.js'
+import { MAX_CELLS } from './points.js'
+import { roles,habitats,newCell,removeCell,setShare,attributes,issue } from './species.js'
 import { preview,portrait } from './stage.js'
 
-const colors=['#8af5d4','#c4f687','#ffb96e','#ff8a86','#a3c6ff','#ffd777','#dfa0fe','#bad8e9','#79edf3','#ff95ba']
 const tools=document.querySelector('.tools')
 const value=(id,v)=>$(id).textContent=v
 const pct=n=>Number.isFinite(n)?n+'%':'—'
 
-export function workshop({stage,show,play,home,finish,persistence,online}) {
-  let index=0,original,design,actor,selected,limit,evolving,arena,dirty,task,example,drag,lastQ
+export function workshop({stage,show,play,home,persistence,online}) {
+  let index=0,original,design,actor,selected,arena,dirty,task,example,drag,lastQ
   let custom=[],storage=null,loaded=false
   const ready=persistence.then(async repo=>{
     const saved=await repo.load()
@@ -82,16 +82,11 @@ export function workshop({stage,show,play,home,finish,persistence,online}) {
     update()
     tab(arena)
   }
-  function enter(parent) {
-    evolving=!!parent
+  function enter() {
     arena=false
     show('studio')
-    for(const id of ['previous','next','catalog','catalogSave','trainTab']) $(id).hidden=evolving
-    $('draftTip').hidden=!evolving
-    value('studioTitle',t(evolving?'evolve':'lab'))
-    limit=evolving ? Math.min(8,parent.genome.length+1):8
-    if(evolving) {original=parent;reset()}
-    else select(index)
+    value('studioTitle',t('lab'))
+    select(index)
   }
   function buttons() {
     const invalid=issue(design)
@@ -119,13 +114,13 @@ export function workshop({stage,show,play,home,finish,persistence,online}) {
     const g=current(),b=actor.body,s=attributes(b)
     value('speciesName',nameOf(design))
     value('subtitle',arena?t('train'):t(design.role==='graze'?'roleName':design.role+'Name'))
-    value('swim',evolving?t('hatch'):t(online?'joinAs':'swim')+' '+nameOf(design))
+    value('swim',t(online?'joinAs':'swim')+' '+nameOf(design))
     value('cellCount',t('cell')+' '+(selected+1)+' / '+design.genome.length)
     if($('cells').childElementCount!==design.genome.length) {
       $('cells').replaceChildren(...design.genome.map((_,i)=>button(String(i+1),()=>{selected=i;update()})))
     }
     for(const [i,b] of [...$('cells').children].entries()) b.setAttribute('aria-pressed',selected===i)
-    $('add').disabled=design.genome.length>=limit
+    $('add').disabled=design.genome.length>=MAX_CELLS
     $('remove').disabled=selected===0
     $('orientation').hidden=!selected
     $('size').value=Math.round(g.r*100)
@@ -161,10 +156,10 @@ export function workshop({stage,show,play,home,finish,persistence,online}) {
   }
   function leave(fn) {
     const go=()=>{task=drag=null;fn()}
-    if((dirty || task) && !evolving) popup(t('discard'),[],[['cancel'],['leave',go]])
+    if(dirty || task) popup(t('discard'),[],[['cancel'],['leave',go]])
     else go()
   }
-  function back() {leave(()=>evolving?finish():home())}
+  function back() {leave(home)}
   $('backHome').onclick=back
   $('previous').onclick=()=>leave(()=>select(index-1))
   $('next').onclick=()=>leave(()=>select(index+1))
@@ -273,7 +268,7 @@ export function workshop({stage,show,play,home,finish,persistence,online}) {
     const id=design.name ? design.id : 'custom-'+crypto.getRandomValues(new Uint32Array(2)).join('-')
     persist({...design,id,name})
   }
-  $('swim').onclick=()=>evolving ? finish(design):play(design)
+  $('swim').onclick=()=>play(design)
   let elapsed=0,cycle=0
   function draw(dt,time,still) {
     if(!arena) return stage.aquarium(time,[],actor,selected,still)
@@ -306,11 +301,11 @@ export function workshop({stage,show,play,home,finish,persistence,online}) {
   }
   function localize() {
     if(!design) return
-    value('studioTitle',t(evolving?'evolve':'lab'))
+    value('studioTitle',t('lab'))
     for(const id of ['role','habitat']) {
       for(const opt of $(id).options) opt.textContent=t(opt.value)
     }
-    if(!evolving) catalog()
+    catalog()
     update()
   }
   return {enter,draw,back,localize,all,ready}

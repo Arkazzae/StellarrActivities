@@ -1,6 +1,7 @@
 import brains from './brains.json' with {type:'json'}
-import { founders, population, distance, issue } from './species.js'
-import { spawn, step, tank } from './sea.js'
+import { founders, population, distance } from './species.js'
+import { spawn, tank } from './sea.js'
+export { dna } from './sea.js'
 import { TAU } from './body.js'
 
 export const library=founders.map(d=>({...d,brain:brains[d.id]}))
@@ -17,14 +18,9 @@ export function scatter(w) {
     w.food.push({x:x+r*Math.cos(angle),y:y+r*Math.sin(angle)})
   }
 }
-export function bay(seed,design=library[0]) {
-  const w=tank(seed,design?.habitat??'lagoon',31)
-  if(design) {
-    w.player=spawn(w,design,0,0,0,'kin')
-    w.generation=1
-    w.goal=8
-    w.kin=[w.player]
-  }
+// The shared reef of a voice channel. Solo games use the open ocean.
+export function bay(seed) {
+  const w=tank(seed,'lagoon',31)
   const deck=population(w.rng,library)
   for(const {design:d,origin} of deck) {
     let spot
@@ -42,41 +38,4 @@ export function bay(seed,design=library[0]) {
   for(let i=0;i<18;i++) scatter(w)
   for(let i=0;i<5;i++) w.food.push({x:2.8+1.25*i,y:-.39*i})
   return w
-}
-export function dna(o) {
-  return o.meals+3*o.hits+Math.floor(o.sun)
-}
-export function canDivide(w) {
-  return !w.over && w.generation<3 && dna(w.player)>=w.goal && w.player.energy>=25
-}
-export function divide(w,design) {
-  if(!canDivide(w) || issue(design) || design.genome.length>w.player.design.genome.length+1) return false
-  const p=w.player
-  p.energy*=.5
-  p.previous=null
-  const child=spawn(w,design,p.x+Math.cos(p.angle)*p.body.radius,p.y+Math.sin(p.angle)*p.body.radius,p.angle,'kin')
-  child.energy=Math.min(100,p.energy+32)
-  child.start=w.time
-  child.protectedUntil=w.time+2
-  if(p.design.role===design.role) child.q.set(p.q)
-  w.player=child
-  w.kin.push(child)
-  w.generation++
-  w.goal+=4
-  return true
-}
-export function advance(w,control) {
-  if(w.over) return
-  step(w,control)
-  if(w.tick%30===0 && w.food.length<80) scatter(w)
-  if(w.player.energy<=0) {
-    const survivor=w.kin.findLast(o=>o.energy>0)
-    if(!survivor) {w.over='lost';return}
-    w.player=survivor
-    w.player.previous=null
-    survivor.protectedUntil=w.time+2
-    w.player.meals=w.player.hits=w.player.sun=0
-    w.recovered=w.time
-  }
-  if(w.generation>=3 && dna(w.player)>=w.goal) w.over='won'
 }

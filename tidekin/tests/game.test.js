@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {anatomy,cell} from '../src/body.js'
-import {bay,advance,dna,canDivide,divide,library} from '../src/bay.js'
-import {tank,spawn,step,DT,POLICY_SIZE} from '../src/sea.js'
+import {library} from '../src/bay.js'
+import {tank,spawn,step,point,DT,POLICY_SIZE} from '../src/sea.js'
 import {trial,runTrial,train,TEST_SEED} from '../src/training.js'
-import {stream,distance,population,validGenome,newCell,setShare,removeCell,issue} from '../src/species.js'
+import {stream,population,validGenome,newCell,setShare,removeCell,issue} from '../src/species.js'
 import {checkLibrary,SHELVES} from '../src/store.js'
 import {copy} from '../src/language.js'
 
@@ -41,35 +41,96 @@ test('gene sliders preserve the 100 percent budget and children reattach when a 
   assert.equal(issue({role:'bask',genome:library[0].genome}),'needLeaf')
 })
 
-test('the game takes only explicit player bites, with warning and recovery before a second attack',()=>{
+test('a jaw bites on contact without a button, with a short wind-up and recovery',()=>{
   const w=tank(44)
   const a=w.player=spawn(w,library[2],0,0)
-  const victim=spawn(w,library[0],3,0)
+  const victim=spawn(w,library[0],6,0)
   victim.script=()=>({})
   for(let i=0;i<25;i++) step(w)
-  assert.equal(a.hits,0)
-  step(w,{bite:true})
+  assert(!a.strike && !a.cooldown,'nothing within reach')
+  victim.x=a.x-3
+  for(let i=0;i<10;i++) step(w)
+  assert(!a.strike,'the jaw is at the other end')
+  victim.x=a.x+3
+  step(w)
   assert(a.strike)
   assert.equal(a.hits,0)
-  for(let i=0;i<10;i++) step(w,{bite:true})
+  for(let i=0;i<10;i++) step(w)
   assert.equal(a.hits,1)
   assert(victim.damage>0)
   assert(a.cooldown>0)
   assert.equal(a.strike,null)
 })
 
-test('loss of a targeted motor stops propulsion until it regrows',()=>{
-  const w=tank(22)
-  const a=w.player=spawn(w,library[2],-3.5,0)
-  const victim=spawn(w,library[2],0,0)
-  victim.script=()=>({})
-  step(w,{bite:true})
-  for(let i=0;i<10;i++) step(w)
-  assert.equal(a.hits,1)
-  assert.equal(victim.body.motor,0)
-  assert(victim.body.jaw)
+// The next bite takes this cell off, so the outcome depends on the body alone.
+const strip=(w,o,index)=>{
+  o.body.parts[index].hp=.01
+  const a=w.player=spawn(w,library[2],0,0)
+  const cell=point(o,o.body.parts[index])
+  const away=Math.atan2(cell.y-o.y,cell.x-o.x)
+  Object.assign(a,{angle:away+Math.PI,x:cell.x+2.4*Math.cos(away),y:cell.y+2.4*Math.sin(away)})
+  for(let i=0;i<16 && o.body.parts[index].hp;i++) step(w)
+  w.animals=w.animals.filter(q=>q!==a)
+  w.player=null
+  assert.equal(o.body.parts[index].hp,0)
+}
+test('only a body that is mostly leaf regrows its cells, an animal dies without a vital one',()=>{
+  const still=(w,design)=>{const o=spawn(w,design,0,0);o.script=()=>({});return o}
+  let w=tank(22)
+  const plant=still(w,library[1])
+  assert(plant.body.plant)
+  strip(w,plant,1)
+  assert.equal(plant.body.motor,0)
   for(let i=0;i<8/DT;i++) step(w)
-  assert(victim.body.motor)
+  assert(plant.body.motor && plant.body.parts[1].hp)
+
+  w=tank(22)
+  const animal=still(w,library[2])
+  assert(!animal.body.plant)
+  strip(w,animal,1)
+  assert(!w.animals.includes(animal),'no motor left')
+  assert(w.food.some(f=>f.dead))
+
+  // A spare cell can go, but it is gone for good.
+  w=tank(22)
+  const spare=still(w,{...library[2],genome:[...library[2].genome,cell([0,0,0,0,0,0,0,100],.6,0,1.5)]})
+  strip(w,spare,2)
+  for(let i=0;i<9/DT;i++) {spare.energy=80;step(w)}
+  assert(w.animals.includes(spare))
+  assert.equal(spare.body.active.length,2)
+})
+
+test('spikes hurt and throw back whatever touches them, but not their own species',()=>{
+  const thorny={...library[0],genome:[cell([30,0,20,0,0,50],1)]}
+  const w=tank(5),o=w.player=spawn(w,thorny,0,0)
+  const other=spawn(w,library[0],1.7,0)
+  other.script=()=>({})
+  step(w)
+  assert(other.damage>8)
+  assert.equal(o.damage,0)
+  const hurt=other.damage
+  for(let i=0;i<12;i++) step(w)
+  assert(other.x>3)
+  assert.equal(other.damage,hurt,'one touch counts once')
+  const q=tank(5),a=spawn(q,thorny,0,0),b=spawn(q,thorny,1.5,0)
+  a.script=b.script=()=>({})
+  for(let i=0;i<30;i++) step(q)
+  assert.equal(a.damage+b.damage,0)
+})
+
+test('a player grows by eating, up to 30 percent',()=>{
+  const w=tank(9),o=w.player=spawn(w,library[0],0,0),radius=o.body.radius
+  const wild=spawn(w,library[0],8,0)
+  wild.script=()=>({})
+  wild.meals=20
+  for(let i=0;i<8;i++) {w.food.push({x:o.x,y:o.y});for(let k=0;k<9;k++) step(w)}
+  assert.equal(o.meals,8)
+  assert(Math.abs(o.body.radius/radius-1.15)<.02)
+  assert(o.stats.upkeep>wild.stats.upkeep)
+  assert.equal(wild.body.radius,radius)
+  o.meals=500
+  step(w)
+  assert(Math.abs(o.body.radius/radius-1.3)<.02)
 })
 
 test('training is deterministic, evaluation freezes the weights, and scoring uses other trials',()=>{
@@ -97,55 +158,6 @@ for(const d of library) test(d.id+' beats the untrained policy on fresh seeds',(
   }
   assert(after>before,d.id+' '+before+' to '+after)
   assert.equal(d.brain.episodes,2000)
-})
-
-test('each swimmer learns independently and the same inputs replay the same bay',()=>{
-  function run(){
-    const w=bay(452)
-    const [a,b]=w.animals.filter(o=>o.design.id==='nibbler')
-    assert.notEqual(a.q,b.q)
-    assert.deepEqual([...a.q],library[0].brain.q)
-    for(let i=0;i<100;i++) advance(w,{angle:i*.02,push:.9,dash:i===23})
-    assert(b.learned>0)
-    assert.notDeepEqual([...b.q],library[0].brain.q)
-    return w.animals.map(o=>[o.id,o.x,o.y,o.energy,o.hits,o.meals,...o.q])
-  }
-  assert.deepEqual(run(),run())
-})
-
-test('division needs DNA, energy and a viable connected design, leaving a playable relative',()=>{
-  const w=bay(91)
-  const parent=w.player
-  assert(!divide(w,library[0]))
-  parent.meals=w.goal
-  parent.energy=18
-  assert(!canDivide(w))
-  parent.energy=90
-  assert(!divide(w,{...library[0],genome:[...parent.design.genome,newCell(0),newCell(0)]}))
-  assert(divide(w,library[0]))
-  assert.equal(w.kin.length,2)
-  assert.notEqual(w.player.q,parent.q)
-  assert.deepEqual(w.player.q,parent.q)
-  w.player.energy=0
-  advance(w,{})
-  assert.equal(w.player,parent)
-  assert.equal(dna(parent),0)
-  parent.energy=0
-  advance(w,{})
-  assert.equal(w.over,'lost')
-})
-
-test('three generations can settle the reef by swimming to food with normal inputs',()=>{
-  const w=bay(31)
-  for(let n=0;n<3600 && !w.over;n++){
-    const o=w.player
-    const f=w.food.toSorted((a,b)=>distance(o,a)-distance(o,b))[0]
-    advance(w,f ? {angle:Math.atan2(f.y-o.y,f.x-o.x),push:1}:{})
-    if(canDivide(w)) assert(divide(w,o.design))
-  }
-  assert.equal(w.generation,3)
-  assert.equal(w.over,'won')
-  assert(!canDivide(w))
 })
 
 test('private catalogs fit the SDK limit and reject corrupt genomes and policy weights',()=>{

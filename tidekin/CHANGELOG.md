@@ -1,5 +1,21 @@
 # Tidekin changelog
 
+## 0.4.0
+
+- Solo games take place in an ocean 1,280 units across, generated from a seed. The old bay measured 62. Lagoons, kelp forests, tidal currents, vent fields and the deep each have their own floor, food, residents and hazards.
+- Thousands of individual swimmers feed, hunt, breed and mutate across the whole map. Those near you use the full physics. The rest continue in a lighter background simulation and wake up where they got to.
+- Solo runs no longer end after three generations. Evolve in all five waters to settle the ocean, then keep swimming. After death you take over a relative anywhere on the map.
+- Spend DNA in a new evolution screen. Grow parts with plus buttons, drag them onto the body, attach cells to open sockets, sell what you do not need and compare the numbers before hatching. Solo keeps unspent DNA.
+- Lay an egg to reproduce, in solo and co-op. Swim three laps around it to warm it up and protect it from hunters, which smell a rich egg from further away. Losing it costs half of the generation's DNA.
+- Jaws bite on contact. The Bite button and the F key are gone, and a click now dashes.
+- Spikes hurt and push away whatever touches them.
+- Lost cells only grow back on bodies that are more than half leaf. Other creatures die without their first cell, their last motor or their last way to feed.
+- Eating makes your swimmer grow, by up to 30% per generation.
+- Look from further away with the mouse wheel, + and -, or a pinch.
+- The three starters were trained again for the new contact rules.
+- Open the ocean map with M or the minimap. It shows explored waters, living swimmers and your relatives.
+- Co-op uses the same evolution screen. The host checks the egg and the price of every body. The size of the reef and its team goals stay the same.
+
 ## 0.3.0
 
 - The host can switch PvP on or off from reef settings or the pause menu. New reefs start with PvP off. The setting stays with the reef when the host changes.

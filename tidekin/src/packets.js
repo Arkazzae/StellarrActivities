@@ -1,6 +1,7 @@
-import { DT, POLICY_SIZE, rebuild, spawn } from './sea.js'
+import { DT, POLICY_SIZE, grow, rebuild, spawn } from './sea.js'
 import { flex } from './softbody.js'
 import { stream } from './species.js'
+import { BITES,SHELL } from './egg.js'
 import { reef, packDesign, unpackDesign } from './reef.js'
 
 // Position and time are thousandths of a world unit and seconds. Layouts
@@ -27,6 +28,7 @@ export function frame(w) {
   return {layout:w.layout,tick:w.tick,serial:w.serial,rand:w.rng.state(),colonies:w.colonies,
     animals:w.animals.map(o=>swimmer(o,w.time)),
     food:w.food.map(p=>[milli(p.x),milli(p.y),+!!p.dead]),
+    eggs:w.eggs.map(e=>[e.mother,milli(e.x),milli(e.y),milli(e.turn),e.hp]),
     events:w.events.slice(-40).map(e=>[milli(e.x),milli(e.y),effects.indexOf(e.kind),milli(e.at)])}
 }
 
@@ -50,6 +52,7 @@ function apply(o,row,first,tick) {
   o.toxin=toxin/1000;o.toxinTicks=toxin>0;o.mealWait=mealWait/1000
   o.protectedUntil=until/1000;o.start=start/1000;o.jetTick=jet/1000
   o.helped=helped/1000;o.respawned=!!respawned
+  if(o.owner) grow(o)
   let changed=false
   for(const p of o.body.parts) {
     const n=health[p.index]
@@ -89,7 +92,7 @@ export function readFrame(w,m,first=false) {
      !whole(m.serial) || !whole(m.rand) || !whole(m.colonies) ||
      !Array.isArray(m.animals) || m.animals.length>148 ||
      !Array.isArray(m.food) || m.food.length>600 || !m.food.every(p=>numbers(p,3)) ||
-     !Array.isArray(m.events) || m.events.length>40 || !m.events.every(e=>numbers(e,4))) return false
+     !Array.isArray(m.eggs??[]) || !Array.isArray(m.events) || m.events.length>40 || !m.events.every(e=>numbers(e,4))) return false
   const old=new Map(w.animals.map(o=>[o.id,o]))
   const ids=new Set()
   let players=0
@@ -108,6 +111,10 @@ export function readFrame(w,m,first=false) {
     ids.add(id)
   }
   if(players!==w.roster.size) return false
+  // Reefs saved before 0.4.0 have no eggs.
+  const mothers=new Set(m.animals.filter(row=>row[1]===-1).map(row=>row[0]))
+  for(const row of m.eggs??[]) if(!numbers(row,5) || !mothers.delete(row[0]) || row[4]<0 || row[4]>BITES ||
+    Math.abs(row[1])>60000 || Math.abs(row[2])>60000) return false
   const bend=!first && Math.floor(m.tick/7)!==Math.floor(w.tick/7)
   w.animals=m.animals.map(row=>{
     const [id,slot]=row
@@ -124,6 +131,7 @@ export function readFrame(w,m,first=false) {
   w.serial=m.serial;w.rng=stream(m.rand)
   w.colonies=m.colonies
   w.food=m.food.map(([x,y,dead])=>({x:x/1000,y:y/1000,dead:!!dead}))
+  w.eggs=(m.eggs??[]).map(([mother,x,y,turn,hp])=>({mother,x:x/1000,y:y/1000,r:SHELL,turn:turn/1000,hp}))
   w.events=m.events.map(([x,y,k,at])=>({x:x/1000,y:y/1000,kind:effects[k],at:at/1000}))
   return true
 }

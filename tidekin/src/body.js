@@ -38,7 +38,7 @@ export function anatomy(genome, parts = [], elastic = false) {
   let mass = 0, cx = 0, cy = 0, cost = 0, fx = 0, fy = 0
   let mouth = 0, leaf = 0, flagellum = 0, jaw = 0, eye = 0, sensor = null
   let cilia=0, jet=0
-  let spikes = 0, poison = 0, armor = 0
+  let spikes = 0, poison = 0, armor = 0, green = 0
   for (const [index,gene] of genome.entries()) {
     const { r, angle, genes, parent, focus } = gene
     const area = r * r
@@ -56,6 +56,8 @@ export function anatomy(genome, parts = [], elastic = false) {
         hp:1, growth:0, hurt:-1}
       parts.push(part)
     }
+    part.r = r
+    green += part.shares[1] * area
     if (!part.hp) continue
     // A surviving branch reattaches to the closest live ancestor. Even
     // a bite through the centre must leave a single connected animal.
@@ -125,7 +127,9 @@ export function anatomy(genome, parts = [], elastic = false) {
 
   const kind = jaw > 0 && jaw * 3 >= leaf ? 2 : leaf > mouth ? 1 : 0
   const body = { parts, active, shape, fullMass, mass, radius:0, cost, fx, fy, twist:0, head: Math.atan2(fy, fx),
-    motor:flagellum+cilia+jet, flagellum, cilia, jet, mouth, leaf, jaw, eye, spikes, poison, armor, sensor, kind, mainMouth:null }
+    motor:flagellum+cilia+jet, flagellum, cilia, jet, mouth, leaf, jaw, eye, spikes, poison, armor, sensor, kind,
+    // Only plants regrow lost cells: bodies which are more leaf than anything else together.
+    plant:green>.5*fullMass, mainMouth:null }
   body.complexity=complexity(active)
   body.geneticPoints=active.length===parts.length ? body.complexity.points : complexity(parts).points
   body.organCost=.1*eye+.08*jaw+.09*spikes+.14*poison+.1*armor

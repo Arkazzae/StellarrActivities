@@ -1,6 +1,7 @@
 import { DT } from './sea.js'
 import { clamp } from './species.js'
-import { reef,join,leave,evolve,packDesign,unpackDesign,perspective,swimTogether } from './reef.js'
+import { eggOf } from './egg.js'
+import { reef,join,leave,evolve,settleEgg,packDesign,unpackDesign,perspective,swimTogether } from './reef.js'
 import { checkpoint,frame,readFrame,restore } from './packets.js'
 
 const INPUT='reef.input', SNAP='reef.frame', DENIED='reef.denied'
@@ -20,7 +21,7 @@ export class Channel {
     this.session=session
     this.me=session.context.me.id
     this.boot=Math.floor(session.now()*1000)
-    this.seq=this.bites=this.dashes=0
+    this.seq=this.dashes=0
     this.links=new Map()
     this.drawing=new Map()
     this.lastPublished=-1
@@ -80,7 +81,7 @@ export class Channel {
     this.links.clear()
     this.nextSend=this.nextSave=this.accumulator=0
     this.lastPublished=-1
-    this.bites=this.dashes=0
+    this.dashes=0
     if(this.host && !this.world) this.world=reef(seedOf(s.context.sessionId))
   }
   request(kind,design) {
@@ -98,6 +99,7 @@ export class Channel {
     if(op.kind==='leave') return !player || (player.id===op.actor && leave(w,id))
     if(op.kind==='join' && player) return true
     if(op.kind==='evolve' && player && player.id!==op.actor) return true // already processed
+    if(op.kind==='lay') return settleEgg(w,id,op.actor)
     const d=unpackDesign(op.body)
     if(!d) return false
     return op.kind==='join' ? join(w,id,d) : op.kind==='evolve' && evolve(w,id,op.actor,d)
@@ -107,13 +109,13 @@ export class Channel {
        !m || !whole(m.boot) || !whole(m.seq) || !whole(m.actor)) return
     const now=this.session.now()
     const {input,op}=m
-    if(input!==null && (!Array.isArray(input) || input.length!==5 ||
+    if(input!==null && (!Array.isArray(input) || input.length!==4 ||
        (input[0]!==null && !Number.isFinite(input[0])) || !Number.isFinite(input[1]) ||
-       !whole(input[3]) || !whole(input[4]))) return
+       !whole(input[3]))) return
     let link=this.links.get(id)
     if(link && (m.boot<link.boot || m.boot===link.boot && m.seq<=link.seq)) return
     if(!link || m.boot!==link.boot) {
-      link={boot:m.boot,lastOp:0,bites:0,dashes:0}
+      link={boot:m.boot,lastOp:0,dashes:0}
       this.links.set(id,link)
     }
     link.seq=m.seq
@@ -134,10 +136,10 @@ export class Channel {
       link.control=null
       return
     }
-    const [angle,push,brake,bites,dashes]=input
+    const [angle,push,brake,dashes]=input
     link.control={angle:angle===null?undefined:angle%(Math.PI*2),push:clamp(push,0,1),brake:brake===true,
-      bite:bites>link.bites || !!link.control?.bite,dash:dashes>link.dashes || !!link.control?.dash}
-    link.bites=bites;link.dashes=dashes
+      dash:dashes>link.dashes || !!link.control?.dash}
+    link.dashes=dashes
   }
   controls(now) {
     const inputs=new Map()
@@ -145,7 +147,7 @@ export class Channel {
       if(!this.members.has(id)) {this.links.delete(id);continue}
       if(!this.members.get(id).connected || now-link.at>1400 || !link.control) continue
       inputs.set(id,{...link.control})
-      link.control.bite=link.control.dash=false
+      link.control.dash=false
     }
     return inputs
   }
@@ -166,13 +168,12 @@ export class Channel {
     this.elect()
     const s=this.session,now=s.now()
     if(!this.connected || !this.leader) return
-    if(input?.bite) this.bites++
     if(input?.dash) this.dashes++
-    const sendNow=now>=this.nextSend || input?.bite || input?.dash || (!!input)!==this.playing
+    const sendNow=now>=this.nextSend || input?.dash || (!!input)!==this.playing
     this.playing=!!input
     if(this.host || (sendNow && (this.player || this.pending))) {
       const m={boot:this.boot,seq:++this.seq,actor:this.player?.id??0,op:this.pending??null,
-        input:input?[input.angle??null,input.push??0,!!input.brake,this.bites,this.dashes]:null}
+        input:input?[input.angle??null,input.push??0,!!input.brake,this.dashes]:null}
       if(this.host) this.accept(this.me,m)
       else {
         s.send(INPUT,m,{to:this.leader,latest:true})
@@ -195,7 +196,8 @@ export class Channel {
     }
     if(this.pending && w) {
       const {kind,actor}=this.pending
-      if(kind==='leave' ? !this.player : kind==='join' ? !!this.player : this.player && this.player.id!==actor)
+      if(kind==='leave' ? !this.player : kind==='join' ? !!this.player :
+        kind==='lay' ? this.player?.id!==actor || eggOf({eggs:w.eggs,player:this.player}) : this.player && this.player.id!==actor)
         this.pending=null
     }
   }

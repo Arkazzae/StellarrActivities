@@ -2,9 +2,9 @@
 
 ![Tidekin, a reef of swimming pixel creatures](public/cover.webp)
 
-Guide a tiny swimmer through three generations. Eat, find sunlight or hunt, then decide which traits to pass on. Join friends on a shared reef or play a solo adventure.
+Guide a tiny swimmer and its descendants. Eat, find sunlight or hunt, then spend the DNA on the next body. Settle a huge ocean on your own or join friends on a shared reef.
 
-Tidekin 0.3.0 supports **voice channels, calls and personal sessions**. The original interface is in English. Polish is available throughout the game, including names for all three starter species. Use **EN** or **PL** on the title screen. Custom names stay as entered. Standalone play defaults to English. Inside Stellarr the game follows the host locale when you have no override.
+Tidekin 0.4.0 supports **voice channels, calls and personal sessions**. The original interface is in English. Polish is available throughout the game, including names for all three starter species. Use **EN** or **PL** on the title screen. Custom names stay as entered. Standalone play defaults to English. Inside Stellarr the game follows the host locale when you have no override.
 
 ## Swim together
 
@@ -22,26 +22,68 @@ The channel receives the selected swimmer’s name and body. Your other species,
 
 New reefs start with PvP off. The host can select the player count on the title screen or open **Pause** during play and toggle **PvP**. The setting applies to everyone immediately and survives a change of host.
 
-Choose **Snapjaw** or add a working jaw in the lab. Face another player at close range and click, press **F** or tap **Bite**. A hit earns 3 DNA and can sever cells. It gives no shared energy. Colonies still count toward the same team score.
+Choose **Snapjaw** or add a working jaw in the lab. Touch another player with your jaw to bite. A hit earns 3 DNA and can sever cells. Spikes hurt other players and push them away, but earn no DNA. It gives no shared energy. Colonies still count toward the same team score.
 
 The shield timer shows bite protection. It lasts 12 seconds on joining, 3 seconds after evolving or respawning, and 1.5 seconds after taking a hit. Biting another player successfully ends your own protection. Paused swimmers and anyone editing an offspring stay safe.
 
-## First swim
+## Solo ocean
 
-In solo mode, choose **Play** to begin as Nibbler. Follow the green pellets and watch for red rings around predators. Each meal earns 1 DNA. A successful bite earns 3 DNA. A working leaf earns 1 DNA per second inside a golden pool.
+Choose **Play** to begin as Nibbler in the middle of an ocean 1,280 units across. Follow the green pellets and watch for red rings around predators. Each meal earns 1 DNA, or 2 for the orange pellets of the vents and the deep. A successful bite earns 3 DNA. A working leaf earns 1 DNA per second inside a golden pool, which shrinks while leaves use it. Your swimmer grows with its DNA, by up to 30% per generation. A larger body bites harder and costs more energy.
 
-Reach 8 DNA with 25 or more energy to edit the first offspring. Keep the existing body or add up to one cell. Repeat at 12 DNA, then reach 16 DNA in generation three to settle the reef.
+The bar under your DNA shows the way to the next generation. The first generation needs 8 DNA and each later one 8 more, up to 56. When it is full, [lay an egg](#eggs).
+
+Every seed creates a different ocean with the same five waters:
+
+| Water | What to expect |
+| --- | --- |
+| Lagoon | Calm home water with plenty of sunlight |
+| Kelp forest | The most food and the most swimmers |
+| Tidal current | A steady flow that carries everyone along |
+| Vent field | Rich food between thick rock walls |
+| The deep | Rich food in the dark. Your sense range decides how far you see |
+
+Hatching an egg in a water for the first time founds a colony there. Settle all five to win, then keep exploring if you like. Coloured squares on the rim of the minimap point to the closest unsettled waters. Select the minimap or press **M** for the full map. You pause while it is open and the rest of the ocean carries on.
+
+Your relatives live and breed without you. If you die, you take over one of them, wherever it is, and lose the DNA of the current generation. The run ends when nobody is left. Runs last for one session.
+
+## Contact
+
+Everything happens on touch, for wild swimmers and players alike.
+
+- A jaw bites whatever it reaches on its side of the body. Wild hunters brace for a moment first, so you can dodge.
+- Spikes hurt whoever touches them and throw them back. Venom in the same cell poisons them too.
+- Relatives never hurt each other, and wild swimmers are safe from the spikes of their own species.
+
+A severed cell only grows back when more than half of the body is leaf. For any other creature it is gone until the next generation. It dies on losing its first cell, its last motor or its last way to feed.
+
+## Eggs
+
+Fill the DNA bar, keep at least 25 energy and press **E** to lay an egg. Laying takes 12 energy and some room to swim.
+
+1. Swim three laps around the egg, inside the ring. The lights on the ring show the progress. Turning back unwinds it.
+2. Keep hunters away. They smell the egg from half a unit per DNA you carry, up to 20 units. The ring turns red when one is close.
+3. Press **E** again once the egg is warm to design the offspring that hatches from it.
+
+An egg survives two bites. If it gets a third one, or you swim more than 30 units away, you lose half of this generation's DNA. In co-op the egg is safe while you pause.
+
+## Evolution
+
+Select a cell and use the plus buttons to grow its parts. The number on the button is the price in DNA. A cell holds ten pips and grows with each one. The numbers on the right show what changes before you hatch.
+
+- Select a plus on the body to choose a place for a new cell, then pick its first part. Bodies have up to eight cells and each one costs more than the last.
+- Drag a part from the shelf onto a cell or an open socket. Drag an attached cell to move it for free.
+- The minus button sells a pip for its full price. **Undo** or Ctrl/Cmd+Z reverts the last change.
+- Solo offspring keep unspent DNA. In co-op it is lost when you hatch.
 
 | Action | Desktop | Touch |
 | --- | --- | --- |
 | Swim | Mouse, WASD or arrows | Drag |
-| Bite with a jaw | Left click or F | Bite |
-| Dash | Right click or Shift | Dash |
+| Dash | Click or Shift | Dash |
 | Brake | Hold Space | Release to coast |
-| Divide | E or Evolve | Evolve |
+| Lay an egg, evolve | E or the gold button | Gold button |
+| Look from further away | Mouse wheel, + and - | Pinch |
+| Map (solo) | M or the minimap | Minimap |
 | Pause | Esc or pause button | Pause button |
-
-Severed cells lose their function until they regrow. A swimmer that loses its only motor has to wait for it to grow back. In solo mode, a surviving relative can carry on the run if the active swimmer dies.
 
 ## Creature lab
 
@@ -51,19 +93,30 @@ Pick a species, attach up to eight cells in total, then select and drag a non-ro
 
 Save up to ten custom species with their brains. Stellarr stores them in private account progress. The standalone preview uses local browser storage. Runs themselves last for one session.
 
-## How the bay works
+## How the ocean lives
 
-A new bay starts with 20 non-player swimmers, shuffled by seed. There are 8 Nibblers, 5 Sunwisps and 3 Snapjaws, plus a mutant of each species and one randomized viable swimmer. That gives a mix of 80% authored, 15% related variants and 5% wild.
+A solo ocean starts with almost 6,000 swimmers. Each one is an individual with a body, a position and an energy level. The further from home, the longer its lineage has evolved.
+
+- Within about 34 units of the player, swimmers run on the full 30 Hz physics with their own learning.
+- Everywhere else a swimmer is a light record, updated about every 1.5 seconds. It feeds from the local supply, basks, hunts its neighbours, breeds and dies. Some wild offspring mutate, using the same prices as the player.
+- Records become full swimmers when the player comes close and records again when the player leaves. They keep their identity, energy and what they learned.
+- Abundant species breed more slowly and families keep to their own stretch of water. If a role falls below 45% of its starting number, newcomers arrive.
+
+Terrain, food limits and pools follow from the seed. The same seed and inputs replay the same ocean.
+
+## How the reef works
+
+A new co-op reef starts with 20 non-player swimmers, shuffled by seed. There are 8 Nibblers, 5 Sunwisps and 3 Snapjaws, plus a mutant of each species and one randomized viable swimmer. That gives a mix of 80% authored, 15% related variants and 5% wild.
 
 Each starter was trained for 2,000 episodes. The scores below count successes on the same 100 held-out encounters before and after training, with learning and exploration disabled. They measure performance on short training tasks. A full adventure lasts much longer.
 
 | Species | Goal | Starting habitat | Before | After |
 | --- | --- | --- | --- | --- |
-| Nibbler | Eat a pellet and survive | Lagoon | 88% | 100% |
-| Sunwisp | Spend a second in sunlight and survive | Kelp forest | 61% | 83% |
-| Snapjaw | Bite moving prey and survive | Tidal current | 20% | 89% |
+| Nibbler | Eat a pellet and survive | Lagoon | 87% | 91% |
+| Sunwisp | Spend a second in sunlight and survive | Kelp forest | 65% | 85% |
+| Snapjaw | Bite moving prey and survive | Tidal current | 35% | 100% |
 
-Each AI swimmer has an independent Q-table and keeps learning. It selects a high-level action such as fleeing or chasing. Steering and collisions run in the simulation. The player supplies manual inputs. In solo mode, when you divide, your former swimmer becomes autonomous and a child with the same role inherits a copy of the parent's current table. In co-op your offspring replaces your current swimmer.
+Each AI swimmer has an independent Q-table and keeps learning. It selects a high-level action such as fleeing or chasing. Steering and collisions run in the simulation. The player supplies manual inputs. In solo mode, when you evolve, your former swimmer becomes autonomous and a child with the same role inherits a copy of the parent's current table. In co-op your offspring replaces your current swimmer.
 
 ## Development
 
@@ -78,8 +131,8 @@ Open [the title screen](http://127.0.0.1:5193/), [the lab in Polish](http://127.
 
 | Command | Purpose |
 | --- | --- |
-| `pnpm test` | Check the simulation, genetics, learning, catalog and languages |
-| `pnpm test:browser` | Build and test desktop and mobile layouts, then exercise private progress in the Stellarr simulator. Requires Chrome or a Playwright channel selected with `CHROME_CHANNEL` |
+| `pnpm test` | Check the simulation, ocean, prices, genetics, learning, catalog and languages |
+| `pnpm test:browser` | Build and test desktop and mobile layouts, evolution and the map, then exercise private progress in the Stellarr simulator. Requires Chrome or a Playwright channel selected with `CHROME_CHANNEL` |
 | `pnpm train` | Rebuild the three starter policies in `src/brains.json` |
 | `pnpm sdk:dev` | Launch the personal activity in the SDK preview |
 | `pnpm sdk:voice` | Open [the channel preview](http://127.0.0.1:5195/) in separate tabs to play together |
@@ -91,4 +144,4 @@ To create a local release ZIP, run `pnpm install --frozen-lockfile` and `bash sc
 
 The 30 Hz simulation runs independently of rendering. ZorzaJS 0.8.1 handles the camera and sprites, with a software canvas fallback. Stellarr SDK 0.6.3 serves its runtime through the host. In voice sessions the elected host applies each account’s inputs and broadcasts world snapshots. The room keeps a checkpoint with the roster, active bodies and ecosystem for late joiners and host migration.
 
-Artwork is generated from the swimmer and reef renderers. Third-party license notices for ZorzaJS, Pixelify Sans and pixelarticons are in [public/licenses](public/licenses/).
+Artwork is generated from the swimmer and reef renderers. Third-party license notices for ZorzaJS, Pixelify Sans, Atkinson Hyperlegible and pixelarticons are in [public/licenses](public/licenses/).
