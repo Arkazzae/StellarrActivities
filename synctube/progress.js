@@ -45,6 +45,16 @@ export function spotFor(data, videoId) {
   return spots(data).find(spot => spot.videoId === videoId) ?? null;
 }
 
+// What an empty room can offer again: videos the room has played and this account's saved spots.
+export function suggestions(data, history, except = []) {
+  const found = new Map();
+  for (const { video } of history)
+    if (video?.videoId) found.set(video.videoId, { videoId: video.videoId, title: video.title, author: video.author, position: 0 });
+  for (const spot of spots(data)) found.set(spot.videoId, spot);
+  for (const videoId of except) found.delete(videoId);
+  return [...found.values()];
+}
+
 export function withPreference(data, key, value) {
   const current = clean(data);
   return { ...current, preferences: { ...clean(current.preferences), [key]: value } };

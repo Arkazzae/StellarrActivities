@@ -3,7 +3,7 @@
   "id": "synctube",
   "name": "SyncTube",
   "description": "Build a shared YouTube queue and watch together in sync.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "authority": "host",
   "icon": "assets/icon.png",
   "cover": "assets/watch-party.webp",
@@ -23,5 +23,8 @@
   ],
   "launchModes": [
     "voice"
+  ],
+  "permissions": [
+    "storage.shared"
   ]
 }

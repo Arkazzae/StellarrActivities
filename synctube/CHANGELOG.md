@@ -1,5 +1,12 @@
 # SyncTube changelog
 
+## 0.4.0
+
+- Turn YouTube captions off for yourself with the switch in **Settings** or `C`. The choice is saved to your account and holds for the next videos.
+- The note about joining and the host in the People tab is now behind a **?** button.
+- History now belongs to the voice channel and stays there after everyone leaves. This needs Stellarr's shared storage permission, which the instance owner approves with the update.
+- An empty room suggests one random video from your saved spots and the channel's history. The sample clip is gone.
+
 ## 0.3.0
 
 - A larger picture. It runs to the edges of the frame with a single row of controls under it. The title, the vote and the video links moved to the side panel, and the header is gone.

@@ -1,10 +1,10 @@
 import { connect } from "/_stellarr/sdk/v1.js";
 import { createPlayer } from "./player.js";
 import { LANGUAGE_NAMES, resolveLanguage, translator } from "./i18n.js";
-import { createProgress, forgetSpot, latestSpot, preference, rememberSpot, spotFor, withPreference } from "./progress.js";
+import { createProgress, forgetSpot, latestSpot, preference, rememberSpot, spotFor, suggestions, withPreference } from "./progress.js";
 import {
-  RATES, canControl, checkpoint, effectiveVolume, emptyRoom, formatTime, liveVotes, normalizeRoom, parseYouTube,
-  playbackFor, positionAt, reduceRoom, skipRole, takeover, voteThreshold,
+  RATES, canControl, checkpoint, effectiveVolume, emptyRoom, formatTime, historyToKeep, liveVotes, normalizeRoom,
+  parseYouTube, playbackFor, positionAt, reduceRoom, restoreHistory, skipRole, takeover, voteThreshold,
 } from "./room.js";
 
 const ui = Object.fromEntries([...document.querySelectorAll("[id]")].map(element => [element.id, element]));
@@ -37,6 +37,7 @@ let openMenu = null;
 let cinema = false;
 let stellarrLocale = navigator.language || "en";
 let languagePref = readLocal("synctube-language", "auto");
+let captions = readLocal("synctube-captions", "on") !== "off";
 let t = translator("en");
 let language = "en";
 let progress = createProgress(null);
@@ -50,6 +51,10 @@ let dockHold;
 let idleTimer;
 let lastNotice;
 let lastSpot = null;
+let suggestion;
+let channelRecords = null;
+let keeping = false;
+let keptHistory;
 let spotSavedAt = 0;
 let renderQueued = false;
 let tapWoke = false;
@@ -139,16 +144,12 @@ function nameOf(id) {
   return participants.find(person => person.id === id)?.name || "?";
 }
 
-function itemTitle(item) {
-  return item.source === "sample" ? t("sampleTitle") : item.title;
-}
-
 function itemChannel(item) {
-  return item.author || (item.source === "sample" ? "SyncTube" : "YouTube");
+  return item.author || "YouTube";
 }
 
 function thumbnailFor(item) {
-  return item.source === "sample" ? "./assets/cinema.webp" : `https://i.ytimg.com/vi/${item.videoId}/mqdefault.jpg`;
+  return `https://i.ytimg.com/vi/${item.videoId}/mqdefault.jpg`;
 }
 
 function watchUrl(videoId, seconds = 0) {
@@ -159,7 +160,9 @@ function watchUrl(videoId, seconds = 0) {
 }
 
 function clock(at) {
-  return new Date(at).toLocaleTimeString(language === "pl" ? "pl-PL" : "en-GB", { hour: "2-digit", minute: "2-digit" });
+  const date = new Date(at);
+  const day = date.toDateString() === new Date().toDateString() ? {} : { day: "numeric", month: "short" };
+  return date.toLocaleString(language === "pl" ? "pl-PL" : "en-GB", { ...day, hour: "2-digit", minute: "2-digit" });
 }
 
 function colorOf(person) {
@@ -291,6 +294,21 @@ function toggleMute() {
   applyVolume();
 }
 
+// Captions
+
+function applyCaptions(value) {
+  captions = value;
+  writeLocal("synctube-captions", value ? "on" : "off");
+  player?.setCaptions(value);
+  renderSettings();
+}
+
+function toggleCaptions() {
+  applyCaptions(!captions);
+  progress.update(data => withPreference(data, "captions", captions), { soon: true });
+  toast(t(captions ? "captionsOn" : "captionsOff"));
+}
+
 // Player
 
 function providerStatus(kind, key) {
@@ -333,6 +351,7 @@ function mount(force = false) {
       });
     },
   });
+  player.setCaptions(captions);
   applyVolume();
 }
 
@@ -412,10 +431,11 @@ function renderStage() {
   holdDock(Boolean(item));
   ui.lobby.hidden = Boolean(item);
   ui.lobby.classList.toggle("joining", !ready);
-  ui.welcome.hidden = state.history.length > 0;
+  // The history outlives the room, so only the playback tells whether anything has played here yet.
+  const played = state.playback.serial > 0;
+  ui.welcome.hidden = played;
   ui["welcome-text"].textContent = t(ready ? "welcomeText" : "joining");
-  ui["ran-out"].hidden = state.history.length === 0;
-  ui.sample.disabled = !online || adding;
+  ui["ran-out"].hidden = !played;
   ui.controls.hidden = !item;
   ui.veil.hidden = !item;
   const quiet = !providerState && online;
@@ -498,7 +518,7 @@ function renderStage() {
 
 function renderInfo() {
   const item = state.current;
-  const title = item ? itemTitle(item) : t("nothingPlaying");
+  const title = item ? item.title : t("nothingPlaying");
   ui.now.hidden = !item;
   ui["current-title"].textContent = title;
   ui["current-title"].title = title;
@@ -583,6 +603,26 @@ function renderResume() {
   ui["resume-forget"].onclick = () => progress.update(data => forgetSpot(data, spot.videoId), { soon: true });
 }
 
+// An empty room offers one random video from before. It stays the same until something plays.
+function renderSuggestion() {
+  const last = state.history[0];
+  const justPlayed = last && session.now() - last.at < 3_600_000 ? last.video.videoId : null;
+  const shown = [latestSpot(progress.data)?.videoId, justPlayed];
+  const pool = ready && !state.current ? suggestions(progress.data, state.history, shown) : [];
+  suggestion = pool.find(video => video.videoId === suggestion?.videoId) ?? pool[Math.floor(Math.random() * pool.length)];
+  ui.suggestion.hidden = !suggestion;
+  if (!suggestion) return;
+  const { videoId, title, author, position } = suggestion;
+  const name = title || `YouTube · ${videoId}`;
+  const src = thumbnailFor(suggestion);
+  if (ui["suggestion-thumb"].getAttribute("src") !== src) ui["suggestion-thumb"].src = src;
+  ui["suggestion-title"].textContent = name;
+  ui["suggestion-meta"].textContent = [author, position && t("resumeStopped", formatTime(position))].filter(Boolean).join(" · ");
+  ui["suggestion-play"].setAttribute("aria-label", t("playNowLabel", name));
+  ui["suggestion-play"].disabled = !hostOnline() || adding;
+  ui["suggestion-play"].onclick = () => addVideo({ source: "youtube", type: "add", videoId, startSeconds: position, title, author });
+}
+
 function menuButton(label, iconNode, disabled, action) {
   const button = el("button", { type: "button", role: "menuitem", disabled }, iconNode, el("span", { text: label }));
   button.onclick = () => {
@@ -600,7 +640,7 @@ function renderQueue() {
   ui["lock-note"].hidden = ctl || !online;
   ui["lock-text"].textContent = t("lockNote", nameOf(host)) + (skipAs() ? t("lockSkip") : "");
   renderResume();
-  ui.sample.hidden = !ready || Boolean(state.current) || !ui.resume.hidden;
+  renderSuggestion();
   // An empty room says what to do on the big screen.
   ui["queue-empty"].hidden = !state.current || state.queue.length > 0;
 
@@ -610,7 +650,7 @@ function renderQueue() {
   listSignatures.queue = signature;
   const focused = document.activeElement?.dataset?.action;
   ui.items.replaceChildren(...state.queue.map((item, index) => {
-    const title = itemTitle(item);
+    const title = item.title;
     const open = openMenu === item.id;
     const row = el("li");
     const playButton = thumbnail(item, "button", {
@@ -673,7 +713,7 @@ function renderHistory() {
   listSignatures.history = signature;
   ui.history.replaceChildren(...state.history.map(entry => {
     const item = entry.video;
-    const title = itemTitle(item);
+    const title = item.title;
     const holder = thumbnail(item);
     const spot = item.source === "youtube" ? spotFor(progress.data, item.videoId) : null;
     const share = entry.reason === "ended" ? 100 : spot?.duration ? Math.min(100, entry.reached / spot.duration * 100) : 0;
@@ -779,6 +819,7 @@ function renderSettings() {
   for (const button of ui.language.querySelectorAll("[data-language]"))
     button.setAttribute("aria-pressed", String(button.dataset.language === languagePref));
   ui["language-sub"].textContent = t("languageSub", LANGUAGE_NAMES[resolveLanguage(stellarrLocale)]);
+  ui["captions-setting"].setAttribute("aria-checked", String(captions));
   ui["room-note"].textContent = isHost() ? t("roomNoteHost") : t("roomNoteGuest", nameOf(host));
   for (const button of ui["control-mode"].querySelectorAll("[data-control]")) {
     button.setAttribute("aria-pressed", String(button.dataset.control === state.settings.control));
@@ -969,7 +1010,6 @@ ui.link.addEventListener("input", () => {
   scheduleLookup();
   renderAddForm();
 });
-ui.sample.onclick = () => addVideo({ source: "sample", type: "add" });
 ui.play.onclick = togglePlay;
 ui["big-play"].onclick = togglePlay;
 ui.veil.onclick = () => {
@@ -1042,6 +1082,7 @@ ui.sofa.onclick = () => {
   ui["tab-people"].focus();
 };
 ui["clear-history"].onclick = () => run({ type: "clearHistory" });
+ui["captions-setting"].onclick = toggleCaptions;
 ui["autoplay-setting"].onclick = () => settings({ autoplay: !state.settings.autoplay });
 ui["repeat-setting"].onclick = () => settings({ repeat: !state.settings.repeat });
 ui["control-mode"].onclick = event => {
@@ -1097,6 +1138,7 @@ document.addEventListener("keydown", event => {
   if (event.target.closest?.("input:not([type='range']), textarea, select, [contenteditable='true']")) return;
   const key = event.key.toLowerCase();
   if (key === "m") return toggleMute();
+  if (key === "c") return toggleCaptions();
   if (key === "t") return toggleCinema();
   if (event.target.closest?.("input, button, a, summary")) return;
   if (event.code === "Space") {
@@ -1130,6 +1172,31 @@ async function recoverHost() {
   }
 }
 
+// A room ends soon after everyone leaves. Its host keeps the history in the voice channel's
+// storage, where only the host writes, and brings it into the channel's next room.
+async function keepHistory() {
+  if (!channelRecords || keeping || !isHost() || !hostOnline()) return;
+  const position = Math.floor(roomPosition());
+  const kept = JSON.stringify([state.history.length, state.history[0]?.at, state.current?.id,
+    playback().playing ? Math.floor(position / 60) : position]);
+  if (state.restored && kept === keptHistory) return;
+  keeping = true;
+  try {
+    if (state.restored) {
+      await channelRecords.set("history", historyToKeep(state, session.now()));
+      keptHistory = kept;
+    } else {
+      const record = await channelRecords.get("history");
+      await session.state.set(current => restoreHistory(normalizeRoom(current), record?.value));
+    }
+  } catch (error) {
+    // Without storage the history lasts as long as the room. Anything else is tried again.
+    if (error?.code === "permission" || error?.code === "unavailable") channelRecords = null;
+  } finally {
+    keeping = false;
+  }
+}
+
 function announce(notice) {
   if (!notice || notice.at === lastNotice?.at) return;
   lastNotice = notice;
@@ -1159,6 +1226,7 @@ try {
   lastNotice = state.notice;
   participants = session.participants.get();
   roomVolume = session.media.volume.get();
+  channelRecords = session.storage?.channel?.records ?? null;
   session.commands.handle(COMMAND, (action, meta, current) => {
     const people = session.participants.get();
     return reduceRoom(current, action, meta, session.host.get(), session.now(), {
@@ -1170,6 +1238,8 @@ try {
 
   progress = createProgress(session);
   progress.subscribe(data => {
+    const savedCaptions = preference(data, "captions");
+    if (typeof savedCaptions === "boolean" && savedCaptions !== captions) applyCaptions(savedCaptions);
     const saved = preference(data, "language");
     if (LANGUAGES.includes(saved) && saved !== languagePref) {
       languagePref = saved;
@@ -1188,6 +1258,7 @@ try {
     state = normalizeRoom(value);
     announce(state.notice);
     render();
+    void keepHistory();
   });
   session.participants.subscribe(value => {
     participants = value;
@@ -1197,6 +1268,7 @@ try {
     host = value;
     render();
     void recoverHost();
+    void keepHistory();
   });
   session.connection?.subscribe(value => {
     connection = value;
@@ -1212,8 +1284,10 @@ try {
   });
   applyLanguage();
   void recoverHost();
+  void keepHistory();
   setInterval(syncPlayer, 650);
   setInterval(() => {
+    void keepHistory();
     const id = me();
     if (id !== host || !hostOnline()) return;
     if (state.current && state.playback.host !== id) void recoverHost();

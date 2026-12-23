@@ -11,8 +11,6 @@ Precise edit to the provided accepted SyncTube illustrated cover: replace ONLY t
 Icon prompt
 Use case: logo-brand. Square 1:1 finished app icon for SyncTube, a synchronized video watch party. Design a single custom teletext-era video mark: two deliberately offset broadcast frames in solid warm ivory, stacked at a slight diagonal, the foreground frame a stout horizontal screen with a single right-facing play triangle cut out of its solid face. Back frame peeks clearly along the upper left edge. A crisp, iconic and unusual cut-paper silhouette. Screen-print vermilion red field all the way to the edges of the square. A graphic designer's two-ink 1970s public-television ident; physically printed flat ink, refined hand-cut geometry, no sketchiness. Strong black-and-white relationship, oversized centered mark with 16% breathing room, recognizable at 24px. No text, initials, extra marks, shadows, gradients, gloss, corner rounding on the icon canvas or exact YouTube logo. Only the square icon, viewed straight on full bleed.
 
-The bundled sample clip uses an earlier cinema illustration created for SyncTube and original synthesized audio made from 110 Hz and 164.81 Hz sine waves.
-
 The sofa (`sofa.webp`) and the explorer (`explorer.webp`) are cut out of the cover. The interface icons were drawn for this project as SVG symbols in `index.html`.
 
 The videos, thumbnails and channel names in the README images are made up and drawn for the screenshots.

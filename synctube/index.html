@@ -191,9 +191,13 @@
             <button id="resume-forget" class="button" type="button" data-i18n="forget"></button>
           </div>
         </div>
-        <button id="sample" class="thumb framed" type="button" disabled hidden>
-          <img src="./assets/cinema.webp" alt=""><span class="tag" data-i18n="trySample"></span>
-        </button>
+        <div id="suggestion" class="suggestion" hidden>
+          <button id="suggestion-play" class="thumb framed" type="button" disabled>
+            <img id="suggestion-thumb" alt=""><span class="tag" data-i18n="suggestion"></span>
+          </button>
+          <div id="suggestion-title" class="row-title"></div>
+          <div id="suggestion-meta" class="small muted"></div>
+        </div>
         <ol id="items" class="list"></ol>
         <div id="queue-empty" class="empty">
           <img src="./assets/explorer.webp" alt="" width="425" height="182">
@@ -204,7 +208,7 @@
 
       <div id="panel-history" class="panel" role="tabpanel" aria-labelledby="tab-history" tabindex="0" hidden>
         <div class="panel-head">
-          <h2 data-i18n="playedSession"></h2>
+          <h2 data-i18n="playedChannel"></h2>
           <button id="clear-history" class="button" type="button" data-i18n="clear" hidden></button>
         </div>
         <ol id="history" class="list"></ol>
@@ -217,7 +221,10 @@
 
       <div id="panel-people" class="panel" role="tabpanel" aria-labelledby="tab-people" tabindex="0" hidden>
         <ul id="watchers" class="people"></ul>
-        <p class="small muted" data-i18n="peopleFoot"></p>
+        <details class="hint">
+          <summary data-i18n-label="peopleHelp">?</summary>
+          <p class="small muted" data-i18n="peopleFoot"></p>
+        </details>
       </div>
 
       <div id="panel-settings" class="panel" role="tabpanel" aria-labelledby="tab-settings" tabindex="0" hidden>
@@ -239,6 +246,10 @@
             <div class="small muted" data-i18n="volumeSub"></div>
           </div>
           <input id="volume-settings" class="volume wide" type="range" min="0" max="100" value="100" data-i18n-label="myVolume">
+        </div>
+        <div class="setting">
+          <div id="captions-label" data-i18n="captions"></div>
+          <button id="captions-setting" class="switch" type="button" role="switch" aria-labelledby="captions-label" aria-checked="true"><span></span></button>
         </div>
 
         <h2 class="section" data-i18n="theRoom"></h2>
@@ -266,6 +277,7 @@
             <dt><kbd data-i18n="space"></kbd></dt><dd data-i18n="kPlay"></dd>
             <dt><kbd>← →</kbd></dt><dd data-i18n="kJump"></dd>
             <dt><kbd>M</kbd></dt><dd data-i18n="kMute"></dd>
+            <dt><kbd>C</kbd></dt><dd data-i18n="kCaptions"></dd>
             <dt><kbd>T</kbd></dt><dd data-i18n="kCinema"></dd>
             <dt><kbd>Esc</kbd></dt><dd data-i18n="kEsc"></dd>
           </dl>

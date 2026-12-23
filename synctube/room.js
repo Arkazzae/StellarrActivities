@@ -1,10 +1,11 @@
 // Errors are translation keys from i18n.js so each person reads them in their own language.
 const ITEM_LIMIT = 50;
 const HISTORY_LIMIT = 100;
+// A storage record holds 64 KiB of JSON.
+const HISTORY_BYTES = 60_000;
 export const MAX_SECONDS = 604_800;
 export const CHECKPOINT_MS = 5_000;
 export const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
-export const SAMPLE_TITLE = "SyncTube cinema sample";
 
 const videoIdPattern = /^[A-Za-z0-9_-]{11}$/;
 const videoHosts = new Set([
@@ -54,6 +55,8 @@ export function emptyRoom() {
     votes: [],
     founder: null,
     notice: null,
+    // Whether the channel's saved history has joined this room.
+    restored: false,
     settings: { control: "everyone", autoplay: true, repeat: false },
     playback: { host: null, playing: false, position: 0, at: 0, serial: 0, rate: 1 },
   };
@@ -70,6 +73,7 @@ export function normalizeRoom(state) {
     history: Array.isArray(state.history) ? state.history : [],
     votes: Array.isArray(state.votes) ? state.votes : [],
     founder: typeof state.founder === "string" ? state.founder : null,
+    restored: state.restored === true,
     settings: { ...base.settings, ...state.settings },
     playback: { ...base.playback, ...state.playback },
   };
@@ -109,6 +113,37 @@ export function checkpoint(state, host, now) {
   return { playback: { ...state.playback, at: now, position: positionAt(state.playback, now) } };
 }
 
+// The history with the current video at the top. A video on repeat keeps one entry.
+function historyWithCurrent(state, playback, reason, now) {
+  if (!state.current) return state.history;
+  const entry = { video: state.current, at: now, reason, reached: Math.round(positionAt(playback, now)) };
+  const earlier = state.history[0]?.video.id === state.current.id ? state.history.slice(1) : state.history;
+  return [entry, ...earlier].slice(0, HISTORY_LIMIT);
+}
+
+// What the channel keeps when everyone leaves, so the video that is still playing counts too.
+export function historyToKeep(state, now) {
+  const encoder = new TextEncoder();
+  const kept = [];
+  let bytes = 2;
+  for (const { video, at, reason, reached } of historyWithCurrent(state, state.playback, "skipped", now)) {
+    const { id, source, videoId, title, author, startSeconds } = video;
+    const entry = { video: { id, source, videoId, title, author, startSeconds }, at, reason, reached };
+    bytes += encoder.encode(JSON.stringify(entry)).length + 1;
+    if (bytes > HISTORY_BYTES) break;
+    kept.push(entry);
+  }
+  return kept;
+}
+
+export function restoreHistory(state, saved) {
+  if (state.restored) return undefined;
+  const known = new Set([state.current, ...state.history.map(entry => entry.video)].map(video => video?.id));
+  const earlier = (Array.isArray(saved) ? saved : [])
+    .filter(entry => videoIdPattern.test(entry?.video?.videoId) && !known.has(entry.video.id));
+  return { restored: true, history: [...state.history, ...earlier].slice(0, HISTORY_LIMIT) };
+}
+
 export function canControl(state, id, host) {
   return state.settings?.control !== "host" || id === host;
 }
@@ -140,9 +175,6 @@ function text(value, limit) {
 }
 
 function queuedVideo(action, meta) {
-  if (action.source === "sample") {
-    return { id: meta.id, source: "sample", title: SAMPLE_TITLE, author: "SyncTube", startSeconds: 0, addedBy: meta.from };
-  }
   if (action.source !== "youtube" || typeof action.videoId !== "string" || !videoIdPattern.test(action.videoId))
     throw new Error("errLink");
   return {
@@ -189,10 +221,7 @@ export function reduceRoom(input, action, meta, host, now, context = {}) {
   }
 
   function advance(reason) {
-    const reached = Math.round(positionAt(playback, now));
-    const history = state.current
-      ? [{ video: state.current, at: now, reason, reached }, ...state.history].slice(0, HISTORY_LIMIT)
-      : state.history;
+    const history = historyWithCurrent(state, playback, reason, now);
     if (reason === "ended" && state.settings.repeat && state.current)
       return { history, ...start(state.current, state.queue, true) };
     const next = state.queue[0] ?? null;
@@ -238,9 +267,7 @@ export function reduceRoom(input, action, meta, host, now, context = {}) {
         patch = { queue };
       } else {
         queue.splice(index, 1);
-        const history = [{ video: state.current, at: now, reason: "skipped", reached: Math.round(positionAt(playback, now)) },
-          ...state.history].slice(0, HISTORY_LIMIT);
-        patch = { history, ...start(video, queue, true) };
+        patch = { history: historyWithCurrent(state, playback, "skipped", now), ...start(video, queue, true) };
       }
       break;
     }
@@ -302,7 +329,7 @@ export function reduceRoom(input, action, meta, host, now, context = {}) {
     }
     case "clearHistory":
       if (from !== host) throw new Error("errClearHost");
-      patch = { history: [] };
+      patch = { history: [], restored: true };
       break;
     default:
       throw new Error("errAction");

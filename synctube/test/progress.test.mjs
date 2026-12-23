@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  createProgress, forgetSpot, latestSpot, preference, rememberSpot, spotFor, spots, withPreference,
+  createProgress, forgetSpot, latestSpot, preference, rememberSpot, spotFor, spots, suggestions, withPreference,
 } from "../progress.js";
 
 const spot = (videoId, position, at, duration = 600) => ({ videoId, title: videoId, author: "", position, duration, at });
@@ -63,4 +63,13 @@ test("a conflicting save reapplies this device's change on the newer revision", 
   assert.equal(remote.revision, 3);
   assert.equal(preference(remote.data, "language"), "en");
   assert.equal(spotFor(remote.data, "ccccccccccc").position, 90);
+});
+
+test("suggestions join room history with saved spots and leave out what is already shown", () => {
+  const data = rememberSpot(rememberSpot({}, spot("aaaaaaaaaaa", 60, 1)), spot("bbbbbbbbbbb", 90, 2));
+  const played = videoId => ({ video: { source: "youtube", videoId, title: videoId, author: "" } });
+  const history = [played("ccccccccccc"), played("aaaaaaaaaaa"), played("ddddddddddd"), played("ddddddddddd")];
+  assert.deepEqual(suggestions(data, history, ["bbbbbbbbbbb", "ccccccccccc"]).map(item => [item.videoId, item.position]),
+    [["aaaaaaaaaaa", 60], ["ddddddddddd", 0]]);
+  assert.deepEqual(suggestions({}, [], [undefined]), []);
 });

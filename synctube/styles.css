@@ -141,8 +141,7 @@ a { color: inherit; }
   background: #000000;
 }
 .stage.is-empty { background: var(--plum); }
-.screen, .screen iframe, .screen video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000000; }
-.screen video { object-fit: contain; }
+.screen, .screen iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000000; }
 .veil { position: absolute; inset: 0; z-index: 1; }
 
 /* The empty room is the activity's mark: two frames, the front one an empty screen.
@@ -515,7 +514,7 @@ button.thumb:not(:disabled):hover img { filter: brightness(1.15); }
 .adder { padding: 2px; }
 .adder .avatar { width: 16px; height: 16px; box-shadow: 0 0 0 1.5px var(--cream); font-size: 9px; }
 .row-meta:has(.adder) { margin-left: -2px; }
-/* A frame like the one on the cover: for the sample, and for the next video when the panel is tall. */
+/* A frame like the one on the cover: for a suggestion, and for the next video when the panel is tall. */
 .framed { width: 100%; height: auto; aspect-ratio: 16 / 9; border: 5px solid var(--cream); border-radius: 3px; clip-path: polygon(0 .8%, 99.4% 0, 100% 99%, .6% 100%); }
 .tag {
   position: absolute;
@@ -528,9 +527,9 @@ button.thumb:not(:disabled):hover img { filter: brightness(1.15); }
   font-weight: 800;
   clip-path: polygon(0 0, 94% 6%, 100% 100%, 0 100%);
 }
-#sample { display: block; max-width: 340px; }
-#sample .tag { padding: 6px 18px 2px 8px; font-size: 14.5px; }
-#sample:not(:disabled):hover img { filter: brightness(1.15); }
+.suggestion { max-width: 340px; }
+.suggestion .thumb { display: block; margin-bottom: 8px; }
+.suggestion .tag { padding: 6px 18px 2px 8px; font-size: 14.5px; }
 #items .tag { display: none; }
 @media (min-height: 700px) and (min-width: 560px) and (min-aspect-ratio: 1/1) {
   #items > li:first-child { flex-wrap: wrap; margin-bottom: 6px; }
@@ -578,6 +577,24 @@ button.thumb:not(:disabled):hover img { filter: brightness(1.15); }
 .people .button { min-height: 34px; padding: 0 10px; font-size: 12.5px; }
 /* Beside the player the panel is narrow, so the button goes under the name. */
 @container side (max-width: 399px) { .people .button { margin-left: 48px; } .people .person-text { flex-basis: calc(100% - 48px); } }
+.hint summary {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  background: var(--raised);
+  clip-path: var(--cut);
+  font-size: 16px;
+  font-weight: 800;
+  list-style: none;
+  cursor: pointer;
+}
+.hint summary::-webkit-details-marker { display: none; }
+.hint summary:focus-visible { outline-offset: -3px; }
+.hint[open] summary:focus-visible { outline-color: var(--plum); }
+.hint summary:hover { background: var(--hover); }
+.hint[open] summary { background: var(--cream); color: var(--plum); }
+.hint p { margin-top: 8px; }
 .person-text { flex: 1; min-width: 0; }
 .person-name { overflow: hidden; font-size: 15px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .person-name.offline { color: var(--muted); }

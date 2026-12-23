@@ -23,6 +23,8 @@ function mountYouTube(item, mount, events, embed) {
   let duration = 0;
   let state = -1;
   let playbackRate = 1;
+  let captions = true;
+  let track;
   const listen = () => post({ event: "listening" });
   const retry = setInterval(listen, 300);
   const deadline = setTimeout(() => fail("errTimeout"), 16000);
@@ -35,6 +37,10 @@ function mountYouTube(item, mount, events, embed) {
   }
   function command(func, ...args) {
     post({ event: "command", func, args });
+  }
+  // YouTube shows captions by itself and has no switch while its controls are hidden. An empty track hides them.
+  function showTrack(value) {
+    command("setOption", "captions", "track", value);
   }
   function fail(message) {
     stopTimers();
@@ -54,7 +60,7 @@ function mountYouTube(item, mount, events, embed) {
         if (ready) return;
         ready = true;
         stopTimers();
-        for (const event of ["onStateChange", "onError", "onAutoplayBlocked"])
+        for (const event of ["onStateChange", "onError", "onAutoplayBlocked", "onApiChange"])
           command("addEventListener", event);
         events.ready();
         break;
@@ -64,6 +70,13 @@ function mountYouTube(item, mount, events, embed) {
         // YouTube reports 0 for a moment while a video starts; the length already known still holds.
         if (Number.isFinite(info?.duration) && info.duration > 0) duration = info.duration;
         if (Number.isFinite(info?.playerState)) state = info.playerState;
+        break;
+      case "apiInfoDelivery":
+        if (info?.captions?.track?.languageCode) track = info.captions.track;
+        break;
+      // The captions module has loaded and picked a track, which happens again with every loaded video.
+      case "onApiChange":
+        if (!captions) showTrack({});
         break;
       case "onStateChange":
         state = info;
@@ -96,53 +109,16 @@ function mountYouTube(item, mount, events, embed) {
     play: () => command("playVideo"),
     pause: () => command("pauseVideo"),
     volume: value => command("setVolume", Math.round(value * 100)),
+    captions(value) {
+      if (value === captions) return;
+      captions = value;
+      if (!value) showTrack({});
+      else if (track) showTrack(track);
+    },
     destroy() {
       closed = true;
       stopTimers();
       handle?.destroy();
-    },
-  };
-}
-
-function mountSample(mount, events) {
-  const video = document.createElement("video");
-  video.title = "SyncTube sample video";
-  video.playsInline = true;
-  video.preload = "auto";
-  video.addEventListener("loadedmetadata", events.ready, { once: true });
-  video.addEventListener("playing", events.playing);
-  video.addEventListener("ended", events.ended);
-  video.addEventListener("error", () => events.error("errSample"));
-  video.src = new URL("./assets/sample.mp4", import.meta.url);
-  mount.replaceChildren(video);
-
-  function play() {
-    video.play().catch(error => {
-      if (error.name === "NotAllowedError") events.blocked();
-      else if (error.name !== "AbortError") events.error("errSampleBrowser");
-    });
-  }
-  return {
-    prepare(target, playing) {
-      video.currentTime = target;
-      if (playing) play();
-    },
-    time: () => video.currentTime,
-    duration: () => Number.isFinite(video.duration) ? video.duration : 0,
-    running: () => !video.paused && !video.ended,
-    seek: position => { video.currentTime = position; },
-    rate: value => { video.playbackRate = value; },
-    play,
-    pause: () => video.pause(),
-    volume(value) {
-      video.volume = value;
-      video.muted = value === 0;
-    },
-    destroy() {
-      video.pause();
-      video.removeAttribute("src");
-      video.load();
-      mount.replaceChildren();
     },
   };
 }
@@ -159,6 +135,7 @@ export function createPlayer(item, mount, view) {
   let lastSerial;
   let lastChange = 0;
   let volume = 1;
+  let captions = true;
   let rate = 1;
   let drift = null;
 
@@ -167,6 +144,7 @@ export function createPlayer(item, mount, view) {
       if (disposed || failed) return;
       ready = true;
       provider.volume(volume);
+      provider.captions(captions);
       view.status(null);
       sync();
     },
@@ -195,8 +173,8 @@ export function createPlayer(item, mount, view) {
     },
   };
 
-  view.status("loading", item.source === "sample" ? "loadingSample" : "loadingYouTube");
-  const provider = item.source === "sample" ? mountSample(mount, events) : mountYouTube(item, mount, events, view.embed);
+  view.status("loading", "loadingYouTube");
+  const provider = mountYouTube(item, mount, events, view.embed);
 
   function sync() {
     if (!ready || !target || failed) return;
@@ -204,7 +182,7 @@ export function createPlayer(item, mount, view) {
     const position = duration > 0 ? Math.min(target.position, Math.max(0, duration - 0.1)) : target.position;
     const playing = target.playing;
     const now = performance.now();
-    if (provider.rate && (target.rate || 1) !== rate) {
+    if ((target.rate || 1) !== rate) {
       rate = target.rate || 1;
       provider.rate(rate);
     }
@@ -259,6 +237,10 @@ export function createPlayer(item, mount, view) {
     setVolume(value) {
       volume = value;
       if (ready && !failed) provider.volume(value);
+    },
+    setCaptions(value) {
+      captions = value;
+      if (ready && !failed) provider.captions(value);
     },
     unlock(position) {
       if (!ready || failed) return;

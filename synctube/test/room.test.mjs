@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  checkpoint, effectiveVolume, emptyRoom, liveVotes, normalizeRoom, parseYouTube, playbackFor, positionAt, reduceRoom,
-  skipRole, takeover, voteThreshold,
+  checkpoint, effectiveVolume, emptyRoom, historyToKeep, liveVotes, normalizeRoom, parseYouTube, playbackFor, positionAt,
+  reduceRoom, restoreHistory, skipRole, takeover, voteThreshold,
 } from "../room.js";
 
 const everyone = ["host", "guest", "third", "fourth"];
 const reduce = (room, action, { host = "host", from = "guest", id = "command", now = 1000, connected = everyone, owners = [] } = {}) =>
   reduceRoom(room, action, { id, from }, host, now, { connected, owners });
 const apply = (room, action, options) => ({ ...room, ...reduce(room, action, options).patch });
-const add = (room, id, options = {}) => apply(room, { type: "add", source: "sample" }, { id, ...options });
+const add = (room, id, options = {}) => apply(room, { type: "add", source: "youtube", videoId: "M7lc1UVf-VE" }, { id, ...options });
 const hostOnly = room => apply(room, { type: "settings", control: "host" }, { from: "host" });
 
 test("accepts YouTube links and offsets without accepting lookalike origins", () => {
@@ -188,4 +188,36 @@ test("player and Stellarr volume multiply independently of mute", () => {
   assert.equal(effectiveVolume(.4, .5, false), .2);
   assert.equal(effectiveVolume(.4, .5, true), 0);
   assert.equal(effectiveVolume(1, 0, false), 0);
+});
+
+test("the channel keeps the history with the unfinished video, and a new room takes it once", () => {
+  let room = add(add(emptyRoom(), "one", { now: 0 }), "two", { now: 0 });
+  room = apply(room, { type: "skip", currentId: "one" }, { now: 5000 });
+  const kept = historyToKeep(room, 65_000);
+  assert.deepEqual(kept.map(entry => [entry.video.id, entry.reason, entry.reached]), [["two", "skipped", 60], ["one", "skipped", 5]]);
+  assert.equal("addedBy" in kept[0].video, false);
+
+  let next = add(add(emptyRoom(), "three"), "four");
+  next = apply(next, { type: "skip", currentId: "three" });
+  next = { ...next, ...restoreHistory(next, [...kept, { video: { id: "bad" } }, null]) };
+  assert.deepEqual(next.history.map(entry => entry.video.id), ["three", "two", "one"]);
+  assert.equal(restoreHistory(next, kept), undefined);
+  assert.deepEqual(restoreHistory(emptyRoom(), undefined), { restored: true, history: [] });
+  const cleared = apply(emptyRoom(), { type: "clearHistory" }, { from: "host" });
+  assert.equal(restoreHistory(normalizeRoom(cleared), kept), undefined, "a cleared history stays cleared");
+});
+
+test("a video on repeat keeps one history entry and the saved history fits one record", () => {
+  let room = apply(add(emptyRoom(), "one"), { type: "settings", repeat: true }, { from: "host" });
+  for (let round = 1; round < 4; round += 1)
+    room = apply(room, { type: "ended", currentId: "one", serial: room.playback.serial }, { from: "host", now: round * 10_000 });
+  assert.equal(room.history.length, 1);
+  assert.equal(historyToKeep(room, 40_000).length, 1);
+
+  const video = index => ({ id: `id-${index}`, source: "youtube", videoId: "M7lc1UVf-VE", title: "ż".repeat(180), author: "字".repeat(120), startSeconds: 0 });
+  const history = Array.from({ length: 100 }, (_, index) => ({ video: video(index), at: index, reason: "ended", reached: 1 }));
+  const kept = historyToKeep({ ...emptyRoom(), history }, 0);
+  assert.ok(kept.length > 50 && kept.length < 100);
+  assert.ok(Buffer.byteLength(JSON.stringify(kept)) <= 64 * 1024);
+  assert.equal(kept[0].video.id, "id-0");
 });
