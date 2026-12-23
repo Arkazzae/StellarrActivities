@@ -48,12 +48,13 @@ Everyone in the voice channel draws on the same infinite canvas at the same time
 
 [![Arcade Chess live demo](docs/arcade-chess/demo.webp)](arcade-chess/)
 
-Host timed chess tables in your voice channel while friends watch. You can also play solo against eight pixel-art video-game rivals and Stockfish.
+Host timed chess tables in your voice channel while friends watch. You can also play solo against eight pixel-art video-game rivals and Stockfish, or draft rule-bending cards in Chaos Chess.
 
 - **Eight game-inspired bots:** battle from `Glut` (`250`) and `Turbo` (`700`) up to `Mordax` (`2200`), or set Stockfish between levels `0` and `20`.
+- **Chaos Chess:** every four moves the game stops and each side drafts one of three cards from a deck of 50. Forge pawns, curse squares and raise fallen pieces against five rivals.
 - **Multi-table voice room:** run several matches at once in one channel, with live spectating, rematches and **Stellarr Elo** saved to your account.
 - **190 puzzles and Puzzle Rush:** solve the daily tactic, race the three-minute Puzzle Rush clock, practice checkmate themes, or drill endgames against Stockfish.
-- **Post-game Stockfish review:** step through finished games, track win rates by color and ECO opening, copy PGN, and pick from three piece sets and six board palettes.
+- **Post-game Stockfish review:** step through finished games, track win rates by color and ECO opening, copy PGN, and pick from four piece sets and six board palettes.
 
 **[See the full Arcade Chess tour and screenshots →](arcade-chess/)**
 
