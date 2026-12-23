@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { openStorage, getBestScore, loadSettings, saveSetting, setBestScore, flushStorage } from '../activity/js/storage.js';
+import { openStorage, getBestScore, loadSettings, saveSetting, setBestScore, flushStorage } from '../js/storage.js';
 
 test('SDK saves preserve concurrent preferences and the higher record on each mode', async () => {
   let revision = 1;

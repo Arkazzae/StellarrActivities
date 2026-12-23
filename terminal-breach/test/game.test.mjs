@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { store } from '../activity/js/store.js';
+import { store } from '../js/store.js';
 
 const run = store.getState;
 const prompt = () => run().commands[run().currentCommandIndex].expected;

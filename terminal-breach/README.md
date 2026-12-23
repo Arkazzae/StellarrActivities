@@ -24,12 +24,12 @@ Terminal Breach locks you inside a flickering phosphor-green CRT deck (`IBM VGA`
 
 ## Run locally
 
-Terminal Breach is a zero-build static activity in `terminal-breach/activity/` (not yet published in `catalog.json`):
+Terminal Breach is a zero-build static activity in `terminal-breach/`:
 
 ```bash
-npx @stellarr/sdk dev --dir terminal-breach/activity --mode personal
+npx @stellarr/sdk dev --dir terminal-breach --mode personal
 ```
 
-Or serve `terminal-breach/activity/` over any local static HTTP server to play straight in the browser.
+Or serve `terminal-breach/` over any local static HTTP server to play straight in the browser.
 
 [All activities](../README.md)

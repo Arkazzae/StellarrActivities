@@ -94,5 +94,39 @@
   },
   "tidekin": {
     "build": "dist"
-  }
+  },
+  "terminal-breach": [
+    "LICENSE",
+    "app.js",
+    "assets/ambient.ogg",
+    "assets/background-loop.mp4",
+    "assets/cover.webp",
+    "assets/error.ogg",
+    "assets/icon.png",
+    "assets/keyboard.ogg",
+    "assets/signal-loss.ogg",
+    "assets/startup.ogg",
+    "assets/tracking-noise.webp",
+    "fonts/Oldschool-PC-LICENSE.txt",
+    "fonts/WebPlus_IBM_BIOS.woff",
+    "fonts/WebPlus_IBM_VGA_8x16.woff",
+    "index.html",
+    "js/ascii.js",
+    "js/audio.js",
+    "js/game.js",
+    "js/modes.js",
+    "js/screens/menu.js",
+    "js/screens/playing.js",
+    "js/screens/summary.js",
+    "js/signal.js",
+    "js/storage.js",
+    "js/store.js",
+    "js/toast.js",
+    "libraries/Howler-LICENSE.txt",
+    "libraries/howler.min.js",
+    "parser.js",
+    "scenarios.js",
+    "stellarr.json",
+    "style.css"
+  ]
 }
