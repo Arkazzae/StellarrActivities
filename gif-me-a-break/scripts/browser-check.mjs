@@ -401,6 +401,9 @@ try {
   await sandboxRun(browser);
   // The closed host tab and the reload drop connections on purpose.
   const real = errors.filter((e) => !/WebSocket|ERR_|net::/.test(e));
+  // Ala is gone when the match ends, so the simulator refuses her score, once; the others are saved.
+  const refused = real.findIndex((e) => /status of 404 .*\/_stellarr\/dev\/room\)$/.test(e));
+  if (refused >= 0) real.splice(refused, 1);
   if (real.length) throw new Error(`console errors:\n${real.join("\n")}`);
   console.log("browser check passed");
 } catch (error) {
