@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { BotPortrait, PersonAvatar } from "@/components/BotPortrait";
-import { getCharacter, OPPONENTS, type OpponentId } from "@/ai/bots";
+import { getCharacter, OPPONENTS } from "@/ai/bots";
 import { hasBeaten, useStatsStore, type Rating } from "@/state/stats";
 import { useHistoryStore } from "@/state/history";
-import { useUiStore } from "@/state/ui";
+import { guardGame, openLobby } from "@/game/navigate";
+import { IconCheck } from "@/components/shell/Icons";
 import { openRoom, useOnlineStore } from "@/online/sync";
 import { START_ELO, type Profile, type ResultEntry } from "@/online/protocol";
 import { clubAvailable, listElo, listGames, toRecord, type ClubEntry, type ClubGame } from "@/stellarr/club";
@@ -131,7 +132,7 @@ function ClubResult({ game, me, now }: { game: ClubGame; me: string; now: number
       <span className="elo-result__score"><b>{score}</b><small>{t(`reason.${game.result.reason}`)}</small></span>
       {side("b")}
       <time className="elo-result__at">{ago(game.at, now)}</time>
-      <button type="button" className="btn elo-result__review" onClick={() => useHistoryStore.getState().openRecord(toRecord(game, me))}>
+      <button type="button" className="btn elo-result__review" onClick={() => guardGame(() => useHistoryStore.getState().openRecord(toRecord(game, me)))}>
         {t("panel.review")}
       </button>
     </li>
@@ -291,7 +292,7 @@ function PlayersTab() {
             )}
           </>
         ) : (
-          <section className="elo-empty elo-empty--alone">
+          <section className="empty">
             <img src="icons/nav/room.webp" alt="" />
             <h2>{t("ladder.offlineTitle")}</h2>
             <p>{t("ladder.offline")}</p>
@@ -309,34 +310,27 @@ function PlayersTab() {
 function BotsTab() {
   const { t } = useTranslation();
   const bots = useStatsStore((s) => s.bots);
-  const setMode = useUiStore((s) => s.setMode);
-  const setView = useUiStore((s) => s.setView);
-  const choose = useUiStore((s) => s.choose);
   const beaten = LADDER.filter((bot) => hasBeaten(bots, bot.id)).length;
   const next = LADDER.find((bot) => !hasBeaten(bots, bot.id));
-
-  const play = (id: OpponentId) => {
-    setMode("vsBot");
-    choose(id);
-    setView("play");
-  };
 
   return (
     <>
       <div className="ladder-page__progress">
         <span>{t("ladder.beaten")}</span>
         <strong>{t("stats.ladder", { beaten, total: LADDER.length })}</strong>
-        <span className="ladder-page__meter"><i style={{ width: `${(beaten / LADDER.length) * 100}%` }} /></span>
+        <span className="ladder-page__meter" aria-hidden="true">
+          {LADDER.map((bot) => <i key={bot.id} className={hasBeaten(bots, bot.id) ? "is-done" : ""} />)}
+        </span>
       </div>
       <div className="ladder-grid">
         {[...LADDER, ENGINE].map((bot) => {
           const record = bots[bot.id];
           const style = getCharacter(bot.id)?.style;
           return (
-            <button key={bot.id} type="button" className={`ladder-card${next?.id === bot.id ? " is-next" : ""}`} onClick={() => play(bot.id)}>
+            <button key={bot.id} type="button" className={`ladder-card${next?.id === bot.id ? " is-next" : ""}`} onClick={() => openLobby("vsBot", bot.id)}>
               <span className="ladder-card__art" style={{ background: bot.tint }}>
                 <BotPortrait id={bot.id} />
-                {hasBeaten(bots, bot.id) && <span className="ladder-card__badge" aria-label={t("home.beaten")}>✓</span>}
+                {hasBeaten(bots, bot.id) && <span className="beaten" role="img" aria-label={t("home.beaten")}><IconCheck /></span>}
               </span>
               <span className="ladder-card__name"><strong>{bot.name}</strong><span>{bot.rating ?? "0–20"}</span></span>
               <span className="ladder-card__short">{bot.short}</span>
@@ -358,7 +352,8 @@ function BotsTab() {
  */
 export function LadderPage() {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<Tab>("players");
+  // Alone there is no ranking to read yet: the bots come first.
+  const [tab, setTab] = useState<Tab>(() => (useOnlineStore.getState().available && useOnlineStore.getState().participants.length > 1 ? "players" : "bots"));
 
   return (
     <div className="ladder-page">
@@ -368,7 +363,7 @@ export function LadderPage() {
           <p>{tab === "players" ? t("ladder.playersLead") : t("ladder.lead")}</p>
         </div>
         <div className="segmented" role="tablist" aria-label={t("ladder.title")}>
-          {(["players", "bots"] as const).map((item) => (
+          {(["bots", "players"] as const).map((item) => (
             <button key={item} type="button" role="tab" aria-selected={tab === item} className={tab === item ? "is-selected" : ""} onClick={() => setTab(item)}>
               {item === "players" ? t("ladder.tabPlayers") : t("ladder.tabBots")}
             </button>

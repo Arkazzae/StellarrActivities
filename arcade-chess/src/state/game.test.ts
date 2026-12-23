@@ -303,3 +303,47 @@ describe("an online game", () => {
     expect(useGameStore.getState()).toMatchObject({ flipped: true, moves: ["e4", "e5", "Nf3"] });
   });
 });
+
+describe("a game that has ended", () => {
+  beforeEach(() => {
+    useGameStore.getState().newGame({ timeControl: { initial: 0, increment: 0 }, seats: { w: null, b: { id: "glut" } }, players: PLAYERS });
+  });
+
+  it("takes no more moves and leaves nothing half-done on the board", () => {
+    const game = useGameStore.getState;
+    game().selectSquare("e2");
+    expect(game().selectedSquare).toBe("e2");
+    game().setResult({ winner: "b", reason: "resignation" });
+    expect(game()).toMatchObject({ phase: "ended", selectedSquare: null, legalMoves: [], premove: null, promotionPending: null });
+    expect(game().tryMove("e2", "e4")).toBeNull();
+    expect(game().moves).toEqual([]);
+  });
+});
+
+describe("promotion", () => {
+  const start = (startFen: string) => useGameStore.getState().newGame({ timeControl: { initial: 0, increment: 0 }, seats: { w: null, b: { id: "glut" } }, players: PLAYERS, startFen });
+
+  it("asks for a piece only when the pawn can really get there", () => {
+    start("4k3/P7/8/8/8/8/8/4K3 w - - 0 1");
+    useGameStore.getState().tryMove("a7", "c8");
+    expect(useGameStore.getState().promotionPending).toBeNull();
+    useGameStore.getState().tryMove("a7", "a8");
+    expect(useGameStore.getState().promotionPending).toMatchObject({ from: "a7", to: "a8" });
+  });
+});
+
+describe("taking a move back", () => {
+  it("hands the clock to whoever is to move, and stops it at the start of the game", () => {
+    useGameStore.getState().newGame({ timeControl: { initial: 300, increment: 0 }, seats: { w: null, b: { id: "glut" } }, players: PLAYERS });
+    const game = useGameStore.getState;
+    game().tryMove("e2", "e4");
+    for (const san of ["e5", "Nf3", "Nc6"]) game().applyMove(game().chess.move(san));
+    expect(game().clock.running).toBe("w");
+    expect(game().takeback()).toBe(2);
+    expect(game().moves).toEqual(["e4", "e5"]);
+    expect(game().clock.running).toBe("w");
+    expect(game().takeback()).toBe(2);
+    expect(game().moves).toEqual([]);
+    expect(game().clock.running).toBeNull();
+  });
+});

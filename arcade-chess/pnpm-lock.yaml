@@ -8,9 +8,9 @@ importers:
 
   .:
     dependencies:
-      '@fontsource/montserrat':
-        specifier: 5.3.0
-        version: 5.3.0
+      '@fontsource/jersey-15':
+        specifier: 5.3.1
+        version: 5.3.1
       '@fontsource/noto-sans':
         specifier: 5.3.0
         version: 5.3.0
@@ -57,8 +57,8 @@ importers:
 
 packages:
 
-  '@fontsource/montserrat@5.3.0':
-    resolution: {integrity: sha512-iQPDtZOnmM5ih4JBGaMSXisRap0ixb9bAUw2hDtY7EjVfaqiiNlKtVuJl9XclxUwtwMMHNcWXfQR6zI9x05+Tg==}
+  '@fontsource/jersey-15@5.3.1':
+    resolution: {integrity: sha512-uzPNz0PiLJb1YoyfC6rszDonu+WqzZtQoKCuwa4O9ELb4zfP65EhbmtZjQN81mHkIxbOc0T0qYJKPn0Oy6Sqow==}
 
   '@fontsource/noto-sans@5.3.0':
     resolution: {integrity: sha512-fBCog2PY7DiVVTEEqtI/Qdinx/knobHYfoGpjFXdfBX5RoJaBp1Prw2G75p0OIsdlMZg3cLo0c+YbIUYOxnQJw==}
@@ -668,7 +668,7 @@ packages:
 
 snapshots:
 
-  '@fontsource/montserrat@5.3.0': {}
+  '@fontsource/jersey-15@5.3.1': {}
 
   '@fontsource/noto-sans@5.3.0': {}
 

@@ -104,6 +104,8 @@ export const useDrillStore = create<DrillState>((set, get) => ({
   next: () => {
     const { queue, index, kind, over } = get();
     if (!kind || over) return;
+    // A skipped puzzle's answer must not land on the next one (the run's own clock is among a Rush's timers).
+    if (kind !== "rush") clearTimers();
     const nextIndex = index + 1;
     if (nextIndex >= queue.length) return finish();
     set({ index: nextIndex, step: 0, feedback: null, revealed: false });

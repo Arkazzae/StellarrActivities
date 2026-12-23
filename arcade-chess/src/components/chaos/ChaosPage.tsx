@@ -1,24 +1,27 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { CHAOS_EFFECTS, type ChaosEffectId } from "@/engine/chaos";
+import { useEffect, useMemo, useState } from "react";
+import { CHAOS_EFFECTS, isClockOnlyChaosEffect, type ChaosEffectId } from "@/engine/chaos";
 import { CHAOS_TASTE, getOpponent, OPPONENTS, type ChaosCharacterId, type OpponentId } from "@/ai/bots";
 import { BotPortrait } from "@/components/BotPortrait";
-import { KingIcon, SIDES } from "@/components/play/BotSelect";
+import { SidePick, TimePick } from "@/components/play/Choices";
+import { IconCheck } from "@/components/shell/Icons";
+import { useGameStore } from "@/state/game";
 import { useHistoryStore } from "@/state/history";
-import { TIME_OPTIONS, useUiStore } from "@/state/ui";
+import { useUiStore } from "@/state/ui";
+import { guardGame, resumeGame } from "@/game/navigate";
 import { startGame } from "@/game/session";
 import { resumeAudio } from "@/sounds";
-import { ChaosCard, ChaosMiniCard, Sigil } from "./ChaosCard";
+import { BigCard, ChaosFan, ChaosMiniCard, Sigil } from "./ChaosCard";
 import { CATEGORY, effectName, type ChaosCategory } from "./meta";
-import { t, useTranslation } from "@/i18n";
+import { t, tn, useTranslation } from "@/i18n";
 
 const BOTS = OPPONENTS.filter((opponent) => opponent.kind === "chaos");
 const CATEGORIES: ChaosCategory[] = ["arcane", "battle", "time", "fate"];
-/** Three real cards for the how-it-works strip, one of each kind of duration. */
-const SAMPLE: ChaosEffectId[] = ["knight_forge", "hourglass", "phoenix_piece"];
+const CLOCK_ONLY = CHAOS_EFFECTS.filter((item) => isClockOnlyChaosEffect(item.id)).length;
 
 /**
- * The Chaos Chess menu: its own opponents (each with a favourite kind of card), the game's colour
- * and clock, how a draft works, and the whole deck to browse.
+ * The Chaos Chess menu, laid out like a fighting game's character select: the five rivals (each with
+ * a favourite kind of card), the chosen one speaking, the colour and the clock. Below, how a draft
+ * works and the whole deck to browse.
  */
 export function ChaosPage() {
   useTranslation();
@@ -29,23 +32,29 @@ export function ChaosPage() {
   const timeId = useUiStore((s) => s.timeId);
   const setTimeId = useUiStore((s) => s.setTimeId);
   const games = useHistoryStore((s) => s.games);
+  const running = useGameStore((s) => s.phase === "playing" && s.chaos.enabled && !s.online);
   const [filter, setFilter] = useState<ChaosCategory | null>(null);
   const [shown, setShown] = useState<ChaosEffectId | null>(null);
 
   const chaosGames = useMemo(() => games.filter((game) => game.kind === "chaos"), [games]);
   const record = (id: OpponentId | null) => {
     const list = id ? chaosGames.filter((game) => game.opponentId === id) : chaosGames;
-    return { w: list.filter((g) => g.outcome === "w").length, d: list.filter((g) => g.outcome === "d").length, l: list.filter((g) => g.outcome === "l").length, n: list.length };
+    const count = (outcome: "w" | "d" | "l") => list.filter((game) => game.outcome === outcome).length;
+    return { w: count("w"), d: count("d"), l: count("l"), n: list.length };
   };
   const total = record(null);
   const bot = getOpponent(chaosOpponent);
+  const taste = CHAOS_TASTE[bot.id as ChaosCharacterId];
+  const mine = record(bot.id);
   const greeting = useMemo(() => Math.floor(Math.random() * 3), [chaosOpponent]);
   const deck = filter ? CHAOS_EFFECTS.filter((item) => item.category === filter) : CHAOS_EFFECTS;
 
   const play = () => {
     resumeAudio();
-    useUiStore.getState().setMode("chaos");
-    startGame();
+    guardGame(() => {
+      useUiStore.getState().setMode("chaos");
+      startGame();
+    });
   };
 
   return (
@@ -56,75 +65,54 @@ export function ChaosPage() {
           <h1>Chaos Chess</h1>
           <p>{t("chaosPage.lead")}</p>
           {total.n > 0 && <p className="chaos-hero__record">{t("chaosPage.record", { w: total.w, d: total.d, l: total.l })}</p>}
+          {running && <button type="button" className="btn btn--green btn--big" onClick={resumeGame}>{t("home.continue")}</button>}
         </div>
       </header>
 
-      <div className="chaos-page__main">
-        <section className="chaos-rivals" aria-labelledby="chaos-rivals">
+      <section className="versus" aria-labelledby="chaos-rivals">
+        <div className="versus__rivals">
           <h2 id="chaos-rivals">{t("chaosPage.rivals")}</h2>
-          <div className="chaos-rivals__grid" role="radiogroup" aria-labelledby="chaos-rivals">
+          <div className="versus__roster" role="radiogroup" aria-labelledby="chaos-rivals">
             {BOTS.map((rival) => {
-              const taste = CHAOS_TASTE[rival.id as ChaosCharacterId];
-              const mine = record(rival.id);
+              const suit = CHAOS_TASTE[rival.id as ChaosCharacterId].favorite;
               const selected = rival.id === chaosOpponent;
               return (
-                <button
-                  key={rival.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  className={`chaos-rival${selected ? " is-selected" : ""}`}
-                  onClick={() => chooseChaos(rival.id)}
-                >
-                  <span className="chaos-rival__art" style={{ background: rival.tint }}><BotPortrait id={rival.id} /></span>
-                  <span className="chaos-rival__name"><strong>{rival.name}</strong><span>{rival.rating}</span></span>
-                  <span className="chaos-rival__short">{rival.short}</span>
-                  <span className="chaos-rival__taste" style={taste.favorite ? { color: CATEGORY[taste.favorite].color } : undefined}>
-                    <Sigil kind={taste.favorite ?? "chaos"} />
-                    <span>{t(taste.favorite ? `chaosPage.taste.${taste.favorite}` : "chaosPage.taste.best")}</span>
+                <button key={rival.id} type="button" role="radio" aria-checked={selected} className={`chaos-rival${selected ? " is-selected" : ""}`} onClick={() => chooseChaos(rival.id)} title={`${rival.name} · ${rival.short}`}>
+                  <span className="chaos-rival__art" style={{ background: rival.tint }}>
+                    <BotPortrait id={rival.id} />
+                    {record(rival.id).w > 0 && <span className="beaten" role="img" aria-label={t("home.beaten")}><IconCheck /></span>}
                   </span>
-                  {mine.n > 0 && <span className="chaos-rival__record">{t("chaosPage.vs", { w: mine.w, d: mine.d, l: mine.l })}</span>}
+                  <strong>{rival.name}</strong>
+                  <span className="chaos-rival__meta" style={{ color: suit ? CATEGORY[suit].color : "var(--chaos-hi)" }}><Sigil kind={suit ?? "chaos"} />{rival.rating}</span>
                 </button>
               );
             })}
           </div>
-        </section>
+          <div className="dialogue">
+            <span className="dialogue__art" style={{ background: bot.tint }}><BotPortrait id={bot.id} /></span>
+            <div className="dialogue__text">
+              <h3>{bot.name}<span>{bot.short}</span></h3>
+              <p>{bot.text.greetings[greeting]}</p>
+              <small style={taste.favorite ? { color: CATEGORY[taste.favorite].color } : { color: "var(--chaos-hi)" }}>
+                <Sigil kind={taste.favorite ?? "chaos"} />{t(`chaosPage.taste.${taste.favorite ?? "best"}`)}
+                {mine.n > 0 && <span>{t("chaosPage.vs", { w: mine.w, d: mine.d, l: mine.l })}</span>}
+              </small>
+            </div>
+          </div>
+        </div>
 
-        <aside className="chaos-setup" aria-label={t("chaosPage.setup")}>
-          <div className="chaos-setup__who">
-            <span className="chaos-setup__portrait" style={{ background: bot.tint }}><BotPortrait id={bot.id} /></span>
-            <div>
-              <strong>{bot.name} <span>{bot.rating}</span></strong>
-              <div className="speech"><p>{bot.text.greetings[greeting]}</p></div>
-            </div>
-          </div>
-          <p className="chaos-setup__about">{bot.description}</p>
-          <div className="chaos-setup__row">
-            <span>{t("select.playAs")}</span>
-            <div className="side-pick" role="radiogroup" aria-label={t("select.colorAria")}>
-              {SIDES.map((item) => (
-                <button key={item} type="button" role="radio" aria-checked={side === item} className={side === item ? "is-selected" : ""} onClick={() => setSide(item)} title={t(`side.${item}`)} aria-label={t(`side.${item}`)}>
-                  <KingIcon side={item} />
-                </button>
-              ))}
-            </div>
-          </div>
-          <label className="select chaos-setup__row">
-            <span>{t("select.time")}</span>
-            <select value={timeId} onChange={(event) => setTimeId(event.target.value)}>
-              {TIME_OPTIONS.map((option) => <option key={option.id} value={option.id}>{option.id === "none" ? t("time.none") : option.label}</option>)}
-            </select>
-          </label>
-          <button type="button" className="chaos-setup__play" onClick={play}>{t("chaosPage.play", { name: bot.name })}</button>
+        <aside className="versus__setup" aria-label={t("chaosPage.setup")}>
+          <h3>{t("select.playAs")}</h3>
+          <SidePick value={side} onChange={setSide} />
+          <h3>{t("select.time")}</h3>
+          <TimePick value={timeId} onChange={setTimeId} />
+          <p className="versus__note">{timeId === "none" ? tn("chaosPage.noClock", CLOCK_ONLY) : t("chaosPage.withClock")}</p>
+          <button type="button" className="btn-play btn-play--chaos" onClick={play}>{t("chaosPage.play", { name: bot.name })}</button>
         </aside>
-      </div>
+      </section>
 
       <section className="chaos-how" aria-labelledby="chaos-how">
-        <div className="chaos-how__cards" aria-hidden="true">
-          {SAMPLE.map((id, i) => (
-            <ChaosMiniCard key={id} id={id} className="chaos-how__card" style={{ "--tilt": `${(i - 1) * 9}deg`, "--shift": `${(i - 1) * 46}%` } as CSSProperties} />
-          ))}
-        </div>
+        <ChaosFan />
         <div>
           <h2 id="chaos-how">{t("chaosPage.howTitle")}</h2>
           <ol className="chaos-how__steps">
@@ -147,32 +135,44 @@ export function ChaosPage() {
             ))}
           </div>
         </div>
+        {filter && <p className="chaos-deck__note">{t(`chaos.cat.${filter}`)}: {t(`chaos.catNote.${filter}`)}.</p>}
         <div className="chaos-deck__grid">
           {deck.map((item) => (
             <button key={item.id} type="button" className="deck-card" onClick={() => setShown(item.id)} aria-label={effectName(item.id)}>
-              <ChaosMiniCard id={item.id} tag />
+              <ChaosMiniCard id={item.id} />
             </button>
           ))}
         </div>
       </section>
 
-      {shown && <CardDialog id={shown} onClose={() => setShown(null)} />}
+      {shown && <CardDialog id={shown} onShow={setShown} onClose={() => setShown(null)} deck={deck.map((item) => item.id)} />}
     </div>
   );
 }
 
-/** One card at full size, read-only, over the page. */
-function CardDialog({ id, onClose }: { id: ChaosEffectId; onClose: () => void }) {
+/** One card at full size over the page; the arrows leaf through the deck as it is filtered. */
+function CardDialog({ id, deck, onShow, onClose }: { id: ChaosEffectId; deck: ChaosEffectId[]; onShow: (id: ChaosEffectId) => void; onClose: () => void }) {
+  const at = deck.indexOf(id);
+  const turn = (by: number) => onShow(deck[(at + by + deck.length) % deck.length]);
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+      else if (event.key === "ArrowLeft") turn(-1);
+      else if (event.key === "ArrowRight") turn(1);
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  });
   return (
     <div className="card-dialog" role="dialog" aria-modal="true" aria-label={effectName(id)} onClick={onClose}>
       <div onClick={(event) => event.stopPropagation()}>
-        <ChaosCard id={id} selected onSelect={onClose} />
-        <button type="button" className="btn" onClick={onClose}>{t("chaosPage.close")}</button>
+        <BigCard id={id} />
+        {isClockOnlyChaosEffect(id) && <p>{t("chaosPage.clockOnly")}</p>}
+        <div className="card-dialog__nav">
+          <button type="button" className="btn" onClick={() => turn(-1)}>{t("chaosPage.prev")}</button>
+          <button type="button" className="btn btn--green" autoFocus onClick={onClose}>{t("chaosPage.close")}</button>
+          <button type="button" className="btn" onClick={() => turn(1)}>{t("chaosPage.next")}</button>
+        </div>
       </div>
     </div>
   );

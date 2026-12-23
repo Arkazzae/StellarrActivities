@@ -33,10 +33,19 @@ const CURSES = new Set<ChaosEffectId>(["cursed_square", "thorn_mail"]);
 const FILES = "abcdefgh";
 const NAMES: Record<PieceType, string> = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
 /** The variant art that exists in public/pieces/chaos. */
-const ART = new Set(["pawn-cursed", "pawn-iron", "pawn-summoned", "knight-forged", "bishop-forged", "rook-forged", "knight-reborn", "queen-reborn"]);
+const ART = new Set(["pawn-cursed", "pawn-iron", "pawn-summoned", "knight-forged", "bishop-forged", "rook-forged", "knight-reborn", "bishop-reborn", "rook-reborn", "queen-reborn"]);
 
 const squareAt = (row: number, col: number) => `${FILES[col]}${8 - row}` as Square;
 const same = (a: Cell, b: Cell) => (!a && !b) || (!!a && !!b && a.color === b.color && a.type === b.type);
+
+/** The squares whose piece differs between two boards. */
+export function changedSquares(before: Board, after: Board): Square[] {
+  const out: Square[] = [];
+  for (let row = 0; row < 8; row++) {
+    for (let col = 0; col < 8; col++) if (!same(before[row][col], after[row][col])) out.push(squareAt(row, col));
+  }
+  return out;
+}
 
 /** The image for a piece, its Chaos variant when there is art for it. */
 export function pieceArt(color: PieceColor, type: PieceType, mark?: PieceMark): string {

@@ -51,7 +51,7 @@ const DEFAULTS: Settings = {
 };
 
 const THEMES = ["green", "brown", "blue", "purple", "coral", "slate"];
-const SETS = ["classic", "stellar", "cburnett"];
+const SETS = ["pixel", "classic", "stellar", "cburnett"];
 
 const KEY = "settings";
 const KEYS = Object.keys(DEFAULTS) as (keyof Settings)[];

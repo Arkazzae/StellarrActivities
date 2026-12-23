@@ -40,6 +40,13 @@ describe("castling by dragging king onto rook (or rook onto king)", () => {
     expect(move).toBeNull();
   });
 
+  it("does not step the king aside when it is dropped on a rook it cannot castle with", () => {
+    // The king on f1 stands next to its rook: "castling" would have been an ordinary Kg1.
+    const game = createGame("4k3/8/8/8/8/8/8/5K1R w - - 0 1");
+    expect(makeMove(game, "f1", "h1")).toBeNull();
+    expect(getLegalMoves(game, "f1").map((move) => move.to)).not.toContain("h1");
+  });
+
   it("surfaces the rook squares as legal targets when the king is selected", () => {
     const game = createGame(OPEN_CASTLING_FEN);
     const targets = getLegalMoves(game, "e1").map((m) => m.to);

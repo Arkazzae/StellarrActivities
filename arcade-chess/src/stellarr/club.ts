@@ -148,10 +148,25 @@ export function parseGame(key: string, value: unknown): ClubGame | null {
   };
 }
 
+/** Every record from a key on; the pages come oldest first. */
+async function recordsFrom(storage: SharedStorage, after: string | null) {
+  const items: { key: string; value: unknown }[] = [];
+  do {
+    const page = await storage.records.list({ prefix: PREFIX, after, limit: 100 });
+    items.push(...page.items);
+    after = page.next;
+  } while (after);
+  return items;
+}
+
+const RECENT_MS = 14 * 24 * 60 * 60 * 1000;
+
 /** The games the instance keeps, newest first. */
-export async function listGames(storage: SharedStorage, limit = 30): Promise<ClubGame[]> {
-  const page = await storage.records.list({ prefix: PREFIX, limit: 100 });
-  return page.items
+export async function listGames(storage: SharedStorage, limit = 30, now = session().now()): Promise<ClubGame[]> {
+  // A game's key starts with its time, so the last two weeks are read first; a quiet instance needs the older ones too.
+  let items = await recordsFrom(storage, `${PREFIX}${Math.floor(now - RECENT_MS).toString(36)}`);
+  if (items.length < limit) items = await recordsFrom(storage, null);
+  return items
     .flatMap((record) => {
       const game = parseGame(record.key, record.value);
       return game ? [game] : [];
@@ -162,8 +177,9 @@ export async function listGames(storage: SharedStorage, limit = 30): Promise<Clu
 
 /** A kept game as a local review record, seen from the colour the viewer played (white for a stranger). */
 export function toRecord(game: ClubGame, me: string): GameRecord {
-  const color = game.white.id === me ? "w" : game.black.id === me ? "b" : "w";
+  const color = game.black.id === me ? "b" : "w";
   return {
+    ...(game.white.id === me || game.black.id === me ? {} : { player: game.white.name }),
     id: game.key,
     at: game.at,
     kind: "online",

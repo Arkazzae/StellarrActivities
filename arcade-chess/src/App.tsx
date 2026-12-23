@@ -1,6 +1,6 @@
 /**
- * Arcade Chess: a chess-site shell for Stellarr. Statistics as the start page, a ladder of bots,
- * puzzles, Chaos Chess, and the voice channel's shared board for games between the people in the room.
+ * Arcade Chess: an arcade of chess games for Stellarr. A title screen, a ladder of bots, Chaos Chess,
+ * puzzles, statistics, and the voice channel's shared board for games between the people in the room.
  */
 
 import { useEffect, useRef } from "react";
@@ -11,12 +11,13 @@ import { usePremove } from "@/hooks/usePremove";
 import { useGameLifecycle } from "@/hooks/useGameLifecycle";
 import { useChaosBotDraft } from "@/hooks/useChaosBotDraft";
 import { useBoardTheme } from "@/board-style";
-import { CHAOS_ENABLED } from "@/features";
 import { setWakeLock } from "@/lib/wake-lock";
 import { session } from "@/stellarr/sdk";
 import { preloadSounds, resumeAudio, setSoundsEnabled, setVolume } from "@/sounds";
 import { Sidebar } from "@/components/shell/Sidebar";
 import { Toast } from "@/components/shell/Toast";
+import { LeaveDialog } from "@/components/shell/LeaveDialog";
+import { HomePage } from "@/components/home/HomePage";
 import { StatsPage } from "@/components/home/StatsPage";
 import { LadderPage } from "@/components/home/LadderPage";
 import { PuzzlesPage } from "@/components/home/PuzzlesPage";
@@ -30,6 +31,7 @@ import { useTranslation } from "@/i18n";
 import "@/styles/board.css";
 import "@/styles/app.css";
 import "@/styles/shell.css";
+import "@/styles/pixel.css";
 import "@/styles/chaos.css";
 
 export function App() {
@@ -39,6 +41,9 @@ export function App() {
   const sound = useSettingsStore((s) => s.sound);
   const volume = useSettingsStore((s) => s.volume);
   const playing = useGameStore((s) => s.phase === "playing");
+  const boardless = useGameStore((s) => s.phase === "lobby");
+  // On a phone a game takes the whole screen: its own bar replaces the menu's tabs.
+  const onBoard = !boardless && (view === "play" || view === "online");
   const mayWake = session().capabilities.includes("display.wakeLock");
   // Re-render the whole shell when the language changes.
   const { t, locale } = useTranslation();
@@ -67,13 +72,20 @@ export function App() {
   }, [view]);
 
   return (
-    <div className="app" onPointerDown={resumeAudio}>
+    <div className={`app${onBoard ? " is-on-board" : ""}`} onPointerDown={resumeAudio}>
       <Sidebar />
       <main className="app__main" ref={mainRef}>
-        {view === "home" ? <StatsPage /> : view === "ladder" ? <LadderPage /> : view === "puzzles" ? <PuzzlesPage /> : view === "chaos" ? (CHAOS_ENABLED ? <ChaosPage /> : <StatsPage />) : view === "online" && !roomGame ? <MultiplayerPage /> : <PlayPage />}
+        {view === "home" ? <HomePage />
+          : view === "stats" ? <StatsPage />
+          : view === "ladder" ? <LadderPage />
+          : view === "puzzles" ? <PuzzlesPage />
+          : view === "chaos" ? <ChaosPage />
+          : view === "online" && !roomGame ? <MultiplayerPage />
+          : <PlayPage />}
       </main>
       <SettingsDialog />
       <PgnDialog />
+      <LeaveDialog />
       <Toast />
     </div>
   );

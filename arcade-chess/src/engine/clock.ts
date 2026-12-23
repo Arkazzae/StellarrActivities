@@ -85,7 +85,8 @@ export function isFlagged(clock: ClockState, side: PieceColor): boolean {
  */
 export function formatTime(ms: number): string {
   if (ms <= 0) return "0:00";
-  const totalSeconds = Math.ceil(ms / 1000);
+  // With tenths shown the seconds are whole ones; without them a started second still counts.
+  const totalSeconds = ms < 20000 ? Math.floor(ms / 1000) : Math.ceil(ms / 1000);
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
 

@@ -98,7 +98,7 @@ function localSession(initialState: ActivityState): Session {
     now: () => Date.now(),
     close: () => Promise.resolve(),
     connection: observable<"connected" | "reconnecting" | "closed">("connected"),
-    theme: observable({ mode: "dark", colors: { background: "#302e2b", surface: "#262522", text: "#ffffff", muted: "#9b9a97", accent: "#81b64c", border: "#3c3a37" } }),
+    theme: observable({ mode: "dark", colors: { background: "#1a1326", surface: "#271c38", text: "#fbf3df", muted: "#a294b8", accent: "#74c94e", border: "#46345f" } }),
     locale: observable(navigator.language),
     device: observable(device),
     progress: {

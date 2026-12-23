@@ -6,6 +6,8 @@ import { dayNumber, formatDuration, streak, untilTomorrow, usePuzzleStore } from
 import { RUSH_LIVES, useDrillStore } from "@/state/drill";
 import { useUiStore } from "@/state/ui";
 import { startPuzzle } from "@/game/session";
+import { guardGame, openLobby } from "@/game/navigate";
+import { IconCheck } from "@/components/shell/Icons";
 import { formatLocale, tn, useTranslation } from "@/i18n";
 
 const clock = (ms: number) => {
@@ -40,9 +42,8 @@ export function PuzzlesPage() {
   const rushBest = usePuzzleStore((s) => s.rushBest);
   const rushPerfect = usePuzzleStore((s) => s.rushPerfect);
   const bankSolved = usePuzzleStore((s) => s.bankSolved);
-  const startDrill = useDrillStore((s) => s.start);
-  const setMode = useUiStore((s) => s.setMode);
-  const setView = useUiStore((s) => s.setView);
+  const start = useDrillStore((s) => s.start);
+  const startDrill = (...drill: Parameters<typeof start>) => guardGame(() => start(...drill));
   const setPositionPick = useUiStore((s) => s.setPositionPick);
   const [now, setNow] = useState(() => new Date());
 
@@ -81,7 +82,7 @@ export function PuzzlesPage() {
     const preset = PRESETS.find((item) => item.id === id)!;
     const state = status(id);
     return (
-      <button key={id} type="button" className="puzzle-card" onClick={() => startPuzzle(id)}>
+      <button key={id} type="button" className="puzzle-card" onClick={() => guardGame(() => startPuzzle(id))}>
         <MiniBoard fen={preset.fen} />
         <span className="puzzle-card__text">
           <strong>{t(`preset.${id}`)}</strong>
@@ -92,9 +93,8 @@ export function PuzzlesPage() {
     );
   };
   const openOther = (pick: "chess960" | "custom") => {
-    setMode("positions");
     setPositionPick(pick);
-    setView("play");
+    openLobby("positions");
   };
 
   return (
@@ -140,7 +140,7 @@ export function PuzzlesPage() {
                   <li key={day} className={`${done ? "is-done" : ""}${day === today ? " is-today" : ""}`} title={date.toLocaleDateString(formatLocale(), { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })}>
                     <span>{date.toLocaleDateString(formatLocale(), { weekday: "short", timeZone: "UTC" })}</span>
                     <i aria-label={done ? t("puzzles.dayDone") : t("puzzles.dayOpen")}>
-                      {done && <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+                      {done && <IconCheck />}
                     </i>
                   </li>
                 );

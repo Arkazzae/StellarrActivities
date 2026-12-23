@@ -17,7 +17,7 @@ export function BotPortrait({ id, thinking = false, className = "" }: {
 export function PersonAvatar({ name, url, className = "" }: { name: string; url?: string | null; className?: string }) {
   const hue = [...name].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 360;
   return (
-    <span className={`portrait portrait--person${className ? ` ${className}` : ""}`} style={url ? undefined : { background: `hsl(${hue} 38% 42%)` }}>
+    <span className={`portrait portrait--person${className ? ` ${className}` : ""}`} style={url ? undefined : { background: `hsl(${hue} 42% 30%)` }}>
       {url ? <img src={url} alt="" decoding="async" draggable={false} /> : <span aria-hidden="true">{name.trim().charAt(0).toUpperCase() || "?"}</span>}
     </span>
   );

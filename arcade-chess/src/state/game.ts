@@ -17,8 +17,10 @@ import type {
   TimeControl,
   PlayerInfo,
 } from "@/engine/types";
+import { RANKS } from "@/engine/types";
 import {
   createClock,
+  getTimeRemaining,
   isUnlimited,
   startClock,
   stopClock,
@@ -30,7 +32,6 @@ import {
   CHAOS_DRAFT_INTERVAL,
   CHAOS_EFFECT_BY_ID,
   applyImmediateChaosEffect,
-  chooseChaosTargetsForBot,
   createActiveChaosEffect,
   createChaosDraft,
   createEmptyChaosSnapshot,
@@ -44,9 +45,11 @@ import {
   type ChaosEffectId,
   type ChaosSnapshot,
 } from "@/engine/chaos";
-import { followMove, markChanges, type PieceMarks } from "@/engine/chaos-marks";
+import { chooseChaosTargetsForBot } from "@/engine/chaos-bot";
+import { changedSquares, followMove, markChanges, type PieceMarks } from "@/engine/chaos-marks";
 import { STANDARD_FEN, type Verdict } from "@/engine/positions";
 import type { Seat } from "@/ai/bots";
+import type { ChaosView } from "@/ai/chaos-advisor";
 
 export interface GameState {
   // ── Core ──
@@ -76,6 +79,10 @@ export interface GameState {
   /** A test from the Positions tab: the colour solving it (the player), and whether they did. */
   solver: PieceColor | null;
   verdict: Verdict | null;
+  /** A game opened from the statistics or the instance's list: over before it was shown, so there is nothing to announce or play again. */
+  reviewed: boolean;
+  /** The game ended while the player was on another screen and has not been seen yet. */
+  unseen: boolean;
   drawOffer: string | null; // userId who offered
 
   // ── Board interaction ──
@@ -94,6 +101,8 @@ export interface GameState {
   drill: boolean;
   /** Chaos Chess: the pieces an effect made or changed, by square. */
   chaosMarks: PieceMarks;
+  /** Chaos Chess: the squares a card has just changed or marked, for the burst on the board. */
+  chaosFlash: ChaosFlash | null;
   /**
    * Chaos Chess: the board after every ply (index 0 is the start). Effects change the board between
    * moves, so the move history alone cannot replay a Chaos game.
@@ -121,8 +130,8 @@ export interface GameState {
     /** A puzzle drill: the player takes this side and the drill answers for the other. */
     drill?: PieceColor;
   }) => void;
-  /** Chaos Chess: pick one of the draft's cards for its chooser (a bot picks its targets too). */
-  chooseChaosEffect: (effectId: ChaosEffectId) => boolean;
+  /** Chaos Chess: play one of the draft's cards for its chooser. A bot plays it on `squares`, or picks its targets here. */
+  chooseChaosEffect: (effectId: ChaosEffectId, squares?: readonly Square[]) => boolean;
   /** Chaos Chess: the player points at a square for the card being played. */
   chooseChaosTarget: (square: Square) => boolean;
   /** Chaos Chess: back from targeting to the same three cards. */
@@ -175,6 +184,9 @@ const DEFAULT_TC: TimeControl = { initial: 0, increment: 0 };
 
 const NO_SEATS = { w: null, b: null };
 
+/** Nothing half-done on the board: the game has just ended. */
+const HANDS_OFF = { selectedSquare: null, legalMoves: [], premove: null, promotionPending: null };
+
 /** A game between two bots: the player only watches. */
 export function isSpectating(state: Pick<GameState, "seats">): boolean {
   return state.seats.w !== null && state.seats.b !== null;
@@ -195,6 +207,12 @@ export function hasBot(state: Pick<GameState, "seats">): boolean {
   return state.seats.w !== null || state.seats.b !== null;
 }
 
+export interface ChaosFlash {
+  /** Tells two bursts on the same squares apart. */
+  id: string;
+  squares: Square[];
+}
+
 export interface ChaosPly {
   fen: string;
   lastMove: { from: Square; to: Square } | null;
@@ -209,12 +227,29 @@ export function enginePosition(state: Pick<GameState, "chess" | "startFen" | "ch
   };
 }
 
+/** The cards in play and the clocks, for an engine about to move; nothing outside Chaos. */
+export function chaosView({ chaos, clock, timeControl, moves }: Pick<GameState, "chaos" | "clock" | "timeControl" | "moves">): ChaosView | undefined {
+  if (!chaos.enabled) return undefined;
+  return {
+    activeEffects: chaos.activeEffects,
+    clock: { w: getTimeRemaining(clock, "w"), b: getTimeRemaining(clock, "b"), running: null, lastTick: 0 },
+    timed: !isUnlimited(timeControl),
+    moveCount: moves.length,
+  };
+}
+
+/** Whether these squares are a legal, complete choice for a targeted card. */
+function areChaosTargets(chess: Chess, effectId: ChaosEffectId, owner: PieceColor, squares: readonly Square[]): boolean {
+  return squares.length === getChaosTargetCount(effectId)
+    && squares.every((square, i) => getChaosTargetSquares(chess, { effectId, owner, selectedSquares: squares.slice(0, i) }).includes(square));
+}
+
 /** Play a drafted card: its immediate effect, its lasting effect, the next chooser or the clock again. */
 function completeChaosEffectChoice(
   state: GameState,
   effectId: ChaosEffectId,
   selectedSquares: readonly Square[] = [],
-): Pick<GameState, "fen" | "clock" | "chaos" | "chaosMarks" | "chaosTimeline" | "selectedSquare" | "legalMoves" | "premove" | "capturedPieces"> | null {
+): Pick<GameState, "fen" | "clock" | "chaos" | "chaosMarks" | "chaosFlash" | "chaosTimeline" | "selectedSquare" | "legalMoves" | "premove" | "capturedPieces"> | null {
   const draft = state.chaos.draft;
   if (!state.chaos.enabled || !draft || !draft.options.includes(effectId)) return null;
   const timed = !isUnlimited(state.timeControl);
@@ -223,8 +258,12 @@ function completeChaosEffectChoice(
   const boardBefore = state.chess.board();
   const immediate = applyImmediateChaosEffect(state.chess, state.clock, effectId, draft.chooser, seed, timed, selectedSquares);
   const activeEffects = { w: [...state.chaos.activeEffects.w], b: [...state.chaos.activeEffects.b] };
+  let marked: Square[] = [];
   if (definition.duration !== "instant") {
-    activeEffects[draft.chooser].push(createActiveChaosEffect(definition, draft.chooser, state.moves.length, seed));
+    const active = createActiveChaosEffect(definition, draft.chooser, state.moves.length, seed);
+    activeEffects[draft.chooser].push(active);
+    if (active.markedSquare) marked = [active.markedSquare];
+    if (active.markedFile) marked = RANKS.map((rank) => `${active.markedFile}${rank}` as Square);
   }
   const pickedEffectIds = { w: [...state.chaos.pickedEffectIds.w], b: [...state.chaos.pickedEffectIds.b] };
   if (!pickedEffectIds[draft.chooser].includes(effectId)) pickedEffectIds[draft.chooser].push(effectId);
@@ -246,9 +285,11 @@ function completeChaosEffectChoice(
   if (!nextDraft && state.phase === "playing" && timed && state.moves.length > 0) {
     clock = startClock(clock, state.chess.turn() as PieceColor);
   }
+  const touched = [...changedSquares(boardBefore, state.chess.board()), ...marked];
   return {
     fen: state.chess.fen(),
     clock,
+    chaosFlash: touched.length ? { id: `${state.moves.length}:${draft.chooser}:${effectId}`, squares: touched } : null,
     capturedPieces: capturedFrom(state.chess, state.startFen),
     chaos: { ...state.chaos, draft: nextDraft, pendingChoice: null, activeEffects, pickedEffectIds, history },
     chaosMarks: markChanges(state.chaosMarks, boardBefore, state.chess.board(), [{ effectId, owner: draft.chooser }], state.moves.length),
@@ -297,6 +338,8 @@ export const useGameStore = create<GameState>((set, get) => ({
   result: null,
   solver: null,
   verdict: null,
+  reviewed: false,
+  unseen: false,
   drawOffer: null,
   selectedSquare: null,
   legalMoves: [],
@@ -308,6 +351,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   chaos: createEmptyChaosSnapshot(),
   drill: false,
   chaosMarks: {},
+  chaosFlash: null,
   chaosTimeline: [],
   evaluation: null,
   viewPly: null,
@@ -336,6 +380,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       result: null,
       solver,
       verdict: null,
+      reviewed: false,
+      unseen: false,
       drawOffer: null,
       selectedSquare: null,
       legalMoves: [],
@@ -348,6 +394,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       chaos: createEmptyChaosSnapshot(chaos),
       drill: !!drill,
       chaosMarks: {},
+      chaosFlash: null,
       chaosTimeline: chaos ? [{ fen: startFen, lastMove: null }] : [],
       evaluation: null,
       viewPly: null,
@@ -382,6 +429,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       result,
       solver: null,
       verdict: null,
+      reviewed: false,
+      unseen: false,
       drawOffer: null,
       selectedSquare: null,
       legalMoves: [],
@@ -390,6 +439,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       chaos: createEmptyChaosSnapshot(),
       drill: false,
       chaosMarks: {},
+      chaosFlash: null,
       chaosTimeline: [],
       arrows: [],
       circles: [],
@@ -499,14 +549,15 @@ export const useGameStore = create<GameState>((set, get) => ({
   tryMove: (from, to) => {
     const { chess, myColor } = get();
     const turn = ChessEngine.getTurn(chess);
-    if (isWatching(get()) || (myColor && turn !== myColor) || get().chaos.draft) return null;
+    if (get().phase !== "playing" || isWatching(get()) || (myColor && turn !== myColor) || get().chaos.draft) return null;
 
     // Check if promotion
     const piece = ChessEngine.getPiece(chess, from);
     if (
       piece?.type === "p" &&
       ((piece.color === "w" && to[1] === "8") ||
-        (piece.color === "b" && to[1] === "1"))
+        (piece.color === "b" && to[1] === "1")) &&
+      ChessEngine.getLegalMoves(chess, from).some((move) => move.to === to)
     ) {
       set({ promotionPending: { from, to } });
       return "promotion";
@@ -521,8 +572,8 @@ export const useGameStore = create<GameState>((set, get) => ({
   },
 
   confirmPromotion: (piece) => {
-    const { chess, promotionPending } = get();
-    if (!promotionPending || get().chaos.draft) return null;
+    const { chess, promotionPending, phase, chaos } = get();
+    if (!promotionPending || phase !== "playing" || chaos.draft) return null;
 
     const move = ChessEngine.makeMove(
       chess,
@@ -565,6 +616,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     let nextChaos = state.chaos;
     let chaosMarks = state.chaosMarks;
     let chaosTimeline = state.chaosTimeline;
+    let chaosFlash: ChaosFlash | null = null;
     if (nextChaos.enabled) {
       const timed = !isUnlimited(state.timeControl);
       const boardAfterMove = chess.board();
@@ -572,6 +624,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       const resolution = resolveChaosMove(chess, nextClock, nextChaos.activeEffects, nextChaos.history, move, nextMoves.length);
       const triggered = resolution.history.filter((entry) => entry.kind === "triggered" && !seen.has(entry.id));
       chaosMarks = markChanges(followMove(chaosMarks, move), boardAfterMove, chess.board(), triggered, nextMoves.length);
+      const touched = triggered.length ? changedSquares(boardAfterMove, chess.board()) : [];
+      if (touched.length) chaosFlash = { id: `${nextMoves.length}:move`, squares: touched };
       chaosTimeline = [...chaosTimeline, { fen: chess.fen(), lastMove: { from: move.from as Square, to: move.to as Square } }];
       nextClock = resolution.clock;
       nextChaos = { ...nextChaos, activeEffects: resolution.activeEffects, history: resolution.history };
@@ -604,6 +658,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       moves: nextMoves,
       chaos: nextChaos,
       chaosMarks,
+      chaosFlash,
       chaosTimeline,
       lastMove: { from: move.from as Square, to: move.to as Square },
       // Chaos summons, forges and removes pieces, so the tally comes from the board itself.
@@ -633,13 +688,14 @@ export const useGameStore = create<GameState>((set, get) => ({
       phase: "ended",
       clock: stopClock(state.clock),
       chaos: { ...state.chaos, draft: null, pendingChoice: null },
+      ...HANDS_OFF,
     });
   },
 
   setVerdict: (verdict) => {
     const { phase, clock, verdict: decided } = get();
     if (decided) return;
-    set(phase === "playing" ? { verdict, phase: "ended", clock: stopClock(clock), paused: false } : { verdict });
+    set(phase === "playing" ? { verdict, phase: "ended", clock: stopClock(clock), paused: false, ...HANDS_OFF } : { verdict });
   },
 
   setDrawOffer: (userId) => set({ drawOffer: userId }),
@@ -657,7 +713,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   setCircles: (circles) => set({ circles }),
   clearAnnotations: () => set({ arrows: [], circles: [] }),
 
-  chooseChaosEffect: (effectId) => {
+  chooseChaosEffect: (effectId, squares = []) => {
     const state = get();
     const draft = state.chaos.draft;
     if (!state.chaos.enabled || !draft || state.chaos.pendingChoice || !draft.options.includes(effectId)) return false;
@@ -668,7 +724,9 @@ export const useGameStore = create<GameState>((set, get) => ({
       set({ chaos: { ...state.chaos, pendingChoice }, selectedSquare: null, legalMoves: [], premove: null });
       return true;
     }
-    const targets = botChooses ? chooseChaosTargetsForBot(state.chess, effectId, draft.chooser, `${state.fen}:${draft.round}:${draft.chooser}:${effectId}:bot`) : [];
+    const targets = !botChooses ? []
+      : areChaosTargets(state.chess, effectId, draft.chooser, squares) ? squares
+      : chooseChaosTargetsForBot(state.chess, effectId, draft.chooser);
     const update = completeChaosEffectChoice(state, effectId, targets);
     if (!update) return false;
     set(update);
@@ -699,7 +757,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   setPhase: (phase) => set({ phase }),
 
   takeback: () => {
-    const { chess, myColor, phase, online, chaos } = get();
+    const { chess, myColor, phase, online, chaos, clock } = get();
     // Chaos effects cannot be undone, so neither can moves.
     if (phase !== "playing" || !myColor || online || chaos.enabled) return 0;
     let undone = 0;
@@ -715,6 +773,8 @@ export const useGameStore = create<GameState>((set, get) => ({
     set({
       fen: chess.fen(),
       moves: history.map((move) => move.san),
+      // The clock runs for whoever is to move again; back at the start it waits for the first move.
+      clock: !clock.running ? clock : history.length ? startClock(stopClock(clock), chess.turn()) : stopClock(clock),
       lastMove: last ? { from: last.from as Square, to: last.to as Square } : null,
       capturedPieces,
       selectedSquare: null,
@@ -758,6 +818,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       result: null,
       solver: null,
       verdict: null,
+      reviewed: false,
+      unseen: false,
       drawOffer: null,
       selectedSquare: null,
       legalMoves: [],
@@ -768,6 +830,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       chaos: createEmptyChaosSnapshot(),
       drill: false,
       chaosMarks: {},
+      chaosFlash: null,
       chaosTimeline: [],
       evaluation: null,
       viewPly: null,

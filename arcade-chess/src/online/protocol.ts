@@ -184,7 +184,7 @@ export function positionResult(chess: Chess): GameResult | null {
 }
 
 /** Whether a side still has anything that could mate: a flag against bare king (or king and minor) is a draw. */
-function canMate(chess: Chess, color: PieceColor): boolean {
+export function canMate(chess: Chess, color: PieceColor): boolean {
   const pieces = chess.board().flat().filter((piece) => piece && piece.color === color).map((piece) => piece!.type);
   if (pieces.some((type) => type === "p" || type === "r" || type === "q")) return true;
   return pieces.filter((type) => type === "n" || type === "b").length >= 2;
@@ -228,6 +228,12 @@ function tidy(tables: Table[], ctx: DecideContext, drop: string | null): Table[]
     if (!table.match.result) return true;
     return here(table.match.players.w) || here(table.match.players.b);
   });
+}
+
+/** A game without a clock that both players walked out on: nothing will ever end it. */
+function deserted(table: Table, ctx: DecideContext): boolean {
+  const { match } = table;
+  return !!match && !match.result && isUnlimitedTc(match.tc) && !person(ctx.roster, match.players.w).connected && !person(ctx.roster, match.players.b).connected;
 }
 
 function asTimeControl(value: unknown): TimeControl {
@@ -327,7 +333,8 @@ const HANDLERS: Record<string, Handler> = {
   /** Open a table with a time control and a colour; anyone else can join it. */
   host(data, state, ctx) {
     if (playing(state, ctx.from)) throw new Refused("Finish your game first.");
-    const tables = tidy(state.tables, ctx, ctx.from).filter((table) => !(table.host === ctx.from && table.match?.result));
+    let tables = tidy(state.tables, ctx, ctx.from).filter((table) => !(table.host === ctx.from && table.match?.result));
+    if (tables.length >= MAX_TABLES) tables = tables.filter((table) => !deserted(table, ctx));
     if (tables.length >= MAX_TABLES) throw new Refused("All tables are taken.");
     const me = person(ctx.roster, ctx.from);
     const table: Table = {
@@ -359,6 +366,7 @@ const HANDLERS: Record<string, Handler> = {
     if (table.match) throw new Refused("That game is over.");
     if (playing(state, ctx.from)) throw new Refused("Finish your game first.");
     if (!person(ctx.roster, table.host).connected) throw new Refused("The host has left.");
+    if (playing(state, table.host)) throw new Refused("The host is in another game.");
     const hostColor: PieceColor = table.color === "random" ? (ctx.random() < 0.5 ? "w" : "b") : table.color;
     const players = hostColor === "w" ? { w: table.host, b: ctx.from } : { w: ctx.from, b: table.host };
     const match = startMatch(players, table.tc, ctx, state);
@@ -464,8 +472,16 @@ const HANDLERS: Record<string, Handler> = {
     if (!color || !match.result) return {};
     const rematch = { ...match.rematch, [color]: true };
     if (!rematch.w || !rematch.b) return { patch: withTable(state, table.id, { ...table, match: { ...match, rematch } }) };
+    const opponent = match.players[other(color)];
+    if (!person(ctx.roster, opponent).connected) throw new Refused("Your opponent has left.");
+    if (playing(state, ctx.from)) throw new Refused("Finish your game first.");
+    if (playing(state, opponent)) throw new Refused("Your opponent is in another game.");
     const next = startMatch({ w: match.players.b, b: match.players.w }, match.tc, ctx, state);
-    return { patch: withTable(state, table.id, { ...table, match: next }), result: next.id };
+    // Like joining, playing again closes the empty tables both had opened.
+    const tables = state.tables
+      .filter((item) => item.match || (item.host !== ctx.from && item.host !== opponent))
+      .map((item) => (item.id === table.id ? { ...table, match: next } : item));
+    return { patch: { tables }, result: next.id };
   },
 };
 

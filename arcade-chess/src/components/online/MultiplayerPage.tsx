@@ -1,31 +1,17 @@
 import { useMemo } from "react";
 import { PersonAvatar } from "@/components/BotPortrait";
 import { MiniBoard } from "@/components/play/PositionGallery";
-import { usePieceUrl } from "@/board-style";
-import { TIME_OPTIONS, timeOption, useUiStore, type SideChoice } from "@/state/ui";
+import { KingIcon, SidePick, TimePick } from "@/components/play/Choices";
+import { goTo, guardGame, openLobby } from "@/game/navigate";
+import { timeOption, useUiStore, type SideChoice } from "@/state/ui";
 import { closeTable, hostTable, joinTable, myColorIn, tableOf, useOnlineStore, watchTable } from "@/online/sync";
 import { replay, type Table } from "@/online/protocol";
 import { useTranslation } from "@/i18n";
 import type { TimeControl } from "@/engine/types";
 
-const SIDES: SideChoice[] = ["w", "random", "b"];
-
 function tcLabel(tc: TimeControl, unlimited: string): string {
   if (tc.initial === 0 && tc.increment === 0) return unlimited;
   return `${Math.round(tc.initial / 60)}${tc.increment ? ` | ${tc.increment}` : " min"}`;
-}
-
-function KingIcon({ side }: { side: SideChoice }) {
-  const pieceUrl = usePieceUrl();
-  if (side === "random") {
-    return (
-      <span className="side-king side-king--random">
-        <img src={pieceUrl("w", "k")} alt="" />
-        <img src={pieceUrl("b", "k")} alt="" />
-      </span>
-    );
-  }
-  return <span className="side-king"><img src={pieceUrl(side, "k")} alt="" /></span>;
 }
 
 /** A table waiting for an opponent: who hosts it, the clock, the colour you would get. */
@@ -46,7 +32,7 @@ function OpenTable({ table, me, busy, playing }: { table: Table; me: string; bus
       {/* Your own table is closed from the card beside the list. */}
       {mine
         ? <span className="mp-open__mine">{t("online.you")}</span>
-        : <button type="button" className="btn btn--green" disabled={busy || playing} onClick={() => void joinTable(table.id).catch(() => undefined)}>{t("online.join")}</button>}
+        : <button type="button" className="btn btn--green" disabled={busy || playing} onClick={() => guardGame(() => void joinTable(table.id).catch(() => undefined))}>{t("online.join")}</button>}
     </li>
   );
 }
@@ -66,7 +52,7 @@ function GameTable({ table, me }: { table: Table; me: string }) {
   const score = match.result ? (match.result.winner === null ? "½–½" : match.result.winner === "w" ? "1–0" : "0–1") : null;
   return (
     <li className={`mp-table mp-game${mine ? " is-mine" : ""}${score ? " is-over" : ""}`}>
-      <button type="button" className="mp-game__board" onClick={() => watchTable(table.id)} aria-label={t(score ? "online.view" : "online.watch")}>
+      <button type="button" className="mp-game__board" onClick={() => guardGame(() => watchTable(table.id))} aria-label={t(score ? "online.view" : "online.watch")}>
         <MiniBoard fen={fen} />
       </button>
       <span className="mp-game__players">
@@ -77,7 +63,7 @@ function GameTable({ table, me }: { table: Table; me: string }) {
         {score ? <b>{score}</b> : <><i className="mp-table__live" aria-hidden="true" />{t("online.tableMove", { n: Math.floor(match.moves.length / 2) + 1 })}</>}
         <span>{tcLabel(match.tc, t("time.none"))}</span>
       </span>
-      <button type="button" className={`btn${mine && !score ? " btn--green" : ""}`} onClick={() => watchTable(table.id)}>
+      <button type="button" className={`btn${mine && !score ? " btn--green" : ""}`} onClick={() => guardGame(() => watchTable(table.id))}>
         {mine && !score ? t("online.backToGame") : score ? t("online.view") : t("online.watch")}
       </button>
     </li>
@@ -115,9 +101,14 @@ export function MultiplayerPage() {
     return (
       <div className="mp-page">
         {header}
-        <div className="online-lobby--alone mp-alone">
+        <div className="empty">
           <img src="icons/nav/room.webp" alt="" />
+          <h2>{t("online.aloneTitle")}</h2>
           <p>{t("online.unavailable")}</p>
+          <div className="empty__actions">
+            <button type="button" className="btn btn--green btn--big" onClick={() => openLobby("vsBot")}>{t("online.aloneBot")}</button>
+            <button type="button" className="btn btn--big" onClick={() => goTo("chaos")}>{t("home.chaosOpen")}</button>
+          </div>
         </div>
       </div>
     );
@@ -158,7 +149,7 @@ export function MultiplayerPage() {
             <section className="mp-card mp-card--mine">
               <h2>{t("online.yourGame")}</h2>
               <p>{myGame.match!.names.w} <span>vs</span> {myGame.match!.names.b}</p>
-              <button type="button" className="btn btn--green btn--big" onClick={() => watchTable(myGame.id)}>{t("online.backToGame")}</button>
+              <button type="button" className="btn btn--green btn--big" onClick={() => guardGame(() => watchTable(myGame.id))}>{t("online.backToGame")}</button>
             </section>
           ) : myTable ? (
             <section className="mp-card mp-card--mine">
@@ -171,21 +162,9 @@ export function MultiplayerPage() {
             <section className="mp-card">
               <h2>{t("online.hostTitle")}</h2>
               <span className="look-label">{t("select.time")}</span>
-              <div className="time-pick" role="radiogroup" aria-label={t("select.time")}>
-                {TIME_OPTIONS.map((option) => (
-                  <button key={option.id} type="button" role="radio" aria-checked={timeId === option.id} className={timeId === option.id ? "is-selected" : ""} onClick={() => setTimeId(option.id)}>
-                    {option.id === "none" ? t("time.none") : option.label}
-                  </button>
-                ))}
-              </div>
+              <TimePick value={timeId} onChange={setTimeId} />
               <span className="look-label">{t("select.playAs")}</span>
-              <div className="side-pick" role="radiogroup" aria-label={t("select.colorAria")}>
-                {SIDES.map((item) => (
-                  <button key={item} type="button" role="radio" aria-checked={side === item} className={side === item ? "is-selected" : ""} onClick={() => setSide(item)} title={t(`side.${item}`)} aria-label={t(`side.${item}`)}>
-                    <KingIcon side={item} />
-                  </button>
-                ))}
-              </div>
+              <SidePick value={side} onChange={setSide} />
               <button type="button" className="btn-play" disabled={busy} onClick={() => void hostTable(timeOption(timeId).tc, side).catch(() => undefined)}>
                 {t("online.hostButton")}
               </button>

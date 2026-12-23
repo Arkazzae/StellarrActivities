@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useUiStore } from "@/state/ui";
 import { gamePgn } from "@/game/session";
+import { IconClose } from "@/components/shell/Icons";
+import { useDialog } from "@/lib/dialog";
 import { useTranslation } from "@/i18n";
 
 export function PgnDialog() {
@@ -9,12 +11,16 @@ export function PgnDialog() {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
+  const card = useDialog(open, () => setOpen(false));
   const pgn = useMemo(() => (open ? gamePgn() : ""), [open]);
 
   useEffect(() => {
     if (!open) return;
     setCopied(false);
-    requestAnimationFrame(() => area.current?.select());
+    requestAnimationFrame(() => {
+      area.current?.focus();
+      area.current?.select();
+    });
   }, [open]);
 
   if (!open) return null;
@@ -35,10 +41,10 @@ export function PgnDialog() {
 
   return (
     <div className="modal" role="dialog" aria-modal="true" aria-labelledby="pgn-title" onClick={() => setOpen(false)}>
-      <div className="modal__card" onClick={(e) => e.stopPropagation()}>
+      <div ref={card} tabIndex={-1} className="modal__card" onClick={(e) => e.stopPropagation()}>
         <header>
           <h2 id="pgn-title">{t("pgn.title")}</h2>
-          <button type="button" className="modal__close" onClick={() => setOpen(false)} aria-label={t("over.close")}>×</button>
+          <button type="button" className="modal__close" onClick={() => setOpen(false)} aria-label={t("over.close")}><IconClose /></button>
         </header>
         <textarea ref={area} className="pgn-text" readOnly value={pgn} rows={10} spellCheck={false} />
         <div className="pgn-actions">

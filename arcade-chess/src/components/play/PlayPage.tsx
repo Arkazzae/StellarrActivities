@@ -11,8 +11,7 @@ import { RightPanel } from "./RightPanel";
 import { EvalBar } from "./EvalBar";
 import { MobileBar } from "./MobileBar";
 import { MoveStrip } from "./MoveStrip";
-import { DraftOverlay, TargetBanner } from "@/components/chaos/DraftOverlay";
-import { CHAOS_ENABLED } from "@/features";
+import { ChaosMoment, ChaosReveal, isDrafting, TargetBanner } from "@/components/chaos/Draft";
 
 /** The board with its player bars, and the panel beside it: the bot screen, the room, or the game. */
 export function PlayPage() {
@@ -40,10 +39,7 @@ export function PlayPage() {
 
   // The Chaos Chess lobby is its own page: the bot screen never runs in Chaos mode.
   useEffect(() => {
-    if (view !== "play" || phase !== "lobby" || mode !== "chaos") return;
-    // While Chaos Chess is hidden, a Chaos lobby is an ordinary bot game.
-    if (CHAOS_ENABLED) useUiStore.getState().setView("chaos");
-    else useUiStore.getState().setMode("vsBot");
+    if (view === "play" && phase === "lobby" && mode === "chaos") useUiStore.getState().setView("chaos");
   }, [view, phase, mode]);
 
   // Before the game the board faces the colour the player picked; White when two bots play; in the
@@ -61,10 +57,11 @@ export function PlayPage() {
     if (choice.ok) useGameStore.getState().previewStart(choice.fen);
   }, [phase, view, mode, positionPick, chess960, customFen]);
 
+  const drafting = useGameStore(isDrafting);
   const top = flipped ? "w" : "b";
   const bottom = flipped ? "b" : "w";
   return (
-    <div className={`play-page${evalShown ? " has-eval" : ""}${phase === "lobby" ? " is-lobby" : ""}`}>
+    <div className={`play-page${evalShown ? " has-eval" : ""}${phase === "lobby" ? " is-lobby" : ""}${drafting ? " is-drafting" : ""}`}>
       <div className="board-column">
         <MoveStrip />
         <PlayerBar side={top} />
@@ -75,13 +72,14 @@ export function PlayPage() {
             <BoardOverlays />
           </Board>
           <TargetBanner />
+          <ChaosMoment />
+          <ChaosReveal />
           <GameOverDialog />
         </div>
         <PlayerBar side={bottom} />
       </div>
       <RightPanel />
       <MobileBar />
-      <DraftOverlay />
     </div>
   );
 }

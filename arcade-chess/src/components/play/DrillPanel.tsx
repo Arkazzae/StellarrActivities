@@ -65,9 +65,9 @@ export function DrillPanel() {
 
       {drill.over ? (
         <div className="drill__over">
-          <img src="icons/puzzles/badge-rush.webp" alt="" />
+          <img src={rush ? "icons/puzzles/badge-rush.webp" : "icons/nav/puzzles.webp"} alt="" />
           <strong>{tn("drill.finalScore", drill.score)}</strong>
-          <span>{drill.score >= rushBest && drill.score > 0 ? t("drill.newBest") : t("drill.best", { best: rushBest })}</span>
+          <span>{!rush ? t("drill.themeProgress", { solved: themeSolved, total: themeTotal }) : drill.score >= rushBest && drill.score > 0 ? t("drill.newBest") : t("drill.best", { best: rushBest })}</span>
         </div>
       ) : (
         <div className={`drill__feedback${drill.feedback ? ` is-${drill.feedback}` : ""}`} role="status">
@@ -79,7 +79,7 @@ export function DrillPanel() {
       <div className="drill__spacer" />
       <div className="drill__actions">
         {drill.over ? (
-          <button type="button" className="btn btn--green btn--big" onClick={() => drill.start("rush")}>{t("drill.again")}</button>
+          <button type="button" className="btn btn--green btn--big" onClick={() => drill.start(drill.kind!, drill.theme ?? undefined)}>{t("drill.again")}</button>
         ) : daily ? (
           drill.revealed ? <button type="button" className="btn btn--green btn--big" onClick={drill.retry}>{t("coach.restart")}</button> : null
         ) : !rush ? (

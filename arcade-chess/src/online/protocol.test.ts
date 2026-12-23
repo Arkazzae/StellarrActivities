@@ -82,6 +82,21 @@ describe("tables", () => {
     expect(() => decide("join", { tableId: table(state, 1).id }, state, ctx("ala"))).toThrow(Refused);
   });
 
+  it("does not start a second game for a host who is already playing", () => {
+    // Ala finished a game with Bob, opened a table, then agreed to the rematch before Cyd sat down.
+    let state = started();
+    const at = ids(state);
+    state = run(state, "resign", at, ctx("ala"));
+    state = { ...state, tables: [...state.tables, { ...table(run(INITIAL_STATE, "host", { tc: { initial: 60, increment: 0 }, color: "w" }, ctx("ala", 5_000, () => 0.4))), id: "second" }] };
+    const playing = { ...state, tables: [{ ...table(state), match: { ...match(state), result: null } }, table(state, 1)] };
+    expect(() => decide("join", { tableId: "second" }, playing, ctx("cyd"))).toThrow(Refused);
+    // The rematch itself closes that empty table.
+    state = run(state, "rematch", at, ctx("ala"));
+    state = run(state, "rematch", at, ctx("bob"));
+    expect(state.tables).toHaveLength(1);
+    expect(match(state).result).toBeNull();
+  });
+
   it("closes the empty tables of someone who joins another, and lets only the host close a table", () => {
     let state = run(INITIAL_STATE, "host", { tc: { initial: 60, increment: 0 } }, ctx("ala"));
     state = run(state, "host", { tc: { initial: 180, increment: 0 } }, ctx("bob", 2_000, () => 0.7));
@@ -107,6 +122,21 @@ describe("tables", () => {
     let state = INITIAL_STATE;
     for (let i = 0; i < MAX_TABLES; i++) state = run(state, "host", { tc: { initial: 60, increment: 0 } }, ctx(`p${i}`, 1_000 + i, () => i / 100, many));
     expect(() => decide("host", { tc: { initial: 60, increment: 0 } }, state, ctx(`p${MAX_TABLES}`, 9_000, () => 0.5, many))).toThrow(Refused);
+  });
+
+  it("gives a new host the table of an untimed game both players walked out on", () => {
+    const many = Array.from({ length: MAX_TABLES * 2 + 1 }, (_, i) => ({ id: `p${i}`, name: `P${i}`, avatar: null, connected: true }));
+    let state = INITIAL_STATE;
+    for (let i = 0; i < MAX_TABLES; i++) {
+      state = run(state, "host", { tc: { initial: 0, increment: 0 } }, ctx(`p${2 * i}`, 1_000 + i, () => i / 100, many));
+      state = run(state, "join", { tableId: table(state, i).id }, ctx(`p${2 * i + 1}`, 2_000 + i, () => i / 100, many));
+    }
+    const last = `p${MAX_TABLES * 2}`;
+    expect(() => decide("host", { tc: { initial: 60, increment: 0 } }, state, ctx(last, 9_000, () => 0.5, many))).toThrow(Refused);
+    const left = many.map((entry) => (entry.id === "p0" || entry.id === "p1" ? { ...entry, connected: false } : entry));
+    const next = run(state, "host", { tc: { initial: 60, increment: 0 } }, ctx(last, 9_000, () => 0.5, left));
+    expect(next.tables).toHaveLength(MAX_TABLES);
+    expect(next.tables.some((item) => item.host === "p0")).toBe(false);
   });
 
   it("closes the table when a player gets up after the game, and only then", () => {
@@ -217,6 +247,19 @@ describe("game end", () => {
     expect(match(state).players).toEqual({ w: "bob", b: "ala" });
     expect(match(state).tc).toEqual({ initial: 180, increment: 0 });
     expect(match(state).result).toBeNull();
+  });
+});
+
+describe("a rematch", () => {
+  it("does not start against someone who has left or is playing elsewhere", () => {
+    let state = started();
+    const at = ids(state);
+    state = run(state, "resign", at, ctx("ala"));
+    state = run(state, "rematch", at, ctx("ala"));
+    expect(() => decide("rematch", at, state, ctx("bob", 9_000, () => 0.1, gone("ala")))).toThrow(Refused);
+    let busy = run(state, "host", { tc: { initial: 60, increment: 0 } }, ctx("cyd", 9_000));
+    busy = run(busy, "join", { tableId: table(busy, 1).id }, ctx("ala", 9_100));
+    expect(() => decide("rematch", at, busy, ctx("bob", 9_200))).toThrow(Refused);
   });
 });
 

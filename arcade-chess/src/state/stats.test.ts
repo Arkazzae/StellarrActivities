@@ -6,6 +6,7 @@ const written = new Map<string, unknown>();
 vi.mock("@/stellarr/storage", () => ({
   readSaved: (key: string) => saved[key] ?? null,
   writeSaved: (key: string, value: unknown) => written.set(key, value),
+  onSavedElsewhere: () => undefined,
 }));
 
 beforeEach(() => {
@@ -69,5 +70,31 @@ describe("Stellarr Elo", () => {
     saved = { stats: { rating: { elo: 99_999 } } };
     const { useStatsStore } = await import("./stats");
     expect(useStatsStore.getState().rating.elo).toBe(1200);
+  });
+});
+
+describe("games finished on two devices", () => {
+  const rated = (id: string, outcome: "w" | "l", change: number) => ({ id, opponent: "Bob", outcome, change, at: 1 });
+
+  it("all count, and a room game both devices saw counts once", async () => {
+    const { mergeStats, useStatsStore } = await import("./stats");
+    const stats = useStatsStore.getState;
+    const now = () => structuredClone({ bots: stats().bots, online: stats().online, rating: stats().rating });
+    stats().record("glut", "w");
+    const base = now();
+    stats().record("glut", "w");
+    stats().rate(rated("m1", "w", 16));
+    stats().record("online", "w");
+    const theirs = now();
+    useStatsStore.setState(base);
+    stats().record("glut", "l");
+    stats().rate(rated("m1", "w", 16));
+    stats().record("online", "w");
+    stats().rate(rated("m2", "l", -10));
+    stats().record("online", "l");
+    const merged = mergeStats(base, now(), theirs);
+    expect(merged.bots.glut).toEqual({ w: 2, d: 0, l: 1 });
+    expect(merged.online).toEqual({ w: 1, d: 0, l: 1 });
+    expect(merged.rating).toMatchObject({ elo: 1206, games: 2, w: 1, l: 1, applied: ["m1", "m2"] });
   });
 });

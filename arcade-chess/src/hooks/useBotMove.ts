@@ -3,7 +3,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { botMovesFor, enginePosition, isSpectating, useGameStore } from "@/state/game";
+import { botMovesFor, chaosView, enginePosition, isSpectating, useGameStore } from "@/state/game";
 import { BotController, type BotMoveDecision } from "@/ai/bot-controller";
 import { triggerChat, clearChatLog, getChatEventForMove } from "@/ai/bot-chat";
 import { getOpponent } from "@/ai/bots";
@@ -132,6 +132,7 @@ export function useBotMove() {
             history: position.moves,
             halfMoves: openingPly(state.startFen, state.moves.length),
             remainingMs: isUnlimited(state.timeControl) ? null : getTimeRemaining(state.clock, botColor),
+            chaos: chaosView(state),
           }),
         };
       }

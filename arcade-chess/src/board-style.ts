@@ -13,8 +13,9 @@ export interface PieceSet {
   ext: "webp" | "svg";
 }
 
-/** Classic (drawn for Arcade Chess, the default), Stellar (cartoon), Tournament (cburnett, GPLv2+). */
+/** Pixel (the arcade's own, the default), Classic (modern Staunton), Stellar (cartoon), Tournament (cburnett, GPLv2+). */
 export const PIECE_SETS: PieceSet[] = [
+  { id: "pixel", ext: "webp" },
   { id: "classic", ext: "webp" },
   { id: "stellar", ext: "webp" },
   { id: "cburnett", ext: "svg" },
@@ -27,7 +28,7 @@ export interface BoardTheme {
 }
 
 export const BOARD_THEMES: BoardTheme[] = [
-  { id: "green", light: "#ebecd0", dark: "#739552" },
+  { id: "green", light: "#ead9b5", dark: "#4f8b3b" },
   { id: "brown", light: "#f0d9b5", dark: "#b58863" },
   { id: "blue", light: "#dee3e6", dark: "#8ca2ad" },
   { id: "purple", light: "#e6e0f0", dark: "#8a72b3" },
@@ -35,15 +36,11 @@ export const BOARD_THEMES: BoardTheme[] = [
   { id: "slate", light: "#c9d2dc", dark: "#5f7184" },
 ];
 
-/** Whether the drawn Classic set is in public/pieces/classic yet; until then the default is Stellar. */
-const CLASSIC_READY = true;
-export const DEFAULT_PIECE_SET = CLASSIC_READY ? "classic" : "stellar";
-/** The sets offered in the settings. */
-export const OFFERED_SETS = PIECE_SETS.filter((set) => CLASSIC_READY || set.id !== "classic");
+export const DEFAULT_PIECE_SET = "pixel";
 export const DEFAULT_BOARD_THEME = "green";
 
 /** A saved choice, or the app's default set for "" (no choice made), so the default can change later. */
-export const pieceSet = (id: string) => OFFERED_SETS.find((item) => item.id === id) ?? OFFERED_SETS.find((item) => item.id === DEFAULT_PIECE_SET)!;
+export const pieceSet = (id: string) => PIECE_SETS.find((item) => item.id === id) ?? PIECE_SETS.find((item) => item.id === DEFAULT_PIECE_SET)!;
 export const boardTheme = (id: string) => BOARD_THEMES.find((item) => item.id === id) ?? BOARD_THEMES[0];
 
 /** The picture of a piece in a set (the chosen one by default). */

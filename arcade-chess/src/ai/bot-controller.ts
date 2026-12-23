@@ -7,6 +7,7 @@
 import { getCharacter, getOpponent, type Seat } from "./bots";
 import { choosePersonaMove, queenMoves, scoreOf, type Candidate } from "./persona";
 import { stockfishPlayer } from "./stockfish-player";
+import { withCards, type ChaosView } from "./chaos-advisor";
 import type { PieceColor } from "@/engine/types";
 
 export interface BotMoveDecision {
@@ -28,6 +29,8 @@ export interface MoveRequest {
   halfMoves: number;
   /** The bot's remaining clock time; null when the game is untimed. */
   remainingMs: number | null;
+  /** Chaos Chess: the cards in play, which the engine knows nothing about. */
+  chaos?: ChaosView;
 }
 
 /** Stockfish's time for a move: its own limit, cut to a slice of the clock when one runs. */
@@ -68,6 +71,7 @@ export class BotController {
     // The thinking itself is the pause; only top up when the answer came instantly (forced move, shallow search).
     return { ...decision, thinkTime: Math.max(60, Math.round(delay * 0.5 - elapsed)) };
   }
+
   private async engineMove(seat: Seat, { fen, startFen, history, remainingMs }: MoveRequest): Promise<Omit<BotMoveDecision, "thinkTime">> {
     const config = seat.engine!;
     const result = await stockfishPlayer.search({
@@ -84,11 +88,11 @@ export class BotController {
     };
   }
 
-  private async characterMove(seat: Seat, { fen, startFen, history, halfMoves, remainingMs }: MoveRequest): Promise<Omit<BotMoveDecision, "thinkTime">> {
+  private async characterMove(seat: Seat, { fen, startFen, history, halfMoves, remainingMs, chaos }: MoveRequest): Promise<Omit<BotMoveDecision, "thinkTime">> {
     const { style } = getCharacter(seat.id)!;
     const search = { startFen, moves: history, skill: 20, depth: style.depth, moveTimeMs: getEngineMoveTime(style.moveTimeMs, remainingMs) };
     const result = await stockfishPlayer.search({ ...search, lines: style.lines });
-    const candidates: Candidate[] = result.lines.map((line) => ({ uci: line.uci, score: scoreOf(line) }));
+    let candidates: Candidate[] = result.lines.map((line) => ({ uci: line.uci, score: scoreOf(line) }));
     // Stockfish rarely ranks an early queen sortie among its best lines; a queen lover looks at them anyway.
     if (style.queenBonus > 0 && halfMoves < style.queenUntilPly) {
       const queen = queenMoves(fen);
@@ -97,6 +101,7 @@ export class BotController {
         candidates.push(...sortie.lines.map((line) => ({ uci: line.uci, score: scoreOf(line) })));
       }
     }
+    if (chaos) candidates = await withCards(fen, candidates, chaos, search);
     const chosen = choosePersonaMove(fen, candidates, style, halfMoves);
     const toWhite = sideToMove(fen) === "w" ? 1 : -1;
     return {

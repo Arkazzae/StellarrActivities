@@ -3,7 +3,7 @@ import type { Square } from "@/engine/types";
 import { useGameStore } from "./game";
 import { RUSH_LIVES, useDrillStore } from "./drill";
 import { streak, usePuzzleStore, START_RATING } from "./puzzles";
-import { withTaste } from "@/hooks/useChaosBotDraft";
+import { withTaste } from "@/ai/chaos-advisor";
 
 const play = (uci: string) => {
   const result = useGameStore.getState().tryMove(uci.slice(0, 2) as Square, uci.slice(2, 4) as Square);
@@ -106,10 +106,14 @@ describe("puzzle progress", () => {
 describe("Chaos bots' taste in cards", () => {
   it("reaches for a favourite-category card, unless the roll says otherwise", () => {
     // Iskra likes Arcane cards: blink is Arcane, hourglass is Time.
-    expect(withTaste("iskra", ["hourglass", "blink", "time_thief"], "hourglass", 0.1)).toBe("blink");
-    expect(withTaste("iskra", ["hourglass", "blink", "time_thief"], "hourglass", 0.99)).toBe("hourglass");
+    const hand = [{ effectId: "hourglass", worth: 120 }, { effectId: "blink", worth: 40 }, { effectId: "echo_move", worth: 90 }] as const;
+    expect(withTaste("iskra", hand, 0.1).effectId).toBe("echo_move");
+    expect(withTaste("iskra", hand, 0.99).effectId).toBe("hourglass");
     // Nox always takes the engine's card; a ladder bot too.
-    expect(withTaste("nox", ["hourglass", "blink"], "hourglass", 0)).toBe("hourglass");
-    expect(withTaste("glut", ["hourglass", "blink"], "hourglass", 0)).toBe("hourglass");
+    expect(withTaste("nox", hand, 0).effectId).toBe("hourglass");
+    expect(withTaste("glut", hand, 0).effectId).toBe("hourglass");
+    // Not even Iskra plays a favourite that hurts, or passes up a queen for a trinket.
+    expect(withTaste("iskra", [{ effectId: "hourglass", worth: 10 }, { effectId: "blink", worth: -60 }], 0).effectId).toBe("hourglass");
+    expect(withTaste("iskra", [{ effectId: "second_wind", worth: 900 }, { effectId: "blink", worth: 40 }], 0).effectId).toBe("second_wind");
   });
 });

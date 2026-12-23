@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { parseGame, toRecord } from "./club";
+import { describe, expect, it, vi } from "vitest";
+import { listGames, parseGame, toRecord } from "./club";
 
 const GAME = {
   v: 1,
@@ -53,5 +53,29 @@ describe("the games the instance keeps", () => {
     const stranger = toRecord(game, "nobody");
     expect(stranger.color).toBe("w");
     expect(stranger.id).toBe("games/m1");
+    expect(stranger.player).toBe("Ala");
+    expect(white.player).toBeUndefined();
+  });
+
+  it("lists the newest games however many the instance keeps", async () => {
+    const day = 24 * 60 * 60 * 1000;
+    const now = GAME.at + 100 * day;
+    // Oldest first, a hundred to a page, as the storage gives them.
+    const records = Array.from({ length: 260 }, (_, i) => {
+      const at = now - (260 - i) * (day / 4);
+      return { key: `games/${at.toString(36)}-${i}`, value: { ...GAME, at } };
+    });
+    const list = vi.fn(({ after, limit }: { after?: string | null; limit: number }) => {
+      const from = after ? records.findIndex((record) => record.key > after) : 0;
+      const items = from < 0 ? [] : records.slice(from, from + limit);
+      return Promise.resolve({ items, next: items.length === limit ? items.at(-1)!.key : null });
+    });
+    const games = await listGames({ records: { list } } as never, 30, now);
+    expect(games).toHaveLength(30);
+    expect(games[0].at).toBe(records.at(-1)!.value.at);
+    expect(list).toHaveBeenCalledTimes(1);
+    // A quiet instance: nothing in the last two weeks, so the older games are read.
+    const old = await listGames({ records: { list } } as never, 30, now + 60 * day);
+    expect(old[0].at).toBe(records.at(-1)!.value.at);
   });
 });

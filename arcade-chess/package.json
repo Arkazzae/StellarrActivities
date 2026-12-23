@@ -1,6 +1,6 @@
 {
   "name": "arcade-chess",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -17,7 +17,7 @@
     "art:placeholder": "node scripts/placeholder-art.mjs"
   },
   "dependencies": {
-    "@fontsource/montserrat": "5.3.0",
+    "@fontsource/jersey-15": "5.3.1",
     "@fontsource/noto-sans": "5.3.0",
     "chess.js": "1.4.0",
     "react": "19.3.1",

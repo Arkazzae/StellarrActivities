@@ -9,7 +9,7 @@ import { Chess } from "chess.js";
 import type { GameResult, PieceColor, PieceType, Square } from "@/engine/types";
 import { STANDARD_FEN } from "@/engine/positions";
 import { currentOpponentId, getOpponent, isOpponentId, type OpponentId } from "@/ai/bots";
-import { readSaved, writeSaved } from "@/stellarr/storage";
+import { onSavedElsewhere, readSaved, writeSaved } from "@/stellarr/storage";
 import { t } from "@/i18n";
 import { useGameStore } from "./game";
 import { useUiStore } from "./ui";
@@ -31,10 +31,14 @@ export interface GameRecord {
   startFen: string;
   /** UCI moves from `startFen`, space-separated. */
   moves: string;
+  /** Someone else's game, from the instance's list: who played `color`. */
+  player?: string;
 }
 
 const KEY = "history";
 export const HISTORY_LIMIT = 40;
+/** Room for the moves in the saved progress (64 KiB for everything): very long games push out the oldest moves. */
+const MOVES_LIMIT = 36_000;
 const DAY = 24 * 60 * 60 * 1000;
 
 function isRecord(value: unknown): value is GameRecord {
@@ -42,6 +46,15 @@ function isRecord(value: unknown): value is GameRecord {
   return !!r && typeof r.id === "string" && typeof r.at === "number" && typeof r.moves === "string"
     && (r.color === "w" || r.color === "b") && (r.outcome === "w" || r.outcome === "d" || r.outcome === "l")
     && ["bot", "online", "chaos", "position"].includes(r.kind as string) && typeof r.opponent === "string";
+}
+
+/** Newest first, within the limits; a game whose moves no longer fit still counts in the statistics. */
+export function trimHistory(games: readonly GameRecord[]): GameRecord[] {
+  let room = MOVES_LIMIT;
+  return [...games].sort((a, b) => b.at - a.at).slice(0, HISTORY_LIMIT).map((game) => {
+    room -= game.moves.length;
+    return room >= 0 || !game.moves ? game : { ...game, moves: "" };
+  });
 }
 
 function load(): GameRecord[] {
@@ -64,7 +77,7 @@ function load(): GameRecord[] {
 interface HistoryState {
   /** Newest first. */
   games: GameRecord[];
-  add: (record: Omit<GameRecord, "id" | "at"> & { at?: number }) => void;
+  add: (record: Omit<GameRecord, "id" | "at"> & Partial<Pick<GameRecord, "id" | "at">>) => void;
   /** Show a recorded game on the board, finished, with the review open. */
   openReview: (id: string) => void;
   /** Show any record on the board the same way — also the games the instance keeps. */
@@ -80,8 +93,8 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
   games: load(),
   add: (record) => {
     const at = record.at ?? Date.now();
-    const entry: GameRecord = { ...record, at, id: `${at.toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}` };
-    const games = [entry, ...get().games].slice(0, HISTORY_LIMIT);
+    const entry: GameRecord = { ...record, at, id: record.id ?? `${at.toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}` };
+    const games = trimHistory([entry, ...get().games]);
     set({ games });
     writeSaved(KEY, games);
   },
@@ -105,7 +118,7 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
       lastMove = { from: move.from as Square, to: move.to as Square };
     }
     const them: PieceColor = record.color === "w" ? "b" : "w";
-    const you = { userId: "player", username: t("player.you"), avatarUrl: null };
+    const you = { userId: "player", username: record.player ?? t("player.you"), avatarUrl: null };
     const opponent = { userId: record.opponentId ?? `person:${record.opponent}`, username: record.opponent, avatarUrl: null };
     const winner: PieceColor | null = record.outcome === "d" ? null : record.outcome === "w" ? record.color : them;
     useGameStore.getState().reset();
@@ -117,9 +130,10 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
       moves: chess.history(),
       lastMove,
       capturedPieces,
+      reviewed: true,
       seats: record.opponentId ? { [record.color]: null, [them]: { id: record.opponentId } } as never : { w: null, b: null },
       players: { [record.color]: you, [them]: opponent } as never,
-      myColor: record.color,
+      myColor: record.player ? null : record.color,
       result: { winner, reason: record.reason },
       flipped: record.color === "b",
       viewPly: 0,
@@ -130,6 +144,15 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
     useUiStore.getState().setView("play");
   },
 }));
+
+/** Games finished on another device join the ones finished here. */
+onSavedElsewhere(KEY, {
+  merge: (_base, ours, theirs) => {
+    const all = [...(Array.isArray(ours) ? ours : []), ...(Array.isArray(theirs) ? theirs : [])].filter(isRecord);
+    return trimHistory([...new Map(all.map((game) => [game.id, game])).values()]);
+  },
+  adopt: () => useHistoryStore.setState({ games: load() }),
+});
 
 /** The outcome for the player from a result and their colour. */
 export function outcomeOf(result: GameResult, color: PieceColor): Outcome {
@@ -145,12 +168,16 @@ export interface DayTally { day: number; w: number; d: number; l: number }
 
 /** Results per calendar day, oldest first, for the last `days` days ending today. */
 export function tallyByDay(games: GameRecord[], days: number, now = Date.now()): DayTally[] {
+  // Calendar days, counted by date: a day is 23 or 25 hours long when the clocks change.
+  const dateOf = (at: number) => {
+    const date = new Date(at);
+    return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY;
+  };
   const today = new Date(now);
-  today.setHours(0, 0, 0, 0);
-  const start = today.getTime() - (days - 1) * DAY;
-  const tallies: DayTally[] = Array.from({ length: days }, (_, i) => ({ day: start + i * DAY, w: 0, d: 0, l: 0 }));
+  const first = dateOf(now) - (days - 1);
+  const tallies: DayTally[] = Array.from({ length: days }, (_, i) => ({ day: new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days - 1) + i).getTime(), w: 0, d: 0, l: 0 }));
   for (const game of games) {
-    const index = Math.floor((game.at - start) / DAY);
+    const index = dateOf(game.at) - first;
     if (index >= 0 && index < days) tallies[index][game.outcome]++;
   }
   return tallies;
