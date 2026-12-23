@@ -4,14 +4,15 @@ import { createClock } from "./clock";
 import {
   CHAOS_EFFECTS,
   CHAOS_EFFECT_BY_ID,
+  type ChaosEffectId,
   applyImmediateChaosEffect,
-  chooseChaosEffectForBot,
   createActiveChaosEffect,
   drawChaosOptions,
   getAvailableChaosEffects,
   normalizeChaosSan,
   resolveChaosMove,
 } from "./chaos";
+import { chooseChaosEffectForBot } from "./chaos-bot";
 import type { Move } from "./types";
 import type { PieceColor, Square } from "./types";
 
@@ -574,3 +575,51 @@ function expectPositionIsPlayable(chess: Chess): void {
   const previousMover: PieceColor = turn === "w" ? "b" : "w";
   expect(chess.isAttacked(kings[previousMover][0], turn)).toBe(false);
 }
+
+describe("cards that answer the same move", () => {
+  const clock = createClock({ initial: 300, increment: 0 });
+  const resolve = (fen: string, uci: string, w: [ChaosEffectId, object?][], b: [ChaosEffectId, object?][] = []) => {
+    const chess = new Chess(fen);
+    const move = chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4) }) as unknown as Move;
+    const cards = (list: [ChaosEffectId, object?][], owner: PieceColor) => list.map(([id, extra]) => ({ ...createActiveChaosEffect(CHAOS_EFFECT_BY_ID[id], owner, 0, id), ...extra }));
+    const { history } = resolveChaosMove(chess, clock, { w: cards(w, "w"), b: cards(b, "b") }, [], move, 9);
+    return { board: chess.fen().split(" ")[0], fired: history.filter((entry) => entry.kind === "triggered").map((entry) => entry.effectId) };
+  };
+
+  it("never lets a second card turn an upgraded piece into a weaker one", () => {
+    expect(resolve("4k3/8/3q4/8/4N3/8/8/4K3 w - - 0 1", "e4d6", [["chain_reaction"], ["battle_hardened"]])).toEqual({ board: "4k3/8/3Q4/8/8/8/8/4K3", fired: ["chain_reaction"] });
+    expect(resolve("4k3/8/3q4/4P3/8/8/8/4K3 w - - 0 1", "e5d6", [["chain_reaction"], ["promotion_rush"]])).toEqual({ board: "4k3/8/3Q4/8/8/8/8/4K3", fired: ["chain_reaction"] });
+  });
+
+  it("plays the mover's cards first, whichever colour moves", () => {
+    expect(resolve("4k3/8/8/3q4/4P3/8/8/4K3 w - - 0 1", "e4d5", [["chain_reaction"]], [["thorn_mail"]]).fired).toEqual(["chain_reaction", "thorn_mail"]);
+    expect(resolve("4k3/8/8/4p3/3Q4/8/8/4K3 b - - 0 1", "e5d4", [["thorn_mail"]], [["chain_reaction"]]).fired).toEqual(["chain_reaction", "thorn_mail"]);
+  });
+
+  it("does not claim to have worked on a pawn it cannot make any smaller", () => {
+    expect(resolve("4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1", "e4d5", [], [["thorn_mail"]]).fired).toEqual([]);
+    expect(resolve("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1", "e2e4", [], [["cursed_square", { markedSquare: "e4" }]]).fired).toEqual([]);
+  });
+});
+
+describe("pieces that come back", () => {
+  const clock = createClock({ initial: 300, increment: 0 });
+
+  it("return to their own half when their home square is taken", () => {
+    const black = new Chess("rnbrkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQ - 0 1");
+    expect(applyImmediateChaosEffect(black, clock, "second_wind", "b", "seed").boardChanged).toBe(true);
+    const white = new Chess("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBRKBNR w kq - 0 1");
+    expect(applyImmediateChaosEffect(white, clock, "second_wind", "w", "seed").boardChanged).toBe(true);
+    const queen = (chess: Chess, color: PieceColor) => Number(chess.findPiece({ type: "q", color })[0][1]);
+    expect(queen(black, "b")).toBeGreaterThan(4);
+    expect(queen(white, "w")).toBeLessThan(5);
+  });
+
+  it("never give check to a king whose side has just moved", () => {
+    // From d1 the queen would attack the king on d8 with White still to move.
+    const chess = new Chess("3k4/8/8/8/8/8/8/4K3 w - - 0 1");
+    applyImmediateChaosEffect(chess, clock, "second_wind", "w", "seed");
+    expect(chess.findPiece({ type: "q", color: "w" })).toHaveLength(1);
+    expect(chess.isAttacked("d8", "w")).toBe(false);
+  });
+});

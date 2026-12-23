@@ -54,18 +54,21 @@ async function startSimulator() {
 async function player(context, origin, name) {
   const page = await context.newPage();
   const errors = [];
-  page.on("console", (message) => { if (message.type() === "error") errors.push(`${name}: ${message.text()}`); });
+  page.on("console", (message) => { if (message.type() === "error") errors.push(`${name}: ${message.text()} ${message.location().url}`); });
   page.on("pageerror", (error) => errors.push(`${name}: ${error.message}`));
   await page.goto(`${origin}/`);
   const app = page.frameLocator("#activity");
-  await app.locator(".stats").waitFor({ timeout: 20_000 });
+  await app.locator(".home").waitFor({ timeout: 20_000 });
   return { name, page, app, errors };
 }
 
-/** Open the sidebar's Play menu and pick an entry. */
-async function menu(app, entry) {
-  await app.locator(".sidebar__play > button").click();
-  await app.getByRole("menuitem", { name: entry }).click();
+/** Open a screen from the menu. A button's name may go on to say that a game is waiting there. */
+const open = (app, name) => app.locator(".sidebar__nav").getByRole("button", { name: new RegExp(`^${name}`) }).click();
+
+/** Open the bot screen from the menu, on one of its two tabs. */
+async function openBots(app, tab) {
+  await open(app, "Play");
+  await app.locator(".panel-tabs").getByRole("tab", { name: tab }).click();
 }
 
 /** The Play button at the foot of the bot screen. */
@@ -120,13 +123,13 @@ const QUIET = ["g1f3", "b1c3", "h1g1", "a1b1", "g1h1", "b1a1", "e2e3", "d2d3", "
 /** Chaos against Iskra: four moves, the draft, a card played (with its square if it asks), the bot's card, play on. */
 async function chaosGame(who) {
   const { app, page } = who;
-  await app.locator(".sidebar__nav").getByRole("button", { name: "Chaos Chess", exact: true }).click();
+  await open(app, "Chaos Chess");
   // The Chaos menu: its own opponents; Iskra, who reaches for Arcane cards.
   await app.locator(".chaos-page").waitFor();
   await page.screenshot({ path: join(reports, "chaos-menu.png") });
   await app.locator(".chaos-rival", { hasText: "Iskra" }).click();
-  await app.locator(".chaos-setup").getByRole("radio", { name: "White", exact: true }).click();
-  await app.locator(".chaos-setup__play").click();
+  await app.locator(".versus__setup").getByRole("radio", { name: "White", exact: true }).click();
+  await app.locator(".versus__setup .btn-play").click();
   await app.locator(".chaos-panel__head").waitFor();
   const tab = (name) => app.locator(".chaos-panel__tabs").getByRole("tab", { name }).click();
   // The moves are a tab away from the cards in play.
@@ -146,7 +149,17 @@ async function chaosGame(who) {
     }
     await new Promise((r) => setTimeout(r, 300));
   }
-  await app.locator(".chaos-card").first().waitFor();
+  // The bot may choose first: its card is turned over on the board for the player to read.
+  const readBotCard = async () => {
+    await app.locator(".reveal .chaos-card").waitFor({ timeout: 10_000 });
+    await page.screenshot({ path: join(reports, "chaos-reveal.png") });
+    await app.locator(".reveal__next").click();
+  };
+  const botFirst = (await app.locator(".draft.is-bot").count()) > 0;
+  if (botFirst) await readBotCard();
+  // The first click takes a card in hand and lights its squares; the button plays it.
+  await app.locator(".chaos-card--hand").first().click();
+  if (!(await inPanel(app, ".draft__play"))) throw new Error("The draft pushed its Play button out of view.");
   await page.screenshot({ path: join(reports, "chaos-draft.png") });
   await app.locator(".draft__play").click();
   // A targeted card waits for its square on the board.
@@ -155,6 +168,7 @@ async function chaosGame(who) {
       await app.locator(".square--target").first().click();
     }
   }
+  if (!botFirst) await readBotCard();
   await app.locator(".draft").waitFor({ state: "detached", timeout: 15_000 });
   await tab(/Effects/);
   await app.locator(".chronicle__row").first().waitFor();
@@ -181,7 +195,7 @@ async function chaosGame(who) {
   // The game ends; the cards changed the board, yet the game is recorded, without an engine review.
   await app.getByRole("button", { name: "Resign" }).first().click();
   await waitForText(who, "by resignation");
-  await app.locator(".sidebar__nav").getByRole("button", { name: "Statistics", exact: true }).click();
+  await open(app, "Statistics");
   const row = app.locator(".stats-recent li").first();
   await row.getByText("Chaos Chess").waitFor();
   if (await row.locator(".link").count()) throw new Error("A Chaos game offers an engine review.");
@@ -192,6 +206,7 @@ async function simulatorRun(browser) {
   const { origin, stop } = await startSimulator();
   step(`simulator at ${origin}`);
   const context = await browser.newContext({ viewport: { width: 1360, height: 860 }, locale: "en-US" });
+  context.setDefaultTimeout(12_000);
   const everyone = [];
   try {
     const ala = await player(context, origin, "Ala");
@@ -200,17 +215,16 @@ async function simulatorRun(browser) {
     everyone.push(ala, bob, cyd);
 
     step("Ala hosts a table in Multiplayer as White, 3 | 2");
-    await ala.app.locator(".sidebar__nav").getByRole("button", { name: "Multiplayer" }).click();
+    await open(ala.app, "Multiplayer");
     await ala.app.getByRole("radio", { name: "3 | 2" }).click();
     await ala.app.locator(".side-pick").getByRole("radio", { name: "White", exact: true }).click();
     await ala.app.getByRole("button", { name: "Host a table" }).click();
     await waitForText(ala, "waiting for someone to join");
 
-    step("Bob sees the table in the Play menu and joins it");
-    await bob.app.locator(".sidebar__play > button").click();
-    await waitForText(bob, "is hosting a table");
-    await bob.page.screenshot({ path: join(reports, "flyout.png") });
-    await bob.app.getByRole("menuitem", { name: /Multiplayer/ }).click();
+    step("Bob sees the table on the title screen and joins it");
+    await waitForText(bob, "is waiting for an opponent");
+    await bob.page.screenshot({ path: join(reports, "title-screen.png") });
+    await bob.app.getByRole("button", { name: "Open multiplayer" }).click();
     await bob.app.locator(".mp-table").getByRole("button", { name: "Join", exact: true }).first().click();
     await ala.app.locator(".room-strip").waitFor();
     await bob.app.locator(".room-strip").waitFor();
@@ -229,7 +243,7 @@ async function simulatorRun(browser) {
     await waitForMoves(bob, "Nf3");
 
     step("Cyd picks the game from the tables, watches, and cannot move a piece");
-    await cyd.app.locator(".sidebar__nav").getByRole("button", { name: "Multiplayer" }).click();
+    await open(cyd.app, "Multiplayer");
     await cyd.app.locator(".mp-table").getByRole("button", { name: "Watch", exact: true }).first().click();
     await cyd.app.locator(".room-strip").waitFor();
     await waitForMoves(cyd, "Nf3");
@@ -247,16 +261,16 @@ async function simulatorRun(browser) {
     await bob.page.screenshot({ path: join(reports, "online-result.png") });
 
     step("Cyd hosts a table; Bob joins; Ala hosts another while they play; Cyd resigns");
-    await cyd.app.locator(".sidebar__nav").getByRole("button", { name: "Multiplayer" }).click();
+    await open(cyd.app, "Multiplayer");
     await cyd.app.getByRole("button", { name: "Host a table" }).click();
-    await bob.app.locator(".sidebar__nav").getByRole("button", { name: "Multiplayer" }).click();
+    await open(bob.app, "Multiplayer");
     await bob.app.locator(".mp-table").getByRole("button", { name: "Join", exact: true }).first().click();
     await cyd.app.locator(".room-strip").waitFor();
     await bob.app.locator(".room-strip").waitFor();
     // Ala is still looking back at her finished game: it stays on her board.
     await waitForText(ala, "by agreement");
     // Then she opens a second table: two at once, one being played and one waiting.
-    await ala.app.locator(".sidebar__nav").getByRole("button", { name: "Multiplayer" }).click();
+    await open(ala.app, "Multiplayer");
     await ala.app.getByRole("button", { name: "Host a table" }).click();
     await ala.app.locator(".mp-table").nth(1).waitFor();
     await ala.page.screenshot({ path: join(reports, "tables.png") });
@@ -264,7 +278,7 @@ async function simulatorRun(browser) {
     await waitForText(bob, "by resignation");
 
     step("Cyd plays Glut, the level-1 slime; Stockfish answers");
-    await menu(cyd.app, /Play a bot/);
+    await openBots(cyd.app, "You against a bot");
     await cyd.app.getByRole("radio", { name: /Glut/ }).click();
     await cyd.app.locator(".side-pick").getByRole("radio", { name: "White", exact: true }).click();
     await playButton(cyd.app).click();
@@ -278,7 +292,7 @@ async function simulatorRun(browser) {
     await cyd.page.screenshot({ path: join(reports, "bot-game.png") });
 
     step("Bob opens the puzzle of the day, then a test position: the coach and Stockfish's defence take over");
-    await bob.app.locator(".sidebar__nav").getByRole("button", { name: "Puzzles", exact: true }).click();
+    await open(bob.app, "Puzzles");
     await bob.app.locator(".puzzles").waitFor();
     await bob.page.screenshot({ path: join(reports, "puzzles.png") });
     await bob.app.locator(".puzzle-daily").getByRole("button", { name: "Solve" }).click();
@@ -291,7 +305,7 @@ async function simulatorRun(browser) {
     await bob.page.screenshot({ path: join(reports, "position.png") });
 
     step("Bob starts Puzzle Rush from the Puzzles page; its clock runs beside the board");
-    await bob.app.locator(".sidebar__nav").getByRole("button", { name: "Puzzles", exact: true }).click();
+    await open(bob.app, "Puzzles");
     await bob.app.locator(".puzzle-rush__start").click();
     await bob.app.locator(".drill__clock").waitFor();
     if (!(await inPanel(bob.app, ".drill__actions"))) throw new Error("The Puzzle Rush panel pushed its buttons out of view.");
@@ -302,11 +316,11 @@ async function simulatorRun(browser) {
     step("Cyd's finished bot game is on the statistics page");
     await cyd.app.getByRole("button", { name: "Resign" }).first().click();
     await waitForText(cyd, "by resignation");
-    await cyd.app.locator(".sidebar__nav").getByRole("button", { name: "Statistics", exact: true }).click();
+    await open(cyd.app, "Statistics");
     await cyd.app.locator(".stats-recent li").first().waitFor();
     await cyd.page.screenshot({ path: join(reports, "stats.png") });
     step("The ladder ranks the session by Stellarr Elo: Bob won a game, Ala drew one, Cyd lost one");
-    await cyd.app.locator(".sidebar__nav").getByRole("button", { name: "Ladder", exact: true }).click();
+    await open(cyd.app, "Ladder");
     await cyd.app.locator("#session-ranking .elo-table").waitFor();
     const ranking = async () => (await cyd.app.locator("#session-ranking .elo-table tbody tr").allInnerTexts()).map((row) => row.replace(/\s+/g, " "));
     const rankDeadline = Date.now() + 10_000;
@@ -329,8 +343,8 @@ async function simulatorRun(browser) {
     // Progress is saved shortly after a change; give it time to reach the simulator.
     await new Promise((r) => setTimeout(r, 1_500));
     await bob.page.reload();
-    await bob.app.locator(".stats").waitFor({ timeout: 20_000 });
-    await bob.app.locator(".sidebar__nav").getByRole("button", { name: "Ladder", exact: true }).click();
+    await bob.app.locator(".home").waitFor({ timeout: 20_000 });
+    await open(bob.app, "Ladder");
     await bob.app.locator("#session-ranking .elo-table tr.is-me").waitFor();
     const bobRow = (await bob.app.locator("#session-ranking .elo-table tr.is-me").innerText()).replace(/\s+/g, " ");
     if (!/ you 1216 \+16 2 1–1–0/.test(bobRow)) throw new Error(`Bob's rating did not survive a reload: ${bobRow}`);
@@ -346,15 +360,11 @@ async function simulatorRun(browser) {
     if ((await cyd.app.locator("#shared-history .elo-result").count()) !== 2) throw new Error("The shared history is missing a game.");
     await cyd.page.screenshot({ path: join(reports, "instance.png") });
 
-    if (await cyd.app.locator(".sidebar__nav").getByRole("button", { name: "Chaos Chess", exact: true }).count()) {
-      step("Cyd plays Chaos Chess: after four moves the draft stops the game");
-      await chaosGame(cyd);
-    } else {
-      step("Chaos Chess is hidden: no entry in the menu");
-    }
+    step("Cyd plays Chaos Chess: after four moves the draft stops the game");
+    await chaosGame(cyd);
 
     step("Ala watches two bots play each other");
-    await menu(ala.app, /Bot vs bot/);
+    await openBots(ala.app, "Bot against bot");
     await playButton(ala.app).click();
     const watchDeadline = Date.now() + 20_000;
     while (plies(await sanList(ala)) < 2) {
@@ -369,22 +379,27 @@ async function simulatorRun(browser) {
       const dee = await player(phone, origin, "Dee");
       everyone.push(dee);
       await dee.page.screenshot({ path: join(reports, "phone-menu.png") });
-      await dee.app.locator(".sidebar__play > button").click();
-      await dee.app.locator(".flyout").waitFor();
-      await dee.page.screenshot({ path: join(reports, "phone-flyout.png") });
-      await dee.app.locator(".sidebar__play > button").click();
-      await dee.app.locator(".sidebar__nav").getByRole("button", { name: "Multiplayer" }).click();
+      // The simulator scales its phone frame, which throws a synthetic pointer off: press the buttons themselves.
+      const press = (button) => button.dispatchEvent("click");
+      const tab = (name) => press(dee.app.locator(".sidebar__nav").getByRole("button", { name: new RegExp(`^${name}`) }));
+      await tab("Graj");
+      await playButton(dee.app).waitFor();
+      await dee.page.screenshot({ path: join(reports, "phone-bots.png") });
+      await tab("Multiplayer");
       await dee.app.locator(".mp-page").waitFor();
       await dee.page.screenshot({ path: join(reports, "phone-room.png") });
       const sideways = () => dee.app.locator("body").evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       let overflow = await sideways();
       if (overflow > 1) throw new Error(`The phone layout scrolls sideways by ${overflow}px.`);
-      await dee.app.locator(".sidebar__nav").getByRole("button", { name: /^(Ladder|Drabinka)$/ }).click();
+      // The ladder and the statistics sit in the bar at the top of a phone.
+      await press(dee.app.locator(".sidebar__quick").getByRole("button", { name: "Drabinka" }));
+      await press(dee.app.getByRole("tab", { name: "Gracze" }));
       await dee.app.locator("#session-ranking .elo-table").waitFor();
       await dee.page.screenshot({ path: join(reports, "phone-ladder.png"), fullPage: true });
       overflow = await sideways();
       if (overflow > 1) throw new Error(`The phone ladder scrolls sideways by ${overflow}px.`);
       // Dee has played nothing, yet her card reached the room as soon as she arrived.
+      await open(cyd.app, "Ladder");
       await cyd.app.getByRole("tab", { name: "Players" }).click();
       const cardDeadline = Date.now() + 10_000;
       while ((await cyd.app.locator('#session-ranking .elo-table tbody tr[data-card="room"]').count()) < 4) {
@@ -470,10 +485,10 @@ async function opaqueRun(browser) {
     await page.goto(`${origin}/host.html`);
     const app = page.frameLocator("#activity");
     step("opaque origin: the menu loads without browser storage");
-    await app.locator(".stats").waitFor({ timeout: 20_000 });
+    await app.locator(".home").waitFor({ timeout: 20_000 });
     step("opaque origin: Stockfish answers a move");
-    // The empty statistics page leads to the first rung of the ladder.
-    await app.locator(".first-game__actions .btn--green").click();
+    // The title screen leads to the first rung of the ladder.
+    await app.locator(".title-screen .btn--green").click();
     await app.locator(".side-pick").getByRole("radio", { name: "Białe", exact: true }).click();
     await playButton(app).click();
     await move(app, "e2", "e4");
@@ -486,9 +501,9 @@ async function opaqueRun(browser) {
     step("opaque origin: fonts, opening names and sounds loaded under the policy");
     const loaded = await app.locator("body").evaluate(async () => {
       await document.fonts.ready;
-      return { montserrat: document.fonts.check("700 16px Montserrat"), noto: document.fonts.check("400 16px 'Noto Sans'") };
+      return { jersey: document.fonts.check("400 16px 'Jersey 15'"), noto: document.fonts.check("400 16px 'Noto Sans'") };
     });
-    if (!loaded.montserrat || !loaded.noto) throw new Error(`Fonts missing: ${JSON.stringify(loaded)}`);
+    if (!loaded.jersey || !loaded.noto) throw new Error(`Fonts missing: ${JSON.stringify(loaded)}`);
     await app.locator(".opening-row b").first().waitFor({ timeout: 10_000 });
     if (policy.length) throw new Error(`Blocked by the activity policy:\n${policy.join("\n")}`);
     if (errors.length) throw new Error(`Page errors:\n${errors.join("\n")}`);
@@ -498,10 +513,13 @@ async function opaqueRun(browser) {
   }
 }
 
-const browser = await chromium.launch();
+// CHROME_BIN points at another Chromium when Playwright's own is not installed.
+const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || undefined });
 try {
-  await simulatorRun(browser);
-  await opaqueRun(browser);
+  // Two separate servers and browser contexts: they run side by side.
+  const runs = await Promise.allSettled([simulatorRun(browser), opaqueRun(browser)]);
+  const failed = runs.find((run) => run.status === "rejected");
+  if (failed) throw failed.reason;
   console.log("Browser check passed.");
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);

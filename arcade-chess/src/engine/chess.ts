@@ -51,6 +51,9 @@ function resolveCastlingIntent(game: Chess, from: Square, to: Square): { from: S
   }
 
   const isKingside = rookSquare[0] > kingSquare[0];
+  // Only a castling move the king really has; next to its rook it would otherwise just step aside.
+  const castles = game.moves({ square: kingSquare, verbose: true }).some((move) => move.flags.includes(isKingside ? "k" : "q"));
+  if (!castles) return null;
   const targetFile = isKingside ? "g" : "c";
   return { from: kingSquare, to: `${targetFile}${kingSquare[1]}` as Square };
 }

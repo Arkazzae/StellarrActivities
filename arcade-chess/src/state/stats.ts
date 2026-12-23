@@ -6,7 +6,7 @@
 
 import { create } from "zustand";
 import { currentOpponentId, isOpponentId, type OpponentId } from "@/ai/bots";
-import { readSaved, writeSaved } from "@/stellarr/storage";
+import { onSavedElsewhere, readSaved, writeSaved } from "@/stellarr/storage";
 import { START_ELO } from "@/online/protocol";
 
 export interface Record3 {
@@ -72,8 +72,10 @@ function rating(value: unknown): Rating {
   return { ...record3(saved), elo, peak: Math.max(elo, count(saved.peak)), games: count(saved.games), log, applied };
 }
 
-function load(): Pick<StatsState, "bots" | "online" | "rating"> {
-  const saved = readSaved(KEY) as { bots?: Record<string, unknown>; online?: unknown; rating?: unknown } | null;
+type Saved = Pick<StatsState, "bots" | "online" | "rating">;
+
+function parse(value: unknown): Saved {
+  const saved = value as { bots?: Record<string, unknown>; online?: unknown; rating?: unknown } | null;
   const bots: StatsState["bots"] = {};
   for (const [savedId, value] of Object.entries(saved?.bots ?? {})) {
     const id = currentOpponentId(savedId);
@@ -82,7 +84,44 @@ function load(): Pick<StatsState, "bots" | "online" | "rating"> {
   return { bots, online: record3(saved?.online), rating: rating(saved?.rating) };
 }
 
-function save(state: Pick<StatsState, "bots" | "online" | "rating">): void {
+const load = () => parse(readSaved(KEY));
+
+/** Games played on two devices at once all count: ours since the last save are added to theirs. */
+export function mergeStats(base: unknown, ours: unknown, theirs: unknown): Saved {
+  const [from, mine, other] = [parse(base), parse(ours), parse(theirs)];
+  const add = (a: Record3 = EMPTY, b: Record3 = EMPTY, c: Record3 = EMPTY): Record3 => ({
+    w: Math.max(0, c.w + b.w - a.w), d: Math.max(0, c.d + b.d - a.d), l: Math.max(0, c.l + b.l - a.l),
+  });
+  const bots: Saved["bots"] = {};
+  for (const id of new Set([...Object.keys(mine.bots), ...Object.keys(other.bots)]) as Set<OpponentId>) bots[id] = add(from.bots[id], mine.bots[id], other.bots[id]);
+  const fresh = mine.rating.applied.filter((id) => !from.rating.applied.includes(id));
+  const played = mine.rating.log.slice(0, fresh.length).reverse();
+  const online = add(from.online, mine.online, other.online);
+  let rating = other.rating;
+  for (const [i, id] of fresh.entries()) {
+    const game = played[i];
+    if (!game) continue;
+    if (!rating.applied.includes(id)) rating = rated(rating, { ...game, id });
+    // A room game both devices saw counts once.
+    else online[game.outcome] = Math.max(0, online[game.outcome] - 1);
+  }
+  return { bots, online, rating };
+}
+
+function rated(rating: Rating, { id, opponent, outcome, change, at }: { id: string; opponent: string; outcome: Outcome; change: number; at: number }): Rating {
+  const elo = Math.min(4000, Math.max(100, rating.elo + change));
+  return {
+    ...rating,
+    elo,
+    peak: Math.max(rating.peak, elo),
+    games: rating.games + 1,
+    [outcome]: rating[outcome] + 1,
+    log: [{ at, opponent, outcome, change, elo }, ...rating.log].slice(0, LOG_SIZE),
+    applied: [...rating.applied, id].slice(-APPLIED_SIZE),
+  };
+}
+
+function save(state: Saved): void {
   writeSaved(KEY, { bots: state.bots, online: state.online, rating: state.rating });
 }
 
@@ -96,24 +135,17 @@ export const useStatsStore = create<StatsState>((set, get) => ({
     set(next);
     save(next);
   },
-  rate: ({ id, opponent, outcome, change, at }) => {
+  rate: (game) => {
     const { bots, online, rating } = get();
-    if (rating.applied.includes(id)) return false;
-    const elo = Math.min(4000, Math.max(100, rating.elo + change));
-    const next: Rating = {
-      ...rating,
-      elo,
-      peak: Math.max(rating.peak, elo),
-      games: rating.games + 1,
-      [outcome]: rating[outcome] + 1,
-      log: [{ at, opponent, outcome, change, elo }, ...rating.log].slice(0, LOG_SIZE),
-      applied: [...rating.applied, id].slice(-APPLIED_SIZE),
-    };
+    if (rating.applied.includes(game.id)) return false;
+    const next = rated(rating, game);
     set({ rating: next });
     save({ bots, online, rating: next });
     return true;
   },
 }));
+
+onSavedElsewhere(KEY, { merge: mergeStats, adopt: () => useStatsStore.setState(load()) });
 
 /** Whether the player has beaten this bot at least once. */
 export function hasBeaten(bots: StatsState["bots"], id: OpponentId): boolean {

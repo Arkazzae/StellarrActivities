@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Chess } from "chess.js";
-import { followMove, markChanges, pieceArt, type PieceMarks } from "./chaos-marks";
+import { changedSquares, followMove, markChanges, pieceArt, type PieceMarks } from "./chaos-marks";
 import { pieceUrl } from "@/board-style";
 
 const board = (fen: string) => new Chess(fen).board();
@@ -50,5 +50,14 @@ describe("Chaos piece marks", () => {
   it("falls back to the ordinary piece when a variant has no art", () => {
     expect(pieceArt("b", "q", { variant: "forged", effectId: "chain_reaction", owner: "b", ply: 3 })).toBe(pieceUrl("b", "q"));
     expect(pieceArt("b", "q")).toBe(pieceUrl("b", "q"));
+  });
+});
+
+describe("the squares a card changed", () => {
+  it("lists every square whose piece differs, and nothing when the board is the same", () => {
+    const before = board("4k3/8/8/8/8/8/7P/4K3 w - - 0 1");
+    expect(changedSquares(before, before)).toEqual([]);
+    expect(changedSquares(before, board("4k3/8/8/8/8/8/7N/4K3 w - - 0 1"))).toEqual(["h2"]);
+    expect(changedSquares(before, board("4k3/8/8/7P/8/8/8/4K3 w - - 0 1")).sort()).toEqual(["h2", "h5"]);
   });
 });

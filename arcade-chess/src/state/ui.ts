@@ -7,12 +7,13 @@
 import { create } from "zustand";
 import { DEFAULT_ENGINE, DEFAULT_OPPONENT, getOpponent, normalizeEngine, type EngineConfig, type OpponentId } from "@/ai/bots";
 import { readSaved, writeSaved } from "@/stellarr/storage";
+import type { ChaosPlan } from "@/ai/chaos-advisor";
 import type { PieceColor, Square, TimeControl } from "@/engine/types";
 import { PICKS, randomChess960, type PositionPick } from "@/engine/positions";
-import { CHAOS_ENABLED } from "@/features";
+import type { ChaosEffectId } from "@/engine/chaos";
 
-/** The statistics page (the start page), the board, the multiplayer room, puzzles, the ladder and the Chaos Chess menu. */
-export type View = "home" | "play" | "online" | "puzzles" | "ladder" | "chaos";
+/** The title screen (the start page), the board, the multiplayer room, puzzles, the ladder, the statistics and the Chaos Chess menu. */
+export type View = "home" | "play" | "online" | "puzzles" | "ladder" | "stats" | "chaos";
 export type PanelTab = "game" | "review";
 export type SideChoice = "w" | "random" | "b";
 /** Play against a bot, pair two bots and watch, play a bot from a chosen position, or Chaos Chess. */
@@ -81,7 +82,7 @@ function load(): Partial<Saved> {
   const engine = (saved.engine ?? {}) as Partial<Record<EngineSlot, unknown>>;
   const chess960 = Number(saved.chess960);
   return {
-    mode: saved.mode === "match" || saved.mode === "positions" || (saved.mode === "chaos" && CHAOS_ENABLED) ? saved.mode : "vsBot",
+    mode: saved.mode === "match" || saved.mode === "positions" || saved.mode === "chaos" ? saved.mode : "vsBot",
     opponent: opponentId(saved.opponent),
     chaosOpponent: getOpponent(typeof saved.chaosOpponent === "string" ? saved.chaosOpponent : null).kind === "chaos" ? saved.chaosOpponent as OpponentId : undefined,
     match: { w: opponentId(match.w), b: opponentId(match.b) },
@@ -108,6 +109,12 @@ interface UiState extends Saved {
   settingsOpen: boolean;
   /** The PGN dialog (downloads are blocked inside Stellarr, so the game is copied instead). */
   pgnOpen: boolean;
+  /** What the player wants to do instead of the game they are in the middle of; the leave dialog asks first. */
+  leaving: (() => void) | null;
+  /** The card highlighted in the Chaos draft: the board shows where it could be played. */
+  chaosPick: ChaosEffectId | null;
+  /** The card a bot has drawn, turned face up over the board while the game is still stopped. */
+  chaosReveal: ChaosPlan | null;
   setView: (view: View) => void;
   setPanelTab: (tab: PanelTab) => void;
   setMode: (mode: PlayMode) => void;
@@ -132,6 +139,9 @@ interface UiState extends Saved {
   showToast: (text: string) => void;
   setSettingsOpen: (open: boolean) => void;
   setPgnOpen: (open: boolean) => void;
+  setLeaving: (leaving: (() => void) | null) => void;
+  setChaosPick: (card: ChaosEffectId | null) => void;
+  setChaosReveal: (card: ChaosPlan | null) => void;
 }
 
 /** Read when the store is first used, after the saved progress has loaded. */
@@ -164,6 +174,9 @@ export const useUiStore = create<UiState>((set, get) => {
     toast: null,
     settingsOpen: false,
     pgnOpen: false,
+    leaving: null,
+    chaosPick: null,
+    chaosReveal: null,
     setView: (view) => set({ view }),
     setPanelTab: (panelTab) => set({ panelTab }),
     setMode: (mode) => { set({ mode }); persist(); },
@@ -201,6 +214,9 @@ export const useUiStore = create<UiState>((set, get) => {
     showToast: (text) => set({ toast: { id: Date.now(), text } }),
     setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
     setPgnOpen: (pgnOpen) => set({ pgnOpen }),
+    setLeaving: (leaving) => set({ leaving }),
+    setChaosPick: (chaosPick) => set({ chaosPick }),
+    setChaosReveal: (chaosReveal) => set({ chaosReveal }),
   };
 });
 

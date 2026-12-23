@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { ChaosBody, ChaosHeader, type ChaosTab } from "@/components/chaos/ChaosPanel";
+import { DraftPanel, isDrafting } from "@/components/chaos/Draft";
 import { BotPortrait, PersonAvatar } from "@/components/BotPortrait";
 import { isSpectating, useGameStore } from "@/state/game";
 import { useChatStore } from "@/state/chat";
@@ -14,7 +15,7 @@ import { useTranslation } from "@/i18n";
 import { presetGoal, startLabel } from "@/engine/positions";
 import type { PieceColor } from "@/engine/types";
 import { MoveTable } from "./MoveTable";
-import { IconBulb, IconChevron, IconDownload, IconFlag, IconFlip, IconGear, IconHandshake, IconUndo } from "@/components/shell/Icons";
+import { IconBulb, IconChevron, IconDownload, IconFlag, IconFlip, IconGear, IconDraw, IconPause, IconPlay, IconUndo } from "@/components/shell/Icons";
 
 /** The game's starting position by name: the usual one, a test position, a Chess960 start or a set-up one. */
 function StartName({ fen }: { fen: string }) {
@@ -34,7 +35,9 @@ function BotChat() {
   const turn = useGameStore((s) => (s.fen.split(" ")[1] === "b" ? "b" : "w"));
   const log = useChatStore((s) => s.log);
   const botChat = useSettingsStore((s) => s.botChat);
-  const last = log.at(-1);
+  // A game opened from the records has nobody at the board to talk.
+  const reviewed = useGameStore((s) => s.reviewed);
+  const last = reviewed ? undefined : log.at(-1);
   // The bubble belongs to whoever spoke last; before anyone has, to the bot the player faces (White's in a match).
   const fallback = myColor ? seats[myColor === "w" ? "b" : "w"] : seats.w;
   const speakerSeat = [seats.w, seats.b].find((seat) => seat && seat.id === last?.speaker) ?? fallback;
@@ -43,7 +46,7 @@ function BotChat() {
   return (
     <div className="bot-chat">
       <div className="bot-chat__portrait" style={{ background: speaker.tint }}><BotPortrait thinking={thinking} id={speaker.id} /></div>
-      {botChat
+      {botChat && !reviewed
         ? <div className="speech" key={last?.timestamp ?? 0}><p>{last?.text ?? "…"}</p></div>
         : <div className="bot-hero__name"><strong>{speaker.name}</strong> <span>{speakerSeat ? seatSubtitle(speakerSeat) : speaker.short}</span></div>}
     </div>
@@ -118,7 +121,9 @@ export function GameTab() {
   const startFen = useGameStore((s) => s.startFen);
   const solver = useGameStore((s) => s.solver);
   const chaos = useGameStore((s) => s.chaos.enabled);
+  const drafting = useGameStore(isDrafting);
   const verdict = useGameStore((s) => s.verdict);
+  const reviewed = useGameStore((s) => s.reviewed);
   const [chaosTab, setChaosTab] = useState<ChaosTab>("chaos");
   const shownId = useGameStore((s) => s.online?.matchId ?? null);
   const match = useOnlineStore((s) => matchById(s.shared, shownId));
@@ -128,7 +133,6 @@ export function GameTab() {
   const opponent = myColor && !online ? seats[myColor === "w" ? "b" : "w"] : null;
   const current = viewPly ?? moves.length;
   const myTurn = phase === "playing" && myColor !== null && useGameStore.getState().chess.turn() === myColor;
-  const watching = spectating || (online !== null && !myColor);
   // The room's game this one shows, while the room still has it.
   const roomMatch = online && match?.id === online.matchId ? match : null;
   const rematchAsked = !!(roomMatch && myColor && roomMatch.rematch[myColor]);
@@ -139,7 +143,7 @@ export function GameTab() {
   };
 
   const winnerText = (winner: PieceColor) => {
-    if (watching) return t(winner === "w" ? "game.whiteWon" : "game.blackWon");
+    if (!myColor) return t(winner === "w" ? "game.whiteWon" : "game.blackWon");
     if (winner === myColor) return t("game.youWon");
     if (online) return t("online.won", { name: players[winner]?.username ?? "?" });
     return opponent ? getOpponent(opponent.id).text.won : t("game.youLost");
@@ -148,8 +152,8 @@ export function GameTab() {
   return (
     <div className="game-tab">
       {/* A Chaos game's panel is the cards in play (the bot speaks beside its bar); the moves are a tab away. */}
-      {chaos ? <ChaosHeader tab={chaosTab} onTab={setChaosTab} /> : online ? <RoomStrip /> : <BotChat />}
-      {chaos && chaosTab === "chaos" ? <ChaosBody /> : <>
+      {drafting ? <DraftPanel /> : chaos ? <ChaosHeader tab={chaosTab} onTab={setChaosTab} /> : online || (!seats.w && !seats.b) ? <RoomStrip /> : <BotChat />}
+      {drafting ? null : chaos && chaosTab === "chaos" ? <ChaosBody /> : <>
       <div className="opening-row">
         <span>{opening ? <><b>{opening.eco}</b> {opening.name}</> : <StartName fen={startFen} />}</span>
         {solver && presetGoal(startFen) && (
@@ -164,12 +168,12 @@ export function GameTab() {
           <span>{result.winner === null ? t("game.draw") : winnerText(result.winner)} {reasonText(result.reason)}</span>
         </div>
       )}
-      <div className="game-tab__controls">
+      {!drafting && <div className="game-tab__controls">
         {phase === "ended" ? (
           <>
             <button type="button" className="btn btn--wide" onClick={backToLobby}>{t(online ? "online.backToRoom" : "game.newGame")}</button>
             <button type="button" className="btn btn--wide" onClick={() => { if (!chaos) useUiStore.getState().setPanelTab("review"); setViewPly(0); }}>{t(chaos ? "chaos.browse" : "panel.review")}</button>
-            {(!online || (roomMatch && myColor)) && (
+            {!reviewed && (!online || (roomMatch && myColor)) && (
               <button type="button" className="btn btn--green btn--wide" onClick={rematch} disabled={rematchAsked || pending !== null}>
                 {rematchAsked ? t("online.rematchWaiting") : rematchOffered ? t("online.rematchAccept") : t(solver ? "positions.again" : "game.rematch")}
               </button>
@@ -179,7 +183,7 @@ export function GameTab() {
           <>
             <button type="button" className="btn btn--wide" onClick={backToLobby}>{t("game.newGame")}</button>
             <button type="button" className={`btn btn--wide${paused ? " btn--green" : ""}`} onClick={() => setPaused(!paused)}>
-              {paused ? `▶ ${t("game.resume")}` : `❚❚ ${t("game.pause")}`}
+              {paused ? <IconPlay /> : <IconPause />} {t(paused ? "game.resume" : "game.pause")}
             </button>
           </>
         ) : online && !myColor ? (
@@ -187,7 +191,7 @@ export function GameTab() {
         ) : online ? (
           <>
             <button type="button" className="btn btn--icon" onClick={resign} title={t("game.resign")} aria-label={t("game.resign")} disabled={phase !== "playing" || pending !== null}><IconFlag /></button>
-            <button type="button" className="btn btn--icon" onClick={onlineDraw} title={t("online.drawOffer")} aria-label={t("online.drawOffer")} disabled={phase !== "playing" || pending !== null || roomMatch?.drawOffer === myColor}><IconHandshake /></button>
+            <button type="button" className="btn btn--icon" onClick={onlineDraw} title={t("online.drawOffer")} aria-label={t("online.drawOffer")} disabled={phase !== "playing" || pending !== null || roomMatch?.drawOffer === myColor}><IconDraw /></button>
           </>
         ) : (
           <>
@@ -196,7 +200,7 @@ export function GameTab() {
             <button type="button" className={`btn btn--icon${hintLoading ? " is-loading" : ""}`} onClick={() => void requestHint()} title={t("game.hint")} aria-label={t("game.hintShort")} disabled={!myTurn || hintLoading}><IconBulb /></button>
           </>
         )}
-      </div>
+      </div>}
       <div className="game-tab__footer">
         <button type="button" onClick={() => setPgnOpen(true)} title={t("game.pgn")} aria-label={t("game.pgn")}><IconDownload /></button>
         <button type="button" onClick={() => setSettingsOpen(true)} title={t("settings.title")} aria-label={t("settings.title")}><IconGear /></button>

@@ -1,4 +1,4 @@
-/* Board in the classic green chess-site theme. */
+/* The board: flat tiles with a one-pixel bevel, square marks. */
 
 .board-wrapper {
   position: relative;
@@ -15,8 +15,6 @@
   grid-template-rows: repeat(8, 1fr);
   width: 100%;
   height: 100%;
-  border-radius: 3px;
-  overflow: hidden;
 }
 
 .square {
@@ -26,11 +24,12 @@
   justify-content: center;
   cursor: pointer;
   container-type: size;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.1), inset 0 -2px 0 rgba(14, 9, 22, 0.1);
 }
 .square--light { background-color: var(--board-light); }
 .square--dark { background-color: var(--board-dark); }
 
-/* Last move and selection: a translucent yellow wash over the square colour. */
+/* Last move and selection: a gold wash over the square colour. */
 .square--last-move::before,
 .square--selected::before,
 .square--premove::before {
@@ -39,50 +38,47 @@
   inset: 0;
   pointer-events: none;
 }
-.square--last-move::before,
-.square--selected::before { background: rgba(255, 255, 51, 0.5); }
+.square--last-move::before { background: rgba(255, 207, 74, 0.45); }
+.square--selected::before { background: rgba(255, 207, 74, 0.68); }
 .square--premove::before { background: rgba(244, 42, 50, 0.55); }
 
-.square--check {
-  background-image: radial-gradient(ellipse at center, #ff0000 0%, #e70000 25%, rgba(169, 0, 0, 0) 89%, rgba(158, 0, 0, 0) 100%);
-}
+.square--check { background-color: var(--loss); }
 
+/* Where the piece can go: a square dot, or brackets round what it can take. */
 .square--legal::after {
   content: "";
   position: absolute;
-  width: 33%;
-  height: 33%;
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.14);
+  width: 24%;
+  height: 24%;
+  background: rgba(14, 9, 22, 0.34);
   pointer-events: none;
   z-index: 3;
 }
-.square--legal-capture::after {
+.square--legal-capture::after, .square--target::after, .square--preview::after {
+  --c: rgba(14, 9, 22, 0.55);
+  --t: calc(var(--square-size) * 0.08);
+  --l: calc(var(--square-size) * 0.28);
   content: "";
   position: absolute;
   inset: 0;
-  border-radius: 50%;
-  border: calc(var(--square-size) * 0.085) solid rgba(0, 0, 0, 0.14);
+  background:
+    linear-gradient(var(--c) 0 0) 0 0 / var(--l) var(--t), linear-gradient(var(--c) 0 0) 0 0 / var(--t) var(--l),
+    linear-gradient(var(--c) 0 0) 100% 0 / var(--l) var(--t), linear-gradient(var(--c) 0 0) 100% 0 / var(--t) var(--l),
+    linear-gradient(var(--c) 0 0) 0 100% / var(--l) var(--t), linear-gradient(var(--c) 0 0) 0 100% / var(--t) var(--l),
+    linear-gradient(var(--c) 0 0) 100% 100% / var(--l) var(--t), linear-gradient(var(--c) 0 0) 100% 100% / var(--t) var(--l);
+  background-repeat: no-repeat;
   pointer-events: none;
   z-index: 3;
 }
 @media (hover: hover) {
-  .square--legal:hover::after,
-  .square--legal-capture:hover::after {
-    width: auto;
-    height: auto;
-    inset: 0;
-    border-radius: 0;
-    border: calc(var(--square-size) * 0.05) solid rgba(255, 255, 255, 0.65);
-    background: transparent;
-  }
+  .square--legal:hover::after { width: 44%; height: 44%; }
+  .square--legal-capture:hover::after { --c: rgba(14, 9, 22, 0.85); }
 }
 
 .coord {
   position: absolute;
-  font-family: "Noto Sans", system-ui, sans-serif;
-  font-size: calc(var(--square-size) * 0.19);
-  font-weight: 700;
+  font-family: var(--px-font);
+  font-size: calc(var(--square-size) * 0.25);
   line-height: 1;
   pointer-events: none;
   z-index: 1;
@@ -123,7 +119,7 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
-  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.35));
+  filter: drop-shadow(0 6px 0 rgba(14, 9, 22, 0.35));
 }
 
 .board-svg-overlay,
@@ -141,10 +137,7 @@
   z-index: 10;
   display: flex;
   flex-direction: column;
-  background: #fff;
-  border-radius: 3px;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
-  overflow: hidden;
+  background: var(--panel);
 }
 .promotion-picker button {
   display: flex;
@@ -153,9 +146,9 @@
   width: var(--square-size);
   height: var(--square-size);
   border: none;
-  background: #fff;
+  background: var(--board-light);
   cursor: pointer;
   padding: 0;
 }
-.promotion-picker button:hover { background: #eee; }
+.promotion-picker button:hover { background: var(--gold); }
 .promotion-picker button img { width: 92%; height: 92%; object-fit: contain; }

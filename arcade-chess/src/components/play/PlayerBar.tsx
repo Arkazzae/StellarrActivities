@@ -54,6 +54,7 @@ export function PlayerBar({ side }: { side: PieceColor }) {
   const chess = useGameStore((s) => s.chess);
   const flipped = useGameStore((s) => s.flipped);
   const chaosGame = useGameStore((s) => s.chaos.enabled);
+  const drafting = useGameStore((s) => s.chaos.draft !== null);
   useGameStore((s) => s.fen);
   // Before the game the bars preview the choices on the bot screen (a random colour shows as White).
   const view = useUiStore((s) => s.view);
@@ -79,15 +80,15 @@ export function PlayerBar({ side }: { side: PieceColor }) {
   let material = 0;
   for (const row of chess.board()) for (const piece of row) if (piece) material += (piece.color === side ? 1 : -1) * VALUE[piece.type as PieceType];
   // A bot (or the other person) with the move is thinking.
-  const thinking = phase === "playing" && !paused && chess.turn() === side && (!!bot || (!!person && side !== myColor));
-  const drill = useGameStore((s) => s.drill);
-  // In a puzzle drill the bars say who is who: the player and the defence.
-  const name = room ? t(`side.${side}`) : person ? person.username : bot ? bot.name : drill ? players[side]?.username ?? t("player.you") : t("player.you");
+  const thinking = phase === "playing" && !paused && !drafting && chess.turn() === side && (!!bot || (!!person && side !== myColor));
+  // A drill's defence and the people of a game opened from the records have a name but no seat.
+  const named = phase === "lobby" || bot ? null : players[side];
+  const name = room ? t(`side.${side}`) : person ? person.username : bot ? bot.name : named?.username ?? t("player.you");
 
   return (
     <div className={`player-bar${thinking ? " is-thinking" : ""}`}>
       <div className="player-bar__avatar" style={bot ? { background: bot.tint } : undefined}>
-        {bot ? <BotPortrait id={bot.id} /> : person ? <PersonAvatar name={person.username} url={person.avatarUrl} /> : <img src="avatars/player.svg" alt="" />}
+        {bot ? <BotPortrait id={bot.id} /> : person ? <PersonAvatar name={person.username} url={person.avatarUrl} /> : <img src="icons/nav/play.webp" alt="" />}
       </div>
       <div className="player-bar__info">
         <div className="player-bar__name">
@@ -100,7 +101,7 @@ export function PlayerBar({ side }: { side: PieceColor }) {
           {chaosGame && bot && phase !== "lobby" && <BarSpeech id={bot.id} />}
         </div>
         <div className="player-bar__material">
-          <Captured pieces={taken} color={opponent} />
+          {taken.length > 0 && <Captured pieces={taken} color={opponent} />}
           {material > 0 && <span className="player-bar__adv">+{material}</span>}
         </div>
       </div>

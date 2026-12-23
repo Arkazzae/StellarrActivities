@@ -98,12 +98,11 @@ export function ReviewTab() {
 
   const move = current > 0 ? reviewed[current - 1] : null;
   const played = current > 0 ? history[current - 1] : null;
-  const mover = played ? seats[played.color as PieceColor] : null;
   /** A side's label: "You", the player's or bot's name, or the colour when the same bot plays both. */
   const label = (color: PieceColor) => {
-    if (online) return color === myColor ? t("review.you") : players[color]?.username ?? t(`side.${color}`);
     const seat = seats[color];
-    if (!seat) return t("review.you");
+    // A person: the player, the opponent of a room game, or either side of a game the instance keeps.
+    if (online || !seat) return color === myColor ? t("review.you") : players[color]?.username ?? t(`side.${color}`);
     if (spectating && seats.w?.id === seats.b?.id) return t(`side.${color}`);
     return getOpponent(seat.id).name;
   };
@@ -126,9 +125,8 @@ export function ReviewTab() {
             {/* The move number comes from the position, so games set up with Black to move or later on count right. */}
             <strong>{played.before.split(" ")[5]}.{played.color === "b" ? ".." : ""} {played.san}</strong>
             <span>{spectating || (online && !myColor) ? t(played.color === "w" ? "review.byWhite" : "review.byBlack")
-              : online ? (played.color === myColor ? t("review.byYou") : t("review.byBot", { name: label(played.color as PieceColor) }))
-              : !mover ? t("review.byYou")
-              : t("review.byBot", { name: getOpponent(mover.id).name })}</span>
+              : played.color === myColor ? t("review.byYou")
+              : t("review.byBot", { name: label(played.color as PieceColor) })}</span>
             {move && <em>{t(`review.class.${move.cls}`)}</em>}
             <output>{evalText(evals[current] ?? null)}</output>
             {bestSan && <p>{t("review.bestWas", { move: bestSan })}</p>}

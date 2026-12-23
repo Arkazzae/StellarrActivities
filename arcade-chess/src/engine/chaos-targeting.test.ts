@@ -5,12 +5,12 @@ import {
   CHAOS_EFFECTS,
   applyImmediateChaosEffect,
   chaosEffectNeedsBoardTarget,
-  chooseChaosTargetsForBot,
   createPendingChaosChoice,
   getChaosTargetCount,
   getChaosTargetSquares,
   type ChaosSnapshot,
 } from "./chaos";
+import { chooseChaosTargetsForBot } from "./chaos-bot";
 import { useGameStore } from "@/state/game";
 
 describe("interactive Chaos effects", () => {
@@ -155,7 +155,6 @@ describe("interactive Chaos effects", () => {
         chess,
         definition.id,
         "w",
-        `bot-target:${definition.id}`,
       );
 
       expect(targets, definition.id).toHaveLength(getChaosTargetCount(definition.id));

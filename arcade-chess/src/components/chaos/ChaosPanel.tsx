@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { CHAOS_DRAFT_INTERVAL, CHAOS_EFFECTS, type ActiveChaosEffect, type ChaosHistoryEntry } from "@/engine/chaos";
+import { CHAOS_DRAFT_INTERVAL, type ActiveChaosEffect, type ChaosHistoryEntry } from "@/engine/chaos";
+import { isUnlimited } from "@/engine/clock";
 import { useGameStore } from "@/state/game";
 import { getOpponent } from "@/ai/bots";
 import { BotPortrait, PersonAvatar } from "@/components/BotPortrait";
 import type { PieceColor } from "@/engine/types";
 import { CardArt, Sigil, cardStyle } from "./ChaosCard";
-import { categoryColor, effect, effectIcon, effectLeft, effectName, effectTag, effectText, turnPips } from "./meta";
+import { categoryColor, deckLeft, effect, effectIcon, effectLeft, effectName, effectTag, effectText, turnPips } from "./meta";
 import { t, tn, useTranslation } from "@/i18n";
 
 /** "12" for White's move, "12…" for Black's: the ply an entry happened on. */
@@ -52,8 +53,8 @@ function markText(active: ActiveChaosEffect): string {
 export type ChaosTab = "chaos" | "moves";
 
 /**
- * The top of a Chaos game's panel, in place of the usual title: the deck, when the next draft
- * comes, and the switch between the cards in play and the move list.
+ * The top of a Chaos game's panel between drafts, in place of the usual title: the deck, when the
+ * next draft comes, and the switch between the cards in play and the move list.
  */
 export function ChaosHeader({ tab, onTab }: { tab: ChaosTab; onTab: (tab: ChaosTab) => void }) {
   useTranslation();
@@ -61,10 +62,12 @@ export function ChaosHeader({ tab, onTab }: { tab: ChaosTab; onTab: (tab: ChaosT
   const moves = useGameStore((s) => s.moves.length);
   const myColor = useGameStore((s) => s.myColor);
   const phase = useGameStore((s) => s.phase);
+  const setViewPly = useGameStore((s) => s.setViewPly);
   const done = moves % CHAOS_DRAFT_INTERVAL;
   const nextPly = moves - done + CHAOS_DRAFT_INTERVAL;
   const left = CHAOS_DRAFT_INTERVAL - done;
-  const deck = CHAOS_EFFECTS.length - chaos.pickedEffectIds[myColor ?? "w"].length;
+  const timed = useGameStore((s) => !isUnlimited(s.timeControl));
+  const deck = deckLeft(chaos.pickedEffectIds[myColor ?? "w"], timed);
   return (
     <header className="chaos-panel__head">
       <div className="chaos-panel__title">
@@ -72,14 +75,20 @@ export function ChaosHeader({ tab, onTab }: { tab: ChaosTab; onTab: (tab: ChaosT
         <h2>Chaos Chess</h2>
         <span>{tn("chaos.deck", deck)}</span>
       </div>
-      {phase === "playing" && (
+      {/* An earlier move is on the board while a draft waits: the way back to it. */}
+      {phase === "playing" && chaos.draft && (
+        <div className="chaos-panel__next">
+          <button type="button" className="btn btn--chaos" onClick={() => setViewPly(null)}>{t("chaos.backToCards")}</button>
+        </div>
+      )}
+      {phase === "playing" && !chaos.draft && (
         <div className="chaos-panel__next">
           <div>
-            <span>{chaos.draft ? t("chaos.drafting", { round: chaos.draft.round }) : t("chaos.nextDraft", { round: chaos.round + 1, move: nextPly / 2 })}</span>
-            {!chaos.draft && <strong>{tn("chaos.inPlies", left)}</strong>}
+            <span>{t("chaos.nextDraft", { round: chaos.round + 1, move: nextPly / 2 })}</span>
+            <strong>{tn("chaos.inPlies", left)}</strong>
           </div>
           <div className="chaos-panel__pips" aria-hidden="true">
-            {Array.from({ length: CHAOS_DRAFT_INTERVAL }, (_, i) => <i key={i} className={chaos.draft || i < done ? "is-on" : ""} />)}
+            {Array.from({ length: CHAOS_DRAFT_INTERVAL }, (_, i) => <i key={i} className={i < done ? "is-on" : ""} />)}
           </div>
         </div>
       )}
@@ -184,12 +193,11 @@ type Row =
 
 function Chronicle({ history, name }: { history: ChaosHistoryEntry[]; name: (side: PieceColor) => string }) {
   const rows: Row[] = [];
-  let round = 0;
   for (const entry of history) {
     if (entry.kind === "picked") {
       const last = rows[rows.length - 1];
       if (last?.kind === "draft" && last.ply === entry.move) last.picks.push(entry);
-      else rows.push({ kind: "draft", key: entry.id, ply: entry.move, round: ++round, picks: [entry] });
+      else rows.push({ kind: "draft", key: entry.id, ply: entry.move, round: entry.move / CHAOS_DRAFT_INTERVAL, picks: [entry] });
     } else {
       rows.push({ kind: entry.kind, key: entry.id, ply: entry.move, entry });
     }

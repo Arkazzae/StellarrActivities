@@ -5,12 +5,10 @@ import { BotPortrait, PersonAvatar } from "@/components/BotPortrait";
 import { getOpponent, OPPONENTS } from "@/ai/bots";
 import { hasBeaten, useStatsStore } from "@/state/stats";
 import { canReview, longestStreak, tallyByDay, useHistoryStore, within, type GameRecord } from "@/state/history";
-import { useUiStore } from "@/state/ui";
 import { useOnlineStore } from "@/online/sync";
 import { loadOpeningBook, lookupOpening, type OpeningInfo } from "@/engine/openings";
 import { tn, formatLocale, useTranslation } from "@/i18n";
-import { StatsEmpty } from "./StatsEmpty";
-import { CHAOS_ENABLED } from "@/features";
+import { goTo, guardGame, openLobby } from "@/game/navigate";
 
 const LADDER = OPPONENTS.filter((opponent) => opponent.kind === "character");
 const PERIODS = [7, 14, 30, null] as const;
@@ -33,20 +31,15 @@ function openingOf(game: GameRecord, book: Map<string, OpeningInfo>): OpeningInf
 
 const percent = (part: number, whole: number) => (whole ? Math.round((part / whole) * 100) : 0);
 
-/** The statistics page, which is also the menu's start page. */
+/** The statistics page: results by day, by colour and by opening, and the last games to review. */
 export function StatsPage() {
   const pieceUrl = usePieceUrl();
   const { t } = useTranslation();
-  const allGames = useHistoryStore((s) => s.games);
-  // While Chaos Chess is hidden its games are left out of the statistics too.
-  const games = useMemo(() => (CHAOS_ENABLED ? allGames : allGames.filter((game) => game.kind !== "chaos")), [allGames]);
+  const games = useHistoryStore((s) => s.games);
   const openReview = useHistoryStore((s) => s.openReview);
   const bots = useStatsStore((s) => s.bots);
   const room = useStatsStore((s) => s.online);
   const online = useOnlineStore((s) => s.available);
-  const setView = useUiStore((s) => s.setView);
-  const setMode = useUiStore((s) => s.setMode);
-  const choose = useUiStore((s) => s.choose);
   const [period, setPeriod] = useState<Period>(14);
   const [book, setBook] = useState<Map<string, OpeningInfo> | null>(null);
 
@@ -95,14 +88,21 @@ export function StatsPage() {
     return [...groups.values()].sort((a, b) => b.n - a.n).slice(0, 4);
   }, [book, inPeriod]);
 
-  const playNext = () => {
-    if (!next) return;
-    setMode("vsBot");
-    choose(next.id);
-    setView("play");
-  };
-
-  if (!games.length) return <StatsEmpty />;
+  if (!games.length) {
+    return (
+      <div className="stats">
+        <header className="stats__head"><div><h1>{t("stats.title")}</h1></div></header>
+        <div className="empty">
+          <img src="icons/nav/stats.webp" alt="" />
+          <h2>{t("stats.emptyTitle")}</h2>
+          <p>{t("stats.emptyText")}</p>
+          <div className="empty__actions">
+            <button type="button" className="btn btn--green btn--big" onClick={() => openLobby("vsBot", next?.id)}>{t("stats.emptyPlay", { name: next?.name ?? "Stockfish" })}</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="stats">
@@ -136,7 +136,7 @@ export function StatsPage() {
           <strong>{streak}</strong>
           <small>{t("stats.streakNote")}</small>
         </div>
-        <button type="button" className="stats-kpi stats-kpi--ladder" onClick={() => (next ? playNext() : setView("ladder"))}>
+        <button type="button" className="stats-kpi stats-kpi--ladder" onClick={() => (next ? openLobby("vsBot", next.id) : goTo("ladder"))}>
           <span className="stats-kpi__text">
             <span>{t("nav.ladder")}</span>
             <strong>{t("stats.ladder", { beaten, total: LADDER.length })}</strong>
@@ -161,7 +161,7 @@ export function StatsPage() {
               </div>
             ))}
           </div>
-          <div className="stats-bars__labels" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
+          <div className={`stats-bars__labels${days.length > 7 ? " is-dense" : ""}`} style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
             {days.map((day, i) => <span key={day.day}>{days.length <= 14 || i % 3 === 0 ? weekday(day.day) : ""}</span>)}
           </div>
         </div>
@@ -199,7 +199,7 @@ export function StatsPage() {
                   <span className="stats-recent__when">{new Date(game.at).toLocaleDateString(formatLocale(), { day: "numeric", month: "short" })}</span>
                   <span className="stats-recent__moves">{tn("stats.moves", Math.ceil(game.moves.split(" ").filter(Boolean).length / 2))}</span>
                   {canReview(game)
-                    ? <button type="button" className="link" onClick={() => openReview(game.id)}>{t("panel.review")}</button>
+                    ? <button type="button" className="link" onClick={() => guardGame(() => openReview(game.id))}>{t("panel.review")}</button>
                     : <span className="stats-recent__none" title={t("stats.noReview")}>—</span>}
                 </li>
               );

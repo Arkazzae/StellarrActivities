@@ -206,7 +206,7 @@ export interface ChaosMoveResolution {
   boardChanged: boolean;
 }
 
-const PIECE_VALUE: Record<PieceType, number> = {
+export const PIECE_VALUE: Record<PieceType, number> = {
   p: 1,
   n: 3,
   b: 3,
@@ -215,7 +215,7 @@ const PIECE_VALUE: Record<PieceType, number> = {
   k: 100,
 };
 
-const STARTING_COUNTS: Record<PieceType, number> = {
+export const STARTING_COUNTS: Record<PieceType, number> = {
   p: 8,
   n: 2,
   b: 2,
@@ -261,6 +261,7 @@ const ENEMY_TURN_TIMED_EFFECTS = new Set<ChaosEffectId>([
   "cursed_square",
   "void_tax",
 ]);
+const NO_CLOCK: ClockState = { w: 0, b: 0, running: null, lastTick: 0 };
 const RARITY_WEIGHT: Record<ChaosRarity, number> = {
   common: 60,
   rare: 30,
@@ -303,129 +304,54 @@ export function getChaosTargetCount(effectId: ChaosEffectId): 1 | 2 {
     : 1;
 }
 
+/**
+ * Every way to play a targeted card, before checking that it leaves a legal position. The two
+ * squares of a friendly swap come once, in either order.
+ */
+export function getChaosTargetSequences(chess: Chess, effectId: ChaosEffectId, owner: PieceColor): Square[][] {
+  switch (effectId) {
+    case "blink":
+    case "gravity_well":
+      return getMovePairs(chess, owner, effectId);
+    case "queens_gambit":
+      if (countPieces(chess, owner, "q") >= STARTING_COUNTS.q) return [];
+      return pawnSquares(chess, owner);
+    case "knight_forge":
+    case "bishop_forge":
+    case "rook_forge":
+    case "blood_price":
+      return pawnSquares(chess, owner);
+    case "tactical_reset":
+      return getFriendlySwapPairs(piecesFor(chess, owner, false)).map(([a, b]) => [a.square, b.square]);
+    case "chaos_swap":
+      return getOpposingSwapPairs(chess, owner).map(([own, opponent]) => [own.square, opponent.square]);
+    default:
+      return [];
+  }
+}
+
 /** Legal targets for the current step of an interactive Chaos effect. */
 export function getChaosTargetSquares(
   chess: Chess,
   pending: PendingChaosChoice,
 ): Square[] {
   const { effectId, owner, selectedSquares } = pending;
-
-  if (effectId === "blink") {
-    const pairs = getSelectedMovePairs(chess, owner, effectId);
-    if (selectedSquares.length === 0) {
-      return [...new Set(pairs.map(([source]) => source))];
-    }
-    return pairs
-      .filter(([source]) => source === selectedSquares[0])
-      .map(([, target]) => target);
+  const [picked] = selectedSquares;
+  let sequences = getChaosTargetSequences(chess, effectId, owner);
+  // Either piece of a friendly swap can be pointed at first.
+  if (effectId === "tactical_reset") sequences = sequences.flatMap(([a, b]) => [[a, b], [b, a]]);
+  if (picked) sequences = sequences.filter(([first]) => first === picked);
+  const step = picked ? 1 : 0;
+  const targets = new Set<Square>();
+  for (const squares of sequences) {
+    if (!targets.has(squares[step]) && isSelectedEffectSafe(chess, owner, effectId, squares)) targets.add(squares[step]);
   }
-
-  if (effectId === "gravity_well") {
-    const pairs = getSelectedMovePairs(chess, owner, effectId);
-    if (selectedSquares.length === 0) {
-      return [...new Set(pairs.map(([source]) => source))];
-    }
-    return pairs
-      .filter(([source]) => source === selectedSquares[0])
-      .map(([, target]) => target);
-  }
-
-  if (["knight_forge", "bishop_forge", "rook_forge"].includes(effectId)) {
-    return piecesFor(chess, owner, false)
-      .filter((piece) => piece.type === "p")
-      .filter((piece) => isSelectedEffectSafe(chess, owner, effectId, [piece.square]))
-      .map((piece) => piece.square);
-  }
-
-  if (effectId === "queens_gambit") {
-    if (countPieces(chess, owner, "q") >= STARTING_COUNTS.q) return [];
-    return piecesFor(chess, owner, false)
-      .filter((piece) => piece.type === "p")
-      .filter((piece) => isSelectedEffectSafe(chess, owner, effectId, [piece.square]))
-      .map((piece) => piece.square);
-  }
-
-  if (effectId === "blood_price") {
-    return piecesFor(chess, owner, false)
-      .filter((piece) => piece.type === "p")
-      .filter((piece) => isSelectedEffectSafe(chess, owner, effectId, [piece.square]))
-      .map((piece) => piece.square);
-  }
-
-  if (effectId === "tactical_reset") {
-    const pairs = getFriendlySwapPairs(piecesFor(chess, owner, false))
-      .filter(([first, second]) =>
-        isSelectedEffectSafe(chess, owner, effectId, [first.square, second.square]),
-      );
-    if (selectedSquares.length === 0) {
-      return [...new Set(pairs.flatMap(([first, second]) => [first.square, second.square]))];
-    }
-    const firstSquare = selectedSquares[0];
-    return [...new Set(pairs.flatMap(([first, second]) => {
-      if (first.square === firstSquare) return [second.square];
-      if (second.square === firstSquare) return [first.square];
-      return [];
-    }))];
-  }
-
-  if (effectId === "chaos_swap") {
-    const pairs = getOpposingSwapPairs(chess, owner)
-      .filter(([own, opponent]) =>
-        isSelectedEffectSafe(chess, owner, effectId, [own.square, opponent.square]),
-      );
-    if (selectedSquares.length === 0) {
-      return [...new Set(pairs.map(([own]) => own.square))];
-    }
-    const ownSquare = selectedSquares[0];
-    return pairs
-      .filter(([own]) => own.square === ownSquare)
-      .map(([, opponent]) => opponent.square);
-  }
-
-  return [];
+  return [...targets];
 }
 
-/** Pick and evaluate every legal target sequence for an effect controlled by a bot. */
-export function chooseChaosTargetsForBot(
-  chess: Chess,
-  effectId: ChaosEffectId,
-  owner: PieceColor,
-  seed: string,
-): Square[] {
-  const pending = createPendingChaosChoice(chess, effectId, owner);
-  if (!pending) return [];
-
-  const selections: Square[][] = [];
-  for (const first of getChaosTargetSquares(chess, pending)) {
-    if (getChaosTargetCount(effectId) === 1) {
-      selections.push([first]);
-      continue;
-    }
-    const nextPending = { ...pending, selectedSquares: [first] };
-    for (const second of getChaosTargetSquares(chess, nextPending)) {
-      selections.push([first, second]);
-    }
-  }
-
-  let best: { squares: Square[]; score: number } | null = null;
-  for (const squares of selections) {
-    const preview = new Chess(chess.fen());
-    const result = applyImmediateChaosEffect(
-      preview,
-      { w: 0, b: 0, running: null, lastTick: 0 },
-      effectId,
-      owner,
-      `${seed}:${squares.join(":")}`,
-      true,
-      squares,
-    );
-    if (!result.boardChanged) continue;
-    const score = scoreChaosPositionForBot(preview, owner)
-      + (hashString(`${seed}:${squares.join(":")}`) % 10_000) / 1_000_000;
-    if (!best || score > best.score) best = { squares, score };
-  }
-
-  return best?.squares ?? [];
+/** Whether a targeted card has anything to point at. */
+function hasChaosTarget(chess: Chess, effectId: ChaosEffectId, owner: PieceColor): boolean {
+  return getChaosTargetSequences(chess, effectId, owner).some((squares) => isSelectedEffectSafe(chess, owner, effectId, squares));
 }
 
 export function getChaosCopy(copy: LocalizedChaosCopy, locale: string): string {
@@ -573,6 +499,8 @@ export function applyImmediateChaosEffect(
       if (sacrificed && restorePiece(chess, owner, "q")) {
         boardChanged = true;
       } else {
+        // No square for the queen: the pawn stays.
+        if (sacrificed) chess.load(originalFen);
         nextClock = addTime(nextClock, owner, 25);
       }
       break;
@@ -688,7 +616,8 @@ export function resolveChaosMove(
   const victim: PieceColor = mover === "w" ? "b" : "w";
   const beforeMove = new Chess(move.before);
 
-  for (const owner of ["w", "b"] as const) {
+  // The mover's cards act first and the other side's answer them, so a card is worth the same in either colour.
+  for (const owner of [mover, victim]) {
     const survivors: ActiveChaosEffect[] = [];
     for (const active of nextEffects[owner]) {
       const fenBeforeEffect = chess.fen();
@@ -861,7 +790,7 @@ export function resolveChaosMove(
         case "promotion_rush":
           if (mover === owner && move.piece === "p") {
             const promotionRank = owner === "w" ? "6" : "3";
-            if (move.to[1] === promotionRank) {
+            if (move.to[1] === promotionRank && isStill(chess, move)) {
               didTrigger = replacePiece(chess, move.to, owner, "n");
               boardChanged ||= didTrigger;
             }
@@ -913,6 +842,7 @@ export function resolveChaosMove(
             mover === owner
             && move.piece !== "k"
             && !move.promotion
+            && isStill(chess, move)
             && isBesideKing(chess, move.to, owner)
           ) {
             const upgradedType: PieceType | null = move.piece === "p"
@@ -948,6 +878,7 @@ export function resolveChaosMove(
             mover === owner
             && (move.piece === "n" || move.piece === "b")
             && move.captured
+            && isStill(chess, move)
           ) {
             didTrigger = replacePiece(chess, move.to, owner, "r");
             boardChanged ||= didTrigger;
@@ -1016,48 +947,7 @@ export function resolveChaosMove(
   };
 }
 
-export function chooseChaosEffectForBot(
-  options: readonly ChaosEffectId[],
-  chess: Chess,
-  botColor: PieceColor,
-  clock: ClockState,
-  allowClockEffects = true,
-): ChaosEffectId {
-  const boardScoreBefore = scoreChaosPositionForBot(chess, botColor);
-  const scores = options.map((id, index) => {
-    const definition = CHAOS_EFFECT_BY_ID[id];
-    let score = definition.rarity === "legendary" ? 30 : definition.rarity === "rare" ? 18 : 10;
-    const missingMaterial = 39 - materialScore(chess, botColor);
-    if (["second_wind", "phoenix_piece", "last_stand", "arcane_reserve", "soul_harvest"].includes(id)) score += missingMaterial;
-    if (["hourglass", "blood_price", "time_thief", "bounty_hunter"].includes(id)) {
-      score += clock[botColor] < 60_000 ? 28 : 4;
-    }
-    if (["chain_reaction", "chaos_swap", "piece_storm", "thorn_mail", "rook_forge", "prismatic_army"].includes(id)) score += 8;
-
-    if (definition.duration === "instant") {
-      const preview = new Chess(chess.fen());
-      const seed = `bot-evaluate:${chess.fen()}:${botColor}:${id}`;
-      const targets = chooseChaosTargetsForBot(preview, id, botColor, seed);
-      const resolution = applyImmediateChaosEffect(
-        preview,
-        clock,
-        id,
-        botColor,
-        seed,
-        allowClockEffects,
-        targets,
-      );
-      score += (scoreChaosPositionForBot(preview, botColor) - boardScoreBefore) / 10;
-      score += (resolution.clock[botColor] - clock[botColor]) / 2_000;
-    }
-
-    return { id, score: score - index * 0.01 };
-  });
-  scores.sort((a, b) => b.score - a.score);
-  return scores[0].id;
-}
-
-/** Filters clock-only, impossible and already-active permanent cards. */
+/** The cards that would do something for this side: no clock cards without a clock, no card without a target, no lasting card twice. */
 export function getAvailableChaosEffects(
   chess: Chess,
   owner: PieceColor,
@@ -1072,41 +962,35 @@ export function getAvailableChaosEffects(
       if (definition.duration === "permanent" && activeEffectIds.includes(id)) return false;
       switch (id) {
         case "blink":
-          return canBlinkStrongestPiece(chess, owner);
         case "gravity_well":
-          return canMoveStrongestToCenter(chess, owner);
-        case "second_wind":
-          return allowClockEffects || hasMissingPiece(chess, owner);
         case "knight_forge":
         case "bishop_forge":
         case "rook_forge":
-          return countPieces(chess, owner, "p") > 0;
-        case "queens_gambit":
-          return allowClockEffects || (
-            countPieces(chess, owner, "q") < STARTING_COUNTS.q
-            && countPieces(chess, owner, "p") > 0
-          );
         case "blood_price":
-          return countPieces(chess, owner, "p") > 0;
         case "tactical_reset":
-          return canSwapFriendlyPieces(chess, owner);
         case "chaos_swap":
-          return canSwapOpposingPieces(chess, owner);
-        case "piece_storm":
-          return canRotateArmies(chess);
+          return hasChaosTarget(chess, id, owner);
+        // These pay out in seconds when there is nothing to restore, so only a game without a clock drops them.
+        case "queens_gambit":
+          return allowClockEffects || hasChaosTarget(chess, id, owner);
+        case "second_wind":
         case "arcane_reserve":
-          return allowClockEffects || hasMissingMinor(chess, owner);
+          return allowClockEffects || changesBoard(chess, id, owner);
         case "crown_of_chance":
-          return allowClockEffects || canSpawnPawn(chess, owner)
-            || countPieces(chess, owner, "p") > 0;
+          return allowClockEffects || changesBoard(chess, "pawn_bloom", owner) || countPieces(chess, owner, "p") > 0;
+        case "piece_storm":
         case "pawn_bloom":
-          return canSpawnPawn(chess, owner);
         case "prismatic_army":
-          return canCycleArmy(chess, owner);
+          return changesBoard(chess, id, owner);
         default:
           return true;
       }
     });
+}
+
+/** Try an untargeted card on a copy of the board. */
+function changesBoard(chess: Chess, effectId: ChaosEffectId, owner: PieceColor): boolean {
+  return applyImmediateChaosEffect(new Chess(chess.fen()), NO_CLOCK, effectId, owner, "try").boardChanged;
 }
 
 export function historyEntry(
@@ -1136,7 +1020,7 @@ function allSquares(): Square[] {
   return FILES.flatMap((file) => RANKS.map((rank) => `${file}${rank}` as Square));
 }
 
-function piecesFor(chess: Chess, color: PieceColor, includeKing = true): { square: Square; type: PieceType }[] {
+export function piecesFor(chess: Chess, color: PieceColor, includeKing = true): { square: Square; type: PieceType }[] {
   const pieces: { square: Square; type: PieceType }[] = [];
   for (const square of allSquares()) {
     const piece = chess.get(square);
@@ -1159,33 +1043,32 @@ function subtractTime(clock: ClockState, color: PieceColor, seconds: number): Cl
   return { ...clock, [color]: Math.max(0, clock[color] - seconds * 1000) };
 }
 
-function putPawnAt(chess: Chess, color: PieceColor, square: Square): boolean {
-  if (chess.get(square) || square[1] === "1" || square[1] === "8") return false;
-  return chess.put({ type: "p", color }, square);
-}
-
-function spawnPawn(chess: Chess, color: PieceColor): boolean {
-  const preferredRanks = color === "w" ? ["2", "3", "4"] : ["7", "6", "5"];
-  for (const rank of preferredRanks) {
-    for (const file of FILES) {
-      const square = `${file}${rank}` as Square;
-      if (putPawnAt(chess, color, square)) return true;
-    }
+/** Put a new piece on the first of these squares that is free and leaves a legal position. */
+function placeFirst(chess: Chess, color: PieceColor, type: PieceType, squares: readonly Square[]): boolean {
+  for (const square of squares) {
+    if (chess.get(square) || (type === "p" && (square[1] === "1" || square[1] === "8"))) continue;
+    if (!chess.put({ type, color }, square)) continue;
+    // A piece may not appear where it already attacks the king of the side that has just moved.
+    if (isChaosPositionSafe(chess)) return true;
+    chess.remove(square);
   }
   return false;
+}
+
+function putPawnAt(chess: Chess, color: PieceColor, square: Square): boolean {
+  return placeFirst(chess, color, "p", [square]);
+}
+
+const PAWN_RANKS: Record<PieceColor, string[]> = { w: ["2", "3", "4"], b: ["7", "6", "5"] };
+
+function spawnPawn(chess: Chess, color: PieceColor): boolean {
+  return placeFirst(chess, color, "p", PAWN_RANKS[color].flatMap((rank) => FILES.map((file) => `${file}${rank}` as Square)));
 }
 
 function spawnPawns(chess: Chess, color: PieceColor, count: number): number {
   let spawned = 0;
   while (spawned < count && spawnPawn(chess, color)) spawned += 1;
   return spawned;
-}
-
-function canSpawnPawn(chess: Chess, color: PieceColor): boolean {
-  const preferredRanks = color === "w" ? ["2", "3", "4"] : ["7", "6", "5"];
-  return preferredRanks.some((rank) =>
-    FILES.some((file) => !chess.get(`${file}${rank}` as Square)),
-  );
 }
 
 function cycleArmy(chess: Chess, color: PieceColor): boolean {
@@ -1200,11 +1083,6 @@ function cycleArmy(chess: Chess, color: PieceColor): boolean {
     if (replacement) changed = replacePiece(chess, piece.square, color, replacement) || changed;
   }
   return changed;
-}
-
-function canCycleArmy(chess: Chess, color: PieceColor): boolean {
-  return piecesFor(chess, color, false)
-    .some((piece) => piece.type === "n" || piece.type === "b" || piece.type === "r");
 }
 
 function removePawn(chess: Chess, color: PieceColor): boolean {
@@ -1244,7 +1122,7 @@ function transformPawnAt(
 
 function replacePiece(chess: Chess, square: Square, color: PieceColor, type: PieceType): boolean {
   const current = chess.get(square);
-  if (!current || current.color !== color || current.type === "k") return false;
+  if (!current || current.color !== color || current.type === "k" || current.type === type) return false;
   if (type === "p" && (square[1] === "1" || square[1] === "8")) return false;
   chess.remove(square);
   return chess.put({ type, color }, square);
@@ -1265,42 +1143,26 @@ function restoreStrongestMissing(chess: Chess, color: PieceColor): boolean {
   return false;
 }
 
-function hasMissingPiece(chess: Chess, color: PieceColor): boolean {
-  return (["q", "r", "b", "n", "p"] as const)
-    .some((type) => countPieces(chess, color, type) < STARTING_COUNTS[type]);
-}
-
-function hasMissingMinor(chess: Chess, color: PieceColor): boolean {
-  return countPieces(chess, color, "n") < STARTING_COUNTS.n
-    || countPieces(chess, color, "b") < STARTING_COUNTS.b;
-}
-
 function restoreMissingMinor(chess: Chess, color: PieceColor): boolean {
-  if (countPieces(chess, color, "n") < STARTING_COUNTS.n) return restorePiece(chess, color, "n");
-  if (countPieces(chess, color, "b") < STARTING_COUNTS.b) return restorePiece(chess, color, "b");
-  return false;
+  return (["n", "b"] as const).some((type) => countPieces(chess, color, type) < STARTING_COUNTS[type] && restorePiece(chess, color, type));
 }
 
+/** Bring a piece back: to its home square, or as near to it as its own half of the board allows. */
 function restorePiece(chess: Chess, color: PieceColor, type: PieceType): boolean {
   if (type === "k") return false;
-  const rank = color === "w" ? "1" : "8";
-  const home: Record<Exclude<PieceType, "k">, string[]> = {
-    p: FILES.map((file) => `${file}${color === "w" ? "2" : "7"}`),
-    n: [`b${rank}`, `g${rank}`],
-    b: [`c${rank}`, `f${rank}`],
-    r: [`a${rank}`, `h${rank}`],
-    q: [`d${rank}`],
-  };
-  const fallback = emptySquares(chess).filter((square) => type !== "p" || (square[1] !== "1" && square[1] !== "8"));
-  const target = [...home[type as Exclude<PieceType, "k">], ...fallback].find((value) => !chess.get(value as Square));
-  return target ? chess.put({ type, color }, target as Square) : false;
+  const files: Record<Exclude<PieceType, "k">, string> = { p: "abcdefgh", n: "bg", b: "cf", r: "ah", q: "d" };
+  const homes = files[type];
+  const ranks = color === "w" ? ["1", "2", "3", "4"] : ["8", "7", "6", "5"];
+  const fromHome = (file: string) => Math.min(...[...homes].map((home) => Math.abs(home.charCodeAt(0) - file.charCodeAt(0))));
+  const near = [...FILES].sort((a, b) => fromHome(a) - fromHome(b));
+  return placeFirst(chess, color, type, ranks.flatMap((rank) => near.map((file) => `${file}${rank}` as Square)));
 }
 
-function getSelectedMovePairs(
-  chess: Chess,
-  color: PieceColor,
-  effectId: "blink" | "gravity_well",
-): [Square, Square][] {
+function pawnSquares(chess: Chess, color: PieceColor): Square[][] {
+  return piecesFor(chess, color, false).filter((piece) => piece.type === "p").map((piece) => [piece.square]);
+}
+
+function getMovePairs(chess: Chess, color: PieceColor, effectId: "blink" | "gravity_well"): Square[][] {
   const sources = piecesFor(chess, color, false)
     .filter((piece) => piece.type !== "p")
     .filter((piece) => effectId !== "gravity_well" || !CENTRAL_SQUARES.includes(piece.square))
@@ -1309,16 +1171,7 @@ function getSelectedMovePairs(
   const targets = effectId === "gravity_well"
     ? CENTRAL_SQUARES.filter((square) => !chess.get(square))
     : emptySquares(chess);
-  const pairs: [Square, Square][] = [];
-
-  for (const source of sources) {
-    for (const target of targets) {
-      if (isSelectedEffectSafe(chess, color, effectId, [source.square, target])) {
-        pairs.push([source.square, target]);
-      }
-    }
-  }
-  return pairs;
+  return sources.flatMap((source) => targets.map((target) => [source.square, target]));
 }
 
 function moveSelectedPiece(
@@ -1370,17 +1223,6 @@ function blinkStrongestPiece(chess: Chess, color: PieceColor, seed: string): boo
   return chess.put({ type: source.type, color }, target);
 }
 
-function canBlinkStrongestPiece(chess: Chess, color: PieceColor): boolean {
-  return emptySquares(chess).length > 0
-    && piecesFor(chess, color, false).some((piece) => piece.type !== "p");
-}
-
-function canMoveStrongestToCenter(chess: Chess, color: PieceColor): boolean {
-  return CENTRAL_SQUARES.some((square) => !chess.get(square))
-    && piecesFor(chess, color, false)
-      .some((piece) => piece.type !== "p" && !CENTRAL_SQUARES.includes(piece.square));
-}
-
 function swapFriendlyPieces(chess: Chess, color: PieceColor, seed: string): boolean {
   const pieces = piecesFor(chess, color, false);
   const validPairs = getFriendlySwapPairs(pieces);
@@ -1404,14 +1246,6 @@ function getFriendlySwapPairs(
     }
   }
   return pairs;
-}
-
-function canSwapFriendlyPieces(chess: Chess, color: PieceColor): boolean {
-  return getFriendlySwapPairs(piecesFor(chess, color, false)).length > 0;
-}
-
-function canSwapOpposingPieces(chess: Chess, color: PieceColor): boolean {
-  return getOpposingSwapPairs(chess, color).length > 0;
 }
 
 function getOpposingSwapPairs(
@@ -1473,7 +1307,7 @@ function isSelectedEffectSafe(
   const preview = new Chess(chess.fen());
   return applyImmediateChaosEffect(
     preview,
-    { w: 0, b: 0, running: null, lastTick: 0 },
+    NO_CLOCK,
     effectId,
     owner,
     `preview:${effectId}:${selectedSquares.join(":")}`,
@@ -1511,15 +1345,6 @@ function rotateArmies(chess: Chess): boolean {
   return changed;
 }
 
-function canRotateArmies(chess: Chess): boolean {
-  return (["w", "b"] as const).some((color) => {
-    const types = piecesFor(chess, color, false)
-      .filter((piece) => piece.type !== "p")
-      .map((piece) => piece.type);
-    return types.length >= 2 && new Set(types).size >= 2;
-  });
-}
-
 function isChaosPositionSafe(chess: Chess): boolean {
   const turn = chess.turn() as PieceColor;
   const previousMover: PieceColor = turn === "w" ? "b" : "w";
@@ -1539,28 +1364,13 @@ function isKingAttacked(chess: Chess, color: PieceColor): boolean {
   return chess.isAttacked(king.square, opponent);
 }
 
-function materialScore(chess: Chess, color: PieceColor): number {
+export function materialScore(chess: Chess, color: PieceColor): number {
   return piecesFor(chess, color, false).reduce((sum, piece) => sum + PIECE_VALUE[piece.type], 0);
 }
 
-function scoreChaosPositionForBot(chess: Chess, owner: PieceColor): number {
-  const opponent: PieceColor = owner === "w" ? "b" : "w";
-  let score = (materialScore(chess, owner) - materialScore(chess, opponent)) * 100;
-
-  for (const piece of piecesFor(chess, owner, false)) {
-    const file = piece.square.charCodeAt(0) - 97;
-    const rank = Number(piece.square[1]) - 1;
-    const centrality = 7 - Math.abs(file - 3.5) - Math.abs(rank - 3.5);
-    score += centrality * PIECE_VALUE[piece.type];
-    if (chess.isAttacked(piece.square, opponent)) score -= PIECE_VALUE[piece.type] * 14;
-    if (chess.isAttacked(piece.square, owner)) score += PIECE_VALUE[piece.type] * 3;
-  }
-
-  for (const piece of piecesFor(chess, opponent, false)) {
-    if (chess.isAttacked(piece.square, owner)) score += PIECE_VALUE[piece.type] * 8;
-  }
-
-  return score;
+/** Whether the piece that moved is still what it was: another card may have just turned it into something better. */
+function isStill(chess: Chess, move: Move): boolean {
+  return chess.get(move.to)?.type === move.piece;
 }
 
 function isBesideKing(chess: Chess, square: Square, color: PieceColor): boolean {

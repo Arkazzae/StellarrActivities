@@ -57,10 +57,10 @@ export function startPuzzle(id: PresetId): void {
   const ui = useUiStore.getState();
   ui.setMode("positions");
   ui.setPositionPick(id);
-  usePuzzleStore.getState().begin(id);
   const side = sideToMove(preset.fen);
   const defender = seatFor("stockfish", DEFENDER);
   startGame(side === "w" ? { w: null, b: defender } : { w: defender, b: null }, preset.fen, UNLIMITED, side);
+  usePuzzleStore.getState().begin(id);
 }
 
 function playerInfo(seat: Seat | null): PlayerInfo {
@@ -79,6 +79,8 @@ export function startGame(
 ): void {
   if (!startFen) return;
   resumeAudio();
+  // An attempt at a puzzle belongs to the game opened for it (startPuzzle begins it afterwards).
+  usePuzzleStore.setState({ attempt: null, current: null });
   const ui = useUiStore.getState();
   ui.setHint(null);
   ui.setPanelTab("game");
@@ -96,7 +98,9 @@ export function startGame(
 export function rematch(): void {
   const { seats, startFen, solver, online, chaos } = useGameStore.getState();
   if (online) return void onlineRematch();
-  // A position is simply played again from the same side.
+  // A puzzle is a new attempt; any other position is simply played again from the same side.
+  const { current } = usePuzzleStore.getState();
+  if (solver && current && PRESETS.some((item) => item.id === current && item.fen === startFen)) return startPuzzle(current);
   if (solver) return startGame(seats, startFen, UNLIMITED, solver);
   // Like a rematch on a chess site: colours swap, for the player and in a match alike; the position stays.
   startGame({ w: seats.b, b: seats.w }, startFen, undefined, null, chaos.enabled);
@@ -121,11 +125,19 @@ function rankedOpponent(): Seat | null {
   return seats[myColor === "w" ? "b" : "w"];
 }
 
+/** A game that ends while the player is on another screen waits there to be seen. */
+export function markUnseen(): void {
+  if (useUiStore.getState().view === "play") return;
+  useGameStore.setState({ unseen: true });
+  useUiStore.getState().showToast(t("toast.gameOver"));
+}
+
 export function finishGame(result: GameResult): void {
   const state = useGameStore.getState();
   if (state.phase !== "playing" || state.online) return;
   const ranked = rankedOpponent();
   state.setResult(result);
+  markUnseen();
   if (ranked) useStatsStore.getState().record(ranked.id, result.winner === null ? "d" : result.winner === state.myColor ? "w" : "l");
   recordGame(result);
   if (!result.winner) return;

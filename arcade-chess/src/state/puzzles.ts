@@ -11,7 +11,7 @@
 
 import { create } from "zustand";
 import { PRESETS, type PresetId } from "@/engine/positions";
-import { readSaved, writeSaved } from "@/stellarr/storage";
+import { onSavedElsewhere, readSaved, writeSaved } from "@/stellarr/storage";
 import { dayNumber } from "@/engine/puzzle-bank";
 import { useGameStore } from "./game";
 
@@ -51,8 +51,8 @@ function numbers(value: unknown, limit: number): number[] {
   return Array.isArray(value) ? value.filter((item): item is number => Number.isFinite(item)).slice(-limit) : [];
 }
 
-function load(): Saved {
-  const saved = readSaved(KEY) as Record<string, unknown> | null;
+function parse(value: unknown): Saved {
+  const saved = value as Record<string, unknown> | null;
   // The first version saved the per-position map on its own.
   const map = (saved && typeof saved.progress === "object" ? saved.progress : saved) as Record<string, Partial<PuzzleProgress>> | null;
   const progress: Partial<Record<PresetId, PuzzleProgress>> = {};
@@ -70,6 +70,28 @@ function load(): Saved {
     rushBest: Number.isInteger(saved?.rushBest) ? saved!.rushBest as number : 0,
     rushPerfect: saved?.rushPerfect === true,
     bankSolved: Array.isArray(saved?.bankSolved) ? (saved!.bankSolved as unknown[]).filter((id): id is string => typeof id === "string").slice(-500) : [],
+  };
+}
+
+const load = () => parse(readSaved(KEY));
+
+/** Puzzles solved on two devices at once: everything solved stays solved, and both rating changes count. */
+export function mergePuzzles(base: unknown, ours: unknown, theirs: unknown): Saved {
+  const [from, mine, other] = [parse(base), parse(ours), parse(theirs)];
+  const union = <T>(a: T[], b: T[]) => [...new Set([...a, ...b])];
+  const progress: Saved["progress"] = { ...other.progress };
+  for (const id of ids) {
+    const [a, b] = [mine.progress[id], other.progress[id]];
+    if (a) progress[id] = { best: a.best && b?.best ? Math.min(a.best, b.best) : a.best ?? b?.best ?? null, failed: a.failed && (b?.failed ?? true) };
+  }
+  return {
+    progress,
+    rating: Math.max(100, other.rating + mine.rating - from.rating),
+    ratingLog: mine.ratingLog,
+    days: union(other.days, mine.days).sort((a, b) => a - b).slice(-120),
+    rushBest: Math.max(mine.rushBest, other.rushBest),
+    rushPerfect: mine.rushPerfect || other.rushPerfect,
+    bankSolved: union(other.bankSolved, mine.bankSolved).slice(-500),
   };
 }
 
@@ -158,6 +180,8 @@ export const usePuzzleStore = create<PuzzleState>((set, get) => {
     },
   };
 });
+
+onSavedElsewhere(KEY, { merge: mergePuzzles, adopt: () => usePuzzleStore.setState(load()) });
 
 export { dayNumber };
 

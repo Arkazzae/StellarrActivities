@@ -26,6 +26,7 @@ import { isCheck as checkIsCheck, getPiece, getTurn } from "@/engine/chess";
 import { getChaosTargetSquares } from "@/engine/chaos";
 import { pieceArt } from "@/engine/chaos-marks";
 import { ChaosSquareTip, cursedSquares, frozenFiles } from "@/components/chaos/BoardMarks";
+import { useCardPreview } from "@/components/chaos/Draft";
 import "@/styles/board.css";
 
 /** Replays the game up to `ply` for browsing the move list (a Chaos game keeps every board instead). */
@@ -67,6 +68,8 @@ export function Board({ children, interactive = true }: { children?: ReactNode; 
   const chaosMarks = useGameStore((s) => s.chaosMarks);
   const pending = browsing ? null : chaos.pendingChoice;
   const targets = useMemo(() => new Set(pending ? getChaosTargetSquares(liveChess, pending) : []), [pending, liveChess, fen]);
+  const preview = useCardPreview();
+  const flash = useGameStore((s) => (s.viewPly === null ? s.chaosFlash : null));
   const marks = browsing ? {} : chaosMarks;
   const cursed = browsing ? new Map() : cursedSquares(chaos.activeEffects);
   const frozen = browsing ? new Map() : frozenFiles(chaos.activeEffects);
@@ -371,6 +374,7 @@ export function Board({ children, interactive = true }: { children?: ReactNode; 
             const freeze = frozen.get(file);
             const chaosClass = [
               targets.has(square) && "square--target",
+              !browsing && preview.has(square) && "square--preview",
               pending?.selectedSquares.includes(square) && "square--chosen",
               curse && "square--cursed",
               freeze && "square--frozen",
@@ -415,6 +419,7 @@ export function Board({ children, interactive = true }: { children?: ReactNode; 
                     animate={moveAnimation}
                   />
                 )}
+                {flash?.squares.includes(square) && <span key={flash.id} className="square__flash" aria-hidden="true" />}
                 {(mark || curse) && (
                   <ChaosSquareTip square={square} mark={mark} curse={curse} below={rowIdx < 4} edge={colIdx < 2 ? "left" : colIdx > 5 ? "right" : null} />
                 )}

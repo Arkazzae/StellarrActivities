@@ -46,8 +46,8 @@ export function BoardOverlays() {
   const [x, y] = center(hint.from, flipped);
   return (
     <svg className="board-overlay" viewBox="0 0 8 8" aria-hidden="true">
-      <rect x={x - 0.5} y={y - 0.5} width="1" height="1" fill="#81b64c" opacity=".45" />
-      <Arrow from={hint.from} to={hint.to} flipped={flipped} color="#81b64c" opacity={0.9} />
+      <rect x={x - 0.5} y={y - 0.5} width="1" height="1" fill="#4fe3ea" opacity=".45" />
+      <Arrow from={hint.from} to={hint.to} flipped={flipped} color="#4fe3ea" opacity={0.9} />
     </svg>
   );
 }

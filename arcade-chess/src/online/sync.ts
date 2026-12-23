@@ -15,6 +15,7 @@ import { useStatsStore } from "@/state/stats";
 import { outcomeOf, useHistoryStore } from "@/state/history";
 import { playMoveSound } from "@/sounds";
 import { t } from "@/i18n";
+import { STANDARD_FEN } from "@/engine/positions";
 import type { ClockState } from "@/engine/clock";
 import type { Move, PieceColor } from "@/engine/types";
 import { isVoiceRoom, session } from "@/stellarr/sdk";
@@ -55,6 +56,8 @@ const flagSent = new Set<string>();
 const announced = new Set<string>();
 /** Match ids whose record and board entries this tab has already written. */
 const published = new Set<string>();
+/** The table the player has just asked to sit down at: its game takes the board whatever is on it. */
+let sittingAt: string | null = null;
 /** Whether the room's state has been seen once (tables open before then are not announced). */
 let seeded = false;
 
@@ -151,33 +154,16 @@ function follow(match: Match): void {
 
   if (match.result && useGameStore.getState().phase === "playing") {
     useGameStore.getState().setResult(match.result);
-    recordResult(match);
   }
-}
-
-function recordResult(match: Match): void {
-  const color = myColorIn(match, useOnlineStore.getState().me);
-  if (!color || !match.result) return;
-  useStatsStore.getState().record("online", match.result.winner === null ? "d" : match.result.winner === color ? "w" : "l");
-  useHistoryStore.getState().add({
-    kind: "online",
-    opponent: match.names[color === "w" ? "b" : "w"],
-    opponentId: null,
-    color,
-    outcome: outcomeOf(match.result, color),
-    reason: match.result.reason,
-    startFen: match.startFen,
-    moves: match.moves.join(" "),
-  });
 }
 
 /** The card last sent to the room, so the same one is not sent again on every state. */
 let publishedCard = "";
 
 /**
- * Stellarr Elo: count each of the player's finished games once in their saved rating (even one
- * not on the board, like a game the opponent left), then show the room the player's card when
- * the room's copy differs from the saved one (on arrival, and after a game).
+ * Stellarr Elo: count each of the player's finished games once in their saved rating, record and
+ * history (even one not on the board, like a game the opponent left), then show the room the
+ * player's card when the room's copy differs from the saved one (on arrival, and after a game).
  */
 function settleRating(shared: SharedState): void {
   const me = useOnlineStore.getState().me;
@@ -193,11 +179,22 @@ function settleRating(shared: SharedState): void {
   for (const game of finished) {
     const color = game.players.w === me ? "w" : game.players.b === me ? "b" : null;
     if (!color) continue;
-    stats.rate({
-      id: game.id,
-      opponent: game.names[color === "w" ? "b" : "w"],
-      outcome: game.result.winner === null ? "d" : game.result.winner === color ? "w" : "l",
-      change: game.change[color],
+    const opponent = game.names[color === "w" ? "b" : "w"];
+    const outcome = outcomeOf(game.result, color);
+    if (!stats.rate({ id: game.id, opponent, outcome, change: game.change[color], at: game.at })) continue;
+    stats.record("online", outcome);
+    // The moves can be reviewed while the table still has them.
+    const match = matchById(shared, game.id);
+    useHistoryStore.getState().add({
+      id: `room-${game.id}`,
+      kind: "online",
+      opponent,
+      opponentId: null,
+      color,
+      outcome,
+      reason: game.result.reason,
+      startFen: match?.startFen ?? STANDARD_FEN,
+      moves: match?.moves.join(" ") ?? "",
       at: game.at,
     });
   }
@@ -253,13 +250,20 @@ function reconcile(shared: SharedState): void {
     return;
   }
 
-  // A player is brought to their new game, unless a bot game is on.
+  // A player is brought to their new game, unless a bot game is on and they did not ask for this one.
   const mine = tableOf(shared, me);
-  if (mine?.match && mine.match.id !== shown && mine.match.id !== dismissedMatch && !busyWithBots) {
+  if (mine?.match && mine.match.id !== shown && mine.match.id !== dismissedMatch && (!busyWithBots || sittingAt === mine.id)) {
+    sittingAt = null;
     load(mine);
     useUiStore.getState().setView("online");
     useUiStore.getState().setPanelTab("game");
     return;
+  }
+
+  // With a bot game on the board it is up to the player to switch; the clock may already be running.
+  if (mine?.match && mine.match.id !== shown && mine.match.id !== dismissedMatch && !announced.has(mine.match.id)) {
+    announced.add(mine.match.id);
+    useUiStore.getState().showToast(t("online.gameStarted", { name: mine.match.names[myColorIn(mine.match, me) === "w" ? "b" : "w"] }));
   }
 
   // Elsewhere in the app, others' new tables are announced once; the ones already open on arrival are not news.
@@ -358,7 +362,11 @@ export function closeTable(tableId: string): Promise<unknown> {
 /** Sit down at someone's table; the game comes to the board when the room has it. */
 export function joinTable(tableId: string): Promise<unknown> {
   dismissedMatch = null;
-  return submit("join", { tableId });
+  sittingAt = tableId;
+  return submit("join", { tableId }).catch((error: unknown) => {
+    sittingAt = null;
+    throw error;
+  });
 }
 
 /** Take a room game off this board (it carries on in the room) before showing something else. */
@@ -366,6 +374,12 @@ export function leaveRoomGame(): void {
   if (!useGameStore.getState().online) return;
   onlineLeave();
   useGameStore.getState().reset();
+}
+
+/** Whether the player's own game is going on at a table, so opening Multiplayer brings it to the board. */
+export function hasRoomGame(): boolean {
+  const { shared, me } = useOnlineStore.getState();
+  return tableOf(shared, me) !== null && useGameStore.getState().online === null;
 }
 
 /** Open Multiplayer: straight into the player's own game when one is going on, otherwise the tables. */

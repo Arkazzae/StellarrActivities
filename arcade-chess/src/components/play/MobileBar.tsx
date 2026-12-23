@@ -2,10 +2,11 @@ import { isSpectating, useGameStore } from "@/state/game";
 import { useUiStore } from "@/state/ui";
 import { requestHint } from "@/ai/hint";
 import { backToLobby, rematch, resign } from "@/game/session";
-import { onlineDraw, useOnlineStore } from "@/online/sync";
+import { matchById, onlineDraw, useOnlineStore } from "@/online/sync";
 import { useReviewStore } from "@/ai/review";
+import { isDrafting } from "@/components/chaos/Draft";
 import { useTranslation } from "@/i18n";
-import { IconBulb, IconChevron, IconFlag, IconFlip, IconHandshake, IconUndo } from "@/components/shell/Icons";
+import { IconBulb, IconChevron, IconFlag, IconFlip, IconDraw, IconPause, IconPlay, IconUndo } from "@/components/shell/Icons";
 
 /** Phones only: the game's actions pinned to the bottom of the screen, always under the thumb. */
 export function MobileBar() {
@@ -31,7 +32,12 @@ export function MobileBar() {
   const autoplay = useReviewStore((s) => s.autoplay);
   const setAutoplay = useReviewStore((s) => s.setAutoplay);
   const pending = useOnlineStore((s) => s.pending);
-  if (phase === "lobby") return null;
+  const reviewed = useGameStore((s) => s.reviewed);
+  // The room's game this one shows, while the room still has it.
+  const roomMatch = useOnlineStore((s) => matchById(s.shared, online?.matchId));
+  const rematchAsked = !!(roomMatch && myColor && roomMatch.rematch[myColor]);
+  const drafting = useGameStore(isDrafting);
+  if (phase === "lobby" || drafting) return null;
   const current = viewPly ?? moves.length;
   const myTurn = phase === "playing" && myColor !== null && useGameStore.getState().chess.turn() === myColor;
   const back = online ? t("online.backToRoom") : t("game.newGame");
@@ -49,7 +55,7 @@ export function MobileBar() {
         <button type="button" className="mobile-bar__play" onClick={() => {
           if (!autoplay && current >= moves.length) setViewPly(0);
           setAutoplay(!autoplay);
-        }}>{autoplay ? "❚❚" : "▶"}</button>
+        }}>{autoplay ? <IconPause size={20} /> : <IconPlay size={20} />}</button>
         <button type="button" onClick={() => step(current + 1)} disabled={viewPly === null} aria-label={t("game.next")}><IconChevron dir="right" size={22} /></button>
         <button type="button" onClick={() => step(null)} disabled={viewPly === null} aria-label={t("game.last")}><IconChevron dir="last" size={22} /></button>
       </nav>
@@ -60,7 +66,9 @@ export function MobileBar() {
       <nav className="mobile-bar mobile-bar--ended" aria-label={t("nav.menu")}>
         <button type="button" onClick={backToLobby}>{back}</button>
         <button type="button" onClick={() => { setViewPly(0); if (!chaos) setPanelTab("review"); }}>{t(chaos ? "chaos.browse" : "panel.review")}</button>
-        {(!online || myColor) && <button type="button" className="is-primary" onClick={rematch}>{t(solver ? "positions.again" : "game.rematch")}</button>}
+        {!reviewed && (!online || (roomMatch && myColor)) && (
+          <button type="button" className="is-primary" onClick={rematch} disabled={rematchAsked}>{t(rematchAsked ? "online.rematchWaiting" : solver ? "positions.again" : "game.rematch")}</button>
+        )}
       </nav>
     );
   }
@@ -76,7 +84,7 @@ export function MobileBar() {
     return (
       <nav className="mobile-bar" aria-label={t("nav.menu")}>
         <button type="button" className="mobile-bar__new" onClick={backToLobby} aria-label={t("game.newGame")}>+</button>
-        <button type="button" className="mobile-bar__play" onClick={() => setPaused(!paused)} aria-label={paused ? t("game.resume") : t("game.pause")}>{paused ? "▶" : "❚❚"}</button>
+        <button type="button" className="mobile-bar__play" onClick={() => setPaused(!paused)} aria-label={paused ? t("game.resume") : t("game.pause")}>{paused ? <IconPlay size={20} /> : <IconPause size={20} />}</button>
         {browse}
       </nav>
     );
@@ -87,10 +95,10 @@ export function MobileBar() {
         {myColor ? (
           <>
             <button type="button" onClick={resign} disabled={pending !== null} aria-label={t("game.resign")}><IconFlag /></button>
-            <button type="button" onClick={onlineDraw} disabled={pending !== null} aria-label={t("online.drawOffer")}><IconHandshake /></button>
+            <button type="button" onClick={onlineDraw} disabled={pending !== null || roomMatch?.drawOffer === myColor} aria-label={t("online.drawOffer")}><IconDraw /></button>
           </>
         ) : (
-          <button type="button" className="mobile-bar__new" onClick={backToLobby} aria-label={back}>←</button>
+          <button type="button" className="mobile-bar__new" onClick={backToLobby} aria-label={back}><IconChevron dir="left" size={22} /></button>
         )}
         {browse}
       </nav>

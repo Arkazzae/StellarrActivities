@@ -1,7 +1,8 @@
 /**
  * Game sounds, as in Multiversal Chess: a recorded piece move (public/audio/chess-move.ogg)
  * and a synthesised capture made of three band-passed noise knocks. Everything plays through
- * one gain node, so volume and mute apply everywhere. Stellarr's per-listener Game audio slider
+ * one gain node, so volume and mute apply everywhere. Chaos cards and the end of a game add short
+ * square-wave jingles, as an arcade machine would. Stellarr's per-listener Game audio slider
  * scales that gain on top of the player's own volume.
  */
 
@@ -111,8 +112,38 @@ export function soundCapture(): void {
   noise(a.context, a.output, 0.05, 0.2, 150, 1, 0.07);
 }
 
-/** Only two sounds: a piece taken, or a piece moved. */
+/** A move on the board: a piece taken, or a piece moved. */
 export function playMoveSound(move: { captured?: string }): void {
   if (move.captured) soundCapture();
   else soundMove();
 }
+
+/** A run of square-wave notes: [frequency in Hz, length in seconds], one after another. */
+function chip(notes: readonly (readonly [number, number])[], peak = 0.09): void {
+  const a = audio();
+  if (!enabled || !a) return;
+  let at = a.context.currentTime;
+  for (const [frequency, length] of notes) {
+    const oscillator = a.context.createOscillator();
+    oscillator.type = "square";
+    oscillator.frequency.value = frequency;
+    const level = a.context.createGain();
+    level.gain.setValueAtTime(peak, at);
+    level.gain.setValueAtTime(peak, at + length * 0.6);
+    level.gain.exponentialRampToValueAtTime(0.0001, at + length);
+    oscillator.connect(level).connect(a.output);
+    oscillator.start(at);
+    oscillator.stop(at + length + 0.02);
+    at += length;
+  }
+}
+
+/** The game stops for a Chaos draft. */
+export const soundDraft = (): void => chip([[392, 0.07], [523, 0.07], [659, 0.07], [784, 0.16]]);
+/** A card is turned over. */
+export const soundCard = (): void => chip([[659, 0.05], [988, 0.12]]);
+/** A card in play takes effect. */
+export const soundEffect = (): void => chip([[880, 0.05], [1175, 0.05], [1568, 0.1]], 0.07);
+export const soundWin = (): void => chip([[523, 0.09], [659, 0.09], [784, 0.09], [1047, 0.12], [784, 0.08], [1047, 0.3]]);
+export const soundLoss = (): void => chip([[392, 0.14], [370, 0.14], [349, 0.14], [262, 0.36]]);
+export const soundDraw = (): void => chip([[523, 0.12], [523, 0.12], [494, 0.28]]);
