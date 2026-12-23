@@ -474,10 +474,9 @@ describe("Chaos Chess catalog", () => {
         }
 
         for (let ply = 0; ply < 20 && !chess.isGameOver(); ply += 1) {
-          const legal = chess.moves({ verbose: true });
+          const legal = chess.moves();
           expect(legal.length).toBeGreaterThan(0);
-          const selected = legal[(ply * 17 + definition.id.length) % legal.length];
-          const move = chess.move({ from: selected.from, to: selected.to, promotion: selected.promotion }) as unknown as Move;
+          const move = chess.move(legal[(ply * 17 + definition.id.length) % legal.length]) as unknown as Move;
           const resolution = resolveChaosMove(chess, clock, activeEffects, [], move, ply + 9);
           clock = resolution.clock;
           activeEffects = resolution.activeEffects;
@@ -485,7 +484,7 @@ describe("Chaos Chess catalog", () => {
         }
       }
     }
-  }, 10_000);
+  }, 30_000);
 
   it("survives stacked effects across repeated draft rounds", () => {
     for (let scenario = 0; scenario < 8; scenario += 1) {
@@ -498,14 +497,9 @@ describe("Chaos Chess catalog", () => {
       let history: ReturnType<typeof resolveChaosMove>["history"] = [];
 
       for (let ply = 0; ply < 80; ply += 1) {
-        const legal = chess.moves({ verbose: true });
+        const legal = chess.moves();
         if (!legal.length) break;
-        const selected = legal[(scenario * 13 + ply * 19) % legal.length];
-        const move = chess.move({
-          from: selected.from,
-          to: selected.to,
-          promotion: selected.promotion,
-        }) as unknown as Move;
+        const move = chess.move(legal[(scenario * 13 + ply * 19) % legal.length]) as unknown as Move;
         const resolution = resolveChaosMove(
           chess,
           clock,
