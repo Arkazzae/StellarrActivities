@@ -130,7 +130,7 @@ A phosphor-green CRT typing game built with bitmap `IBM VGA` and `IBM BIOS` font
 
 ## [Slipstream](slipstream/) · Orbital car football
 
-[![Slipstream arena with a blue rally car and a panelled match ball](slipstream/public/cover.webp)](slipstream/)
+[![Slipstream: the match ball hits the goal net while the blue rally car hangs in the air above the pitch](slipstream/public/cover.webp)](slipstream/)
 
 Play **1v1, 2v2, 3v3 or 4v4** in a voice channel or against bots. The host chooses the team size, match length and boost rules. Bots fill open positions. Watch a goal replay together or skip to the next kickoff.
 
@@ -144,7 +144,7 @@ Play **1v1, 2v2, 3v3 or 4v4** in a voice channel or against bots. The host choos
 
 ## [Breakwater](breakwater/) · First-person demolition in the Mill District
 
-[![Breakwater at the North Shipyard](breakwater/public/cover.webp)](breakwater/)
+[![Breakwater: a crane splits a cargo ship in half at the North Shipyard while the crew watches](breakwater/public/cover.webp)](breakwater/)
 
 [Play the single-player demo](https://breakwater-zorza-solo.vercel.app/). Choose **Free demolition** to start in Hotel Square. Use the yellow panel to retract the supports under the hotel's winter garden. Head west along the winding dirt road through the hills, or drive east past the Fish Market and through the PORT gate to reach the North Shipyard. The park, city and shipyard share one continuous map.
 
@@ -164,7 +164,7 @@ Play **1v1, 2v2, 3v3 or 4v4** in a voice channel or against bots. The host choos
 
 ## [Iron Bastion](iron-bastion/): Four-faction 16px tank war
 
-[![Iron Bastion live battlefield](iron-bastion/cover.webp)](iron-bastion/)
+[![Iron Bastion: an olive tank opens fire on a shielded fortress in a ruined city](iron-bastion/cover.webp)](iron-bastion/)
 
 A tactics arcade war over a pixel city, rendered on [Zorza.js](https://github.com/Arkazzae/zorza.js) WebGPU: drive a customizable tank through fog of war and living weather, capture POI points to drop rival HQ shields and evolve your hull in the base dock between districts.
 
@@ -178,7 +178,7 @@ A tactics arcade war over a pixel city, rendered on [Zorza.js](https://github.co
 
 ## [Pixel Deity](pixel-deity/): Pixel-art god sandbox on WebGPU
 
-[![Pixel Deity live world from strategic zoom](pixel-deity/cover.webp)](pixel-deity/)
+[![Pixel Deity: divine hands bring rain to a castle town and a meteor to an orc fortress](pixel-deity/cover.webp)](pixel-deity/)
 
 A pixel-art god sandbox rendered on [Zorza.js](https://github.com/Arkazzae/zorza.js) WebGPU: shape islands and biomes, seed civilizations of humans, elves, dwarves and orcs, and call down storms, volcanoes and cataclysms while the world grows on its own.
 
@@ -219,10 +219,10 @@ Play in English or Polish with mouse, keyboard or touch controls. [Try the devel
 ## Add an activity to Stellarr
 
 1. Open **Cockpit → Activities** on your Stellarr instance and paste `https://github.com/Arkazzae/StellarrActivities`.
-2. Pick a published activity (`SyncTube`, `Whiteboard`, `Arcade Chess`, `Doodle Drift`, `Gif Me a Break`, `Slipstream`, `Pyre`, `Breakwater`, `Tidekin` or `Terminal Breach`), review its version, download size and permissions, and select **Install and enable**.
-3. Start a shared session from a voice channel. For solo play, open **Add a server and more → Solo activities** in the left rail for **Whiteboard**, **Arcade Chess**, **Doodle Drift**, **Slipstream**, **Pyre**, **Breakwater**, **Tidekin** or **Terminal Breach**.
+2. Pick a published activity (`SyncTube`, `Whiteboard`, `Arcade Chess`, `Doodle Drift`, `Gif Me a Break`, `Slipstream`, `Pyre`, `Breakwater`, `Tidekin`, `Iron Bastion`, `Pixel Deity`, `Farm it!` or `Terminal Breach`), review its version, download size and permissions, and select **Install and enable**.
+3. Start a shared session from a voice channel. For solo play, open **Add a server and more → Solo activities** in the left rail for **Whiteboard**, **Arcade Chess**, **Doodle Drift**, **Slipstream**, **Pyre**, **Breakwater**, **Tidekin**, **Iron Bastion**, **Pixel Deity**, **Farm it!** or **Terminal Breach**.
 
-**Iron Bastion**, **Pixel Deity** and **Farm it!** are listed in `catalog.json` and appear in Cockpit once their first release is tagged. **Kings Reigns** (`kings-reigns/`) is not in the catalog yet and runs directly from this repository for local preview with `@stellarr/sdk`.
+**Kings Reigns** (`kings-reigns/`) is not in the catalog yet and runs directly from this repository for local preview with `@stellarr/sdk`.
 
 Each published activity updates and uninstalls independently in your library.
 
