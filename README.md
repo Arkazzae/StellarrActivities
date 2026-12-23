@@ -208,7 +208,7 @@ A 3D programming game about automating a farm with code-driven drones. Write Pyt
 
 [![Tidekin's three starter species on the reef](tidekin/public/cover.webp)](tidekin/)
 
-Bring your own swimmer to a shared reef in a voice channel, or settle a huge generated ocean on your own while thousands of swimmers live around you. Spend DNA on new parts, share energy with friends and establish colonies together. Each player can join mid-session with a starter or a species from their own creature lab.
+Bring your own swimmer to a shared reef or a huge ocean in a voice channel, or settle one on your own while thousands of swimmers live around you. Watch evolution together, from single cells to whole families of species. Spend DNA on new parts, share energy with friends and establish colonies together. Each player can join mid-session with a starter or a species from their own creature lab.
 
 In the lab, train your swimmer to gather food, find sunlight or hunt. Save your species and its learned behavior to your Stellarr account.
 

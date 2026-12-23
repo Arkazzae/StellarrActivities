@@ -16,6 +16,9 @@ function bitmap(width,height=width) {
 export function preview(design,id=1) {
   return {design,id,body:anatomy(design.genome,[],true),mind:{push:.42},angle:0}
 }
+// The young grow to full size in their first half second. A guest can hear
+// of a birth before their own clock gets there.
+export const swell=(w,o)=>o.start===undefined ? 1 : .3+.7*Math.max(0,Math.min(1,(w.time-o.start)*1.8))
 export function portrait(canvas,o,angle=0) {
   const {width:w,height:h}=canvas
   const p=new Pixels(canvas.getContext('2d'),w,h)
@@ -96,6 +99,7 @@ class Stage {
     for(const t of this.textures.values()) if(t.texture) this.gpu.destroyTexture(t.texture)
     this.textures.clear()
     this.bed.clear()
+    this.panorama?.clear()
     this.lens=null
   }
   begin(x,y,zoom) {
@@ -214,6 +218,29 @@ class Stage {
     }
     this.end()
   }
+  sun(z,time,still) {
+    const t=this.texture('light',128,128,c=>{
+      const g=c.createRadialGradient(64,64,3,64,64,63)
+      g.addColorStop(0,'#fff79785');g.addColorStop(.83,'#ffec7855');g.addColorStop(1,'#ffda7800')
+      c.fillStyle=g;c.fillRect(0,0,128,128)
+      c.lineWidth=1.6;c.strokeStyle='#fff3aa82'
+      c.beginPath();c.arc(64,64,57,0,TAU);c.stroke()
+      for(let j=0;j<10;j++) {
+        const x=63+Math.cos(j*2.39)*(12+j*4),y=64+Math.sin(j*2.39)*(12+j*4)
+        c.fillStyle='#fff6a9';c.fillRect(x,y-2,1,5);c.fillRect(x-2,y,5,1)
+      }
+    })
+    this.put(t,z.x,z.y,2.2*z.r,2.2*z.r,.89,still?0:time*.08)
+  }
+  pellet(f,time,still) {
+    const t=this.texture(f.dead?'meat':f.rich?'treat':'food',22,22,c=>{
+      const p=new Pixels(c,22,22)
+      if(f.dead) p.remains(11,11,8,true)
+      else p.pellet(11,11,8,f.rich)
+      p.flush()
+    })
+    this.put(t,f.x,f.y,(f.dead?1.22:f.rich?.98:.79)*(f.at===undefined || still ? 1 : Math.min(1,.2+(time-f.at)*1.6)))
+  }
   world(w,training,still,overlay) {
     this.resize()
     const o=training?w.subject:w.player
@@ -233,29 +260,9 @@ class Stage {
       const bg=this.texture('bay-'+w.habitat,840,840,c=>paintBay(c,w.habitat,w.seed))
       this.put(bg,0,0,w.radius*2)
     }
-    const pool=this.texture('light',128,128,c=>{
-      const g=c.createRadialGradient(64,64,3,64,64,63)
-      g.addColorStop(0,'#fff79785');g.addColorStop(.83,'#ffec7855');g.addColorStop(1,'#ffda7800')
-      c.fillStyle=g;c.fillRect(0,0,128,128)
-      c.lineWidth=1.6;c.strokeStyle='#fff3aa82'
-      c.beginPath();c.arc(64,64,57,0,TAU);c.stroke()
-      for(let j=0;j<10;j++) {
-        const x=63+Math.cos(j*2.39)*(12+j*4),y=64+Math.sin(j*2.39)*(12+j*4)
-        c.fillStyle='#fff6a9';c.fillRect(x,y-2,1,5);c.fillRect(x-2,y,5,1)
-      }
-    })
-    for(const z of w.suns) if(z.r>.3) this.put(pool,z.x,z.y,2.2*z.r,2.2*z.r,.89,still?0:w.time*.08)
-    for(const f of w.food) {
-      if(Math.abs(f.x-this.x)>this.w/(2*zoom)+1 || Math.abs(f.y-this.y)>this.h/(2*zoom)+1) continue
-      const t=this.texture(f.dead?'meat':f.rich?'treat':'food',22,22,c=>{
-        const p=new Pixels(c,22,22)
-        if(f.dead) p.remains(11,11,8,true)
-        else p.pellet(11,11,8,f.rich)
-        p.flush()
-      })
-      const size=(f.dead?1.22:f.rich?.98:.79)*(f.at===undefined || still ? 1 : Math.min(1,.2+(w.time-f.at)*1.6))
-      this.put(t,f.x,f.y,size)
-    }
+    for(const z of w.suns) if(z.r>.3) this.sun(z,w.time,still)
+    for(const f of w.food) if(Math.abs(f.x-this.x)<=this.w/(2*zoom)+1 && Math.abs(f.y-this.y)<=this.h/(2*zoom)+1)
+      this.pellet(f,w.time,still)
     for(const e of w.eggs) this.egg(w,e,still)
     // Reuse a texture per visible swimmer even as new generations replace
     // old ones in an indefinitely running voice session.
@@ -266,11 +273,10 @@ class Stage {
       if(a.strike) this.ring('#ff7564',a.x,a.y,r+1.1)
       if(a===o) this.ring('#fffad4',a.x,a.y,r+.23,.92)
       else if(a.origin==='kin') this.ring(a.tint??'#87ffc8',a.x,a.y,r+.15,a.sheltered ? .4 : .9)
-      const scale=still || a.start===undefined ? 1 : .3+.7*Math.min(1,(w.time-a.start)*1.8)
-      this.swimmer(a,'animal'+slot++,a.x,a.y,a.angle,scale,w.time,still,((w.tick%7)+1)/7)
+      this.swimmer(a,'animal'+slot++,a.x,a.y,a.angle,still ? 1 : swell(w,a),w.time,still,((w.tick%7)+1)/7)
     }
     if(!still) for(const e of w.events) {
-      const t=(w.time-e.at)/.55
+      const t=Math.max(0,w.time-e.at)/.55
       this.ring(e.kind==='hit'?'#ff8e7c':'#baffde',e.x,e.y,.45+t*1.6,1-t)
     }
     if(w.atlas) this.ambience(w,o,still)
@@ -353,7 +359,7 @@ export async function makeStage(canvas) {
   let engine
   try {
     engine=await createEngine2D(canvas,{powerPreference:'low-power'})
-    const scene=engine.createScene({spriteCapacity:1536,batchTextures:true,clearColor:[.003,.013,.036]})
+    const scene=engine.createScene({spriteCapacity:9216,batchTextures:true,clearColor:[.003,.013,.036]})
     await scene.ready
     return new Stage(canvas,engine,scene)
   } catch(error) {

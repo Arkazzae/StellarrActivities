@@ -11,7 +11,7 @@ const PACE=1.8              // radians of warming per second, at most
 const LEASH=30
 export const SHELL=.62
 export const orbit=o=>o.body.radius+3.2
-export const eggOf=w=>w.eggs.find(e=>e.mother===w.player.id)
+export const eggOf=w=>w.player && w.eggs.find(e=>e.mother===w.player.id)
 export const laps=e=>Math.min(LAPS,Math.abs(e.turn)/TAU)
 export const warm=e=>!!e && Math.abs(e.turn)>=FULL
 

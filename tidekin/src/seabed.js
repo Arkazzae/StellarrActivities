@@ -1,4 +1,4 @@
-import { CHUNK,RADIUS,hash,noise } from './atlas.js'
+import { CHUNK,hash,noise } from './atlas.js'
 import { Pixels } from './pixels.js'
 import { palette } from './pigment.js'
 import { stream } from './species.js'
@@ -145,7 +145,7 @@ function relief(atlas,left,top) {
   const pad=EDGE/DENSITY
   const rocks=atlas.around(left-pad,top-pad,left+CHUNK+pad,top+CHUNK+pad)
   const far=Math.hypot(Math.max(Math.abs(left),Math.abs(left+CHUNK)),Math.max(Math.abs(top),Math.abs(top+CHUNK)))
-  const shore=far+pad>RADIUS-1
+  const shore=far+pad>atlas.radius-1
   if(!rocks.length && !shore) return false
   field.fill(9)
   const k=1.15
@@ -160,10 +160,9 @@ function relief(atlas,left,top) {
     for(let j=y0;j<=y1;j++) for(let i=x0;i<=x1;i++)
       join(j*WIDE+i,Math.hypot((i-EDGE+.5)/DENSITY+left-r.x,(j-EDGE+.5)/DENSITY+top-r.y)-r.r)
   }
-  if(shore) for(let j=0;j<WIDE;j++) for(let i=0;i<WIDE;i++)
-{
+  if(shore) for(let j=0;j<WIDE;j++) for(let i=0;i<WIDE;i++) {
     const x=(i-EDGE+.5)/DENSITY+left,y=(j-EDGE+.5)/DENSITY+top
-    join(j*WIDE+i,RADIUS-Math.hypot(x,y)+1.9*noise(atlas.seed^660,x/3.7,y/3.7))
+    join(j*WIDE+i,atlas.radius-Math.hypot(x,y)+1.9*noise(atlas.seed^660,x/3.7,y/3.7))
   }
   return true
 }
@@ -227,8 +226,49 @@ export function paintChunk(p,atlas,cx,cy) {
   }
 }
 
-// A fixed set of textures follows the camera. Slots that scrolled away are
-// painted over, so a long journey never allocates more memory.
+// The same water from far away: a tile covers 4 or 16 chunks across. Rocks
+// become outlines, growth becomes specks and sunlight is part of the floor.
+const abyss=palette('071e35')[0],sunny=palette('d9c874 f4eaa0')
+function paintFar(p,atlas,level,tx,ty) {
+  const side=CHUNK*4**level,unit=side/SIZE,left=tx*side,top=ty*side,{data}=p
+  const seed=atlas.seed,G=SIZE/4+1,tone=new Float32Array(G*G),kind=new Uint8Array(G*G)
+  for(let j=0;j<G;j++) for(let i=0;i<G;i++) {
+    const x=left+i*4*unit,y=top+j*4*unit,n=j*G+i
+    kind[n]=atlas.biome(x,y)
+    tone[n]=.62*noise(seed^601,x/27,y/27)+.38*noise(seed^602,x/8,y/8)
+  }
+  for(let j=0;j<SIZE;j++) for(let i=0;i<SIZE;i++) {
+    // Dither between neighbouring samples instead of blending them.
+    const d=bayer[(j&3)*4+(i&3)],n=((j+4*d)>>2)*G+((i+4*bayer[(i&3)*4+(j&3)])>>2)
+    data[j*SIZE+i]=ground[kind[n]][Math.max(0,Math.min(3,Math.floor((tone[n]-.26)*7.4+(d-.5)*.7)))]
+  }
+  const span=4**level,at=o=>[(o.x-left)/unit,(o.y-top)/unit]
+  const chunks=[]
+  for(let b=-1;b<=span;b++) for(let a=-1;a<=span;a++) chunks.push([tx*span+a,ty*span+b])
+  if(level===1) for(const [a,b] of chunks) for(const o of decorate(atlas,a,b)) {
+    const [x,y]=at(o)
+    if(o.size>.8) p.disk(x,y,1.5*o.size,o.colors[0])
+    p.box(x-1,y-1,2,1,o.colors[o.size>1 ? 2 : 1])
+  }
+  for(const [a,b] of chunks) for(const z of atlas.pools(a,b)) {
+    const [x,y]=at(z)
+    p.halo(x,y,z.r/unit*1.5,sunny[0])
+    p.halo(x,y,z.r/unit,sunny[1])
+  }
+  const rocks=chunks.flatMap(([a,b])=>atlas.rocks(a,b)).map(r=>[...at(r),r.r/unit,stone[atlas.biome(r.x,r.y)]])
+  for(const [x,y,r] of rocks) p.disk(x+.5/unit,y+.8/unit,r+.3/unit,stone[4][0])
+  for(const [x,y,r,c] of rocks) p.disk(x,y,r,c[1])
+  for(const [x,y,r,c] of rocks) p.disk(x-.12*r,y-.16*r,.8*r,c[2])
+  for(const [x,y,r,c] of rocks) p.disk(x-.26*r,y-.34*r,.42*r,c[level===1 ? 4 : 3])
+  if(Math.hypot(Math.max(Math.abs(left),Math.abs(left+side)),Math.max(Math.abs(top),Math.abs(top+side)))<atlas.radius) return
+  for(let j=0;j<SIZE;j++) for(let i=0;i<SIZE;i++) {
+    const depth=Math.hypot(left+(i+.5)*unit,top+(j+.5)*unit)-atlas.radius
+    if(depth>0) data[j*SIZE+i]=depth<Math.max(1.5,2*unit) ? stone[4][3] : abyss
+  }
+}
+
+// A set of textures follows the camera. Slots that scrolled away are painted
+// over, so a long journey never allocates more memory.
 export class Seabed {
   constructor(stage) {
     this.stage=stage
@@ -238,11 +278,17 @@ export class Seabed {
   clear() {
     this.slots=[];this.found.clear();this.atlas=null
   }
-  slot(atlas,cx,cy) {
-    const key=cx+','+cy
+  visit(atlas) {
+    if(this.atlas===atlas) return
+    this.found.clear()
+    for(const s of this.slots) s.used=-1
+    this.atlas=atlas
+  }
+  slot(level,x,y,limit=56) {
+    const key=level+','+x+','+y
     let s=this.found.get(key)
     if(!s) {
-      const old=this.slots.length<56 ? null : this.slots.reduce((a,b)=>a.used<b.used ? a : b)
+      const old=this.slots.length<limit ? null : this.slots.reduce((a,b)=>a.used<b.used ? a : b)
       if(old) {this.found.delete(old.key);s=old}
       else {
         s={t:this.stage.texture('floor'+this.slots.length,SIZE,SIZE)}
@@ -251,7 +297,8 @@ export class Seabed {
       }
       s.key=key
       this.found.set(key,s)
-      paintChunk(s.p,atlas,cx,cy)
+      if(level) paintFar(s.p,this.atlas,level,x,y)
+      else paintChunk(s.p,this.atlas,x,y)
       if(this.stage.gpu) this.stage.gpu.writeTexture(s.t.texture,s.p.frame.data)
       else s.p.flush()
     }
@@ -259,18 +306,47 @@ export class Seabed {
     return s
   }
   draw(atlas,x,y,w,h) {
-    if(this.atlas!==atlas) {this.found.clear();for(const s of this.slots) s.used=-1;this.atlas=atlas}
+    this.visit(atlas)
     const x0=Math.floor((x-w/2)/CHUNK),x1=Math.floor((x+w/2)/CHUNK)
     const y0=Math.floor((y-h/2)/CHUNK),y1=Math.floor((y+h/2)/CHUNK)
     for(let j=y0;j<=y1;j++) for(let i=x0;i<=x1;i++) {
-      const s=this.slot(atlas,i,j)
+      const s=this.slot(0,i,j)
       this.stage.put(s.t,(i+.5)*CHUNK,(j+.5)*CHUNK,CHUNK*1.0015)
     }
     // Paint one more tile just outside the view, before it is needed.
     for(let j=y0-1;j<=y1+1;j++) for(let i=x0-1;i<=x1+1;i++) {
-      if(this.found.has(i+','+j)) {this.found.get(i+','+j).used=this.stage.frame;continue}
-      this.slot(atlas,i,j)
+      const s=this.found.get('0,'+i+','+j)
+      if(s) {s.used=this.stage.frame;continue}
+      this.slot(0,i,j)
       return
     }
+  }
+  // A free camera can see the whole map. Pick the finest tiles that still
+  // fit, and lay the coarser ones underneath while those are being painted.
+  survey(atlas,x,y,w,h,budget=7) {
+    this.visit(atlas)
+    const start=performance.now(),area=level=>{
+      const side=CHUNK*4**level,r=atlas.radius
+      const clip=v=>Math.floor(Math.max(-r,Math.min(r-.01,v))/side)
+      return {side,x0:clip(x-w/2),x1:clip(x+w/2),y0:clip(y-h/2),y1:clip(y+h/2)}
+    }
+    const tiles=a=>(a.x1-a.x0+1)*(a.y1-a.y0+1)
+    let level=0
+    while(level<2 && tiles(area(level))>150) level++
+    const limit=tiles(area(level))+60
+    let rest=false
+    for(let k=2;k>=level;k--) {
+      const {side,x0,x1,y0,y1}=area(k)
+      for(let j=y0;j<=y1;j++) for(let i=x0;i<=x1;i++) {
+        const known=this.found.has(k+','+i+','+j)
+        if(!known && performance.now()-start>budget) {rest=true;continue}
+        // One coarse tile hides behind up to 256 fine ones: only the base
+        // layer and the layer in view are worth painting.
+        if(!known && k!==2 && k!==level) continue
+        const s=this.slot(k,i,j,Math.max(56,limit))
+        this.stage.put(s.t,(i+.5)*side,(j+.5)*side,side*1.0015)
+      }
+    }
+    return !rest
   }
 }

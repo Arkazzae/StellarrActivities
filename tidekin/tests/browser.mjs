@@ -87,7 +87,7 @@ async function check(p,phone) {
   await p.emulateMedia({reducedMotion:phone?'no-preference':'reduce'})
   await p.waitForFunction(flag=>document.querySelector('#still').ariaPressed===flag,phone?'false':'true')
   await click('#lab')
-  for(const sel of ['#studio','#workbench','aside','.tools','#traits']) {
+  for(const sel of ['#studio','#workbench','#studio aside','.tools','#traits']) {
     assert(await p.locator(sel).evaluate(el=>el.clientWidth>=el.scrollWidth-1),sel+' overflow')
   }
   const count=await p.locator('#cells button').count()
@@ -118,9 +118,72 @@ async function check(p,phone) {
   }
   await p.close()
 }
+// An ocean to watch: fast time, one creature, its family and the history.
+async function watch(p,phone) {
+  const size=phone?375:1440
+  p.setDefaultTimeout(20000)
+  p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
+  p.on('console',m=>{if(m.type()==='error') errors.push(m.text())})
+  const click=selector=>phone?p.locator(selector).tap():p.locator(selector).click()
+  const read=selector=>p.locator(selector).innerText()
+  const snap=label=>p.screenshot({path:'.cache/shots/'+label+size+'.png'})
+  await p.goto(url)
+  await p.waitForSelector('#reef[data-engine]')
+  await click('#observe')
+  assert.equal(await p.locator('input[name=size]').count(),3)
+  await p.locator('#worldSeed').fill('7')
+  await snap('world')
+  await click('#modalActions button:first-child')
+  await p.waitForSelector('#watch:not([hidden])')
+  assert(!await p.locator('#dive').isVisible())
+  await click('#speeds [data-speed="64"]')
+  await p.waitForFunction(()=>/^([3-9]|\d\d+) min|h/.test(document.querySelector('#tideClock').textContent))
+  await click('#speeds [data-speed="1"]')
+  await click('#hold')
+  await click('#whole')
+  await p.waitForTimeout(700)
+  const stopped=await read('#tideClock')
+  await snap('watch-whole')
+  // A phone has no room for the zoom buttons and pinches instead.
+  if(!phone) for(let i=0;i<5;i++) await click('#closer')
+  await p.waitForTimeout(700)
+  assert.equal(await read('#tideClock'),stopped)
+  await click('#hold')
+  // Tap around until somebody is under the finger.
+  const spot={position:{x:0,y:0}}
+  for(let i=0;i<60 && !await p.locator('#card').isVisible();i++) {
+    spot.position={x:size*(.2+.6*(i*.618%1)),y:(phone?812:900)*(.25+.45*(i*.755%1))}
+    await (phone ? p.locator('#watch').tap(spot) : p.locator('#watch').click(spot))
+    await p.waitForTimeout(60)
+  }
+  await p.waitForFunction(()=>document.querySelectorAll('#organs>div').length>0)
+  // The camera comes close enough for the creature to run on real physics.
+  await p.waitForFunction(()=>document.querySelector('#cardFacts').children.length===4)
+  await p.waitForTimeout(900)
+  await snap('watch-card')
+  await click('#kinship')
+  assert.equal(await p.locator('#kinship').getAttribute('aria-pressed'),'true')
+  await click('#cardClose')
+  await click('#population')
+  assert(await p.locator('#clans button').count()>=3)
+  await snap('watch-population')
+  await click('#almanacClose')
+  for(const sel of ['#watch','#playback','#lens']) {
+    const {left,right}=await p.locator(sel).evaluate(el=>el.getBoundingClientRect())
+    assert(left>=0 && right<=size,sel+' '+left+' '+right)
+  }
+  await click('#watchBack')
+  await click('#modalActions button:last-child')
+  await p.waitForSelector('#home:not([hidden])')
+  await p.close()
+}
 try {
-  await check(await browser.newPage({viewport:{width:1440,height:900}}),false)
-  await check(await browser.newPage({viewport:{width:375,height:812},hasTouch:true,isMobile:true,reducedMotion:'reduce'}),true)
+  const desk={viewport:{width:1440,height:900}}
+  const phone={viewport:{width:375,height:812},hasTouch:true,isMobile:true,reducedMotion:'reduce'}
+  await Promise.all([[desk,false],[phone,true]].map(async([options,small])=>{
+    await check(await browser.newPage(options),small)
+    await watch(await browser.newPage(options),small)
+  }))
   assert.deepEqual(errors,[])
   console.log('Tidekin browser checks passed')
 } finally {

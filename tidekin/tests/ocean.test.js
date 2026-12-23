@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Atlas,CHUNK,RADIUS,SPAN,biomes} from '../src/atlas.js'
+import {Atlas,CHUNK,RADIUS,biomes} from '../src/atlas.js'
 import {adventure,advance,canDivide,canLay,divide,nest,purse,waters} from '../src/adventure.js'
 import {FULL,eggOf,laps,orbit,warm} from '../src/egg.js'
 import {at,background,follow,tally} from '../src/ecosystem.js'
@@ -9,14 +9,14 @@ import {DT,clear,spawn} from '../src/sea.js'
 import {attach,cost,grow} from '../src/points.js'
 import {distance} from '../src/species.js'
 
-const HALF=SPAN/2
+const HALF=RADIUS/CHUNK
 const chunks=visit=>{
   for(let y=-HALF;y<HALF;y++) for(let x=-HALF;x<HALF;x++) if(Math.hypot(x+.5,y+.5)*CHUNK<RADIUS-5) visit(x,y)
 }
 // Shift the swimmer as if it had travelled there.
 function travel(w,x,y) {
   Object.assign(w.player,{x,y,energy:90,protectedUntil:Infinity})
-  follow(w,w.player)
+  follow(w,[w.player])
 }
 
 // Lay an egg and skip the laps around it.
@@ -76,7 +76,7 @@ test('the ocean lives without the player: roles last, records stay consistent',(
   let moved=0
   for(const [n,r] of w.sleepers.entries()) {
     assert.equal(r.n,n)
-    assert.equal(r.i,at(r.x,r.y))
+    assert.equal(r.i,at(w,r.x,r.y))
     assert(w.life[r.i].includes(r))
     if(before.has(r.id) && Math.hypot(r.x-before.get(r.id)[0],r.y-before.get(r.id)[1])>5) moved++
   }

@@ -1,6 +1,6 @@
 {
   "name": "tidekin",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,8 +8,8 @@
     "build": "vite build",
     "preview": "vite preview --port 4193",
     "test": "node --test tests/*.test.js",
-    "test:browser": "pnpm run build && node tests/browser.mjs && node tests/evolution.mjs && node tests/stellarr.mjs && node tests/room.mjs",
-    "test:room": "pnpm run build && node tests/room.mjs",
+    "test:browser": "pnpm run build && node tests/browser.mjs && node tests/evolution.mjs && node tests/stellarr.mjs && node tests/room.mjs && node tests/oceans.mjs",
+    "test:room": "pnpm run build && node tests/room.mjs && node tests/oceans.mjs",
     "sdk:voice": "pnpm run build && stellarr dev --dir dist --mode voice --port 5195",
     "train": "node scripts/train.mjs",
     "sdk:validate": "pnpm run build && stellarr validate --dir dist",

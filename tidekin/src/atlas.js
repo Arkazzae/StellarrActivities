@@ -1,11 +1,10 @@
 import { stream } from './species.js'
 import { TAU } from './body.js'
 
-// The whole ocean follows from its seed. Nothing here changes during play:
-// features of a chunk can be dropped and computed again at any time.
-export const RADIUS=640
+// The whole ocean follows from its seed and size. Nothing here changes during
+// play: features of a chunk can be dropped and computed again at any time.
+export const RADIUS=640     // the solo ocean, and the largest map
 export const CHUNK=16
-export const SPAN=2*RADIUS/CHUNK
 export const biomes=['lagoon','kelp','current','vents','deep']
 const START=26
 
@@ -37,22 +36,26 @@ const walls=[2.7,1.9,1.3,3.5,3.1]
 const sunshine=[.55,.34,.3,.1,.05]
 
 export class Atlas {
-  constructor(seed) {
+  constructor(seed,radius=RADIUS) {
     this.seed=seed>>>0
+    this.radius=radius
+    this.half=radius/CHUNK
+    this.span=2*this.half
     this.chunks=new Map()
     const rng=stream(hash(seed,17,4))
     const sites=[{x:0,y:0,biome:0}]
-    const gap=176,rows=Math.ceil(RADIUS/gap)
+    // Smaller maps have smaller waters, but never too few of them.
+    const gap=Math.max(72,176*radius/RADIUS),rows=Math.ceil(radius/gap)
     for(let j=-rows;j<=rows;j++) for(let i=-rows;i<=rows;i++) {
       if(!i && !j) continue
       const x=(i+(j&1 ? .5 : 0)+(rng()-.5)*.6)*gap,y=(j+(rng()-.5)*.6)*gap*.9
-      if(Math.hypot(x,y)<RADIUS+20 && Math.hypot(x,y)>gap*.55) sites.push({x,y,d:Math.hypot(x,y)})
+      if(Math.hypot(x,y)<radius+20 && Math.hypot(x,y)>gap*.55) sites.push({x,y,d:Math.hypot(x,y)})
     }
     // Kelp and open currents surround the home lagoon. Hot vents and the
     // deep are always a real journey away.
     const home=[],far=[]
     for(const s of sites.slice(1).sort((a,b)=>a.d-b.d)) {
-      const deck=s.d<250 ? home : far
+      const deck=s.d<250*radius/RADIUS ? home : far
       if(!deck.length) deck.push(...shuffle(deck===home ? [1,2,1,2,0] : [0,1,2,3,4,3,4],rng))
       s.biome=deck.pop()
     }
@@ -74,7 +77,7 @@ export class Atlas {
   biome(x,y) {return this.water(x,y).biome}
   danger(x,y) {
     const b=this.biome(x,y)
-    return Math.min(1,Math.hypot(x,y)/RADIUS*.92+(b===4 ? .16 : b===3 ? .09 : 0))
+    return Math.min(1,Math.hypot(x,y)/this.radius*.92+(b===4 ? .16 : b===3 ? .09 : 0))
   }
   // Open water keeps one heading for a long way, so it works as a road.
   flow(x,y) {
@@ -92,7 +95,7 @@ export class Atlas {
       const x=cx*CHUNK+4*i+2+(rng()-.5)*2.6,y=cy*CHUNK+4*j+2+(rng()-.5)*2.6
       const size=rng(),lone=rng()
       const d=Math.hypot(x,y)
-      if(d<START || d>RADIUS+2) continue
+      if(d<START || d>this.radius+2) continue
       const height=(a,b)=>noise(this.seed^77,a/58,b/58)
       const h=height(x,y),slope=Math.hypot(height(x+1,y)-h,height(x,y+1)-h)
       const depth=walls[chunk.biome]-Math.abs(h-.5)/Math.max(.004,slope)
@@ -110,7 +113,7 @@ export class Atlas {
     else if(rng()<sunshine[chunk.biome]) {
       const r=2.6+1.9*rng()
       const x=(cx+rng())*CHUNK,y=(cy+rng())*CHUNK
-      if(Math.hypot(x,y)<RADIUS-r && Math.hypot(x,y)>9 && !this.solid(x,y,r-.7)) pools.push({x,y,r})
+      if(Math.hypot(x,y)<this.radius-r && Math.hypot(x,y)>9 && !this.solid(x,y,r-.7)) pools.push({x,y,r})
     }
     return pools
   }
@@ -133,7 +136,7 @@ export class Atlas {
     return found
   }
   solid(x,y,margin=0) {
-    return Math.hypot(x,y)>RADIUS-margin ||
+    return Math.hypot(x,y)>this.radius-margin ||
       this.around(x-margin,y-margin,x+margin,y+margin).some(r=>Math.hypot(r.x-x,r.y-y)<r.r+margin)
   }
 }

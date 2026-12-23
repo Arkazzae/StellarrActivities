@@ -1,5 +1,14 @@
 # Tidekin changelog
 
+## 0.5.0
+
+- Watch evolution. An ocean starts with single cells, and families of foragers, plants and predators grow out of them while you look on. Zoom from the whole map down to one creature, follow it and its heirs, run time at up to 256× and read the history of every family.
+- Watch together in a voice channel. Everyone sees the same creatures and moves their own camera. The host sets the speed. Anyone can jump into the water and swim while the others keep watching.
+- Larger maps for co-op. The host can move the channel from the reef to a bay, a sea or an ocean with about 6,000 creatures, and choose the food, the seed and how often offspring mutate.
+- Life can evolve around you in co-op. Everything starts as a simple cell and the rest of the map evolves four times faster than you swim.
+- Play solo from a voice channel. The shared water carries on without you.
+- Large maps survive a change of host, with the same creatures, families and clock.
+
 ## 0.4.0
 
 - Solo games take place in an ocean 1,280 units across, generated from a seed. The old bay measured 62. Lagoons, kelp forests, tidal currents, vent fields and the deep each have their own floor, food, residents and hazards.

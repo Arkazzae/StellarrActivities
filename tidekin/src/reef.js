@@ -1,4 +1,7 @@
 import { bay,dna,library,randomPoint,scatter } from './bay.js'
+import { ocean } from './ecosystem.js'
+import { flow,settle } from './tides.js'
+import { REEF,engine } from './worlds.js'
 import { spawn,step } from './sea.js'
 import { distance,habitats,roles,issue } from './species.js'
 import { cell,TAU } from './body.js'
@@ -19,6 +22,16 @@ export function reef(seed) {
   })
   return w
 }
+
+// Larger maps are the same kind of ocean as in a solo game, shared by the
+// channel. Where life evolves, it does so faster beyond the horizon, so that
+// an evening is long enough to notice.
+const RUSH=4
+export function expanse(rules,{empty=false}={}) {
+  return Object.assign(ocean(rules.seed,library,{...engine(rules),empty}),
+    {roster:new Map(),pvp:false,layout:1,epoch:1,colonies:0,choice:rules})
+}
+export const sharedWorld=rules=>rules.size===REEF ? reef(rules.seed) : expanse(rules)
 
 // Send only the selected body. Never send the account's catalog, the
 // training history or the learned weights of a manually controlled player.
@@ -65,7 +78,7 @@ function nest(w,avoid) {
   for(let i=0;i<32;i++) {
     const a=1.57+i*2.4,r=Math.min(17,3.8+.45*i)
     const p={x:anchor.x+Math.cos(a)*r,y:anchor.y+Math.sin(a)*r}
-    if(Math.hypot(p.x,p.y)>w.radius-3) continue
+    if(Math.hypot(p.x,p.y)>w.radius-3 || w.atlas?.solid(p.x,p.y,1.6)) continue
     const nearest=Math.min(...others.map(o=>distance(o,p)-o.body.radius))
     const quality=Math.min(2.5,nearest)-.17*r
     if(quality>score) {score=quality;best=p}
@@ -113,7 +126,8 @@ export function evolve(w,owner,actorId,design) {
 
 // Unlike the finite solo adventure, the channel keeps its reef when someone
 // reaches the goal or dies. Only that swimmer starts a new generation.
-export function swimTogether(w,controls) {
+// `eyes` are the cameras of members who only watch.
+export function swimTogether(w,controls,eyes=[]) {
   if(!w.roster.size) return
   let active=0,changed=false
   for(const [id,p] of w.roster) {
@@ -129,11 +143,12 @@ export function swimTogether(w,controls) {
     p.lastMeals=p.meals
     p.lastHits=p.hits
   }
-  if(!active) {
+  if(!active && !eyes.length) {
     if(changed) w.layout++
     return
   }
-  step(w,controls)
+  if(w.atlas) flow(w,controls)
+  else step(w,controls)
   tend(w)
   for(const [id,p] of w.roster) {
     if(p.sheltered) continue
@@ -156,6 +171,11 @@ export function swimTogether(w,controls) {
       p.meals=p.hits=p.sun=0
       p.energy=100
     }
+  }
+  if(w.atlas) {
+    const near=[...w.roster.values()].filter(p=>!p.sheltered)
+    settle(w,[...near,...eyes],w.rules.evolving ? RUSH : 1)
+    return
   }
   if(w.tick%30===0) {
     const target=Math.min(360,80+6*active)

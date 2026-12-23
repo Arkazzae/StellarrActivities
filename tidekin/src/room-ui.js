@@ -1,8 +1,8 @@
 import { $,button,popup,toast,icon } from './ui.js'
 import { t,nameOf } from './language.js'
 import { preview,portrait } from './stage.js'
+import { REEF,sizes } from './worlds.js'
 
-const colors=['#7cedd9','#ffa6cd','#9dbdff','#ffbf7e','#c5f490','#ceaeff','#80dbff']
 const jobs={join:'joining',leave:'leaving',evolve:'evolving'}
 
 function write(el,text) {
@@ -28,7 +28,7 @@ function protection(timer,w,o) {
 
 export async function chooseSwimmer(lab,play) {
   await lab.ready
-  if($('modal').open || $('home').hidden) return
+  if($('modal').open || $('home').hidden && $('watch').hidden) return
   popup(t('pickSwimmer'),[t('chooseHint')],[['lab',()=>lab.enter()],['back']])
   $('modalText').firstChild.id='choiceHint'
   const list=document.createElement('div')
@@ -49,16 +49,19 @@ export async function chooseSwimmer(lab,play) {
   list.firstElementChild.focus()
 }
 
-export function teamHud(room) {
+export function teamHud(room,{change}) {
   const panel=$('channel'),network=$('network'),radar=$('radar').getContext('2d')
   const rules=$('pvpSettings').content.firstElementChild,toggle=rules.querySelector('button')
   const badge=$('pvpBadge'),shield=shieldTimer(badge)
   const labels=new Map()
   let lastPlayer,lastScore,lastHelp,lastPvp
-  panel.hidden=$('crew').hidden=false
+  panel.hidden=false
   $('play').querySelector('span').dataset.i='joinReef'
   panel.onclick=()=>{
-    popup(t('reefSettings'),[t('teamPerk'),t('roomGoal')],[['back']])
+    const now=room.world?.choice
+    popup(t('reefSettings'),[t('worldNow').replace('{map}',t(Object.keys(sizes).find(k=>sizes[k]===(now?.size??REEF))))
+      .replace('{life}',t(now?.evolving ? 'lifeEvolves' : 'lifeSettled')),t('teamPerk'),t('roomGoal')],
+      [...(room.canSetPvp ? [['changeWorld',change]] : []),['back']])
     showRules()
   }
   toggle.onclick=()=>{
@@ -88,13 +91,20 @@ export function teamHud(room) {
     write($('pvpHint'),t(enabled?'pvpBite':'pvpSafe')+(room.host?'':' '+t('pvpHost')))
   }
 
-  function signal() {
-    const key=room.session.connection.get()==='closed' ? 'closed' :
+  // The shared water shows teammates. A large map has its own chart.
+  function dress(online,wide) {
+    $('crew').hidden=!online
+    $('radar').hidden=wide
+    for(const el of labels.values()) el.remove()
+    labels.clear()
+  }
+  function signal(here=true) {
+    const key=!here ? '' : room.session.connection.get()==='closed' ? 'closed' :
       room.waiting ? 'waiting' : jobs[room.pending?.kind]
     network.hidden=!key
     if(key && network.textContent!==t(key)) network.textContent=t(key)
     write($('channelCount'),String(room.count))
-    if(room.world) mode(room.world.pvp)
+    if(room.world && here) mode(room.world.pvp)
     if(room.error) {toast(t(room.error));room.error=null}
   }
   function draw(w,stage) {
@@ -123,10 +133,9 @@ export function teamHud(room) {
     radar.strokeStyle='#c9fff337'
     radar.strokeRect(58+k*stage.x-k*stage.w/2/stage.zoom,58+k*stage.y-k*stage.h/2/stage.zoom,
       k*stage.w/stage.zoom,k*stage.h/stage.zoom)
-    const tints=new Map([...w.roster.keys()].map((id,i)=>[id,colors[i%colors.length]]))
     const swimmers=w.animals.filter(o=>o.owner)
     for(const o of swimmers) {
-      o.tint=tints.get(o.owner)
+      o.tint=room.tint(o.owner)
       if(o===w.player) continue
       const x=Math.round(58+o.x*k),y=Math.round(58+o.y*k)
       radar.fillStyle=o.sheltered?'#8099ac':o.tint
@@ -168,5 +177,5 @@ export function teamHud(room) {
     radar.fillStyle='#f0a330'
     radar.fillRect(x-1,y-1,3,3)
   }
-  return {signal,draw,showRules}
+  return {signal,draw,showRules,dress}
 }

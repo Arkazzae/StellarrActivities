@@ -1,5 +1,5 @@
-import { TYPES } from './body.js'
-import { issue,newCell,validGenome } from './species.js'
+import { TAU,TYPES,anatomy } from './body.js'
+import { issue,newCell,removeCell,validGenome } from './species.js'
 
 // The evolution shop sells tissue. One pip is a fixed area, so a cell with
 // ten of them is exactly as large as the lab allows. A trait with a single
@@ -103,4 +103,41 @@ export function evolved(base,budget,rng) {
     genome=next
   }
   return genome===base.genome ? base : {...base,genome}
+}
+
+// What a body can live on decides what it does.
+function calling(genome) {
+  const b=anatomy(genome)
+  return b.jaw>b.mouth && 3*b.jaw>=b.leaf ? 'hunt' : b.leaf>b.mouth ? 'bask' : 'graze'
+}
+
+// Free variation: tissue comes, goes and moves, also into a new way of life.
+// Growing is a little more likely than shrinking, the rest is up to the ocean.
+export function mutated(base,steps,rng) {
+  let {genome,role}=base
+  for(let tries=0;steps>0 && tries<30;tries++) {
+    const i=Math.floor(rng()*genome.length),roll=rng()
+    const trait=rng()<.2 ? Math.floor(rng()*TYPES.length) : draw(taste[role],rng)
+    let next
+    if(roll<.5) {
+      const cell=grow(genome[i],trait,1)
+      if(cell) next=genome.with(i,cell)
+    } else if(roll<.66) next=attach(genome,trait,i,Math.PI+(rng()-.5)*4)
+    else if(roll<.89) {
+      const own=pips(genome[i]).flatMap((n,k)=>n ? [k] : [])
+      const cell=grow(genome[i],own[Math.floor(rng()*own.length)],-1)
+      if(cell) next=genome.with(i,cell)
+    } else if(i) {
+      next=structuredClone(genome)
+      if(roll<.94) removeCell(next,i)
+      else next[i].angle=((next[i].angle+(rng()-.5)*2)%TAU+TAU)%TAU
+    }
+    if(!next || !validGenome(next)) continue
+    const way=calling(next)
+    if(issue({role:way,genome:next})) continue
+    genome=next
+    role=way
+    steps--
+  }
+  return genome===base.genome ? base : {...base,genome,role}
 }

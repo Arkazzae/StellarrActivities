@@ -25,6 +25,8 @@
         <h1><canvas id="logo" aria-label="Tidekin"></canvas></h1>
         <nav>
           <button id="play" class="gold"><i data-icon="play"></i><span data-i="play"></span></button>
+          <button id="solo" hidden><i data-icon="user"></i><span data-i="solo"></span></button>
+          <button id="observe"><i data-icon="eye"></i><span data-i="observe"></span></button>
           <button id="lab"><i data-icon="edit"></i><span data-i="lab"></span></button>
           <button id="help"><i data-icon="book"></i><span data-i="help"></span></button>
         </nav>
@@ -121,6 +123,50 @@
       </div>
       <p id="advice" role="status" hidden></p>
     </section>
+    <section id="watch" hidden>
+      <div id="company"></div>
+      <div class="top">
+        <button id="watchBack"><i data-icon="left"></i><span data-i="back"></span></button>
+        <button id="population" data-label="population">
+          <span class="graze"><span class="swatch"></span><b id="n-graze"></b></span>
+          <span class="bask"><span class="swatch"></span><b id="n-bask"></b></span>
+          <span class="hunt"><span class="swatch"></span><b id="n-hunt"></b></span>
+          <span id="tideClock"></span><i data-icon="chart"></i>
+        </button>
+        <div id="watchTools">
+          <button id="dive" hidden><i data-icon="play"></i><span data-i="dive"></span></button>
+          <button id="hues" class="square" data-label="hues" aria-pressed="false"><i data-icon="dna"></i></button>
+          <button id="renew" class="square" data-label="newWorld"><i data-icon="sliders"></i></button>
+          <button id="bare" class="square" data-label="bare"><i data-icon="eye"></i></button>
+        </div>
+      </div>
+      <aside id="card" hidden>
+        <div class="row"><canvas id="cardPortrait" width="104" height="80"></canvas>
+          <div><h2 id="cardName"></h2><p id="cardKind"></p></div>
+          <button id="cardClose" class="square" data-label="close"><i data-icon="close"></i></button></div>
+        <meter id="cardEnergy" max="100" data-label="energy"></meter>
+        <dl id="cardFacts"></dl>
+        <div id="organs"></div>
+        <p id="ancestry"></p>
+        <div id="cardActions">
+          <button id="cardPrevious" class="square" data-label="previousCreature"><i data-icon="left"></i></button>
+          <button id="chase" aria-pressed="false" data-i="follow"></button>
+          <button id="kinship" aria-pressed="false" data-i="family"></button>
+          <button id="cardNext" class="square" data-label="nextCreature"><i data-icon="right"></i></button>
+        </div>
+      </aside>
+      <div id="playback" role="group" data-label="speedTitle">
+        <button id="hold" class="square"><i data-icon="pause"></i></button>
+        <button id="single" class="square" data-label="single"><i data-icon="skip"></i></button>
+        <div id="speeds"></div>
+      </div>
+      <div id="lens" role="group" data-label="lens">
+        <button id="further" class="square" data-label="further"><i data-icon="minus"></i></button>
+        <span id="lensValue"></span>
+        <button id="closer" class="square" data-label="closer"><i data-icon="plus"></i></button>
+        <button id="whole" class="square" data-label="whole"><i data-icon="map"></i></button>
+      </div>
+    </section>
     <section id="game" hidden>
       <div id="labels"></div>
       <div class="top">
@@ -166,13 +212,42 @@
       <div class="row"><h2 id="chartHeading" data-i="map"></h2><button id="chartClose" class="square" data-label="close"><i data-icon="close"></i></button></div>
       <h3 data-i="waters"></h3>
       <ul id="waters"></ul>
-      <h3 data-i="living"></h3>
+      <h3 id="living" data-i="living"></h3>
       <dl id="census">
         <div class="graze"><dt data-i="grazers"></dt><dd id="count-graze"></dd></div>
         <div class="bask"><dt data-i="baskers"></dt><dd id="count-bask"></dd></div>
         <div class="hunt"><dt data-i="hunters"></dt><dd id="count-hunt"></dd></div>
       </dl>
-      <p data-i="mapHint"></p>
+      <p id="mapHint"></p>
+    </div>
+  </dialog>
+  <dialog id="almanac" aria-labelledby="almanacHeading">
+    <div class="row"><h2 id="almanacHeading" data-i="population"></h2><button id="almanacClose" class="square" data-label="close"><i data-icon="close"></i></button></div>
+    <div id="almanacBody">
+      <div>
+        <figure id="rolesGraph">
+          <figcaption>
+            <span class="graze"><span class="swatch"></span><span data-i="grazers"></span> <b id="g-graze"></b></span>
+            <span class="bask"><span class="swatch"></span><span data-i="baskers"></span> <b id="g-bask"></b></span>
+            <span class="hunt"><span class="swatch"></span><span data-i="hunters"></span> <b id="g-hunt"></b></span>
+          </figcaption>
+          <canvas></canvas>
+        </figure>
+        <figure id="sizeGraph">
+          <figcaption><span><span data-i="meanSize"></span> <b id="g-size"></b></span></figcaption>
+          <canvas></canvas>
+        </figure>
+        <p id="census-sum"></p>
+      </div>
+      <div>
+        <h3 data-i="families"></h3>
+        <div id="clans"></div>
+      </div>
+      <div>
+        <h3 data-i="events"></h3>
+        <p id="newsNone" data-i="newsNone"></p>
+        <ol id="news"></ol>
+      </div>
     </div>
   </dialog>
   <dialog id="modal" aria-labelledby="modalHeading">

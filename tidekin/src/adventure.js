@@ -1,14 +1,15 @@
 import { library,dna } from './bay.js'
 import { distance,issue } from './species.js'
-import { DT,spawn,step } from './sea.js'
-import { background,follow,ocean,tally,wake } from './ecosystem.js'
+import { spawn } from './sea.js'
+import { explore,follow,ocean,tally,wake } from './ecosystem.js'
+import { flow,settle } from './tides.js'
 import { biomes } from './atlas.js'
 import { cost } from './points.js'
 import { eggOf,lay,tend,warm } from './egg.js'
 
 // The solo game. One lineage spreads over an ocean that carries on without it.
-export function adventure(seed,design=library[0]) {
-  const w=ocean(seed,library)
+export function adventure(seed,design=library[0],rules) {
+  const w=ocean(seed,library,rules)
   w.player=enlist(w,spawn(w,design,0,0,0,'kin'),1)
   w.player.protectedUntil=12
   w.generation=1
@@ -16,10 +17,14 @@ export function adventure(seed,design=library[0]) {
   w.saved=0
   w.settled=new Set()
   w.totals={meals:0,hits:0,sun:0}
-  follow(w,w.player)
+  look(w)
   for(let i=0;i<5;i++) w.food.push({x:2.8+1.25*i,y:-.39*i})
   w.lineage=1
   return w
+}
+function look(w) {
+  follow(w,[w.player])
+  explore(w,w.player)
 }
 function enlist(w,o,line) {
   o.kin=true
@@ -86,46 +91,16 @@ function inherit(w) {
   o.protectedUntil=w.time+3
   o.meals=o.hits=o.sun=0
   w.recovered=w.time
-  follow(w,o)
+  look(w)
 }
 
 export function advance(w,control) {
   if(w.over) return
-  const present=w.animals
-  step(w,control)
-  for(const o of present) if(o.energy<=0) {
-    w.deaths++
-    // step() leaves one piece of meat. Larger animals feed more mouths.
-    for(let n=1;n<Math.min(7,o.body.fullMass/1.6);n++) {
-      const a=n*2.4,r=.5*o.body.radius
-      w.food.push({x:o.x+r*Math.cos(a),y:o.y+r*Math.sin(a),dead:true})
-    }
-  }
-  // Leaves use a pool up. It fills again while nobody basks in it.
-  for(const z of w.suns) {
-    let users=0
-    for(const o of w.animals) if(o.body.leaf && distance(o,z)<z.r) users++
-    z.r=users ? Math.max(0,z.r-.16*DT*users) : Math.min(z.full,z.r+.045*DT)
-  }
+  flow(w,control)
   if(w.player.energy<=0) {w.eggs=[];inherit(w)}
   else tend(w)
   if(w.over) return
-  if(w.tick%6===0) follow(w,w.player)
-  background(w)
-  if(w.tick%30===0) {
-    breed(w)
-    w.lineage=tally(w).kin
-  }
-}
-function breed(w) {
-  if(w.animals.length>40) return
-  for(const o of w.animals) {
-    if(o===w.player || o.energy<88 || w.rng()>.02 || o.body.active.length<o.body.parts.length) continue
-    o.energy*=.5
-    const child=spawn(w,o.design,o.x-Math.cos(o.angle)*o.body.radius,o.y-Math.sin(o.angle)*o.body.radius,o.angle+Math.PI,o.origin)
-    Object.assign(child,{energy:o.energy,kin:o.kin,line:o.line,start:w.time})
-    child.q.set(o.q)
-    w.births++
-    return
-  }
+  settle(w,[w.player])
+  if(w.tick%6===0) explore(w,w.player)
+  if(w.tick%30===0) w.lineage=tally(w).kin
 }
