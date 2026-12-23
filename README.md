@@ -1,6 +1,6 @@
 # Stellarr Activities
 
-![Stellarr Activities: SyncTube, Whiteboard, Arcade Chess, Doodle Drift, Gif Me a Break, Pyre, Kings Reigns and Terminal Breach](docs/hero.webp)
+![Stellarr Activities: Breakwater, SyncTube, Arcade Chess, Slipstream, Whiteboard, Pyre, Pixel Deity, Iron Bastion, Tidekin, Doodle Drift, Gif Me a Break, Farm it!, Terminal Breach and Kings Reigns](docs/hero.webp)
 
 Multiplayer apps and party games built to run inside a Stellarr voice channel, with solo modes for private boards, chess training, particle sandboxes and flipbooks. Paste this repository URL into Cockpit once, install the published activities you want, and jump in right away.
 
