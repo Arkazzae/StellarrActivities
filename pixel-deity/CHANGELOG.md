@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- A new icon and cover. Stellarr now shows the cover on the activity tile.
+
 ## 0.2.0
 
 - The world simulation is new from the ground up. Towns grow by settlers and builders you can follow, armies march in columns and cross the sea, sieges are won or broken, dynasties end, towns revolt or change sides, and bandits, hordes, the undead, demons and dragons turn up on their own. A storyteller keeps the turns coming without piling them up.
