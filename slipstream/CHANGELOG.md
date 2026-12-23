@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3
+
+- New cover and loading screen: a winning goal seen from inside the net.
+
 ## 0.1.2
 
 - The most common sounds now include more samples: the goal explosion, the interface click, the spray in the garage and the continuous thruster layer of the boost.

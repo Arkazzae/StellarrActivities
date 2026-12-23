@@ -3,7 +3,7 @@
   "id": "slipstream",
   "name": "Slipstream",
   "description": "Piłka samochodowa na orbicie. Zagraj solo lub ze znajomymi na kanale głosowym w meczach od 1v1 do 4v4.\n\nPlay car soccer in orbit. Go solo or join friends in a voice channel for matches from 1v1 to 4v4.",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "icon": "icon.png",
   "cover": "cover.webp",
   "launchModes": ["voice", "personal"],
