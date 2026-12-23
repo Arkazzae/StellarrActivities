@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- New cover and loading screen: a crane splits a cargo ship at the North Shipyard.
+
 ## 0.2.0
 
 ### New tools
