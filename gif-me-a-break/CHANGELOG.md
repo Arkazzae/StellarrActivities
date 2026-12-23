@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- **The instance ranking.** The lobby shows the ten best match scores on your Stellarr instance, with the mode and the date. When a match ends, everyone who scored keeps their best result there, and it stays after the room closes.
+- The screen stays awake from the topic vote to the results of a round.
+- This version asks for two new permissions, shared storage for the ranking and keeping the screen awake. Built with SDK 0.6.
+
 ## 0.2.0
 
 - Build and test GIF search, image loading and seat management against the published Stellarr SDK 0.4.
