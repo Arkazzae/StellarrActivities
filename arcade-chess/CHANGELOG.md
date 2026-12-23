@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- A new cover: the bots charge Mordax across a battlefield-sized board.
+- The Players tab ranks everyone on your Stellarr instance, and the ranking stays after the room closes. Finished games are kept too, newest first. Open one to review it on the board.
+- The screen stays awake while a game is on the board.
+
 ## 0.2.0
 
 - Export a game as a PGN file from the Stellarr activity frame or copy its moves. Built with SDK 0.4.
