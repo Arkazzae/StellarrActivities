@@ -1,6 +1,6 @@
 # Breakwater · Mill District
 
-![Breakwater · demolition in Hall 07](public/cover.webp)
+![Breakwater · a crane splits a cargo ship at the North Shipyard](public/cover.webp)
 
 You start in **Hotel Square**. To the west, a dirt road winds through the hills of the park. To the east, past the **Fish Market**, the PORT gate leads to the [North Shipyard](#north-shipyard).
 
