@@ -14,6 +14,9 @@ import { coverPage, deleteAlbum, listGallery, pageBits } from "../stellarr/galle
 import { Avatar, Bitmap, Icon, ModeArt } from "./common.tsx";
 import { useGame, usePrefs } from "./context.ts";
 
+/** Albums added at a time: each cover is a file, and the frame refuses transfers past 36 at once. */
+const PAGE = 16;
+
 function GalleryCover({ album }: { album: GalleryAlbum }) {
   const game = useGame();
   const cover = coverPage(album);
@@ -45,10 +48,13 @@ function AlbumViewer({ album, onClose, onDeleted }: { album: GalleryAlbum; onClo
 
   useEffect(() => {
     const storage = game.session.storage;
-    if (!storage || !page?.file) { setBits(null); return; }
+    // The last page's drawing never stays up under the next page's author.
+    setBits(null);
+    setFailed(false);
+    setLoading(false);
+    if (!storage || !page?.file) return;
     let cancelled = false;
     setLoading(true);
-    setFailed(false);
     pageBits(storage, page)
       .then((loaded) => { if (!cancelled) { setBits(loaded); setLoading(false); } })
       .catch(() => { if (!cancelled) { setFailed(true); setLoading(false); } });
@@ -121,18 +127,15 @@ export function GalleryModal({ onClose }: { onClose: () => void }) {
   const t = useT();
   const { prefs } = usePrefs();
   const [albums, setAlbums] = useState<GalleryAlbum[] | null>(null);
-  const [next, setNext] = useState<string | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const [shown, setShown] = useState(PAGE);
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState<GalleryAlbum | null>(null);
   const storage = game.session.storage;
 
-  const load = useCallback(async (after?: string | null) => {
+  const load = useCallback(async () => {
     if (!storage) return;
     try {
-      const page = await listGallery(storage, after);
-      setAlbums((current) => (after ? [...(current ?? []), ...page.items] : page.items));
-      setNext(page.next);
+      setAlbums(await listGallery(storage));
       setFailed(false);
     } catch {
       setFailed(true);
@@ -147,6 +150,7 @@ export function GalleryModal({ onClose }: { onClose: () => void }) {
   );
 
   return (
+    <>
     <div className="modal-backdrop" role="presentation" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <section className="paper modal wide" role="dialog" aria-modal="true" aria-labelledby="gallery-title">
         <span className="tape" style={{ left: 60 }} />
@@ -163,7 +167,7 @@ export function GalleryModal({ onClose }: { onClose: () => void }) {
         ) : (
           <>
             <ul className="gallery-grid">
-              {albums.map((album) => (
+              {albums.slice(0, shown).map((album) => (
                 <li key={album.key}>
                   <button type="button" className="album-card" onClick={() => setOpen(album)} aria-label={t("gallery.open")}>
                     <span className="cover"><GalleryCover album={album} /></span>
@@ -176,26 +180,21 @@ export function GalleryModal({ onClose }: { onClose: () => void }) {
                 </li>
               ))}
             </ul>
-            {next ? (
-              <button
-                type="button"
-                className="ghost"
-                disabled={loadingMore}
-                onClick={() => { setLoadingMore(true); void load(next).finally(() => setLoadingMore(false)); }}
-              >
-                {t("gallery.more")}
-              </button>
+            {albums.length > shown ? (
+              <button type="button" className="ghost" onClick={() => setShown(shown + PAGE)}>{t("gallery.more")}</button>
             ) : null}
           </>
         )}
-        {open ? (
-          <AlbumViewer
-            album={open}
-            onClose={() => setOpen(null)}
-            onDeleted={() => { setOpen(null); void load(null); }}
-          />
-        ) : null}
       </section>
     </div>
+    {/* Beside the list, not in it: the tilted sheet would clip whatever opens inside. */}
+    {open ? (
+      <AlbumViewer
+        album={open}
+        onClose={() => setOpen(null)}
+        onDeleted={() => { setOpen(null); void load(); }}
+      />
+    ) : null}
+    </>
   );
 }
