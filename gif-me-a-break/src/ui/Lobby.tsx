@@ -26,6 +26,7 @@ function Ranking() {
         const list = await listRanking(storage);
         if (cancelled) return;
         setRows(list);
+        setFailed(false);
         // The host saves when the match ends; a lobby opened in that same moment can beat the saves.
         if (list.length === 0 && retry) setTimeout(() => { if (!cancelled) void load(false); }, 1_200);
       } catch {

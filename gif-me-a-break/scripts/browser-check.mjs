@@ -65,7 +65,10 @@ async function enter(browser, origin, name, lang) {
   // One context per player: its own simulator identity, and the browser language Stellarr reports.
   const context = await browser.newContext({ locale: lang === "pl" ? "pl-PL" : "en-US", viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
-  page.on("console", (m) => { if (m.type() === "error") errors.push(`${name}: ${m.text()}`); });
+  page.on("console", (m) => {
+    // The simulator's own page has no icon; some browsers ask for one.
+    if (m.type() === "error" && !m.location().url.endsWith("/favicon.ico")) errors.push(`${name}: ${m.text()} (${m.location().url})`);
+  });
   page.on("pageerror", (e) => errors.push(`${name}: ${e.message}`));
   await page.goto(`${origin}/`);
   const app = page.frameLocator("#activity");
