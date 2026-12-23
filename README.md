@@ -115,11 +115,11 @@ A Polish-language royal council game for `1` to `5` players (bots fill open chai
 
 ---
 
-## [Terminal Breach](terminal-breach/): Monochrome CRT typing arcade (in repository)
+## [Terminal Breach](terminal-breach/): Monochrome CRT typing arcade
 
 [![Terminal Breach live CRT typing demo](docs/terminal-breach/demo.webp)](terminal-breach/)
 
-A phosphor-green CRT typing game built with bitmap `IBM VGA` and `IBM BIOS` fonts. Currently a zero-build static activity in `terminal-breach/activity/` (not yet published in `catalog.json`).
+A phosphor-green CRT typing game built with bitmap `IBM VGA` and `IBM BIOS` fonts. Play it from **Solo activities**; Stellarr keeps your best scores.
 
 - **Five solo and hot-seat modes:** Play **Endless**, **Sprint** (`60s`) and **Sudden death** solo, or share one keyboard in **Duel** (`2 × 30s`) and **Relay** (`12` commands, swap every `3`).
 - **Bombs, Ghost interference and assists:** Defuse timed `Bomb` commands to clear nearby pressure, spend points on `Tab` autocomplete and `Esc` slow trace, and inspect detailed post-run speed metrics.
@@ -219,10 +219,10 @@ Play in English or Polish with mouse, keyboard or touch controls. [Try the devel
 ## Add an activity to Stellarr
 
 1. Open **Cockpit → Activities** on your Stellarr instance and paste `https://github.com/Arkazzae/StellarrActivities`.
-2. Pick a published activity (`SyncTube`, `Whiteboard`, `Arcade Chess`, `Doodle Drift`, `Gif Me a Break`, `Slipstream`, `Pyre`, `Breakwater` or `Tidekin`), review its version, download size and permissions, and select **Install and enable**.
-3. Start a shared session from a voice channel. For solo play, open **Add a server and more → Solo activities** in the left rail for **Whiteboard**, **Arcade Chess**, **Doodle Drift**, **Slipstream**, **Pyre**, **Breakwater** or **Tidekin**.
+2. Pick a published activity (`SyncTube`, `Whiteboard`, `Arcade Chess`, `Doodle Drift`, `Gif Me a Break`, `Slipstream`, `Pyre`, `Breakwater`, `Tidekin` or `Terminal Breach`), review its version, download size and permissions, and select **Install and enable**.
+3. Start a shared session from a voice channel. For solo play, open **Add a server and more → Solo activities** in the left rail for **Whiteboard**, **Arcade Chess**, **Doodle Drift**, **Slipstream**, **Pyre**, **Breakwater**, **Tidekin** or **Terminal Breach**.
 
-**Iron Bastion**, **Pixel Deity** and **Farm it!** are listed in `catalog.json` and appear in Cockpit once their first release is tagged. **Kings Reigns** (`kings-reigns/`) and **Terminal Breach** (`terminal-breach/activity/`) are not in the catalog yet and run directly from this repository for local preview with `@stellarr/sdk`.
+**Iron Bastion**, **Pixel Deity** and **Farm it!** are listed in `catalog.json` and appear in Cockpit once their first release is tagged. **Kings Reigns** (`kings-reigns/`) is not in the catalog yet and runs directly from this repository for local preview with `@stellarr/sdk`.
 
 Each published activity updates and uninstalls independently in your library.
 
