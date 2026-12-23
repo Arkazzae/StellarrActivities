@@ -16,8 +16,8 @@ const BENCH = ['bench.html', 'src/bench.ts', 'src/sim-worker.ts'];
 export async function build({ bench = false } = {}) {
   await rm(output, { recursive: true, force: true });
   await mkdir(new URL('src/', output), { recursive: true });
-  // stellarr.json and icon.png make dist/ a complete Stellarr activity folder.
-  for (const name of ['index.html', 'style.css', 'mark.svg', 'icon.png', 'stellarr.json', ...(bench ? ['bench.html'] : [])]) {
+  // stellarr.json, icon.png and cover.webp make dist/ a complete Stellarr activity folder.
+  for (const name of ['index.html', 'style.css', 'icon.png', 'cover.webp', 'stellarr.json', ...(bench ? ['bench.html'] : [])]) {
     await cp(new URL(name, root), new URL(name, output));
   }
   // Fonts ship with the activity, with their licence: Stellar instances may

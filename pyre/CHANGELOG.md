@@ -1,5 +1,9 @@
 # Pyre changelog
 
+## 0.1.1
+
+- A new icon, also used as the logo in the interface, and a first cover for the activity tile.
+
 ## 0.1.0
 
 - Paint with 175 reactive materials in a 448 × 252 chamber. Sand, water, lava, gases, fire, metals, plants and explosives pile up, pour, float, melt, freeze, burn, conduct and explode.

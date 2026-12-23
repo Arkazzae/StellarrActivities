@@ -31,7 +31,7 @@ kbd{font:11px var(--mono);color:var(--faint)}
 /* Top bar */
 .topbar{position:relative;z-index:5;min-width:0;display:flex;flex-wrap:nowrap;align-items:center;gap:12px;min-height:52px;padding:0 12px;background:var(--bar);border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:8px;padding-right:4px}
-.brand img{width:20px;height:20px}
+.brand img{width:24px;height:24px;border-radius:5px}
 .brand span{font-weight:600;font-size:17px;letter-spacing:-.02em;color:var(--bright)}
 .doc{position:relative;display:flex;align-items:center;gap:12px;min-width:0}
 .menu-button{flex:none;height:36px;border:1px solid #2f3034;background:var(--raised);font-weight:500;padding:0 8px 0 12px}
@@ -264,7 +264,7 @@ dialog::backdrop{background:#08080aad}
 .main-menu[open]{display:flex}
 .mm-head{display:flex;align-items:center;gap:14px;padding:16px 16px 14px 22px;border-bottom:1px solid var(--line)}
 .mm-brand{display:flex;align-items:center;gap:12px;flex:1}
-.mm-brand img{width:30px;height:30px}
+.mm-brand img{width:36px;height:36px;border-radius:7px}
 .mm-brand h2{margin:0;font-size:20px;font-weight:600}
 .mm-brand p{margin:0;font-size:12.5px;color:var(--muted)}
 .mm-conn{font-size:12.5px;color:var(--muted)}
