@@ -164,7 +164,7 @@ export function EndScreen() {
             {game.isHost ? <button type="button" className="btn wide" onClick={() => void game.backToLobby()}><Icon name="repeat" />{t("end.again")}</button> : null}
             <button type="button" className="ghost gif-export" onClick={() => setGif(albums[0])}><Icon name="gif" />{t("end.gif")}</button>
             {canSave ? (
-              <button type="button" className="ghost save-gallery" disabled={saving === "busy"} onClick={() => void save()}>
+              <button type="button" className="ghost save-gallery" disabled={saving !== "idle"} onClick={() => void save()}>
                 <Icon name={saving === "done" ? "check" : "gallery"} />
                 {saving === "busy" ? t("gallery.saving") : saving === "done" ? t("gallery.saved") : t("gallery.save")}
               </button>

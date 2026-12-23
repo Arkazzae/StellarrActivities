@@ -1,13 +1,13 @@
 {
   "name": "doodle-drift",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --test \"src/game/*.test.ts\" \"src/net/*.test.ts\"",
+    "test": "node --test \"src/game/*.test.ts\" \"src/net/*.test.ts\" \"src/stellarr/*.test.ts\"",
     "sdk:dev": "node ../scripts/stellarr.mjs dev --dir dist",
     "sdk:validate": "node ../scripts/stellarr.mjs validate --dir dist",
     "e2e": "node scripts/e2e.mjs"

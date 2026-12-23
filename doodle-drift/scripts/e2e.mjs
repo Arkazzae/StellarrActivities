@@ -46,7 +46,10 @@ const errors = [];
 async function player(browser, origin, name) {
   const context = await browser.newContext({ viewport: size });
   const page = await context.newPage();
-  page.on("console", (m) => { if (m.type() === "error") errors.push(`${name}: ${m.text()}`); });
+  page.on("console", (m) => {
+    // The simulator's own page has no icon; some browsers ask for one.
+    if (m.type() === "error" && !m.location().url.endsWith("/favicon.ico")) errors.push(`${name}: ${m.text()}`);
+  });
   page.on("pageerror", (e) => errors.push(`${name}: ${e.message}`));
   await page.goto(`${origin}/`);
   const app = page.frameLocator("#activity");
@@ -115,6 +118,15 @@ async function assertInView(who, where) {
     return out;
   }, [".launch .btn", ".mode-choice", ".mode-detail .btn", ".modes-confirm .btn", ".aside-end .btn", ".rail > .tool", ".compact-tools > .btn", ".host-ctl .btn", ".end-actions .btn", ".submit-row .btn", ".duo-side > .btn", ".bar .icon-btn"]);
   if (bad.length) throw new Error(`${who.name}: controls out of view on ${where}: ${bad.join("; ")}`);
+}
+
+/** Every listed control can be hit where it is drawn: nothing covers it or cuts it off. */
+async function assertReachable(who, selector, where) {
+  const bad = await who.app.locator("body").evaluate((_, selectors) => [...document.querySelectorAll(selectors)].filter((el) => {
+    const r = el.getBoundingClientRect();
+    return !el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+  }).map((el) => el.getAttribute("aria-label") ?? el.className), selector);
+  if (bad.length) throw new Error(`${who.name}: out of reach on ${where}: ${bad.join("; ")}`);
 }
 
 async function doTask(who, round) {
@@ -310,6 +322,9 @@ try {
     await cards.first().click();
     await host.app.locator(".gallery-view").waitFor();
     await new Promise((r) => setTimeout(r, 1200));
+    await assertReachable(host, ".gallery-stage, .gallery-nav .icon-btn, .gallery-del", "the album");
+    await host.app.locator(".gallery-nav .icon-btn").last().click();
+    await host.app.locator(".gallery-stage canvas").waitFor();
     await shot(host, `${mode}-gallery-view.png`);
     await host.app.locator(".gallery-del").click();
     await host.app.locator(".gallery-del-confirm").click();

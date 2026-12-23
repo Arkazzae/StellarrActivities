@@ -93,24 +93,28 @@ function parseAlbum(key: string, revision: number, value: unknown): GalleryAlbum
   };
 }
 
-/** The saved albums, newest first; a page of up to 100, `next` a cursor for more. */
-export async function listGallery(storage: SharedStorage, after?: string | null): Promise<{ items: GalleryAlbum[]; next: string | null }> {
-  const page = await storage.records.list({ prefix: PREFIX, limit: 100, ...(after ? { after } : {}) });
-  return {
-    // Keys sort by the save timestamp, so the oldest page arrives first and the newest list reads backwards.
-    items: page.items.flatMap((record) => {
+/** Every saved album, newest first. */
+export async function listGallery(storage: SharedStorage): Promise<GalleryAlbum[]> {
+  const albums: GalleryAlbum[] = [];
+  let after: string | null = null;
+  // Keys sort by the save timestamp and pages only run forwards, so the newest albums are on the last page.
+  do {
+    const page: Awaited<ReturnType<SharedStorage["records"]["list"]>> = await storage.records.list({ prefix: PREFIX, limit: 100, after });
+    for (const record of page.items) {
       const album = parseAlbum(record.key, record.revision, record.value);
-      return album ? [album] : [];
-    }).reverse(),
-    next: page.next,
-  };
+      if (album) albums.push(album);
+    }
+    after = page.next;
+  } while (after);
+  return albums.reverse();
 }
 
 /**
  * Save every shown album of the finished match. Each drawing becomes one
  * stored file, each album one record pointing at them. Pages nobody handed in
  * stay empty; pages whose drawing never reached this tab are counted in
- * `missing` and saved without their file.
+ * `missing` and saved without their file. When a write fails, what was already
+ * stored is taken back, so a second try does not leave the albums twice.
  */
 export async function saveMatch(game: Game, onProgress?: (done: number, total: number) => void): Promise<{ albums: number; missing: number }> {
   const storage = game.session.storage;
@@ -137,32 +141,44 @@ export async function saveMatch(game: Game, onProgress?: (done: number, total: n
     built.push({ album, pages, plan });
   }
 
-  let done = 0;
-  for (let i = 0; i < uploads.length; i += BATCH) {
-    const batch = uploads.slice(i, i + BATCH);
-    const files = await Promise.all(batch.map(({ picture, album }) =>
-      storage.files.put(new Blob([picture.bytes as BlobPart], { type: picture.mime }),
-        { name: `doodle-drift-${match.plan.mode}-album${album}.${picture.mime.split("/")[1] ?? "img"}` })));
-    batch.forEach(({ page }, j) => { page.file = files[j].id; page.mime = files[j].type; });
-    done += batch.length;
-    onProgress?.(done, uploads.length);
-  }
+  const keys: string[] = [];
+  try {
+    let done = 0;
+    for (let i = 0; i < uploads.length; i += BATCH) {
+      const batch = uploads.slice(i, i + BATCH);
+      // Every transfer of the batch settles first: one that lands after another failed must be known to be taken back.
+      const results = await Promise.allSettled(batch.map(async ({ page, picture, album }) => {
+        const file = await storage.files.put(new Blob([picture.bytes as BlobPart], { type: picture.mime }),
+          { name: `doodle-drift-${match.plan.mode}-album${album}.${picture.mime.split("/")[1] ?? "img"}` });
+        page.file = file.id;
+        page.mime = file.type;
+      }));
+      const failure = results.find((result) => result.status === "rejected");
+      if (failure) throw failure.reason;
+      done += batch.length;
+      onProgress?.(done, uploads.length);
+    }
 
-  let saved = 0;
-  for (const { pages, plan } of built) {
-    const value = {
-      v: 1,
-      mode: match.plan.mode,
-      kind: plan.kind,
-      owner: match.players[plan.owner]?.name ?? "?",
-      savedBy: game.session.context.me.name,
-      savedAt: Date.now(),
-      pages: JSON.parse(JSON.stringify(pages)) as GalleryPage[],
-    };
-    await storage.records.set(`${PREFIX}${value.savedAt.toString(36)}-${randomSuffix()}`, value as unknown as JsonValue);
-    saved++;
+    for (const { pages, plan } of built) {
+      const value = {
+        v: 1,
+        mode: match.plan.mode,
+        kind: plan.kind,
+        owner: match.players[plan.owner]?.name ?? "?",
+        savedBy: game.session.context.me.name,
+        savedAt: Date.now(),
+        pages: JSON.parse(JSON.stringify(pages)) as GalleryPage[],
+      };
+      const key = `${PREFIX}${value.savedAt.toString(36)}-${randomSuffix()}`;
+      await storage.records.set(key, value as unknown as JsonValue);
+      keys.push(key);
+    }
+  } catch (error) {
+    await Promise.allSettled(keys.map((key) => storage.records.delete(key)));
+    await Promise.allSettled(uploads.flatMap(({ page }) => (page.file ? [storage.files.delete(page.file)] : [])));
+    throw error;
   }
-  return { albums: saved, missing };
+  return { albums: keys.length, missing };
 }
 
 /** The bytes of a page's drawing, ready for `bitmapOf`; null when the page has none. */
