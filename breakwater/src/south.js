@@ -1,6 +1,6 @@
 import { plantTrees } from './trees.js'
 import { flowers, ivy, shrub, tuft } from './garden.js'
-import { M } from './materials.js'
+import { M, masonry, steel } from './materials.js'
 import { bench, crate, drum, pallet } from './harbour.js'
 
 // Signs are part of the masonry or sheet metal they are painted on.
@@ -12,7 +12,8 @@ const type = {
   Z:[7,1,2,4,7], 8:[7,5,7,5,7],
   1:[2,6,2,2,7], 2:[6,1,2,4,7], N:[5,7,7,7,5], ' ':[0,0,0,0,0],
 }
-function enamel({box},word,base,ink,scale=1) {
+function enamel(g,word,base,ink,scale=1) {
+  const {box}=g.of(steel)
   const width = (word.length*4-1)*scale, left = -Math.floor(width/2)
   box(left-2,0,0,width+4,5*scale+4,1,base)
   let x=left
@@ -25,7 +26,8 @@ function enamel({box},word,base,ink,scale=1) {
   }
 }
 
-function seat({box}) {
+function seat(g) {
+  const {box}=g.of()
   for (const x of [-7,6]) {
     box(x,0,0,2,9,1,M.TealDark)
     box(x,0,4,2,4,1,M.TealDark)
@@ -35,7 +37,8 @@ function seat({box}) {
   for (const y of [6,9]) box(-9,y,0,19,2,1,M.Wood)
 }
 
-function timetable({box}) {
+function timetable(g) {
+  const {box}=g.of(steel)
   box(-9,0,0,19,16,1,M.TealDark)
   box(-8,1,1,17,14,1,M.White)
   box(-8,12,1,17,3,1,M.Blue)
@@ -49,7 +52,7 @@ function timetable({box}) {
 // Double-ended streetcar. Both entrances line up with the platforms.
 // The bodies of the wheelsets actually support the car, not the steps.
 function tram(g) {
-  const {box,beam,sub,lamp}=g
+  const {box,beam,sub,lamp}=g.of(steel)
   box(-9,4,-54,19,2,109,M.Rubber)
   box(-10,6,-55,21,1,111,M.Timber)
   for (const z of [-48,-38,38,48]) {
@@ -171,7 +174,7 @@ function tram(g) {
 }
 
 function platform(g,cables) {
-  const {box,beam,sub}=g
+  const {box,beam,sub}=g.of(steel)
   for (const x of [105,174]) {
     box(x,0,419,39,2,131,M.Concrete)
     const edge=x===105?143:174
@@ -221,7 +224,8 @@ function platform(g,cables) {
   tram(sub(159,0,480))
 }
 
-function clockTower({box,beam,sub}) {
+function clockTower(g) {
+  const {box,beam,sub}=g.of(masonry)
   for (let side=0;side<4;side++) {
     const face=sub(0,0,0,side)
     face.box(-12,0,11,25,90,2,M.Brick)
@@ -263,7 +267,7 @@ function clockTower({box,beam,sub}) {
 }
 
 function ticketOffice(g) {
-  const {box,sub}=g
+  const {box,sub}=g.of()
   box(0,0,0,41,9,2,M.Wood)
   box(0,9,0,41,12,1,M.Glass)
   box(0,21,0,41,5,2,M.Timber)
@@ -306,7 +310,7 @@ function ticketOffice(g) {
 }
 
 function station(g,world) {
-  const {box,sub,lamp}=g
+  const {box,sub,lamp}=g.of(masonry)
   box(15,0,408,90,1,145,M.Sand)
   for (let x=17;x<103;x+=9) box(x,0,410,1,1,141,M.Stone)
   // Shallow barrel vault. Each section shares a complete face with its
@@ -399,7 +403,8 @@ function station(g,world) {
 }
 
 // The old delivery van on a lift in the southern bay.
-function van({box}) {
+function van(g) {
+  const {box}=g.of(steel)
   for (const z of [-7,6]) {
     box(-18,0,z,37,2,2,M.Iron)
     box(-2,0,z,5,21,2,M.Blue)
@@ -427,7 +432,8 @@ function van({box}) {
   box(-22,8,-2,1,1,5,M.White)
 }
 
-function engineHoist({box,beam}) {
+function engineHoist(g) {
+  const {box,beam}=g.of(steel)
   for (const x of [662,709]) {
     box(x-1,1,460,6,3,7,M.Iron)
     box(x,4,461,4,37,5,M.Yellow)
@@ -461,7 +467,7 @@ function engineHoist({box,beam}) {
 }
 
 function workshop(g,world) {
-  const {box,beam,lamp,sub}=g
+  const {box,beam,lamp,sub}=g.of(masonry)
   box(640,0,406,114,1,153,M.Concrete)
   for (const x of [640,752]) {
     box(x,0,406,2,48,153,M.Blue)
@@ -660,18 +666,18 @@ function pavilion({box,beam,lamp,sub}) {
     side.beam(10,14,25,25,14,10,M.Wood,2)
     for (let j=2;j<15;j+=3) side.box(10+j,6,25-j,1,8,1,M.White)
   }
-  octagon(31,30,M.TealDark)
+  octagon(31,30,M.TealDarkMetal)
   for (let y=0;y<20;y++) {
     const r=31-Math.floor(27*y/19)
-    octagon(32+y,r,y<2?M.TealDark:M.Teal,y<19)
+    octagon(32+y,r,y<2?M.TealDarkMetal:M.TealMetal,y<19)
     // Doubled eaves keep the diagonal panels connected at the pitch.
-    octagon(32+y,Math.max(1,r-2),M.Teal,true)
+    octagon(32+y,Math.max(1,r-2),M.TealMetal,true)
   }
   for (const s of [-1,1]) for (const x of [-12,12]) {
-    beam(x,32,s*31,0,52,2*s,M.TealLight)
-    beam(s*31,32,x,2*s,52,0,M.TealLight)
+    beam(x,32,s*31,0,52,2*s,M.TealLightMetal)
+    beam(s*31,32,x,2*s,52,0,M.TealLightMetal)
   }
-  octagon(52,5,M.TealDark)
+  octagon(52,5,M.TealDarkMetal)
   box(-1,53,-1,3,4,3,M.Yellow)
   box(0,57,0,1,6,1,M.Tin)
   box(-6,59,0,6,4,1,M.Red)
@@ -683,7 +689,8 @@ function pavilion({box,beam,lamp,sub}) {
 }
 
 // A cast gull lifting off from the crest of a wave.
-function fountain({box,beam}) {
+function fountain(g) {
+  const {box,beam}=g.of(masonry)
   function disc(r,y,h,id) {
     for (let z=-r;z<=r;z++) {
       const w=Math.floor(Math.sqrt(r*r-z*z))
@@ -800,7 +807,8 @@ export function south(g,world) {
 
 // A step-through bicycle. The spokes touch both tyre and hub, so each
 // wheel stays intact when the frame is cut free of the rack.
-function cycle({box,beam},id) {
+function cycle(g,id) {
+  const {box,beam}=g.of(steel)
   for (const x of [-5,5]) {
     for (const s of [-1,1]) {
       box(x-1,3+3*s,0,3,1,1,M.Rubber)
@@ -942,7 +950,8 @@ function teaGarden({box,sub}) {
 
 // A walk-in chamber at the foot of the station clock. The winding drums
 // hang from the first floor and carry separate weights for the two trains.
-function clockworks({box,beam,door}) {
+function clockworks(g) {
+  const {box,beam,door}=g.of(steel)
   box(-5,1,11,11,19,3,M.Air)
   door(-5,1,12,11,19,'wood',M.Wood)
   box(-6,20,13,13,1,1,M.TealDark)
@@ -974,7 +983,8 @@ function clockworks({box,beam,door}) {
   }
 }
 
-function stationSigns({box,beam,sub}) {
+function stationSigns(g) {
+  const {box,beam,sub}=g.of(steel)
   // The departure board hangs from a truss. Wide letters can be read from
   // both the street entrance and the queues at the ticket counter.
   for (const x of [49,69]) box(x,35,456,1,4,1,M.Iron)
@@ -1023,7 +1033,8 @@ function stationSigns({box,beam,sub}) {
   parcels.box(-10,19,0,21,1,4,M.Teal)
 }
 
-function serviceBays({box,beam,sub}) {
+function serviceBays(g) {
+  const {box,beam,sub}=g.of(steel)
   for (const [z,n] of [[415,'1'],[551,'2']]) {
     const sign=sub(638,22,z,3)
     sign.box(-5,-1,-1,11,11,2,M.Iron)

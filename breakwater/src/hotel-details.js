@@ -1,5 +1,5 @@
 import { flowerBox } from './garden.js'
-import { M } from './materials.js'
+import { M, steel } from './materials.js'
 
 // Guest possessions occupy the same corner in the mirrored rooms, leaving
 // a clear aisle between the hall door, bed and writing desk.
@@ -145,7 +145,8 @@ export function balconyGarden({ box, sub }, x, y) {
 
 // The garden rests only on its four piers. Nothing here contacts either
 // the hotel behind it or the ground at the bottom of the marquee.
-export function marquee({ box, beam }) {
+export function marquee(g) {
+  const {box, beam}=g.of(steel)
   box(8,23,27,48,2,3,M.Timber)
   box(8,23,29,48,1,6,M.TealDark)
   box(10,22,30,44,1,6,M.Teal)
@@ -194,7 +195,7 @@ export function housekeeping({box}) {
 }
 
 export function telescope(g) {
-  const {box,beam} = g
+  const {box,beam} = g.of(steel)
   tripod(g,8)
   for(const x of [-2,1]) {
     box(x,9,0,2,4,2,M.TealDark)

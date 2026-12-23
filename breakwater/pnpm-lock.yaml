@@ -182,7 +182,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
-  zorzajs@0.7.1: f3aa0abd511df70a0341654051cdea0bff60e3aedab83643e0a6c600c0a32ee9
+  zorzajs@0.8.2: 7913dc55e7ad474f706ce3fa49ed7d565eb8e51578a07be0a41b4b9cbae57c90
 
 importers:
 
@@ -195,8 +195,8 @@ importers:
         specifier: 5.2.8
         version: 5.2.8
       zorzajs:
-        specifier: 0.7.1
-        version: 0.7.1(patch_hash=f3aa0abd511df70a0341654051cdea0bff60e3aedab83643e0a6c600c0a32ee9)
+        specifier: 0.8.2
+        version: 0.8.2(patch_hash=7913dc55e7ad474f706ce3fa49ed7d565eb8e51578a07be0a41b4b9cbae57c90)
     devDependencies:
       '@stellarr/sdk':
         specifier: 0.6.3
@@ -513,8 +513,8 @@ packages:
       yaml:
         optional: true
 
-  zorzajs@0.7.1:
-    resolution: {integrity: sha512-jlBkY12Kj0LRb26116rE3b0BF9AnD8BSMjpf8d6Rf/d05OZHGOFP2CW/prVlM5C8qS0ZY5M82/CR4Fihdw822A==}
+  zorzajs@0.8.2:
+    resolution: {integrity: sha512-OmM8ZvD3Uz+nMc0v0Gs8ScsblDUlKzRSTC/oi+76D/GXvi4+c/8jUf4klJquP/57xaeegAdY3MhI1gL+KzhG2g==}
     hasBin: true
 
 snapshots:
@@ -703,4 +703,4 @@ snapshots:
       fsevents: 2.3.3
       napi-windows-process-start-time: 0.1.0
 
-  zorzajs@0.7.1(patch_hash=f3aa0abd511df70a0341654051cdea0bff60e3aedab83643e0a6c600c0a32ee9): {}
+  zorzajs@0.8.2(patch_hash=7913dc55e7ad474f706ce3fa49ed7d565eb8e51578a07be0a41b4b9cbae57c90): {}

@@ -1,6 +1,6 @@
 {
   "name": "breakwater",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "type": "module",
   "private": true,
   "packageManager": "pnpm@12.23.0",
@@ -18,7 +18,7 @@
   "dependencies": {
     "@fontsource/barlow": "5.2.8",
     "@fontsource/barlow-condensed": "5.2.8",
-    "zorzajs": "0.7.1"
+    "zorzajs": "0.8.2"
   },
   "devDependencies": {
     "@stellarr/sdk": "0.6.3",

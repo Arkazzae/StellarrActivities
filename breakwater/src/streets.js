@@ -1,10 +1,11 @@
-import { M } from './materials.js'
+import { M, steel } from './materials.js'
 import { treePit, pot, flowers } from './garden.js'
 import { plantTrees } from './trees.js'
 
 // +Z faces the approaching driver, -X faces the pedestrian crossing.
 // The tinted lenses and visor lips share the destructible pole geometry.
-function signal({box,sub},stop) {
+function signal(g,stop) {
+  const {box,sub}=g.of(steel)
   box(-1,0,-1,4,3,4,M.Iron)
   box(0,3,0,2,30,2,M.Steel)
   box(-1,3,-1,4,1,4,M.Tin)
@@ -38,7 +39,8 @@ const letters = {
   K:[5,5,6,5,5], M:[5,7,5,5,5], N:[5,7,7,7,5], R:[6,5,6,5,5], T:[7,2,2,2,2],
 }
 
-function directions({box},left,right) {
+function directions(g,left,right) {
+  const {box}=g.of(steel)
   box(-1,0,-1,3,4,3,M.Concrete)
   box(0,4,0,1,30,1,M.Steel)
   for (const side of [-1,1]) {
@@ -56,7 +58,8 @@ function directions({box},left,right) {
   }
 }
 
-function hydrant({box}) {
+function hydrant(g) {
+  const {box}=g.of(steel)
   box(-2,0,-2,5,1,5,M.Iron)
   box(-1,1,-1,3,8,3,M.Red)
   box(-1,3,-1,3,1,3,M.White)
@@ -228,7 +231,8 @@ function florist({box,sub,beam}) {
 
 // A handset on a cord, three rows of keys and a backlit directory. The
 // switch is the red button on the face immediately below the display.
-function telephone({box,beam},color) {
+function telephone(g,color) {
+  const {box,beam}=g.of(steel)
   box(-5,0,-4,11,1,9,M.Iron)
   for(const x of [-5,5]) {
     box(x,1,-4,1,20,1,color)
@@ -253,7 +257,8 @@ function telephone({box,beam},color) {
   box(-4,8,-1,3,1,1,M.Black)
 }
 
-function parking({box},color) {
+function parking(g,color) {
+  const {box}=g.of(steel)
   box(-2,0,-2,5,1,5,M.Concrete)
   box(-1,1,-1,3,8,3,M.Iron)
   box(-2,8,-1,5,8,3,color)
@@ -270,7 +275,8 @@ function parking({box},color) {
   box(1,24,1,1,2,1,M.White)
 }
 
-function recycling({box},color) {
+function recycling(g,color) {
+  const {box}=g.of(steel)
   for(const x of [-3,2]) box(x,0,-2,2,2,2,M.Rubber)
   box(-3,2,-2,7,6,6,M.TealDark)
   box(-3,5,4,7,1,1,color)

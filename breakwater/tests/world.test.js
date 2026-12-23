@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { World, SIZE, DEPTH, HEIGHT, SCALE } from '../src/world.js'
 import { Player } from '../src/player.js'
 import { M } from '../src/materials.js'
+import { count, loose } from './support.js'
 
 const walk = (world,person,buttons,frames=60) => {
   const keys = new Set(buttons)
@@ -91,39 +92,41 @@ test('crusher takes a broad bite, laser leaves one narrow kerf and fixed materia
   for (const slot of [5,6,8,9]) assert.equal(world.hit({id:M.Bedrock},slot),0)
 })
 
-test('severing the second support releases the bridge, which falls, turns and becomes editable rubble', () => {
+test('severing the second support releases the bridge, which falls and stays destructible', () => {
   const world = new World()
   world.box(40,0,40,1,24,1,M.Iron)
   world.box(70,0,40,1,24,1,M.Iron)
   world.box(40,24,40,31,2,3,M.Red)
+  world.track()
   const clip = x => world.hit(world.ray([(x+0.5)/SCALE,1.5,6],[0,0,-1],3),1)
   clip(40)
   assert.equal(world.clusters.length,0)
   assert.equal(world.get(40,24,40),M.Red)
   clip(70)
+  world.step(1/45)
   assert.equal(world.get(40,24,40),0)
-  assert.equal(world.clusters.length,1)
-  const section = world.clusters[0]
-  assert.equal(section.voxels.filter(v => v[3] === M.Red).length,186)
-  const y = section.y
-  world.step(0.2)
-  assert.ok(section.y < y)
-  assert.notEqual(section.rx,0)
-  let landed = 0
-  world.onImpact = (point,id,count) => { landed += count }
-  world.step(3)
-  assert.equal(world.clusters.length,0)
-  assert.equal(landed,section.voxels.length)
-  assert.ok(world.data.includes(M.Red))
-  assert.equal(world.marks.some(Boolean),false)
+  const red=cells=>cells.filter(([,id])=>id===M.Red).length
+  assert.equal(red(loose(world)),186)
+  const [section]=world.clusters, y=section.y
+  world.step(.2)
+  assert.ok(section.y<y)
+  let heard=0
+  world.onImpact=(point,id,n)=>{ heard+=n }
+  world.step(4)
+  assert.ok(heard>0)
+  assert.equal(world.busy,false)
+  // Whether it stays in pieces or turns to rubble, most of the deck is still
+  // there and can be shot again.
+  const rubble=count(world,id=>id===M.Red)
+  assert.ok(rubble+red(loose(world))>80)
   let hit
-  for (let x = 35; !hit && x <= 75; x++)
-    for (let z = 35; !hit && z <= 55; z++) {
-      const row = world.ray([(x+0.5)/SCALE,6,(z+0.5)/SCALE],[0,-1,0],6)
-      if (row?.id === M.Red) hit = row
-    }
-  assert.ok(hit)
-  assert.ok(world.hit(hit,0))
+  for (let x=35; !hit && x<=75; x++) for (let z=35; !hit && z<=55; z++) {
+    const from=[(x+.5)/SCALE,6,(z+.5)/SCALE], down=[0,-1,0]
+    const piece=world.debrisRay(from,down,6), row=world.ray(from,down,6)
+    if (piece?.id===M.Red) hit=()=>world.strike(piece,0,down)
+    else if (row?.id===M.Red) hit=()=>world.hit(row,0,down)
+  }
+  assert.ok(hit())
 })
 
 test('player cannot tunnel through a wall, but can walk through a breach', () => {

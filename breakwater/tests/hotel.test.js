@@ -6,6 +6,7 @@ import { hotel } from '../src/hotel.js'
 import { M } from '../src/materials.js'
 import { Player } from '../src/player.js'
 import { SCALE, SIZE, DEPTH, World } from '../src/world.js'
+import { sever, ticks } from './support.js'
 
 function build() {
   const world = new World(), lights = []
@@ -54,18 +55,20 @@ test('the four pillars carry the glazed wing independently of the hotel', () => 
   const cut = []
   for (const x of [211, 262]) for (const z of [114, 134]) {
     for (let dx = 0; dx < 4; dx++) for (let dz = 0; dz < 4; dz++) {
-      const i = x + dx + SIZE * (z + dz + DEPTH * 11)
-      assert.equal(world.data[i], M.Brick)
-      world.set(x + dx, 11, z + dz, M.Air)
-      cut.push(i)
+      assert.equal(world.get(x + dx, 11, z + dz), M.Brick)
+      cut.push([x + dx, 11, z + dz])
     }
   }
-  world.release(cut, [0, 0, 1])
-  while (world.search) world.resolve()
-  const falling = world.waiting.flatMap(part => part.cells)
-  assert.ok(falling.length > 40000)
-  assert.ok(falling.every(i => Math.floor(i / SIZE) % DEPTH >= 111))
-  assert.ok(falling.some(i => Math.floor(i / (SIZE * DEPTH)) >= 125), 'the HOTEL sign falls with the wing')
+  world.track()
+  sever(world, cut)
+  const falling = new Set()
+  world.structure.world.fire = { carry: nodes => { for (const n of nodes) for (const i of n.cells) falling.add(i) } }
+  ticks(world, 6)
+  // The wing leans on the front wall. Only its joints with that wall tear.
+  const front = [...falling].filter(i => Math.floor(i / SIZE) % DEPTH >= 111)
+  assert.ok(front.length > 40000, front.length + ' cells of the wing came loose')
+  assert.ok(falling.size - front.length < 4000)
+  assert.ok(front.some(i => Math.floor(i / (SIZE * DEPTH)) >= 125), 'the HOTEL sign falls with the wing')
 })
 
 test('all four furnished balconies can be reached from the upstairs hall on foot', () => {

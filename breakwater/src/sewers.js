@@ -1,11 +1,12 @@
-import { M } from './materials.js'
+import { M, masonry, steel } from './materials.js'
 import { sign } from './lettering.js'
 
 // Absolute survey grid, 8 cells/metre. Inside a gallery local Y=0 is the
 // walking surface, +Z runs down the drain, and X crosses its two kerbs.
 const floor=-36
 
-function steps({box,sub,lamp}) {
+function steps(g) {
+  const {box,sub,lamp}=g.of(steel)
   // Clear a 14-cell-wide stair. The first eleven treads are open to the
   // sky, the rest have a stepped soffit below the pavement.
   box(-9,-38,0,18,38,54,M.Concrete)
@@ -40,7 +41,8 @@ function steps({box,sub,lamp}) {
   lamp(0,-12,40,6,0xffcb76)
 }
 
-function hoop({box},colour) {
+function hoop(g,colour) {
+  const {box}=g.of(steel)
   // Radial voussoirs follow the shallow, five-stepped brick crown.
   for(const x of [-10,9]) {
     box(x,0,0,1,18,2,M.Stone)
@@ -56,7 +58,8 @@ function hoop({box},colour) {
   box(-1,22,0,2,2,2,M.Cream)
 }
 
-function valve({box}) {
+function valve(g) {
+  const {box}=g.of(steel)
   box(0,-3,-1,2,7,3,M.Steel)
   box(1,0,0,3,1,1,M.Iron)
   for(const a of [-3,3]) {
@@ -70,7 +73,7 @@ function valve({box}) {
 }
 
 function gallery(g,length,colour,lights) {
-  const {box,sub,lamp}=g
+  const {box,sub,lamp}=g.of(masonry)
   box(-11,-1,0,22,26,length,M.Brick)
   box(-10,0,0,20,19,length,M.Air)
   for(let j=1;j<=5;j++) box(-10+j,18+j,0,20-2*j,1,length,M.Air)
@@ -107,14 +110,14 @@ function gallery(g,length,colour,lights) {
 
 function panel(g,text,id) {
   const w=text.length*4+1
-  g.box(-Math.floor(w/2),-1,-1,w,7,1,id)
+  g.of(steel).box(-Math.floor(w/2),-1,-1,w,7,1,id)
   sign(g,text,1,M.White)
 }
 
 // The inspection vaults are carved last. Cutting across the entire bore
 // also removes projecting pipe ends at the intersection.
 function chamber(g,kind) {
-  const {box,sub,lamp}=g
+  const {box,sub,lamp}=g.of(steel)
   box(-19,-1,-19,38,1,38,M.Stone)
   box(-19,0,-19,38,28,38,M.Air)
   box(-19,28,-19,38,1,38,M.Brick)

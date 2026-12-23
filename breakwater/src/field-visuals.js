@@ -8,7 +8,7 @@ import { chargeLimit, slots } from './equipment.js'
 export function fieldMeshes(material) {
   const indices=[0,1,2,0,2,3], uvs=[0,0,1,0,1,1,0,1]
   const beam=buildMesh({
-    name:'linkBeam',material,
+    name:'linkBeam',material,stretch:true,
     positions:[-.5,0,0, .5,0,0, .5,0,-1, -.5,0,-1,
       0,-.5,0, 0,.5,0, 0,.5,-1, 0,-.5,-1],
     uvs:[...uvs,2,0,3,0,3,1,2,1],
@@ -105,6 +105,11 @@ fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
 
 export function createFieldVisuals(scene,game) {
   const q=quat.create(), waves=[]
+  function place(object,x,y,z,scale) {
+    object.position.set(x,y,z)
+    object.quaternion.set(q[0],q[1],q[2],q[3])
+    if(scale) object.scale=scale
+  }
   // Draw slots are frame-local. A disconnected peer or a different
   // inventory slot never leaves a hidden handle keyed to a player ID.
   function pool(name) {
@@ -112,21 +117,21 @@ export function createFieldVisuals(scene,game) {
     let used=0, shown=0
     return {
       take() {
-        if(used===handles.length) handles.push(scene.spawn(name,{visible:false,castShadows:false}))
+        if(used===handles.length) handles.push(scene.add(name,{visible:false,castShadows:false}))
         const handle=handles[used++]
         if(used>shown) {
-          scene.setVisible(handle,true)
+          handle.visible=true
           shown=used
         }
         return handle
       },
       finish() {
-        while(shown>used) scene.setVisible(handles[--shown],false)
+        while(shown>used) handles[--shown].visible=false
         used=0
       },
       clear() {
         used=0
-        while(shown) scene.setVisible(handles[--shown],false)
+        while(shown) handles[--shown].visible=false
       },
     }
   }
@@ -142,13 +147,14 @@ export function createFieldVisuals(scene,game) {
     const width=laser ? .054 : Math.min(.22,.066+.054*length)
     quat.fromYawPitchRoll(q,-Math.atan2(dx,-dz),Math.atan2(dy,Math.hypot(dx,dz)),0)
     const link=links.take()
-    scene.setUser(link,laser,id===game.localId?0:1.9,length)
-    scene.setTransformAxes(link,...tip,...q,width,width,length)
+    link.user.set(laser,id===game.localId?0:1.9,length)
+    place(link,...tip)
+    link.scale.set(width,width,length)
     // A ray reaching its range limit has no surface for a glint.
     if(eye && Math.hypot(point[0]-eye[0],point[1]-eye[1],point[2]-eye[2])>=slots[tool].range-.001) return
     const spot=halos.take(), back=Math.min(.5,.015/length)
-    scene.setUser(spot,4,laser,0)
-    scene.setTransform(spot,point[0]-dx*back,point[1]-dy*back,point[2]-dz*back,...q,laser ? .135 : .26)
+    spot.user.set(4,laser,0)
+    place(spot,point[0]-dx*back,point[1]-dy*back,point[2]-dz*back,laser ? .135 : .26)
   }
   function pulse(point) {
     waves.push({point,age:0})
@@ -158,10 +164,10 @@ export function createFieldVisuals(scene,game) {
     for(let i=0;i<count;i++) {
       const {id,point,normal:[x,y,z]}=game.charges[i]
       quat.fromYawPitchRoll(q,Math.atan2(x,z),-Math.atan2(y,Math.hypot(x,z)),0)
-      scene.setTransform(modules.take(),...point,...q,1)
+      place(modules.take(),...point,1)
       const lens=halos.take()
-      scene.setUser(lens,3,Number(id!==game.localId),i*1.47)
-      scene.setTransform(lens,point[0]+x*.122,point[1]+y*.122,point[2]+z*.122,...q,.21)
+      lens.user.set(3,Number(id!==game.localId),i*1.47)
+      place(lens,point[0]+x*.122,point[1]+y*.122,point[2]+z*.122,.21)
     }
     if(waves.length) quat.fromYawPitchRoll(q,-yaw,pitch,0)
     for(let i=waves.length-1;i>=0;i--) {
@@ -172,8 +178,8 @@ export function createFieldVisuals(scene,game) {
         continue
       }
       const ring=halos.take()
-      scene.setUser(ring,2,wave.age,0)
-      scene.setTransform(ring,...wave.point,...q,.19+5.25*wave.age*(2-wave.age))
+      ring.user.set(2,wave.age,0)
+      place(ring,...wave.point,.19+5.25*wave.age*(2-wave.age))
     }
     links.finish()
     halos.finish()

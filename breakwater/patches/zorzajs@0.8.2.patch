@@ -1,0 +1,761 @@
+diff --git a/dist/dev/src/physics/broadphase.js b/dist/dev/src/physics/broadphase.js
+index 0189950a43774352e8c2b768e2fdba249a0432ae..9fe05251930ff2a04b910e4518203e9b05c6adf8 100644
+--- a/dist/dev/src/physics/broadphase.js
++++ b/dist/dev/src/physics/broadphase.js
+@@ -6,6 +6,14 @@ import { fail } from '../core/assert.js';
+ 
+ const NULL = -1;
+ 
++/** Half the surface of the box around two boxes. */
++function half(a, i, b, j) {
++  const x = Math.max(a[i + 3], b[j + 3]) - Math.min(a[i], b[j]);
++  const y = Math.max(a[i + 4], b[j + 4]) - Math.min(a[i + 1], b[j + 1]);
++  const z = Math.max(a[i + 5], b[j + 5]) - Math.min(a[i + 2], b[j + 2]);
++  return x * y + y * z + z * x;
++}
++
+ export class AabbTree {
+            capacity        ;
+   /** minX, minY, minZ, maxX, maxY, maxZ per node. */
+@@ -80,10 +88,19 @@ export class AabbTree {
+     this.meta[3]--;
+   }
+ 
+-  moveProxy(leaf        , bounds                   )       {
++  moveProxy(leaf, bounds) {
++    const p = this.parent[leaf];
++    // Inside its parent's box a leaf keeps its place, and no box above it changes enough to matter.
++    if (p !== NULL && this.contains(p, bounds)) {
++      for (let k = 0; k < 6; k++) this.box[6 * leaf + k] = bounds[k];
++      return;
++    }
++    // Look for the new place from the nearest ancestor that holds it. A moving body rarely leaves its neighbourhood.
++    let near = p === NULL ? NULL : this.parent[p];
++    while (near !== NULL && !this.contains(near, bounds)) near = this.parent[near];
+     this.detach(leaf);
+     for (let k = 0; k < 6; k++) this.box[6 * leaf + k] = bounds[k];
+-    this.attach(leaf);
++    this.attach(leaf, near === NULL || this.height[near] < 1 ? this.root : near);
+   }
+ 
+   // The boxes below come in arrays, not as six arguments: a call V8 does not inline boxes each fractional argument.
+@@ -121,24 +138,21 @@ export class AabbTree {
+     else this.child2[owner] = replacement;
+   }
+ 
+-          attach(leaf        )       {
++          attach(leaf, from = this.root) {
+     if (this.root === NULL) { this.swapLink(NULL, NULL, leaf); return; }
+-    let peer = this.root;
+-    while (!this.isLeaf(peer)) {
+-      const a = this.child1[peer], b = this.child2[peer], box = this.box;
+-      // Minimise the extra span along the three axes. Equal costs descend into the shallower branch, including for
+-      // coincident colliders. Summed here, not in a function: a returned fraction is boxed when V8 does not inline.
+-      let ga = 0, gb = 0;
+-      for (let axis = 0; axis < 3; axis++) {
+-        const na = 6 * a + axis, l = 6 * leaf + axis;
+-        ga += Math.max(0, box[na] - box[l]) + Math.max(0, box[l + 3] - box[na + 3]);
+-      }
+-      for (let axis = 0; axis < 3; axis++) {
+-        const nb = 6 * b + axis, l = 6 * leaf + axis;
+-        gb += Math.max(0, box[nb] - box[l]) + Math.max(0, box[l + 3] - box[nb + 3]);
+-      }
+-      const delta = ga - gb;
+-      peer = delta < 0 || (delta === 0 && this.height[a] <= this.height[b]) ? a : b;
++    // Surface-area descent: stop where pairing with the node costs less than pushing the leaf into either child.
++    const { box, child1, child2 } = this, l = 6 * leaf;
++    let peer = from;
++    while (child1[peer] !== NULL) {
++      const p = 6 * peer;
++      const px = box[p + 3] - box[p], py = box[p + 4] - box[p + 1], pz = box[p + 5] - box[p + 2];
++      const whole = half(box, p, box, l), grown = whole - (px * py + py * pz + pz * px);
++      const a = child1[peer], b = child2[peer], i = 6 * a, j = 6 * b;
++      let ga = half(box, i, box, l) + grown, gb = half(box, j, box, l) + grown;
++      if (child1[a] !== NULL) ga -= half(box, i, box, i);
++      if (child1[b] !== NULL) gb -= half(box, j, box, j);
++      if (whole < ga && whole < gb) break;
++      peer = ga < gb || (ga === gb && this.height[a] <= this.height[b]) ? a : b;
+     }
+     const fork = this.claim();
+     this.swapLink(this.parent[peer], peer, fork);
+@@ -159,30 +173,43 @@ export class AabbTree {
+     this.refit(owner);
+   }
+ 
+-          measure(node        )       {
+-    const a = this.child1[node], b = this.child2[node];
+-    this.height[node] = 1 + Math.max(this.height[a], this.height[b]);
++          measure(node) {
++    const { box, height } = this, n = 6 * node, a = 6 * this.child1[node], b = 6 * this.child2[node];
++    const h = 1 + Math.max(height[this.child1[node]], height[this.child2[node]]);
++    let changed = height[node] !== h;
++    height[node] = h;
+     for (let k = 0; k < 3; k++) {
+-      this.box[6 * node + k] = Math.min(this.box[6 * a + k], this.box[6 * b + k]);
+-      this.box[6 * node + k + 3] = Math.max(this.box[6 * a + k + 3], this.box[6 * b + k + 3]);
++      const lo = Math.min(box[a + k], box[b + k]), hi = Math.max(box[a + k + 3], box[b + k + 3]);
++      if (box[n + k] !== lo) { box[n + k] = lo; changed = true; }
++      if (box[n + k + 3] !== hi) { box[n + k + 3] = hi; changed = true; }
+     }
++    return changed;
+   }
+ 
+-          refit(node        )       {
++          refit(node) {
++    const { box, child1, child2 } = this;
+     while (node !== NULL) {
+-      const a = this.child1[node], b = this.child2[node];
+-      if (Math.abs(this.height[a] - this.height[b]) > 1) {
+-        // Keep this root in place. Exchange the shallow subtree with the
+-        // deepest grandchild so neither side can differ by two levels.
+-        const tall = this.height[a] > this.height[b] ? a : b;
+-        const short = tall === a ? b : a;
+-        const u = this.child1[tall], v = this.child2[tall];
+-        const deep = this.height[u] >= this.height[v] ? u : v;
+-        this.swapLink(tall, deep, short);
+-        this.swapLink(node, short, deep);
+-        this.measure(tall);
++      const a = child1[node], b = child2[node];
++      // Exchange a child with a grandchild when that shrinks the box between them.
++      let gain = 0, up = NULL, down = NULL, mid = NULL;
++      for (let side = 0; side < 2; side++) {
++        const tall = side === 0 ? a : b, short = side === 0 ? b : a;
++        if (child1[tall] === NULL) continue;
++        const u = child1[tall], v = child2[tall], now = half(box, 6 * tall, box, 6 * tall);
++        const du = now - half(box, 6 * short, box, 6 * v), dv = now - half(box, 6 * short, box, 6 * u);
++        if (du > gain) { gain = du; up = u; down = short; mid = tall; }
++        if (dv > gain) { gain = dv; up = v; down = short; mid = tall; }
++      }
++      if (gain > 1e-9) {
++        this.swapLink(mid, up, down);
++        this.swapLink(node, down, up);
++        // Both links changed at once, so restore the parent that the first exchange overwrote.
++        this.parent[down] = mid;
++        this.parent[up] = node;
++        this.measure(mid);
+       }
+-      this.measure(node);
++      // Nothing above can change once a node keeps its box and height.
++      if (!this.measure(node) && gain <= 1e-9) return;
+       node = this.parent[node];
+     }
+   }
+@@ -203,7 +230,6 @@ export class AabbTree {
+       const c1 = this.child1[n], c2 = this.child2[n];
+       if (this.parent[c1] !== n || this.parent[c2] !== n) return `bad parent link at ${n}`;
+       if (this.height[n] !== 1 + Math.max(this.height[c1], this.height[c2])) return `bad height at ${n}`;
+-      if (Math.abs(this.height[c1] - this.height[c2]) > 1) return `unbalanced at ${n}`;
+       for (const c of [c1, c2]) {
+         for (let k = 0; k < 3; k++) {
+           if (b[6 * c + k] < b[6 * n + k] || b[6 * c + 3 + k] > b[6 * n + 3 + k]) return `child box escapes parent at ${n}`;
+diff --git a/dist/dev/src/physics/world.js b/dist/dev/src/physics/world.js
+index e6bd9254d71902355890cf4bd98aad91b626222d..88e2885b4cf0a937b023edc9a2603bd769d864ca 100644
+--- a/dist/dev/src/physics/world.js
++++ b/dist/dev/src/physics/world.js
+@@ -194,6 +194,9 @@ class WorldEvents extends EventQueue {
+   }
+ }
+ 
++/** Steps of travel that the fat box of a moving collider looks ahead. */
++const SWEEP = 5;
++
+ export class World {
+            config             ;
+            state = new StateRegistry();
+@@ -594,10 +597,30 @@ export class World {
+   }
+ 
+   /** @internal Removes a collider; its id is dead from this call on. False (nothing done) for a dead id. */
+-  _removeCollider(collider        )          {
+-    const C = this.colliders, B = this.bodies;
++  _removeCollider(collider) {
+     const c = this.colliderSlotOf(collider);
+     if (c < 0) return false;
++    const b = this.colliders.body[c];
++    this._dropCollider(c);
++    this.updateMass(b);
++    this.syncBodyColliders(b, true);
++    return true;
++  }
++
++  /** @internal Removes many colliders of the body in slot b, and moves its origin to `at`. Its mass and boxes are brought up to date once. */
++  _removeColliders(b, colliders, at) {
++    for (const id of colliders) {
++      const c = this.colliderSlotOf(id);
++      if (c >= 0 && this.colliders.body[c] === b) this._dropCollider(c);
++    }
++    if (at) this.setOrigin(b, at[0], at[1], at[2]);
++    this.updateMass(b);
++    this.syncBodyColliders(b, false);
++  }
++
++  /** @internal Unlinks one collider. The caller updates mass and boxes. */
++  _dropCollider(c) {
++    const C = this.colliders, B = this.bodies;
+     const b = C.body[c];
+     this.wake(b);
+     // Destroy contacts that use this collider.
+@@ -621,9 +644,6 @@ export class World {
+     }
+     this.destroyColliderProxy(c);
+     C.free(c);
+-    this.updateMass(b);
+-    this.syncBodyColliders(b, true);
+-    return true;
+   }
+ 
+           destroyColliderProxy(c        )       {
+@@ -910,11 +930,16 @@ export class World {
+       margin = 0.25 * s.thickness;
+       if (margin > this.config.aabbMargin) margin = this.config.aabbMargin;
+     }
+-    if (p < 0) C.proxy[c] = tree.createProxy(x0 - margin, y0 - margin, z0 - margin, x1 + margin, y1 + margin, z1 + margin, c);
++    // Stretch the box along the way ahead, so a falling body is not put back into the tree on every step.
++    const v = this.bodies.vel, w = 6 * b, ahead = C.tree[c] === 1 ? SWEEP * this.config.timestep : 0;
++    const sx = v[w] * ahead, sy = v[w + 1] * ahead, sz = v[w + 2] * ahead;
++    if (p < 0) C.proxy[c] = tree.createProxy(
++      x0 - margin + Math.min(0, sx), y0 - margin + Math.min(0, sy), z0 - margin + Math.min(0, sz),
++      x1 + margin + Math.max(0, sx), y1 + margin + Math.max(0, sy), z1 + margin + Math.max(0, sz), c);
+     else {
+       // Doubles passed to a non-inlined tree update are boxed by V8.
+-      bounds[0] = x0 - margin; bounds[1] = y0 - margin; bounds[2] = z0 - margin;
+-      bounds[3] = x1 + margin; bounds[4] = y1 + margin; bounds[5] = z1 + margin;
++      bounds[0] = x0 - margin + Math.min(0, sx); bounds[1] = y0 - margin + Math.min(0, sy); bounds[2] = z0 - margin + Math.min(0, sz);
++      bounds[3] = x1 + margin + Math.max(0, sx); bounds[4] = y1 + margin + Math.max(0, sy); bounds[5] = z1 + margin + Math.max(0, sz);
+       tree.moveProxy(p, bounds);
+     }
+     if (!C.moved[c]) {
+@@ -2839,6 +2864,8 @@ export class Body {
+   }
+   /** Removes one of this body's colliders. False when the id is not a live collider of this body. */
+   removeCollider(id        )          { return this.hasCollider(id) && this.world._removeCollider(id); }
++  /** Removes several of this body's colliders at once, which costs one mass update in place of one each. `at` also moves the body. */
++  removeColliders(ids, at = null) { this.world._removeColliders(this.slot, ids, at); }
+   /** True while `id` is a live collider of this body. */
+   hasCollider(id        )          {
+     const w = this.world, c = w.colliderSlotOf(id);
+diff --git a/dist/dev/src/render/dynamic-draws.js b/dist/dev/src/render/dynamic-draws.js
+index c57dbd23ea59f2578b54e264781c6ca76c29ab2b..fd994d14a311806e900cddcf9cb2648bf693a025 100644
+--- a/dist/dev/src/render/dynamic-draws.js
++++ b/dist/dev/src/render/dynamic-draws.js
+@@ -576,7 +576,7 @@ export function createDynamicSetOn                         (
+   const set = {
+     stores: makeStores(ic * INSTANCE_BYTES, n * slotBytes, ic * 4), capacity: n, count: 1, alive: 0,
+     transforms, tint: new Float32Array(n * 4).fill(1), user: null,
+-    visible: new Uint8Array(n), visibility: null, viewVisible: null,
++    visible: new Uint8Array(n), cameraHidden: new Uint8Array(n), visibility: null, viewVisible: null,
+     targetMaterials: null, targetBits: new Uint32Array(0), targetBitsVersion: 0, mesh: new Int32Array(n), cullRadius: new Float32Array(n),
+     firstItem: new Uint32Array(n), itemCount: new Uint8Array(n),
+     dirty: new Uint8Array(n), dirtyList: new Int32Array(n), dirtyCount: 0, rangeFirst: 0, rangeEnd: 0,
+@@ -725,6 +725,7 @@ function growInstances(set            , capacity        )       {
+   set.tint = grownF32(set.tint, capacity * 4); set.tint.fill(1, old * 4);
+   if (set.user !== null) set.user = grownF32(set.user, capacity * 3);
+   set.visible = grownU8(set.visible, capacity);
++  set.cameraHidden = grownU8(set.cameraHidden, capacity);
+   if (set.visibility !== null) { set.visibility = grownU32(set.visibility, capacity); set.visibility.fill(DEFAULT_VISIBILITY, old); }
+   if (set.viewVisible !== null) set.viewVisible = grownU8(set.viewVisible, capacity);
+   const m = new Int32Array(capacity); m.set(set.mesh); set.mesh = m;
+@@ -1046,6 +1047,7 @@ function initInstance(set            , slot        , mesh        , opts
+   set.mesh[slot] = mesh;
+   // The truth value, absent meaning shown: `visible: 0` from plain JavaScript hides it as `false` does.
+   set.visible[slot] = opts.visible === undefined || opts.visible ? 1 : 0;
++  set.cameraHidden[slot] = 0;
+   const bits = opts.visibility === undefined ? DEFAULT_VISIBILITY : opts.visibility >>> 0;
+   if (set.visibility !== null) set.visibility[slot] = bits;
+   else if (bits !== DEFAULT_VISIBILITY) (set.visibility = new Uint32Array(set.capacity).fill(DEFAULT_VISIBILITY))[slot] = bits;
+@@ -2378,7 +2380,7 @@ export function prepareDynamicAt(
+       signF[2] = p8 * x + p9 * y + p10 * z + p11 - r;
+       signF[3] = p12 * x + p13 * y + p14 * z + p15 - r;
+       signF[4] = p16 * x + p17 * y + p18 * z + p19 - r;
+-      const v = vis[h];
++      const v = vis[h] & (1 - set.cameraHidden[h]);
+       order[n] = it;
+       tested += v;
+       n += v & ((signI[HI] | signI[2 + HI] | signI[4 + HI] | signI[6 + HI] | signI[8 + HI]) >>> 31 ^ 1);
+@@ -2405,7 +2407,7 @@ export function prepareDynamicAt(
+   for (let k = 0; k < set.blendCount; k++) {
+     const it = set.blendItems[k];
+     const h = inst[it];
+-    if (vis[h] === 0) continue;
++    if (vis[h] === 0 || set.cameraHidden[h] !== 0) continue;
+     const o = h * TRANSFORM_FLOATS;
+     const x = tr[o], y = tr[o + 1], z = tr[o + 2], r = -cullR[h] * tr[o + 3];
+     if (p0 * x + p1 * y + p2 * z + p3 < r || p4 * x + p5 * y + p6 * z + p7 < r || p8 * x + p9 * y + p10 * z + p11 < r
+diff --git a/dist/dev/src/render/edit-arena.js b/dist/dev/src/render/edit-arena.js
+index fd3b3a0baa1cc8aea43da82c62e3ed9cf607e96a..0bbfbfa49ce1a3efa4a3cd886ded321fee98a519 100644
+--- a/dist/dev/src/render/edit-arena.js
++++ b/dist/dev/src/render/edit-arena.js
+@@ -159,15 +159,16 @@ export function placeInArena   (arena              , t                  , free
+ /**
+  * `arena` with arena mesh `a` replaced by mesh 0 of `t` (an arena of one mesh, rows already moved to its ranges), in
+  * new arrays: the same index and the same rows (a replacement keeps the submesh count), its per-mesh entries and rows'
+- * words those of the new mesh.
++ * words those of the new mesh. With `owned` the arrays of `arena` are this edit's own and are written in place, so an
++ * edit that replaces many meshes copies the scene's tables once.
+  */
+-export function replaceInArena   (arena              , t                  , a        )               {
++export function replaceInArena   (arena              , t                  , a        , owned = false)               {
+   const first = arena.firstGeometry[a], twin = arena.twinGeometry[a], subs = arena.submeshCount[a];
+   if (t.submeshCount[0] !== subs) throw new EngineError(`replaceInArena: mesh ${a} has ${subs} submeshes, the replacement ${t.submeshCount[0]}`);
+-  const tg = t.geometry, geometry                         = { ...arena.geometry };
+-  const out                        = { ...arena, geometry };
++  const tg = t.geometry, geometry                         = owned ? arena.geometry : { ...arena.geometry };
++  const out                        = owned ? arena : { ...arena, geometry };
+   const replaceRow =                     (key   )       => {
+-    const copy = geometry[key].slice()                    ;
++    const copy = (owned ? geometry[key] : geometry[key].slice())                    ;
+     for (let s = 0; s < subs; s++) {
+       const value = tg[key][t.firstGeometry[0] + s];
+       copy[first + s] = value;
+@@ -181,7 +182,7 @@ export function replaceInArena   (arena              , t                  , a
+     geometry[key] = copy;
+   };
+   const replaceMesh =                      (key   )       => {
+-    const per = t[key].length, copy = out[key].slice()                   ;
++    const per = t[key].length, copy = (owned ? out[key] : out[key].slice())                   ;
+     copy.set(t[key].subarray(0, per), a * per);
+     out[key] = copy;
+   };
+diff --git a/dist/dev/src/render/edit-webgpu.js b/dist/dev/src/render/edit-webgpu.js
+index 332e88dbf2f970dabf6a72a836f2b037de90fe6d..998b3dfd7d5883d65a4f46640cdd55f24b6ec52a 100644
+--- a/dist/dev/src/render/edit-webgpu.js
++++ b/dist/dev/src/render/edit-webgpu.js
+@@ -140,7 +140,7 @@ async function prepareMeshes(
+     const t = buildMeshArena([desc], count).tables;
+     const at = placeMeshBytes(r, scene, pages, mem, desc, t.meshLayout[0], t.geometry.indexFormat[t.firstGeometry[0]]);
+     moveMeshRows(t, 0, desc, at);
+-    base = replaceInArena(base, t, a);
++    base = replaceInArena(base, t, a, base !== scene.arena);
+     replaced.push({ index, arena: a, desc, ranges: at });
+   }
+   if (descs.length === 0) return { first, descs, tables: null, ranges, vertexPools, indexPools, opened, held, free, replaced, ...arenaAfter(scene, base, null, opened, free) };
+diff --git a/dist/dev/src/render/gl/edit-gl.js b/dist/dev/src/render/gl/edit-gl.js
+index ee24000310f592a50fe86291c96a025ab432a65f..7666721e71b4e14a1b3ab520d1275b6ad31e0ba1 100644
+--- a/dist/dev/src/render/gl/edit-gl.js
++++ b/dist/dev/src/render/gl/edit-gl.js
+@@ -567,7 +567,7 @@ async function prepareGlMeshes(
+   let base                      = arena;
+   replacing.forEach((p, k) => {
+     write(p.desc, replacedRanges[k], own[k], 0);
+-    base = replaceInArena(base, own[k], p.arena);
++    base = replaceInArena(base, own[k], p.arena, base !== scene.arena);
+   });
+   descs.forEach((m, k) => write(m, ranges[k], tables , k));
+   const placed = tables !== null ? placeInArena(base, tables, free) : { arena: base, indices: [] };
+diff --git a/dist/dev/src/scene/instance.js b/dist/dev/src/scene/instance.js
+index cb9493f21680e3e409b8b2f24e3a60040f5a25ca..5c18a31edbc796e0daa3188f8c08cb5d474a87e6 100644
+--- a/dist/dev/src/scene/instance.js
++++ b/dist/dev/src/scene/instance.js
+@@ -792,6 +792,13 @@ export class Instance {
+     setDynamicVisible(this._root.dyn , this._root.core.arena, s, !!v);
+   }
+ 
++  /** Whether cameras draw it. Shadows and picking keep it, so an occluded wall still shades the street. @default true */
++  get cameraVisible() { const slot = this._slot(); return this._root.dyn.cameraHidden[slot] === 0; }
++  set cameraVisible(v) {
++    const s = this._slot();
++    this._root.dyn.cameraHidden[s] = v ? 0 : 1;
++  }
++
+   /** The material of its first submesh (a name or index into the scene's materials); writing sets every submesh's. */
+   get material()                  {
+     const s = this._slot(), dyn = this._root.dyn ;
+diff --git a/dist/src/physics/broadphase.js b/dist/src/physics/broadphase.js
+index f82661c549678260ca75897711eae5ca82b71212..de85acf7c70b6aa5e654f08156b507f9d77ca657 100644
+--- a/dist/src/physics/broadphase.js
++++ b/dist/src/physics/broadphase.js
+@@ -6,6 +6,14 @@ import { fail } from '../core/assert.js';
+ 
+ const NULL = -1;
+ 
++/** Half the surface of the box around two boxes. */
++function half(a, i, b, j) {
++  const x = Math.max(a[i + 3], b[j + 3]) - Math.min(a[i], b[j]);
++  const y = Math.max(a[i + 4], b[j + 4]) - Math.min(a[i + 1], b[j + 1]);
++  const z = Math.max(a[i + 5], b[j + 5]) - Math.min(a[i + 2], b[j + 2]);
++  return x * y + y * z + z * x;
++}
++
+ export class AabbTree {
+            capacity        ;
+   /** minX, minY, minZ, maxX, maxY, maxZ per node. */
+@@ -80,10 +88,19 @@ export class AabbTree {
+     this.meta[3]--;
+   }
+ 
+-  moveProxy(leaf        , bounds                   )       {
++  moveProxy(leaf, bounds) {
++    const p = this.parent[leaf];
++    // Inside its parent's box a leaf keeps its place, and no box above it changes enough to matter.
++    if (p !== NULL && this.contains(p, bounds)) {
++      for (let k = 0; k < 6; k++) this.box[6 * leaf + k] = bounds[k];
++      return;
++    }
++    // Look for the new place from the nearest ancestor that holds it. A moving body rarely leaves its neighbourhood.
++    let near = p === NULL ? NULL : this.parent[p];
++    while (near !== NULL && !this.contains(near, bounds)) near = this.parent[near];
+     this.detach(leaf);
+     for (let k = 0; k < 6; k++) this.box[6 * leaf + k] = bounds[k];
+-    this.attach(leaf);
++    this.attach(leaf, near === NULL || this.height[near] < 1 ? this.root : near);
+   }
+ 
+   // The boxes below come in arrays, not as six arguments: a call V8 does not inline boxes each fractional argument.
+@@ -121,24 +138,21 @@ export class AabbTree {
+     else this.child2[owner] = replacement;
+   }
+ 
+-          attach(leaf        )       {
++          attach(leaf, from = this.root) {
+     if (this.root === NULL) { this.swapLink(NULL, NULL, leaf); return; }
+-    let peer = this.root;
+-    while (!this.isLeaf(peer)) {
+-      const a = this.child1[peer], b = this.child2[peer], box = this.box;
+-      // Minimise the extra span along the three axes. Equal costs descend into the shallower branch, including for
+-      // coincident colliders. Summed here, not in a function: a returned fraction is boxed when V8 does not inline.
+-      let ga = 0, gb = 0;
+-      for (let axis = 0; axis < 3; axis++) {
+-        const na = 6 * a + axis, l = 6 * leaf + axis;
+-        ga += Math.max(0, box[na] - box[l]) + Math.max(0, box[l + 3] - box[na + 3]);
+-      }
+-      for (let axis = 0; axis < 3; axis++) {
+-        const nb = 6 * b + axis, l = 6 * leaf + axis;
+-        gb += Math.max(0, box[nb] - box[l]) + Math.max(0, box[l + 3] - box[nb + 3]);
+-      }
+-      const delta = ga - gb;
+-      peer = delta < 0 || (delta === 0 && this.height[a] <= this.height[b]) ? a : b;
++    // Surface-area descent: stop where pairing with the node costs less than pushing the leaf into either child.
++    const { box, child1, child2 } = this, l = 6 * leaf;
++    let peer = from;
++    while (child1[peer] !== NULL) {
++      const p = 6 * peer;
++      const px = box[p + 3] - box[p], py = box[p + 4] - box[p + 1], pz = box[p + 5] - box[p + 2];
++      const whole = half(box, p, box, l), grown = whole - (px * py + py * pz + pz * px);
++      const a = child1[peer], b = child2[peer], i = 6 * a, j = 6 * b;
++      let ga = half(box, i, box, l) + grown, gb = half(box, j, box, l) + grown;
++      if (child1[a] !== NULL) ga -= half(box, i, box, i);
++      if (child1[b] !== NULL) gb -= half(box, j, box, j);
++      if (whole < ga && whole < gb) break;
++      peer = ga < gb || (ga === gb && this.height[a] <= this.height[b]) ? a : b;
+     }
+     const fork = this.claim();
+     this.swapLink(this.parent[peer], peer, fork);
+@@ -159,30 +173,43 @@ export class AabbTree {
+     this.refit(owner);
+   }
+ 
+-          measure(node        )       {
+-    const a = this.child1[node], b = this.child2[node];
+-    this.height[node] = 1 + Math.max(this.height[a], this.height[b]);
++          measure(node) {
++    const { box, height } = this, n = 6 * node, a = 6 * this.child1[node], b = 6 * this.child2[node];
++    const h = 1 + Math.max(height[this.child1[node]], height[this.child2[node]]);
++    let changed = height[node] !== h;
++    height[node] = h;
+     for (let k = 0; k < 3; k++) {
+-      this.box[6 * node + k] = Math.min(this.box[6 * a + k], this.box[6 * b + k]);
+-      this.box[6 * node + k + 3] = Math.max(this.box[6 * a + k + 3], this.box[6 * b + k + 3]);
++      const lo = Math.min(box[a + k], box[b + k]), hi = Math.max(box[a + k + 3], box[b + k + 3]);
++      if (box[n + k] !== lo) { box[n + k] = lo; changed = true; }
++      if (box[n + k + 3] !== hi) { box[n + k + 3] = hi; changed = true; }
+     }
++    return changed;
+   }
+ 
+-          refit(node        )       {
++          refit(node) {
++    const { box, child1, child2 } = this;
+     while (node !== NULL) {
+-      const a = this.child1[node], b = this.child2[node];
+-      if (Math.abs(this.height[a] - this.height[b]) > 1) {
+-        // Keep this root in place. Exchange the shallow subtree with the
+-        // deepest grandchild so neither side can differ by two levels.
+-        const tall = this.height[a] > this.height[b] ? a : b;
+-        const short = tall === a ? b : a;
+-        const u = this.child1[tall], v = this.child2[tall];
+-        const deep = this.height[u] >= this.height[v] ? u : v;
+-        this.swapLink(tall, deep, short);
+-        this.swapLink(node, short, deep);
+-        this.measure(tall);
++      const a = child1[node], b = child2[node];
++      // Exchange a child with a grandchild when that shrinks the box between them.
++      let gain = 0, up = NULL, down = NULL, mid = NULL;
++      for (let side = 0; side < 2; side++) {
++        const tall = side === 0 ? a : b, short = side === 0 ? b : a;
++        if (child1[tall] === NULL) continue;
++        const u = child1[tall], v = child2[tall], now = half(box, 6 * tall, box, 6 * tall);
++        const du = now - half(box, 6 * short, box, 6 * v), dv = now - half(box, 6 * short, box, 6 * u);
++        if (du > gain) { gain = du; up = u; down = short; mid = tall; }
++        if (dv > gain) { gain = dv; up = v; down = short; mid = tall; }
++      }
++      if (gain > 1e-9) {
++        this.swapLink(mid, up, down);
++        this.swapLink(node, down, up);
++        // Both links changed at once, so restore the parent that the first exchange overwrote.
++        this.parent[down] = mid;
++        this.parent[up] = node;
++        this.measure(mid);
+       }
+-      this.measure(node);
++      // Nothing above can change once a node keeps its box and height.
++      if (!this.measure(node) && gain <= 1e-9) return;
+       node = this.parent[node];
+     }
+   }
+@@ -203,7 +230,6 @@ export class AabbTree {
+       const c1 = this.child1[n], c2 = this.child2[n];
+       if (this.parent[c1] !== n || this.parent[c2] !== n) return `bad parent link at ${n}`;
+       if (this.height[n] !== 1 + Math.max(this.height[c1], this.height[c2])) return `bad height at ${n}`;
+-      if (Math.abs(this.height[c1] - this.height[c2]) > 1) return `unbalanced at ${n}`;
+       for (const c of [c1, c2]) {
+         for (let k = 0; k < 3; k++) {
+           if (b[6 * c + k] < b[6 * n + k] || b[6 * c + 3 + k] > b[6 * n + 3 + k]) return `child box escapes parent at ${n}`;
+diff --git a/dist/src/physics/world.d.ts b/dist/src/physics/world.d.ts
+index 4f710ba349cde2b409a5ec820a02cfed03890dde..8d4f99d8eeef29e2c07869a3ac6fb62a4abecf85 100644
+--- a/dist/src/physics/world.d.ts
++++ b/dist/src/physics/world.d.ts
+@@ -547,6 +547,8 @@ export declare class Body {
+     addCollider(def: ColliderDef): number;
+     /** Removes one of this body's colliders. False when the id is not a live collider of this body. */
+     removeCollider(id: number): boolean;
++    /** Removes several of this body's colliders at once. */
++    removeColliders(ids: Iterable<number>, at?: ArrayLike<number> | null): void;
+     /** True while `id` is a live collider of this body. */
+     hasCollider(id: number): boolean;
+     /** Removes the body with its colliders, contacts and joints. False when it was already gone. */
+diff --git a/dist/src/physics/world.js b/dist/src/physics/world.js
+index 4e7b60caaeb1e064e2b6d8ff696b8ff677da7de8..1b456fc47edf56a24d15e1af8ce926ed66896040 100644
+--- a/dist/src/physics/world.js
++++ b/dist/src/physics/world.js
+@@ -194,6 +194,9 @@ class WorldEvents extends EventQueue {
+   }
+ }
+ 
++/** Steps of travel that the fat box of a moving collider looks ahead. */
++const SWEEP = 5;
++
+ export class World {
+            config             ;
+            state = new StateRegistry();
+@@ -594,10 +597,30 @@ export class World {
+   }
+ 
+   /** @internal Removes a collider; its id is dead from this call on. False (nothing done) for a dead id. */
+-  _removeCollider(collider        )          {
+-    const C = this.colliders, B = this.bodies;
++  _removeCollider(collider) {
+     const c = this.colliderSlotOf(collider);
+     if (c < 0) return false;
++    const b = this.colliders.body[c];
++    this._dropCollider(c);
++    this.updateMass(b);
++    this.syncBodyColliders(b, true);
++    return true;
++  }
++
++  /** @internal Removes many colliders of the body in slot b, and moves its origin to `at`. Its mass and boxes are brought up to date once. */
++  _removeColliders(b, colliders, at) {
++    for (const id of colliders) {
++      const c = this.colliderSlotOf(id);
++      if (c >= 0 && this.colliders.body[c] === b) this._dropCollider(c);
++    }
++    if (at) this.setOrigin(b, at[0], at[1], at[2]);
++    this.updateMass(b);
++    this.syncBodyColliders(b, false);
++  }
++
++  /** @internal Unlinks one collider. The caller updates mass and boxes. */
++  _dropCollider(c) {
++    const C = this.colliders, B = this.bodies;
+     const b = C.body[c];
+     this.wake(b);
+     // Destroy contacts that use this collider.
+@@ -621,9 +644,6 @@ export class World {
+     }
+     this.destroyColliderProxy(c);
+     C.free(c);
+-    this.updateMass(b);
+-    this.syncBodyColliders(b, true);
+-    return true;
+   }
+ 
+           destroyColliderProxy(c        )       {
+@@ -910,11 +930,16 @@ export class World {
+       margin = 0.25 * s.thickness;
+       if (margin > this.config.aabbMargin) margin = this.config.aabbMargin;
+     }
+-    if (p < 0) C.proxy[c] = tree.createProxy(x0 - margin, y0 - margin, z0 - margin, x1 + margin, y1 + margin, z1 + margin, c);
++    // Stretch the box along the way ahead, so a falling body is not put back into the tree on every step.
++    const v = this.bodies.vel, w = 6 * b, ahead = C.tree[c] === 1 ? SWEEP * this.config.timestep : 0;
++    const sx = v[w] * ahead, sy = v[w + 1] * ahead, sz = v[w + 2] * ahead;
++    if (p < 0) C.proxy[c] = tree.createProxy(
++      x0 - margin + Math.min(0, sx), y0 - margin + Math.min(0, sy), z0 - margin + Math.min(0, sz),
++      x1 + margin + Math.max(0, sx), y1 + margin + Math.max(0, sy), z1 + margin + Math.max(0, sz), c);
+     else {
+       // Doubles passed to a non-inlined tree update are boxed by V8.
+-      bounds[0] = x0 - margin; bounds[1] = y0 - margin; bounds[2] = z0 - margin;
+-      bounds[3] = x1 + margin; bounds[4] = y1 + margin; bounds[5] = z1 + margin;
++      bounds[0] = x0 - margin + Math.min(0, sx); bounds[1] = y0 - margin + Math.min(0, sy); bounds[2] = z0 - margin + Math.min(0, sz);
++      bounds[3] = x1 + margin + Math.max(0, sx); bounds[4] = y1 + margin + Math.max(0, sy); bounds[5] = z1 + margin + Math.max(0, sz);
+       tree.moveProxy(p, bounds);
+     }
+     if (!C.moved[c]) {
+@@ -2839,6 +2864,8 @@ export class Body {
+   }
+   /** Removes one of this body's colliders. False when the id is not a live collider of this body. */
+   removeCollider(id        )          { return this.hasCollider(id) && this.world._removeCollider(id); }
++  /** Removes several of this body's colliders at once, which costs one mass update in place of one each. `at` also moves the body. */
++  removeColliders(ids, at = null) { this.world._removeColliders(this.slot, ids, at); }
+   /** True while `id` is a live collider of this body. */
+   hasCollider(id        )          {
+     const w = this.world, c = w.colliderSlotOf(id);
+diff --git a/dist/src/render/dynamic-draws.js b/dist/src/render/dynamic-draws.js
+index 2b2adb2b15a6a33256012b021ffa00af79cb40d0..8156fe66d5c71cc227b850f24efad0b86603deeb 100644
+--- a/dist/src/render/dynamic-draws.js
++++ b/dist/src/render/dynamic-draws.js
+@@ -576,7 +576,7 @@ export function createDynamicSetOn                         (
+   const set = {
+     stores: makeStores(ic * INSTANCE_BYTES, n * slotBytes, ic * 4), capacity: n, count: 1, alive: 0,
+     transforms, tint: new Float32Array(n * 4).fill(1), user: null,
+-    visible: new Uint8Array(n), visibility: null, viewVisible: null,
++    visible: new Uint8Array(n), cameraHidden: new Uint8Array(n), visibility: null, viewVisible: null,
+     targetMaterials: null, targetBits: new Uint32Array(0), targetBitsVersion: 0, mesh: new Int32Array(n), cullRadius: new Float32Array(n),
+     firstItem: new Uint32Array(n), itemCount: new Uint8Array(n),
+     dirty: new Uint8Array(n), dirtyList: new Int32Array(n), dirtyCount: 0, rangeFirst: 0, rangeEnd: 0,
+@@ -725,6 +725,7 @@ function growInstances(set            , capacity        )       {
+   set.tint = grownF32(set.tint, capacity * 4); set.tint.fill(1, old * 4);
+   if (set.user !== null) set.user = grownF32(set.user, capacity * 3);
+   set.visible = grownU8(set.visible, capacity);
++  set.cameraHidden = grownU8(set.cameraHidden, capacity);
+   if (set.visibility !== null) { set.visibility = grownU32(set.visibility, capacity); set.visibility.fill(DEFAULT_VISIBILITY, old); }
+   if (set.viewVisible !== null) set.viewVisible = grownU8(set.viewVisible, capacity);
+   const m = new Int32Array(capacity); m.set(set.mesh); set.mesh = m;
+@@ -1046,6 +1047,7 @@ function initInstance(set            , slot        , mesh        , opts
+   set.mesh[slot] = mesh;
+   // The truth value, absent meaning shown: `visible: 0` from plain JavaScript hides it as `false` does.
+   set.visible[slot] = opts.visible === undefined || opts.visible ? 1 : 0;
++  set.cameraHidden[slot] = 0;
+   const bits = opts.visibility === undefined ? DEFAULT_VISIBILITY : opts.visibility >>> 0;
+   if (set.visibility !== null) set.visibility[slot] = bits;
+   else if (bits !== DEFAULT_VISIBILITY) (set.visibility = new Uint32Array(set.capacity).fill(DEFAULT_VISIBILITY))[slot] = bits;
+@@ -2378,7 +2380,7 @@ export function prepareDynamicAt(
+       signF[2] = p8 * x + p9 * y + p10 * z + p11 - r;
+       signF[3] = p12 * x + p13 * y + p14 * z + p15 - r;
+       signF[4] = p16 * x + p17 * y + p18 * z + p19 - r;
+-      const v = vis[h];
++      const v = vis[h] & (1 - set.cameraHidden[h]);
+       order[n] = it;
+       tested += v;
+       n += v & ((signI[HI] | signI[2 + HI] | signI[4 + HI] | signI[6 + HI] | signI[8 + HI]) >>> 31 ^ 1);
+@@ -2405,7 +2407,7 @@ export function prepareDynamicAt(
+   for (let k = 0; k < set.blendCount; k++) {
+     const it = set.blendItems[k];
+     const h = inst[it];
+-    if (vis[h] === 0) continue;
++    if (vis[h] === 0 || set.cameraHidden[h] !== 0) continue;
+     const o = h * TRANSFORM_FLOATS;
+     const x = tr[o], y = tr[o + 1], z = tr[o + 2], r = -cullR[h] * tr[o + 3];
+     if (p0 * x + p1 * y + p2 * z + p3 < r || p4 * x + p5 * y + p6 * z + p7 < r || p8 * x + p9 * y + p10 * z + p11 < r
+diff --git a/dist/src/render/edit-arena.d.ts b/dist/src/render/edit-arena.d.ts
+index 703e68841b907fc9f5ca96c3c8764e23e6451a42..b6b75f806c1bb37fec124685b94804cfc9d543b9 100644
+--- a/dist/src/render/edit-arena.d.ts
++++ b/dist/src/render/edit-arena.d.ts
+@@ -76,4 +76,4 @@ export declare function placeInArena<B>(arena: MeshArena<B>, t: MeshArena<never>
+  * new arrays: the same index and the same rows (a replacement keeps the submesh count), its per-mesh entries and rows'
+  * words those of the new mesh.
+  */
+-export declare function replaceInArena<B>(arena: MeshArena<B>, t: MeshArena<never>, a: number): MeshArena<B>;
++export declare function replaceInArena<B>(arena: MeshArena<B>, t: MeshArena<never>, a: number, owned?: boolean): MeshArena<B>;
+diff --git a/dist/src/render/edit-arena.js b/dist/src/render/edit-arena.js
+index 1ca237787a37935a3700354ab60ab32c558ff8d9..f20cda7fba5e44cf27916c7538841bfc5bc2ec06 100644
+--- a/dist/src/render/edit-arena.js
++++ b/dist/src/render/edit-arena.js
+@@ -159,15 +159,16 @@ export function placeInArena   (arena              , t                  , free
+ /**
+  * `arena` with arena mesh `a` replaced by mesh 0 of `t` (an arena of one mesh, rows already moved to its ranges), in
+  * new arrays: the same index and the same rows (a replacement keeps the submesh count), its per-mesh entries and rows'
+- * words those of the new mesh.
++ * words those of the new mesh. With `owned` the arrays of `arena` are this edit's own and are written in place, so an
++ * edit that replaces many meshes copies the scene's tables once.
+  */
+-export function replaceInArena   (arena              , t                  , a        )               {
++export function replaceInArena   (arena              , t                  , a        , owned = false)               {
+   const first = arena.firstGeometry[a], twin = arena.twinGeometry[a], subs = arena.submeshCount[a];
+   if (t.submeshCount[0] !== subs) throw new EngineError(`ZEKZ8LV ${a}|${subs}|${t.submeshCount[0]}`                                            );
+-  const tg = t.geometry, geometry                         = { ...arena.geometry };
+-  const out                        = { ...arena, geometry };
++  const tg = t.geometry, geometry                         = owned ? arena.geometry : { ...arena.geometry };
++  const out                        = owned ? arena : { ...arena, geometry };
+   const replaceRow =                     (key   )       => {
+-    const copy = geometry[key].slice()                    ;
++    const copy = (owned ? geometry[key] : geometry[key].slice())                    ;
+     for (let s = 0; s < subs; s++) {
+       const value = tg[key][t.firstGeometry[0] + s];
+       copy[first + s] = value;
+@@ -181,7 +182,7 @@ export function replaceInArena   (arena              , t                  , a
+     geometry[key] = copy;
+   };
+   const replaceMesh =                      (key   )       => {
+-    const per = t[key].length, copy = out[key].slice()                   ;
++    const per = t[key].length, copy = (owned ? out[key] : out[key].slice())                   ;
+     copy.set(t[key].subarray(0, per), a * per);
+     out[key] = copy;
+   };
+diff --git a/dist/src/render/edit-webgpu.js b/dist/src/render/edit-webgpu.js
+index d2a7a4650cdda9c9bbfc8c2ae3c2e6dcdcbe85ec..7712a80854d7c5c47d1844409bbef949072f6863 100644
+--- a/dist/src/render/edit-webgpu.js
++++ b/dist/src/render/edit-webgpu.js
+@@ -140,7 +140,7 @@ async function prepareMeshes(
+     const t = buildMeshArena([desc], count).tables;
+     const at = placeMeshBytes(r, scene, pages, mem, desc, t.meshLayout[0], t.geometry.indexFormat[t.firstGeometry[0]]);
+     moveMeshRows(t, 0, desc, at);
+-    base = replaceInArena(base, t, a);
++    base = replaceInArena(base, t, a, base !== scene.arena);
+     replaced.push({ index, arena: a, desc, ranges: at });
+   }
+   if (descs.length === 0) return { first, descs, tables: null, ranges, vertexPools, indexPools, opened, held, free, replaced, ...arenaAfter(scene, base, null, opened, free) };
+diff --git a/dist/src/render/gl/edit-gl.js b/dist/src/render/gl/edit-gl.js
+index 956bd20fe85eb43e0512b580e0d86fe29424cd71..6faa453cfc624477c3005b68cd885982adca4968 100644
+--- a/dist/src/render/gl/edit-gl.js
++++ b/dist/src/render/gl/edit-gl.js
+@@ -567,7 +567,7 @@ async function prepareGlMeshes(
+   let base                      = arena;
+   replacing.forEach((p, k) => {
+     write(p.desc, replacedRanges[k], own[k], 0);
+-    base = replaceInArena(base, own[k], p.arena);
++    base = replaceInArena(base, own[k], p.arena, base !== scene.arena);
+   });
+   descs.forEach((m, k) => write(m, ranges[k], tables , k));
+   const placed = tables !== null ? placeInArena(base, tables, free) : { arena: base, indices: [] };
+diff --git a/dist/src/scene/instance.d.ts b/dist/src/scene/instance.d.ts
+index a92d5191cc465f570659ffb0fc75c8f68006d1e6..c3f04fe06794ed3c5dda8fbef5885a181e9b73fb 100644
+--- a/dist/src/scene/instance.d.ts
++++ b/dist/src/scene/instance.d.ts
+@@ -268,6 +268,9 @@ export declare class Instance {
+      * exceed 1). Colour names are refused.
+      */
+     set tint(v: string | ArrayLike<number>);
++    /** Whether cameras draw it. Shadows and picking keep it. @default true */
++    get cameraVisible(): boolean;
++    set cameraVisible(v: boolean);
+     /** Whether it is drawn (and casts its shadow). Takes the truth value: 1 shows it, 0 and '' hide it. @default true */
+     get visible(): boolean;
+     set visible(v: boolean);
+diff --git a/dist/src/scene/instance.js b/dist/src/scene/instance.js
+index 3c80e46498977efe725b10861d83e263ca9db903..7a02fdec86c69283e906ce8e9a8195aca318ddae 100644
+--- a/dist/src/scene/instance.js
++++ b/dist/src/scene/instance.js
+@@ -792,6 +792,13 @@ export class Instance {
+     setDynamicVisible(this._root.dyn , this._root.core.arena, s, !!v);
+   }
+ 
++  /** Whether cameras draw it. Shadows and picking keep it, so an occluded wall still shades the street. @default true */
++  get cameraVisible() { const slot = this._slot(); return this._root.dyn.cameraHidden[slot] === 0; }
++  set cameraVisible(v) {
++    const s = this._slot();
++    this._root.dyn.cameraHidden[s] = v ? 0 : 1;
++  }
++
+   /** The material of its first submesh (a name or index into the scene's materials); writing sets every submesh's. */
+   get material()                  {
+     const s = this._slot(), dyn = this._root.dyn ;

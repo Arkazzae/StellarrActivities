@@ -1,13 +1,13 @@
 import { FORMAT, checkpoint, decodeEvent, departure, encodeRay, restore, uint, validEvent, validRay } from './codec.js'
-import { inCity } from './geography.js'
+import { siteOf, sites } from './sites.js'
 import { slots, action as command } from './equipment.js'
 
 const FRAME = 'breakwater.v'+FORMAT, HZ = 90, PAGE = 72, WINDOW = 32
 const stamp = x => uint(x,Number.MAX_SAFE_INTEGER)
 const bounded = (x,min,max) => Number.isFinite(x) && x >= min && x <= max
 
-function poseOf(p) {
-  if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z) || !inCity(p.x,p.z) || !bounded(p.y,-8,24) ||
+function poseOf(p,land) {
+  if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z) || !land(p.x,p.z) || !bounded(p.y,-8,24) ||
       !Number.isFinite(p.yaw) || !bounded(p.pitch,-1.6,1.6) || !uint(p.tool,slots.length-1) ||
       !bounded(p.phase,0,1.1)) return null
   return {x:p.x,y:p.y,z:p.z,yaw:p.yaw%(2*Math.PI),pitch:p.pitch,tool:p.tool,phase:p.phase,
@@ -41,7 +41,9 @@ export class Coop {
   budget = 0
   replaying = false
 
-  constructor(session, callbacks) {
+  constructor(session, callbacks, site = sites.mill) {
+    this.site = site
+    this.land = (x,z) => site.contains(x,z)
     this.session = session
     this.callbacks = callbacks
     this.id = session.context.me.id
@@ -49,6 +51,7 @@ export class Coop {
     this.interval = 1000/Math.min(18, (session.limits?.messagesPerSecond ?? 96)/4)
     this.roster()
     this.off = session.on(FRAME,(message,{from}) => this.receive(from,message))
+    this.unwatch = session.state.subscribe?.(state => this.follow(state?.bw))
   }
 
   get host() { return this.leader === this.id }
@@ -94,7 +97,7 @@ export class Coop {
 
     // A promoted guest normally has a newer transcript than the last save.
     // In a fresh frame, restore the latest complete checkpoint instead.
-    const save = restore(session.state.get()?.bw)
+    const save = restore(session.state.get()?.bw,this.site)
     if (save && (save.round > this.round || save.round === this.round && save.tick > this.target)) {
       this.begin(save.round,save)
     }
@@ -104,6 +107,29 @@ export class Coop {
     this.inherited = this.round ? [this.round,this.target,this.total] : null
     this.round = this.nextRound()
     this.nextSave = 0
+  }
+
+  // Another map is another round in a page of its own. The host leaves an empty
+  // checkpoint that names it, and every player who reads it loads that map.
+  async travel(id) {
+    this.roster()
+    if (!siteOf(id) || id === this.site.id || !this.host || !this.connected || !this.seated || this.moving) return false
+    this.moving = true
+    try {
+      await this.session.state.set({bw:checkpoint(this.nextRound(),0,[],siteOf(id))})
+    } catch {
+      this.moving = false
+      return false
+    }
+    this.close()
+    this.callbacks.travel(id)
+    return true
+  }
+
+  follow(save) {
+    if (this.closed || this.moving || !siteOf(save?.map) || save.map === this.site.id || !(save.round > this.round)) return
+    this.close()
+    this.callbacks.travel(save.map)
   }
 
   nextRound() { return Math.max(this.round+1,Math.floor(this.session.now())) }
@@ -143,7 +169,7 @@ export class Coop {
     // These commands are bound to the sender, independent of the old pose.
     const release = action.tool===73 || action.tool===8 || action.tool===command.release
     if (!this.ready && !(release && this.connected && this.seated && this.round && this.members.has(this.leader))) return false
-    const ray = encodeRay(action)
+    const ray = encodeRay(action,this.land)
     if (!ray) return false
     if (this.host) this.inputs.push([this.id,...ray])
     else this.outbox.push(ray)
@@ -151,13 +177,13 @@ export class Coop {
   }
 
   receive(id,m) {
-    if (!this.connected || !m || id === this.id || !stamp(m.boot) || !uint(m.seq) || !stamp(m.round)) return
+    if (!this.connected || !m || id === this.id || (m.map ?? 'mill') !== this.site.id || !stamp(m.boot) || !uint(m.seq) || !stamp(m.round)) return
     this.roster()
     if (!this.seated || !this.members.has(id)) return
     let link = this.links.get(id)
     if (link && !(id === this.leader && m.round > this.round) &&
         (m.boot < link.boot || m.boot === link.boot && m.seq <= link.seq)) return
-    const now = this.session.now(), pose = poseOf(m.pose)
+    const now = this.session.now(), pose = poseOf(m.pose,this.land)
     if (id === this.leader) {
       if (!this.readFrame(m)) return
       link = this.links.get(id)
@@ -186,7 +212,7 @@ export class Coop {
       const cost=ray?.[0]===command.crush ? 7 : ray?.[0]===command.bore || ray?.[0]===command.place ? 3 : 1
       if (link.tokens < cost || this.inputs.length >= WINDOW*4) break
       link.ack++
-      if (!validRay(ray)) continue
+      if (!validRay(ray,false,this.land)) continue
       const {eye} = decodeEvent([0,id,...ray])
       if ((ray[0] < 8 || ray[0]>=command.crush && ray[0]!==command.release) &&
           Math.hypot(eye[0]-pose.x,eye[1]-pose.y,eye[2]-pose.z) > 7) continue
@@ -204,7 +230,7 @@ export class Coop {
         m.start > this.events.length)) return false
     let min = m.start ? this.events[m.start-1][0] : 1
     for (const event of m.page) {
-      if (!validEvent(event,min,m.tick)) return false
+      if (!validEvent(event,min,m.tick,this.land)) return false
       min = event[0]
     }
     // On host migration a confirmed prefix is still identical. Carry on in
@@ -217,7 +243,7 @@ export class Coop {
       this.clearInputs()
     } else if (fresh) {
       const state = this.session.state.get()?.bw
-      const save = state?.round === m.round && state.tick <= m.tick ? restore(state) : null
+      const save = state?.round === m.round && state.tick <= m.tick ? restore(state,this.site) : null
       this.begin(m.round,save && save.events.length <= m.total ? save : null)
     }
     // A page can overlap an earlier response to the same receipt. Never
@@ -238,7 +264,7 @@ export class Coop {
 
   send(pose) {
     const {session} = this
-    const base = {boot:this.boot,seq:++this.seq,round:this.round,pose:poseOf(pose)}
+    const base = {boot:this.boot,seq:++this.seq,round:this.round,map:this.site.id,pose:poseOf(pose,this.land)}
     if (!this.host) {
       // Broadcast poses directly for low-latency remote interpolation.
       session.send(FRAME,{...base,have:this.events.length,first:this.ack+1,rays:this.outbox.slice()},{latest:true})
@@ -255,9 +281,9 @@ export class Coop {
 
   persist() {
     const {session} = this, now = session.now()
-    if (this.saving || now < this.nextSave || this.replaying) return
+    if (this.saving || this.moving || now < this.nextSave || this.replaying) return
     this.nextSave = now+5000
-    const bw = checkpoint(this.round,this.tick,this.events)
+    const bw = checkpoint(this.round,this.tick,this.events,this.site)
     if (!bw) return
     this.saving = true
     session.state.set({bw}).catch(()=>{}).finally(()=>{ this.saving = false })
@@ -311,8 +337,10 @@ export class Coop {
   }
 
   close() {
+    if (this.closed) return
     this.closed = true
     this.off()
+    this.unwatch?.()
     this.peers.clear()
     this.links.clear()
   }

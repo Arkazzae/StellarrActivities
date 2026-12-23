@@ -1,5 +1,5 @@
 packages: []
 minimumReleaseAgeExclude:
-  - zorzajs@0.7.1
+  - zorzajs@0.8.2
 patchedDependencies:
-  zorzajs@0.7.1: patches/zorzajs@0.7.1.patch
+  zorzajs@0.8.2: patches/zorzajs@0.8.2.patch

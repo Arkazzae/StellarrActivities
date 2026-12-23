@@ -1,5 +1,6 @@
 import { CHUNK, HEIGHT, SCALE } from './world.js'
 import { WEST, EAST, QUAY, WATERFRONT, COAST_ROAD, quayWidth, quayOffset, shore, roadDistance } from './geography.js'
+import { SLIP, SPAN } from './sites.js'
 import { M, colors } from './materials.js'
 import { jackets } from './crew.js'
 
@@ -10,7 +11,7 @@ const names = {
   piano:'PIANO', phone:'PHONE', organ:'ORGAN', score:'SCOREBOARD', crane:'CRANE',
   gallery:'HOTEL · E', tower:'TOWER · E', light:'LIGHTS', coffee:'COFFEE', vinyl:'VINYL',
   power:'POWER', projector:'PROJECTOR', bell:'BELL', hoist:'HOIST',
-  hall:'HALL LIGHTS', horn:'HARBOR HORN',
+  hall:'HALL LIGHTS', horn:'HARBOR HORN', hook:'CRANE LOAD', gasholder:'GASHOLDER', deck:'DECK LIGHTS',
 }
 
 // Desaturate the material palette and bring dark roofs forward against the
@@ -114,8 +115,36 @@ function park(x, z, coast) {
   return Math.sin(x*.074 + z*.02) + Math.cos(z*.096 - x*.03) > .3 ? heath : meadow
 }
 
-function groundLayer({width, depth}) {
+// The island: three streets with the viaduct between the lanes, a slip on
+// the east side, and the yards behind them. Keep it in step with `grounds`.
+const setts = paint(91,85,76), cinders = paint(58,56,55), sawdust = paint(128,106,76)
+function island(x, z) {
+  const a = (x+.5)/SCALE, b = (z+.5)/SCALE
+  if (a>SLIP.x && b>SLIP.z && b<SLIP.end) {
+    const d = Math.min(a-SLIP.x,b-SLIP.z,SLIP.end-b)
+    return d<.4 ? seawall : water[Math.min(3,Math.floor(d*1.6))]
+  }
+  if (Math.min(a,b,SPAN-a,SPAN-b)<.62) return coping
+  const lane = Math.min(Math.abs(b-32.5),Math.abs(b-44.4)), spine = Math.abs(a-37)
+  const square = Math.hypot(a-37,b-65.2)
+  const onLane = lane<2.9 && !(b>40 && a>62.6), onSpine = spine<3.65 && b<61
+  if (onLane || onSpine || (square<5.4 && b>56)) {
+    if (onLane && onSpine) return asphalt
+    if (onSpine ? Math.abs(spine-3.36)<.09 || (spine<.09 && z%26<14) : onLane && (Math.abs(lane-2.62)<.09 || (lane<.09 && x%26<14))) return line
+    return asphalt
+  }
+  if (a>42.6 && a<69.4 && b>2.2 && b<27.6) return x%24 && z%24 ? concrete : joint
+  if (b>48 && a>42.4 && a<64) return sawdust
+  if (b>48 && a<31.4) return cinders
+  return setts
+}
+
+function groundLayer({width, depth, site}) {
   const base = new Uint8Array(width*depth)
+  if (site?.id==='mole') {
+    for (let z=0; z<depth; z++) for (let x=0; x<width; x++) base[z*width+x] = island(x,z)
+    return base
+  }
   for (let z=0; z<depth; z++) {
     const coast = shore((z+.5)/SCALE)*SCALE
     for (let x=0; x<width; x++) {
@@ -306,7 +335,8 @@ class TunnelChart {
     this.ctx.putImageData(image,x0,z0)
   }
 
-  labels(labels,visible,metre,ox,oz) {
+  labels(labels,visible,metre,ox,oz,site) {
+    if(site && site.id!=='mill') return
     for(const [a,b,name,dx,dy,sx,sz] of stations) {
       const x=a*metre-ox, y=b*metre-oz
       const sample=Math.floor((sx??a)*SCALE)+Math.floor((sz??b)*SCALE)*this.earth.width
@@ -604,7 +634,7 @@ export class YardMap {
       peers.push({ x, y, color, yaw: pos.yaw, driving: !!vehicle })
       labels.push({ x, y, color, title: p.name.slice(0, 14) })
     }
-    if (below) this.tunnels.labels(labels,visible,metre,ox,oz)
+    if (below) this.tunnels.labels(labels,visible,metre,ox,oz,world.site)
     else for (const { x, z, title } of level.landmarks ?? []) {
       if(visible(x*pitch-ox,z*pitch-oz)) labels.push({ x: x * pitch-ox, y: z * pitch-oz, title: title.toUpperCase(), color: '#f0f0df', landmark: true })
     }

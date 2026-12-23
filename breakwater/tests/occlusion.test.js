@@ -14,10 +14,10 @@ function setup(axis,reverse=false) {
   w.box(...wall,...extent,M.Brick)
   const c=new Occlusion(w)
   const behind=w.chunk(...target), front=w.chunk(...eye)
-  const lots=new Map([[front,99],[behind,22]])
   const changes=[]
-  const scene={setCameraVisible:(...args)=>changes.push(args)}
-  const draw=()=>c.update(eye.map(x=>x/SCALE),lots,scene)
+  const lot=name=>({set cameraVisible(on) { changes.push([name,on]) }})
+  const lots=new Map([[front,lot(99)],[behind,lot(22)]])
+  const draw=()=>c.update(eye.map(x=>x/SCALE),lots)
   w.dirty.clear()
   return {w,c,draw,changes,eye}
 }
@@ -73,6 +73,6 @@ test('camera clipping, a narrow post and a target beyond the wall search all fai
   const far=new World(416,32)
   far.box(310,0,0,2,64,32,M.Brick)
   const controller=new Occlusion(far)
-  controller.update([2,2,2],new Map([[far.chunk(400,16,16),1]]),{setCameraVisible:()=>assert.fail()})
+  controller.update([2,2,2],new Map([[far.chunk(400,16,16),{set cameraVisible(on) { assert.fail() }}]]))
   assert.equal(controller.culled,0)
 })

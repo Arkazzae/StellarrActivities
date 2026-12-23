@@ -113,7 +113,7 @@ test('gravity grip pulls an intact piece free, tracks the player and drops it on
   advance(36)
   const [body]=game.world.clusters
   assert.ok(body.grip)
-  assert.equal(body.voxels.length,game.displaced)
+  assert.ok(body.count>20)
   assert.equal(game.destroyed,0)
   assert.ok(body.z<target.point[2]-.45)
   assert.deepEqual(game.beam().point,[body.x,body.y,body.z])
@@ -125,8 +125,8 @@ test('gravity grip pulls an intact piece free, tracks the player and drops it on
   assert.equal(game.beam(),null)
   assert.equal(body.grip,false)
   assert.equal(game.field.grips.size,0)
-  advance(150)
-  assert.ok(!game.world.clusters.includes(body))
+  advance(180)
+  assert.ok(body.gone || body.asleep && body.y<1.2)
 })
 
 test('a pulse charge places once per click, remains owner-specific and is cleared by reset',()=>{
@@ -160,19 +160,20 @@ test('ordered grip, drop and pulse commands give the same result for a late obse
   const ray=(tool,dir=[0,0,1])=>decodeEvent([0,'operator',...encodeRay({eye,dir,tool})])
   const log=new Map([
     [0,ray(action.grip)],[9,ray(action.grip,[.6,0,.8])],[18,ray(action.release)],
-    [24,ray(action.place,[0,.4,Math.sqrt(.84)])],[26,ray(action.pulse)],
+    // The piece has dropped out of the way by now.
+    [70,ray(action.place,[0,.4,Math.sqrt(.84)])],[72,ray(action.pulse)],
   ])
   function run(id,replay) {
     game.coop={id,slot:0}
     game.reset()
     let position
-    for (let tick=0;tick<48;tick++) {
+    for (let tick=0;tick<100;tick++) {
       game.sharedStep(1/90,log.has(tick)?[log.get(tick)]:[],replay)
       if (tick===17) {
         const {x,y,z}=game.field.grips.get('operator').body
         position=[x,y,z]
       }
-      if (tick===24) assert.equal(game.charges.length,1)
+      if (tick===70) assert.equal(game.charges.length,1)
     }
     assert.equal(game.field.grips.size,0)
     assert.ok(game.destroyed>0)
@@ -222,21 +223,28 @@ test('torch starts a spreading patch and the extinguisher reaches it from farthe
   equip(3)
   press()
   assert.equal(effects.sprays.at(-1),3)
-  assert.equal(game.fire.cells.length,1)
-  advance(180)
+  assert.equal(game.fire.size,1)
+  advance(300)
   assert.equal(effects.sprays.at(-1),-1)
-  assert.ok(game.fire.cells.length > 1)
-  assert.equal(game.target().id,M.Black)
+  assert.ok(game.fire.size > 1)
+  assert.equal(game.destroyed,0)
+  assert.ok(game.world.data.includes(M.Ember),'the door glows')
   game.player.z -= 2
   assert.equal(game.target(),null)
   equip(4)
-  assert.equal(game.target().id,M.Black)
-  press()
+  assert.ok(game.target())
+  game.attacking=true
+  // Flames climb, so sweep the jet up the door and back.
+  for (const pitch of [0,.25,.5,.25,0,-.25]) { game.player.pitch=pitch; advance(24) }
   assert.equal(effects.sprays.at(-1),4)
-  assert.equal(game.fire.cells.length,0)
+  game.attacking=false
+  assert.equal(game.fire.size,0)
+  const left=game.world.data.reduce((n,id)=>n+(id>0),0)
   advance(360)
+  assert.equal(game.fire.size,0)
   assert.equal(game.destroyed,0)
-  assert.equal(game.target().id,M.Black)
+  assert.equal(game.world.data.reduce((n,id)=>n+(id>0),0),left)
+  assert.ok(!game.world.data.includes(M.Ember))
 })
 
 test('burn damage counts toward demolition and restart restores the original yard', () => {
@@ -244,8 +252,8 @@ test('burn damage counts toward demolition and restart restores the original yar
   const initial=fingerprint()
   equip(3)
   press()
-  advance(450)
-  assert.ok(game.destroyed > 0 && game.fire.cells.length > 0)
+  advance(780)
+  assert.ok(game.destroyed > 0 && game.fire.size > 0)
   game.keys.add('KeyW')
   game.attacking = game.torch = true
   assert.ok(game.camera(false,true).torch)
@@ -320,6 +328,7 @@ function guestAtSwitch(t) {
     seats:{get:()=>['host','guest']}, host:{get:()=>'host'},
     participants:{get:()=>[{id:'host',connected:true},{id:'guest',connected}]},
     connection:{get:()=>connected?'connected':'reconnecting'},
+    state:{get:()=>({})},
   },{})
   net.round = 1
   net.lastFrame = now

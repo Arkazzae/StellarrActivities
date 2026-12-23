@@ -1,10 +1,10 @@
 import { dunes } from './dunes.js'
 import { plantTrees } from './trees.js'
-import { M } from './materials.js'
+import { M, steel } from './materials.js'
 
 // All modelling dimensions are in 12.5 cm cells. Local +Z points out of a
 // facade, so the same windows, fixtures and doors can face any side of a quay.
-export function frame(world, lights, ox = 0, oy = 0, oz = 0, turn = 0) {
+export function frame(world, lights, ox = 0, oy = 0, oz = 0, turn = 0, finish = null) {
   const c = [1, 0, -1, 0][turn], s = [0, 1, 0, -1][turn]
   const px = (x, z) => ox + x * c + z * s
   const pz = (x, z) => oz + z * c - x * s
@@ -12,7 +12,7 @@ export function frame(world, lights, ox = 0, oy = 0, oz = 0, turn = 0) {
   function box(x, y, z, w, h, d, mat) {
     const x2 = x + w - 1, z2 = z + d - 1
     world.box(Math.min(px(x, z), px(x2, z2)), oy + y,
-      Math.min(pz(x, z), pz(x2, z2)), s ? d : w, h, s ? w : d, mat)
+      Math.min(pz(x, z), pz(x2, z2)), s ? d : w, h, s ? w : d, finish ? finish[mat] : mat)
   }
 
   // Stair-step between cells, filling both sides of each turn to maintain
@@ -35,7 +35,7 @@ export function frame(world, lights, ox = 0, oy = 0, oz = 0, turn = 0) {
   }
 
   function sub(x, y, z, rot = 0) {
-    return frame(world, lights, px(x, z), oy + y, pz(x, z), (turn + rot) % 4)
+    return frame(world, lights, px(x, z), oy + y, pz(x, z), (turn + rot) % 4, finish)
   }
   // Keep the doorway empty during construction. A moving leaf must never
   // count as a load-bearing column when the floors are surveyed.
@@ -43,7 +43,9 @@ export function frame(world, lights, ox = 0, oy = 0, oz = 0, turn = 0) {
     world.doors ??= []
     world.doors.push({x:px(x,z),y:oy+y,z:pz(x,z),c,s,w,h,style,paint})
   }
-  return { box, beam, lamp, sub, door }
+  // The same place, with every painted cell made of steel or masonry.
+  const of = coat => frame(world, lights, ox, oy, oz, turn, coat)
+  return { box, beam, lamp, sub, door, of }
 }
 
 function windowGrid({ box }, x, y, z, nx, ny, pane, trim, step = 5) {
@@ -64,7 +66,8 @@ export function fixture({ box, lamp }, x, y, z) {
   lamp(x, y - 3, z + 4)
 }
 
-export function crate({ box, beam }, x, y, z, w = 9, h = 8, d = 9) {
+export function crate(g, x, y, z, w = 9, h = 8, d = 9) {
+  const {box, beam}=g.of()
   box(x, y, z, w, h, d, M.Wood)
   for (const a of [x, x + w - 2]) {
     box(a, y, z, 2, h, d, M.Plank)
@@ -77,7 +80,8 @@ export function crate({ box, beam }, x, y, z, w = 9, h = 8, d = 9) {
   }
 }
 
-export function drum({ box }, x, y, z, color) {
+export function drum(g, x, y, z, color) {
+  const {box}=g.of(steel)
   for (let i = 0; i < 8; i++) {
     const mat = i === 0 || i === 7 ? M.Iron : i === 2 || i === 5 ? M.Tin : color
     box(x + 1, y + i, z, 4, 1, 6, mat)
@@ -86,7 +90,8 @@ export function drum({ box }, x, y, z, color) {
   box(x + 2, y + 7, z + 2, 2, 1, 2, color)
 }
 
-export function bench({ box }, x, z, w) {
+export function bench(g, x, z, w) {
+  const {box}=g.of()
   for (const a of [x, x + w - 2]) for (const u of [z, z + 6]) box(a, 0, u, 2, 7, 2, M.Steel)
   box(x, 2, z, w, 1, 8, M.Timber)
   box(x - 1, 7, z, w + 2, 2, 8, M.Plank)
@@ -260,7 +265,7 @@ function hall(g) {
 
 // The two steel shutters and the older timber gate face across the yard.
 function shed(g) {
-  const { box, beam, lamp, sub } = g
+  const { box, beam, lamp, sub } = g.of(steel)
   const face = sub(0, 0, 72)
   const end = sub(0, 0, 0, 3)
   for (const [f, w] of [[face, 129], [end, 73], [sub(128, 0, 72, 1), 73], [sub(128, 0, 0, 2), 129]]) {
@@ -352,7 +357,8 @@ function office(g) {
   box(47, 5, 53, 2, 3, 8, M.TealDark)
 }
 
-function crane({ box, beam }) {
+function crane(g) {
+  const {box, beam}=g.of(steel)
   box(-12, 0, -12, 25, 4, 25, M.Concrete)
   box(-10, 4, -10, 21, 3, 21, M.Iron)
   for (const a of [-7, 5]) {
@@ -511,7 +517,8 @@ function dock(g) {
 }
 
 // Five metres of clearance over the approach from the fish market.
-function gate({box,beam}) {
+function gate(g) {
+  const {box,beam}=g.of(steel)
   for (const x of [0,48]) {
     box(x-1,0,-1,6,5,6,M.Concrete)
     box(x,5,0,4,36,4,M.TealDark)

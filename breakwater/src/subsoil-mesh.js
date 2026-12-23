@@ -127,11 +127,19 @@ export function rectangles(mesh, mask, axis, slice, width, height) {
   }
 }
 
+// What a column looks like with its halo, or null where nothing was dug.
+export function earthField(world, key) {
+  const tile = world.earth.tiles.get(key)
+  return tile || openBorder(world,key) ? sample(world,key,tile) : null
+}
+
 export function earthMesh(world, key, material) {
-  const {depth, tiles} = world.earth
-  const tile = tiles.get(key)
-  if (!tile && !openBorder(world,key)) return null
-  const field = sample(world,key,tile)
+  const field = earthField(world,key)
+  return field && earthSurface(field,key,material)
+}
+
+export function earthSurface(field, key, material) {
+  const depth = field.length/plane-2
   // Skip the solid strata above and beneath the tunnel. Keep one
   // extra row of rock at either end for the floor and ceiling faces.
   const top=(depth+1)*plane

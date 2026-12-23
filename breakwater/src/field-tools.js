@@ -19,9 +19,7 @@ export class FieldTools {
 
   target(eye,dir,slot) {
     const range=slots[slot].range
-    const hit=this.game.fleet.ray(eye,dir,range)
-    if (slot===7) return this.game.world.debrisRay(eye,dir,hit?.distance??range) ?? hit
-    return hit
+    return this.game.fleet.ray(eye,dir,range)
   }
 
   // Rendering may interpolate the beam independently of the ordered edits.
@@ -37,9 +35,10 @@ export class FieldTools {
     if (!grip) {
       const hit=this.target(eye,dir,7)
       if (!hit || hit.vehicle) return
-      const body=hit.body ?? this.game.world.detach(hit)
+      const body=hit.body ? hit.body.count<=1500 ? hit.body : null : this.game.world.detach(hit)
       if (!body) return
       body.grip=true
+      this.game.world.space.thaw(body)
       body.wx=body.wy=body.wz=0
       // Start on the near side of a surface. A close hit must be pulled
       // towards the player instead of being shoved through its own opening.
@@ -71,7 +70,7 @@ export class FieldTools {
   }
 
   place(id,hit) {
-    if (!hit || hit.vehicle || hit.id===M.Bedrock) return
+    if (!hit || hit.vehicle || hit.body || hit.id===M.Bedrock) return
     const {point,normal}=hit, cell=cellOf(hit)
     if (this.count(id)>=chargeLimit || this.charges.length+this.pulses.length>=4*chargeLimit ||
         this.charges.some(m=>m.id===id && Math.hypot(...m.point.map((v,i)=>v-point[i]))<.45)) return
@@ -88,7 +87,7 @@ export class FieldTools {
     const game=this.game, count=game.strike(hit,8,dir)
     if (!count) return
     game.destroyed+=count
-    if (!hit.vehicle) {
+    if (!hit.vehicle && !hit.body) {
       // The centre cell is gone. Light exposed material on the fresh edge
       // instead of attaching a fire to air or to the far side of the wall.
       const cell=cellOf(hit)
@@ -123,7 +122,7 @@ export class FieldTools {
     for (const [id,grip] of this.grips) {
       const {body:b,target:[x,y,z]}=grip
       grip.remaining-=dt
-      if (grip.remaining<=0 || !game.world.clusters.includes(b)) {
+      if (grip.remaining<=0 || b.gone) {
         this.release(id)
         continue
       }
@@ -132,6 +131,7 @@ export class FieldTools {
       const dx=x-b.x,dy=y-b.y,dz=z-b.z
       const gain=1-Math.exp(-22*dt)
       const speed=9/Math.max(1,Math.hypot(dx,dy,dz))
+      if (b.asleep) game.world.space.thaw(b)
       b.vx+=(dx*speed-b.vx)*gain
       b.vy+=(dy*speed-b.vy)*gain+GRAVITY*dt
       b.vz+=(dz*speed-b.vz)*gain

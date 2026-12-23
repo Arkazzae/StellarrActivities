@@ -4,30 +4,31 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b1722">
-  <meta name="description" content="Explore and demolish the Mill District from Pine Ridge to the North Shipyard. Breakwater is a voxel sandbox built with Zorza.js.">
-  <title>Breakwater · Mill District</title>
+  <meta name="description" content="Take a voxel city apart, from the Mill District to the island of Copper Mole. Breakwater is a demolition sandbox built with Zorza.js.">
+  <title>Breakwater</title>
   <link rel="icon" type="image/png" sizes="64x64" href="./favicon.png">
   <link rel="apple-touch-icon" href="./icon.png">
   <link rel="stylesheet" href="./src/style.css">
 </head>
 <body>
-  <canvas id="view" aria-label="Mill District" tabindex="-1"></canvas>
+  <canvas id="view" aria-label="Breakwater" tabindex="-1"></canvas>
   <section id="load">
     <img class="splash" src="./splash.webp" alt="" fetchpriority="high">
     <img class="wordmark" src="./logo.webp" width="2136" height="320" alt="Breakwater" fetchpriority="high">
     <div class="loading">
-      <div class="eyebrow"><i></i><span id="status" role="status">Loading the Mill District</span></div>
+      <div class="eyebrow"><i></i><span id="status" role="status">Loading</span></div>
       <progress max="100" value="4" aria-labelledby="status"></progress>
       <button id="retry" class="primary" hidden>Try again</button>
     </div>
   </section>
   <main id="menu" hidden>
     <section class="panel" id="home">
-      <div class="eyebrow"><i></i><span id="place">Mill District</span><b>/</b><span id="sector">Hotel Square</span></div>
+      <div class="eyebrow"><i></i><span id="place"></span><b>/</b><span id="sector"></span></div>
       <h1><img class="wordmark" src="./logo.webp" width="2136" height="320" alt="Breakwater"></h1>
-      <p id="intro">Press E to open doors, raise gates or get in a car. Use the yellow panels to retract the supports under the hotel’s winter garden or the water tower.</p>
-      <p class="route">Find the old mine west of town, take the sewer steps by the bus stop, or drive east to the ferry landing. Hold <kbd>Tab</kbd> for the map.</p>
+      <p id="intro"></p>
+      <p class="route"><span id="route"></span> Hold <kbd>Tab</kbd> for the map.</p>
       <div id="room" hidden></div>
+      <div id="maps" role="group" aria-label="Map"></div>
       <nav>
         <button id="play" class="primary"><svg viewBox="0 0 24 24"><path d="M5 3l15 9-15 9z" fill="currentColor" stroke="none"/></svg><span id="launch">Free demolition</span></button>
         <button data-options><svg viewBox="0 0 24 24"><path d="M2 6h4m4 0h12M2 18h12m4 0h4"/><circle cx="8" cy="6" r="2.4"/><circle cx="16" cy="18" r="2.4"/></svg>Settings</button>
@@ -144,7 +145,7 @@
   </main>
   <section id="hud" hidden>
     <span id="frameMeter" hidden></span>
-    <div id="stats"><div class="eyebrow"><i></i><span id="task">Mill District</span></div><strong id="counter"></strong><small id="hint"></small></div>
+    <div id="stats"><div class="eyebrow"><i></i><span id="task"></span></div><strong id="counter"></strong><small id="hint"></small></div>
     <aside id="team" hidden></aside>
     <div id="aim"></div>
     <div id="toast" role="status"></div>
@@ -153,7 +154,7 @@
     <div id="keys"><kbd>Tab</kbd> Map <kbd>3</kbd> Dig <kbd>F</kbd> Flashlight <kbd>Esc</kbd> Pause</div>
   </section>
   <section id="chart" hidden>
-    <h3 id="chartTitle">Mill District</h3>
+    <h3 id="chartTitle"></h3>
     <canvas id="map" width="1500" height="900" aria-labelledby="chartTitle"></canvas>
     <div class="legend"><span>▲ &nbsp; You</span><span id="mapPanels">◆ &nbsp; Control panel</span><span id="mapCars">▣ &nbsp; Vehicles</span><span id="mapLow" hidden>▧ &nbsp; Low clearance</span><span id="mapHelp"></span></div>
   </section>

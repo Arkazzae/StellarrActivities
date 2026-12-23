@@ -10,16 +10,16 @@ Choose **Free demolition** and drive east from **Hotel Square**, past the **Fish
 
 ## From voxel grid to picture
 
-[Juan Diego Montoya's analysis](https://juandiegomontoya.github.io/teardown_breakdown.html) shows how changing geometry, visibility, light, reflections and camera effects can work together. In Breakwater these tasks are split between a simulation in JavaScript, WGSL materials and the [Zorza.js 0.7.1](https://github.com/Arkazzae/zorza.js) graphics pipeline. The map, tools, textures, shaders and animations were made for this game.
+[Juan Diego Montoya's analysis](https://juandiegomontoya.github.io/teardown_breakdown.html) shows how changing geometry, visibility, light, reflections and camera effects can work together. In Breakwater these tasks are split between a simulation in JavaScript, WGSL materials and the [Zorza.js 0.8.2](https://github.com/Arkazzae/zorza.js) graphics pipeline. The maps, tools, textures, shaders and animations were made for this game.
 
 | Stage | Approach in Breakwater |
 | --- | --- |
-| Surface visibility | The [world](src/world.js) stores material identifiers above ground in a grid of **1920 × 1152 × 160 voxels** (X × Z × Y). It covers 240 × 144 m of land and sea and 20 m of height. The [mesh generator](src/mesh.js) discards covered faces and merges neighbouring rectangles with matching material, normals and lighting. |
-| Editing during play | A chunk has a side of 32 voxels, or 4 m. The grid is divided into **10,800 chunks** (60 × 36 × 5). When a chunk first changes, the game keeps its original cells for a restart. After an opening is cut, the game marks the changed chunks and their neighbours at the boundaries. One Zorza transaction replaces their geometry and the matching parts of the reflection texture. Further changes wait in a set for the next transaction. |
+| Surface visibility | The [world](src/world.js) stores material identifiers above ground in a grid of **1920 × 1152 × 160 voxels** (X × Z × Y). It covers 240 × 144 m of land and sea and 20 m of height. Copper Mole uses the same code with a grid of **576 × 576 × 160**. The [mesh generator](src/mesh.js) discards covered faces and merges neighbouring rectangles with matching material, normals and lighting. |
+| Editing during play | A chunk has a side of 32 voxels, or 4 m. The grid is divided into **10,800 chunks** (60 × 36 × 5). When a chunk first changes, the game keeps its original cells for a restart. After an opening is cut, the game marks the changed chunks and their neighbours at the boundaries. One Zorza scene edit replaces their geometry and the matching parts of the reflection texture and adds the pieces that broke away. A wall and its fragments therefore swap in the same frame. Further changes wait in a set for the next edit. |
 | Edges and glass | Normals on convex corners tilt slightly towards the neighbouring face. Concave edges keep a sharp shadow. Panes have a separate index range with transparency blending. After they are broken, the inner walls remain visible. |
 | Diffuse light | While the mesh is built, four slanted rays and a vertical sky visibility test give an approximate light level. Corner occlusion is calculated separately. The shader takes eight samples of the surroundings to add the colour of nearby walls and darken the places where surfaces meet. |
 | Sun and lamps | Three cascades of shadow maps cover the yard. The flashlight has its own cone of light and shadow. Fixtures tied to voxels go dark when their last glowing element is destroyed. Extra lights handle the heated spot and the flames. |
-| Materials | The [palette](src/materials.js) sets the base colour. Among other things, the shader calculates the direction of wood grain, brick joints, missing paint and dirt at the base of a wall. Roughness and metalness set apart sheet metal, wood and glass. |
+| Materials | The [palette](src/materials.js) sets the base colour. Among other things, the shader calculates the direction of wood grain, brick joints, missing paint and dirt at the base of a wall. Painted metal, painted masonry and painted boards share a colour but not a material: only the boards have a grain, and only they burn. Roughness and metalness set apart sheet metal, wood and glass. |
 | Vegetation | [Trees](src/trees.js), [gardens](src/garden.js) and [waterfront plants](src/dunes.js) are made of voxels. Light brightens leaves from behind, depending on the direction of the sun and the visibility of the sky. Dapples of light move across the crown without changing the position of the branches. Birch bark has horizontal stripes, and other trees have vertical furrows. |
 | Camera and final picture | Five rays around the crosshair give the median distance for optional depth of field. Zorza handles exposure adaptation, ACES, AgX or Neutral tone mapping, bloom, vignette, grain and TAA where they are available. The HTML interface is drawn above the scene. |
 
@@ -27,7 +27,7 @@ Choose **Free demolition** and drive east from **Hotel Square**, past the **Fish
 
 The [settings panel](src/settings.js) passes your preferences to the [renderer](src/render.js). The [camera and effects configuration](src/graphics.js) takes the capabilities of the active device into account. When you change shadow quality, the game chooses which lights cast shadows. The resolution of the shadow maps stays fixed. The detail of fire, reflections and water changes without rebuilding the city. With fewer particles, the game limits visible fragments, dust and precipitation while keeping the same physics step.
 
-When a body breaks apart, its previous mesh stays visible until the engine publishes the meshes of both parts or the new shape of the debris. This way, an intermediate frame does not show an empty space while geometry is being sent to the GPU.
+A section that breaks off is [meshed once](src/wrecks.js), with one joint for each of its blocks. From then on every block follows the body it belongs to, so a falling wall can break up again and again without new geometry, and the pieces of a whole house draw in a few calls.
 
 ## Visibility behind a wall
 
@@ -37,7 +37,7 @@ The [occlusion test](src/occlusion.js) runs on the CPU. For each chunk with a si
 
 The game looks for occluders within 32 m and samples farther layers less often. It may therefore send more geometry to be drawn, but the view distance stays the same. When the terrain changes, the game does not use chunks waiting to be sent to the GPU as occluders, and it checks visibility again once the changes are committed. Vehicles, detached bodies and players are outside this test.
 
-A [local patch for Zorza 0.7.1](patches/zorzajs@0.7.1.patch) adds `scene.setCameraVisible` to the code shared by WebGPU and WebGL 2. An occluded chunk still casts shadows and takes part in reflections and collisions. pnpm applies the patch during installation. Compare the [view with the occlusion test](http://localhost:5189/) and the [view without the test](http://localhost:5189/?occlusion=0). Culling outside the frame works in both.
+A [local patch for Zorza 0.8.2](patches/zorzajs@0.8.2.patch) adds `cameraVisible` to instances on both WebGPU and WebGL 2. An occluded chunk still casts shadows and takes part in reflections and collisions. The patch also balances the search tree of the physics engine, lets a body drop single colliders and takes over mesh data without copying it. pnpm applies the patch during installation. Compare the [view with the occlusion test](http://localhost:5189/) and the [view without the test](http://localhost:5189/?occlusion=0). Culling outside the frame works in both.
 
 | Hall 07 before the strike | View through the breach |
 | --- | --- |
@@ -45,7 +45,7 @@ A [local patch for Zorza 0.7.1](patches/zorzajs@0.7.1.patch) adds `scene.setCame
 
 ## Reflections and weather
 
-The [reflection atlas](src/mesh.js) measures **3072 × 3636 pixels**. Each chunk of the world takes up a tile of **32 × 32 texels**. A row holds 96 tiles, so all the chunks take up 113 rows. The remaining 20 lines of the texture are set aside for the palette and a vehicle.
+In the Mill District, the [reflection atlas](src/mesh.js) measures **3072 × 3636 pixels**. The one for Copper Mole is smaller. Each chunk of the world takes up a tile of **32 × 32 texels**. A row holds 96 tiles, so all the chunks take up 113 rows. The remaining 20 lines of the texture are set aside for the palette and a vehicle.
 
 The game picks one material for every 2 × 2 × 2 voxels. A chunk therefore gives 16 × 16 × 16 samples. The four RGBA channels of each texel hold four material indices from successive height layers. Index zero means air.
 
@@ -99,22 +99,26 @@ A [Teardown recording](https://www.youtube.com/watch?v=guIN0bSt0uo&t=812s) shows
 
 ## Fire and smoke
 
-![Several hundred city chunks on fire in the load test](../docs/breakwater/city-fire.webp)
+![The timber yard on Copper Mole burning down](../docs/breakwater/copper-mole-fire.webp)
 
-When there is a lot of damage, the game combines successive changes in the same chunk. The camera's surroundings and the chunks that have waited longest take priority. A [worker thread](src/mesh-worker.js) rebuilds farther streets from a [copy of their surroundings](src/mesh-dispatch.js). In a browser without worker support, the main thread takes over. During extensive destruction, the view of distant buildings may update late.
+The [burning simulation](src/fire.js) works on bricks with a side of half a metre. One record burns what used to be 64 separate flames, and up to **2,600** bricks can burn at once. Heat climbs, creeps sideways and radiates over small gaps. A brick first scorches, then glows, is eaten through and finally falls apart. Thick timber leaves char that holds much less weight, so a burnt floor gives way under its load. A section that breaks off takes its flames along and can set the ground around it on fire.
 
-[Juan Diego Montoya's analysis](https://juandiegomontoya.github.io/teardown_breakdown.html) shows the geometry and shading of smoke and the local lighting of a fire. It does not contain a full flame shader or an algorithm for the spread of fire.
+What burns depends on the material and not on the colour. Boards, beams, bark and leaves are fuel. Steel, sheet metal, concrete, brick and glass are not, and neither is the paint on them. The extinguisher cools bricks and keeps them damp for a while.
 
-The [burning simulation](src/fire.js) tracks up to **24,576** burning cells, with at most 256 in one chunk with a side of 4 m. Each chunk updates every quarter of a second. Splitting them into 20 groups spreads the load over time. Cutting out a wall immediately invalidates fire sources in the changed chunk and at its edges. Exposed surfaces can catch fire from their neighbours, char and burn through. The extinguisher cools cells and briefly limits re-ignition.
+The [flames](src/flames.js) come from a baked sheet with 64 frames. It stores how hot the gas is and no colour. A shader turns heat into the glow of soot, from white through orange to red, so a dying fire changes colour as it cools. Neighbouring bricks share one flame, and distant ones share a larger one. The card starts behind the burning surface and fades into it, which gives the flame no visible lower edge. Under a ledge it moves out in front, as a real flame would. Both sheets are made by [a script](tools/bake_fx.py) and belong to the game.
 
-The blue jet starts at the end of the moving nozzle and shortens at an obstacle. The [torch's contact point](src/contact.js) has a local light, sparks and a fading mark on the material. The jet and the flames use two crossed rectangles. A custom WGSL shader brightens the core of the jet, and on burning material it bends and splits the tongues of fire. Each one has a phase that depends on the position of its cell. The base holds to the exposed side of the voxel. The glow on the underside of the clouds weakens with height above the source.
+Soot, sparks and dust are particles on the GPU. They receive light and fade softly where they meet a wall. A house on fire feeds up to four tall columns instead of hundreds of small clouds. Around the nearest large fire, a 24 × 34 × 24 density field carries smoke upwards and sideways, and a scrolling noise tile adds the curls. The haze over the city is an [atmosphere](src/render.js) of the engine with a fixed budget. **Fire & smoke** sets how many flames are drawn at once: 20, 44 or 88. It does not change how fire spreads.
 
-The [fire effects](src/combustion.js) divide flames, rising sparks and soot between at most 16 groups of emitters and four flickering lights. The **Fire & smoke** option sets the limit to 6, 11 or 16 groups. At the medium and high levels, a 40 × 60 × 40 density field carries smoke upwards and sideways. Zorza takes shadows and local lights into account in it. The [convex clouds](src/billows.js) have a changing outline and normals that react to light. After the fire is out, the smoke keeps dispersing for a few seconds. A [recording of a fire in the reference game](https://www.youtube.com/watch?v=CsdIRHpfowk&t=48s) helped in choosing the contrast of flames and smoke.
+The blue [jet of the torch](src/torch.js) starts at the end of the moving nozzle and shortens at an obstacle. The [contact point](src/contact.js) has a local light, sparks and a fading mark on the material.
 
-| Burning gate | Inside Hall 07 |
+When there is a lot of damage, the game combines successive changes in the same chunk. The camera's surroundings and the chunks that have waited longest take priority. Up to three [worker threads](src/mesh-worker.js) build the geometry from a [copy of their surroundings](src/mesh-dispatch.js). In a browser without worker support, the main thread takes over. While a whole street burns, the view of distant buildings may update late.
+
+[Juan Diego Montoya's analysis](https://juandiegomontoya.github.io/teardown_breakdown.html) shows the geometry and shading of smoke and the local lighting of a fire. It does not contain a full flame shader or an algorithm for the spread of fire. A [recording of a fire in the reference game](https://www.youtube.com/watch?v=CsdIRHpfowk&t=48s) helped in choosing the contrast of flames and smoke.
+
+| Burning awning of the hotel | Inside Hall 07 |
 | --- | --- |
-| ![Fire, sparks and smoke on the wooden gate](../docs/breakwater/fire.webp) | ![The hall lights, the boat and smoke seen from inside](../docs/breakwater/hall-interior.webp) |
+| ![Flames along the awning above the hotel entrance](../docs/breakwater/fire.webp) | ![The hall lights, the boat and smoke seen from inside](../docs/breakwater/hall-interior.webp) |
 
 ## Limits of the simplifications
 
-The main picture is made of triangles. Custom ray tracing is used for selected reflections and visibility tests. The game leaves out full deferred rendering of voxels and the separate spatio-temporal filters for each kind of lighting described in the analysis. Reflected light is a local approximation. Thin elements may disappear in a reflection, and flying debris goes into the atlas only after it settles. One density field covers the area of the nearby fire. [Distant fires](src/fire-view.js) use simplified flames and rising clouds.
+The main picture is made of triangles. Custom ray tracing is used for selected reflections and visibility tests. The game leaves out full deferred rendering of voxels and the separate spatio-temporal filters for each kind of lighting described in the analysis. Reflected light is a local approximation. Thin elements may disappear in a reflection, and flying debris goes into the atlas only after it settles. One density field covers the area of the nearest large fire. Distant fires share larger flames and tall columns of smoke.

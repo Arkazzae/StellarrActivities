@@ -1,3 +1,5 @@
+import { steel } from './materials.js'
+
 const glyphs = {
   V:[5,5,5,5,2], X:[5,5,2,5,5],
   A:[2,5,7,5,5], B:[6,5,6,5,6], E:[7,4,6,4,7], K:[5,5,6,5,5],
@@ -9,7 +11,9 @@ const glyphs = {
   1:[2,6,2,2,7], 2:[6,1,2,4,7], 4:[5,5,7,1,1], 9:[7,5,7,1,7],
   ':':[0,2,0,2,0], ' ':[],
 }
-export function sign({box},text,scale,id,height=scale) {
+// Enamelled letters. They outlast the board that they were screwed to.
+export function sign({box},text,scale,paint,height=scale) {
+  const id=steel[paint]
   let x=-Math.floor((4*text.length-1)*scale/2)
   for(const ch of text) {
     glyphs[ch].forEach((bits,row)=>{

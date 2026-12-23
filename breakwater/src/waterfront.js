@@ -1,4 +1,4 @@
-import { M } from './materials.js'
+import { M, steel } from './materials.js'
 import { treePit, flowers, shrub } from './garden.js'
 import { plantTrees } from './trees.js'
 import { crate, drum, pallet } from './harbour.js'
@@ -9,7 +9,8 @@ import { WATERFRONT, DEPTH } from './geography.js'
 
 // The long side of the landing runs north to south. Its local +Z faces
 // the road. Passengers can walk through the canopy and around the kiosk.
-function landing({box,sub,beam,lamp}) {
+function landing(g) {
+  const {box,sub,beam,lamp}=g.of(steel)
   for(const x of [-39,-14,12,37]) for(const z of [-8,8]) {
     box(x-1,0,z-1,4,3,4,M.Stone)
     box(x,3,z,2,23,2,M.TealDark)
@@ -89,7 +90,8 @@ function landing({box,sub,beam,lamp}) {
   seat(sub(25,0,1,0))
 }
 
-function seat({box}) {
+function seat(g) {
+  const {box}=g.of()
   for(const x of [-8,7]) {
     box(x,0,-2,2,10,1,M.TealDark)
     box(x,0,2,2,5,1,M.TealDark)
@@ -103,7 +105,8 @@ function seat({box}) {
 
 // Gap between the rails at boarding points, with yellow mooring bitts and
 // upright fenders on each side. All hardware sits on the editable deck.
-function rail({box},length) {
+function rail(g,length) {
+  const {box}=g.of(steel)
   box(0,0,0,length+1,1,2,M.Concrete)
   for(let x=0;x<=length;x+=12) {
     box(x,1,0,1,8,1,M.TealDark)
@@ -129,7 +132,8 @@ function mooring({box}) {
   }
 }
 
-function lamppost({box,beam,sub,lamp},light,ring) {
+function lamppost(g,light,ring) {
+  const {box,beam,sub,lamp}=g.of(steel)
   box(-2,0,-2,5,2,5,M.Concrete)
   box(-1,2,-1,3,7,3,M.TealDark)
   box(-1,8,-1,3,1,3,M.Tin)
@@ -153,7 +157,8 @@ function lamppost({box,beam,sub,lamp},light,ring) {
 
 // A small steel harbour light and its service ladder mark the turn from
 // the clinic. Keep the centre of the frame open towards the railway.
-function beacon({box,sub,lamp}) {
+function beacon(g) {
+  const {box,sub,lamp}=g.of(steel)
   box(-10,0,-10,21,3,21,M.Stone)
   box(-9,3,-9,19,1,19,M.Concrete)
   for(const a of [-7,6]) for(const b of [-7,6]) {
@@ -184,7 +189,8 @@ function beacon({box,sub,lamp}) {
   lamp(0,56,0,4)
 }
 
-function handler({box,beam}) {
+function handler(g) {
+  const {box,beam}=g.of(steel)
   // Bright cable drum on a hand winch with a sloping davit.
   box(-7,0,-5,15,2,11,M.Concrete)
   box(-6,2,-4,13,2,9,M.Iron)

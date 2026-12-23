@@ -1,4 +1,4 @@
-import { M } from './materials.js'
+import { M, masonry } from './materials.js'
 
 // Garden pieces use integer seeds local to a planter. Moving one window
 // box should leave the rest of the block unchanged, including in replays.
@@ -100,7 +100,8 @@ export function ivy({ box }, seed = 1, length = 14) {
 
 // Sill trough with trailing stems in front, tallest flowers at the back.
 // Width includes the end caps. Local +Z points away from the facade.
-export function flowerBox({ box }, width = 15, seed = 1) {
+export function flowerBox(g, width = 15, seed = 1) {
+  const {box}=g.of()
   const rand = dice(seed), color = blooms[rand(blooms.length)]
   const clay = [M.RedDark, M.TealDark, M.Timber][rand(3)]
   box(0, 0, 0, width, 3, 3, clay)
@@ -143,7 +144,7 @@ function fan({ box, beam }, seed, reach, height, gray) {
 }
 
 export function pot(g, seed = 1, large = false) {
-  const { box, sub } = g
+  const { box, sub } = g.of(masonry)
   const r = large ? 3 : 2, h = large ? 6 : 4
   const clay = [M.TealDark, M.Brick, M.White, M.RedDark][Math.abs(seed) % 4]
   box(1 - r, 0, 1 - r, r * 2 - 1, h - 1, r * 2 - 1, clay)

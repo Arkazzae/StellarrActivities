@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.3.0
+
+### Buildings that really come down
+
+- Buildings now carry their own weight, joint by joint. Take out enough supports and the load moves on, the next joints fail and the collapse runs through the whole building. Before, a cut building often just settled on its own rubble.
+- Falling sections break up when they land, crush the floors below them and leave a pile of chunks and rubble. You can walk on it, push it with a car or keep breaking it up.
+- Material matters. Steel and concrete can hang over a gap. Brick and stone crack open once the pier under them is gone.
+- Up to 240 pieces can move at once instead of 64.
+
+### New map: Copper Mole
+
+- A small island, 72 × 72 m, packed with things to bring down: a viaduct with a train, a three-deck car park, a chimney, a gasholder, a steel frame with a tower crane, a timber yard, a pub, flats and a lighthouse.
+- Choose the map in the menu. In a voice channel the host chooses, and the game reloads for the whole crew.
+
+### Fire
+
+- New flames, smoke, sparks and dust. Flames rise out of the burning surface, light up the smoke and change colour as the fire dies down.
+- Only wood, leaves and painted boards burn. Metal, brick and concrete do not, even when they are painted in the same colour.
+- Burnt timber turns to char and loses its strength, so floors give way. Burning sections take their flames along when they fall.
+
+### Performance
+
+- A collapsing building runs several times smoother than before.
+- When half the map burns at the same time, the frame rate can be lower than in 0.2.1, because far more pieces break off and fall.
+
+### Playing with a crew
+
+- Everyone in the crew needs version 0.3.0. A demolition history saved in the room by an earlier version still loads, but buildings follow the new physics and can end up in different ruins.
+
 ## 0.2.1
 
 - New cover and loading screen: a crane splits a cargo ship at the North Shipyard.

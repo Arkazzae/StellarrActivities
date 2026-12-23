@@ -1,8 +1,10 @@
 import { Stepper } from 'zorzajs/core'
-import { World, sheet } from './world.js'
+import { World, SCALE, sheet } from './world.js'
 import { Player } from './player.js'
 import { Fleet, driveMask } from './vehicles.js'
 import { buildDistrict } from './district.js'
+import { buildMole } from './mole.js'
+import { sites } from './sites.js'
 import { durations, contactPhase } from './tools.js'
 import { action, slots } from './equipment.js'
 import { FieldTools } from './field-tools.js'
@@ -16,13 +18,17 @@ import { Doors } from './doors.js'
 const clamp = (x,lo,hi) => Math.min(hi,Math.max(lo,x))
 const towards = (yaw,pitch) => [Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)]
 
+const builders = {mill:buildDistrict,mole:buildMole}
+
 export class Game {
   keys = new Set()
-  constructor(sound, notify, error) {
-    this.world = new World()
+  constructor(sound, notify, error, site = sites.mill) {
+    this.site = site
+    this.world = new World(site.width*SCALE,site.depth*SCALE)
+    this.world.site = site
     this.fire = new Fire(this.world)
-    this.level = buildDistrict(this.world)
-    this.fleet = new Fleet(this.world,this.level.harbour)
+    this.level = builders[site.id](this.world)
+    this.fleet = new Fleet(this.world,this.level.parking)
     this.doors = new Doors(this.world)
     this.lift = this.fleet.vehicles[0]
     this.sound = sound
@@ -34,10 +40,18 @@ export class Game {
       this.displaced += count
       if (this.replaying) return
       if (tree) return sound.tree?.(false,point,this.player)
+      this.motion.collapse(point,count*.4,this.player)
       this.view?.fracture?.(point,id,count,false)
       if(count>140) sound.collapse?.(count,id,point,this.player)
     }
-    this.world.onStrike = this.world.onImpact = (point,id,count,tree,impactSpeed=8) => {
+    // A joint gave way. The wall groans and sheds dust before it falls.
+    this.world.onCrack = (point,id,faces) => {
+      if (this.replaying) return
+      this.view?.crack?.(point,id,faces)
+      sound.crack?.(faces,id,point,this.player)
+    }
+    this.world.onSettle = () => { this.overlap = true }
+    this.world.onImpact = (point,id,count,tree,impactSpeed=8) => {
       if (this.coop) this.overlap = true
       if (this.replaying) return
       // Express kinetic energy as the equivalent number of ordinary cells
@@ -52,14 +66,15 @@ export class Game {
     this.reset()
   }
   reset() {
-    this.clock = new Stepper({rate:90,maxSteps:12},dt => this.fixed(dt))
+    // Alone, a collapse that is too much for the machine plays a little slower
+    // instead of stuttering. In company everyone has to keep the same time.
+    this.clock = new Stepper({rate:90,maxSteps:this.coop?12:4},dt => this.fixed(dt))
     this.keys.clear()
     this.pendingUse = null
     const {world,level} = this
     if (this.player) {
-      world.restore()
-      world.particles.length = world.clusters.length = 0
       world.resetStructure()
+      world.restore()
       world.seed = 7463
       this.fleet.reset()
       this.doors.reset()
@@ -69,6 +84,7 @@ export class Game {
       this.fire.reset()
       this.view?.reset()
     }
+    world.survey()
     this.orbit = this.tilt = this.lookTime = 0
     this.lastInput = this.resend = 0
     for (const car of this.fleet.vehicles) {
@@ -224,7 +240,8 @@ export class Game {
     return this.field.target(this.player.eye,this.player.dir,this.tool)
   }
   strike(hit,tool,dir) {
-    return hit.vehicle ? hit.vehicle.strike(hit,tool,dir) : this.world.hit(hit,tool,dir)
+    if (hit.vehicle) return hit.vehicle.strike(hit,tool,dir)
+    return hit.body ? this.world.strike(hit,tool,dir) : this.world.hit(hit,tool,dir)
   }
   get spraying() {
     return !!slots[this.tool].continuous && !this.swap && !this.driving && this.attacking
@@ -321,7 +338,7 @@ export class Game {
     this.world.step(dt,this.coop ? null : this.player)
     this.fire.step(dt)
     if (this.overlap && !replay && !this.driving) {
-      this.player.escapeRubble(this.world)
+      this.player.separateFromDoor(this.world)
       this.overlap = false
     }
     this.replaying = false

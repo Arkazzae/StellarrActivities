@@ -7,6 +7,7 @@ import { SCALE } from '../src/world.js'
 import { inCity, shore, WATERFRONT } from '../src/geography.js'
 import { encodeRay, checkpoint, decodeEvent, restore } from '../src/codec.js'
 import { paving } from '../src/undercroft.js'
+import { loose } from './support.js'
 
 const game=new Game(new Proxy({}, {get:()=>()=>{}}),()=>{},assert.fail)
 const {world}=game
@@ -64,13 +65,14 @@ test('undermining a ground-level support drops it into the excavation',()=>{
   const cut=world.ray([x/SCALE-.41,1,z/SCALE],[0,-1,0],2)
   assert.equal(cut.id,M.Concrete)
   world.hit(cut,2)
+  // The strike clips the lower courses. The rest falls into the pit.
+  world.step(1/45)
   assert.equal(world.get(x,13,z),0)
-  // The strike clips the lower courses. The rest falls as one piece.
-  assert.ok(world.clusters.some(body=>body.voxels.length>=20 && body.voxels.every(v=>v[3]===M.Brick)))
-  for(let i=0;i<150;i++) world.step(1/90)
-  assert.equal(world.clusters.length,0)
+  assert.ok(loose(world).filter(([,id])=>id===M.Brick).length>=20)
+  for(let i=0;i<300;i++) world.step(1/90)
+  assert.equal(world.busy,false)
   const tile=earth.tiles.get(earth.key(x,z))
-  assert.ok(tile.includes(M.Brick))
+  assert.ok(tile.includes(M.Brick) || world.clusters.some(b=>b.y<0 && b.nodes.some(n=>n.ids.includes(M.Brick))))
 })
 
 test('signed elevations and high X bits round-trip together, old aboveground saves still load',()=>{

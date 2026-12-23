@@ -195,6 +195,21 @@ export class Lift {
     this.seat(p)
   }
 
+  // Debris at rest is shoved aside when it weighs less than the machine.
+  // Larger sections stop it like a wall.
+  push(world,i,j,k,dir) {
+    this.stuck = null
+    const body = world.loose(i,j,k)
+    if (!body) return true
+    if (body.mass > 1900 || Math.abs(this.speed) < .3) {
+      this.stuck = body
+      return false
+    }
+    this.speed *= 1-Math.min(.45,body.mass/3600)
+    world.space.thaw(body)
+    return true
+  }
+
   advance(world,turn,distance) {
     const yaw = this.yaw+turn
     const s = Math.sin(yaw), c = Math.cos(yaw)
@@ -228,7 +243,8 @@ export class Lift {
         return false
       }
       const id = world.get(i,j,u)
-      if (!id || (j === 0 && !world.get(i,1,u))) continue
+      if (!id && this.push(world,i,j,u,[s,0,-c])) continue
+      if (!id && !this.stuck || (j === 0 && !world.get(i,1,u))) continue
       if (Math.abs(this.speed) < 2.6) this.speed = 0
       else if (!this.cooldown) {
         const axis = Math.abs(s) >= Math.abs(c) ? 0 : 2
@@ -236,7 +252,7 @@ export class Lift {
         normal[axis] = -Math.sign((axis === 0 ? s : -c)*this.speed)
         const point = [(i+0.5+normal[0]*0.5)/SCALE,(j+0.5)/SCALE,(u+0.5+normal[2]*0.5)/SCALE]
         const hit = {point,normal,id,distance:0}
-        const count = world.hit(hit,2)
+        const count = this.stuck ? world.strike({...hit,body:this.stuck,id:this.stuck.nodes[0].ids[0]},2,[s,0,-c]) : world.hit(hit,2)
         this.crumple?.(point,Math.abs(this.speed))
         this.speed *= 0.85-Math.min(0.25,count*0.0001)
         this.cooldown = 0.085
@@ -257,6 +273,6 @@ function clear(world,x,y,z,height) {
   for (let j = Math.floor((y+1e-6)*SCALE); j < top; j++)
     for (let i = Math.floor((x-0.275)*SCALE); i < (x+0.275)*SCALE; i++)
       for (let k = Math.floor((z-0.275)*SCALE); k < (z+0.275)*SCALE; k++)
-        if (world.get(i,j,k)) return false
+        if (world.solid(i,j,k)) return false
   return true
 }

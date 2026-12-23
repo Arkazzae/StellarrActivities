@@ -6,6 +6,7 @@ import { WEST, EAST } from '../src/geography.js'
 import { SCALE } from '../src/world.js'
 import { encodeRay, decodeEvent } from '../src/codec.js'
 import { driveMask } from '../src/vehicles.js'
+import { release } from './support.js'
 
 const sound=new Proxy({},{get:()=>()=>{}})
 const game=new Game(sound,()=>{},assert.fail)
@@ -172,12 +173,8 @@ test('collision damages the moving car and a wall, then both cars in a second cr
 })
 
 test('falling rubble can deform a parked van and the lift can also be dismantled',()=>{
-  const slab=[]
-  for(let x=dx+476;x<dx+484;x++) for(let z=180;z<188;z++) {
-    world.set(x,44,z,M.Concrete)
-    slab.push(world.index(x,44,z))
-  }
-  world.drop(slab,[0,-1,0])
+  world.box(dx+476,44,180,8,1,8,M.Concrete)
+  release(world,dx+478,44,182)
   tick(.9)
   assert.ok(world.clusters[0].y>0)
   assert.ok(van.voxels.length<van.original.length)

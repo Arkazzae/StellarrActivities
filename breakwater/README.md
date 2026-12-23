@@ -1,10 +1,10 @@
-# Breakwater · Mill District
+# Breakwater
 
 ![Breakwater · a crane splits a cargo ship at the North Shipyard](public/cover.webp)
 
-You start in **Hotel Square**. To the west, a dirt road winds through the hills of the park. To the east, past the **Fish Market**, the PORT gate leads to the [North Shipyard](#north-shipyard).
+In the Mill District, you start in **Hotel Square**. To the west, a dirt road winds through the hills of the park. To the east, past the **Fish Market**, the PORT gate leads to the [North Shipyard](#north-shipyard).
 
-The park, city and shipyard form one map. Choose **Free demolition** and play at your own pace, alone or with a crew of up to four people in a Stellarr voice channel.
+The park, city and shipyard form the **Mill District**. The second map, [**Copper Mole**](#copper-mole), is a small island packed with things to bring down. Pick a map in the menu, choose **Free demolition** and play at your own pace, alone or with a crew of up to four people in a Stellarr voice channel.
 
 [All activities](../README.md) · [Changelog](CHANGELOG.md) · [Rendering](RENDERING.md) · [Building physics](PHYSICS.md) · [Licences](public/licenses/)
 
@@ -30,7 +30,7 @@ Open the [game on localhost](http://localhost:5189/). The game interface is in E
 
 Start the activity in a voice channel. The **Free demolition** button becomes available once you have a seat and the city has synchronised. If the crew is full, the game waits for a seat to open. Hold **Tab** to see the vehicles and the positions of the other players. The arrow colours match the vests and the markers in the crew list.
 
-Everyone sees the effects of tools, fires, devices and vehicles. Pausing only stops your own controls. Other players can keep demolishing the city while you look through the settings. Only the host (**Host**) can choose **Restart**, which rebuilds the world for the whole crew.
+Everyone sees the effects of tools, fires, devices and vehicles. Pausing only stops your own controls. Other players can keep demolishing the city while you look through the settings. Only the host (**Host**) can choose **Restart**, which rebuilds the world for the whole crew, or another map in the menu. The game then reloads for everyone and opens the new map.
 
 To try several players locally, run `pnpm run sdk:dev` in the game directory. The command builds the app and starts the voice channel simulator from the `@stellarr/sdk` package. Add a second player in the simulator and join the game in both windows.
 
@@ -173,6 +173,29 @@ Across the pedestrian crossing you will find the **TICKETS** office, a covered w
 | --- | --- |
 | ![View from above of the coast road and the ferry](../docs/breakwater/coast-road.webp) | ![The pier and the ferry ISLE](../docs/breakwater/ferry.webp) |
 
+## Copper Mole
+
+A walled island of **72 × 72 m**, about a tenth of the Mill District. A viaduct with a goods train cuts it in half, and everything stands close enough to fall on something else. The game remembers the map you chose last. You can also open it directly with [`?map=mole`](http://localhost:5189/?map=mole).
+
+| Bridge Street and the viaduct | Map |
+| --- | --- |
+| ![A pickup by the lamp in front of the viaduct](../docs/breakwater/copper-mole.webp) | ![Streets, buildings and devices on the island](../docs/breakwater/copper-mole-map.webp) |
+| **Car park** | **Steel frame and crane** |
+| ![The open decks of the car park](../docs/breakwater/copper-mole-garage.webp) | ![The tower crane above the timber yard, with the lighthouse behind it](../docs/breakwater/copper-mole-crane.webp) |
+
+| Name on the map | What you can do |
+| --- | --- |
+| Viaduct | Take the piers out one by one. The train comes down with the arches. |
+| Car Park | Drive up the ramps to the top deck, or cut the columns and let the three decks fold. **DECK LIGHTS** turns off the lamps. |
+| Bridge Street Flats and Anchor Pub | A brick front with timber partitions behind it. The piano in the pub plays for as long as it has keys. |
+| Chimney and Boiler House | Cut a notch on the side where the chimney should fall. |
+| Gasholder | The yellow panel releases the four shoes under the tank. |
+| Timber Yard and Rope Loft | Both burn well. The steel around them does not. |
+| Steel Frame and Crane | The panel **CRANE LOAD** drops girders and a concrete slab on the frame. |
+| Lighthouse | Sound the harbour horn at its foot. |
+
+Five vehicles are parked on the island: a forklift, two hatchbacks, a van and a pickup.
+
 ## Controls
 
 | Action | Key or button |
@@ -197,7 +220,7 @@ If your browser blocks pointer capture, hold the right mouse button and drag to 
 | 1 | Sledgehammer | Knock passages through light walls. |
 | 2 | Circular saw | Removes a narrow strip of material. |
 | 3 | Jackhammer | Breaks up concrete and lets you dig under the street. |
-| 4 | Blowtorch | Ignites exposed surfaces of flammable materials. Hold it in one place for a moment to cut through sheet metal or bodywork. |
+| 4 | Blowtorch | Ignites wood, leaves and painted boards. Metal and masonry do not burn. Hold it in one place for a moment to cut through sheet metal or bodywork. |
 | 5 | Extinguisher | Puts out fire and briefly protects the spot from catching fire again. |
 | 6 | Hydraulic crusher | Its jaws tear a wide section out of a wall. |
 | 7 | Tunnel borer | Hold the button to bore a passage. The borer reaches up to 4 m into an obstacle. |
@@ -227,11 +250,11 @@ A [20 m wide strip](RENDERING.md#shoreline-and-distant-coast) continues beyond t
 
 ## Scope of the simulation
 
-The map covers **240 × 144 m**. At its centre is a city measuring **144 × 144 m**. To the west it borders a hilly park with an irregular shoreline, and to the east a shipyard measuring **48 × 48 m** juts out. South of the shipyard, a 13 m wide waterfront runs along the city. The sea fills the rest. The grid reaches 20 m above street level and 8 m below it. A voxel has a side of 12.5 cm.
+The Mill District covers **240 × 144 m**. At its centre is a city measuring **144 × 144 m**. To the west it borders a hilly park with an irregular shoreline, and to the east a shipyard measuring **48 × 48 m** juts out. South of the shipyard, a 13 m wide waterfront runs along the city. The sea fills the rest. The grid reaches 20 m above street level and 8 m below it. A voxel has a side of 12.5 cm.
 
-When you cut an opening or undermine a pillar, the game checks what is still connected to the ground. Part of a floor can crack even though the neighbouring room still has support. The spacing and material of the remaining supports, the strength of the floor and the weight of whatever is above it all matter.
+When you cut an opening or undermine a pillar, the game works out where the weight of the building goes now. A joint that carries too much breaks and passes its load on, so a collapse runs through a building until what is left can stand. The material, the size of the remaining joints and the weight above them all matter.
 
-**64 bodies** can fall at once. The remaining sections wait in the visible part of the building. A slab caught on an edge can pivot on its support. After a hard impact, both parts of a cracked wall keep moving. Supported pieces keep their shape and can be broken up again. Small fragments disappear. The [physics notes](PHYSICS.md) explain how the game divides structures and which simplifications it uses for collisions.
+Up to **240 bodies** can move at once. Falling sections break up on impact, crush what they land on and leave a pile of chunks and rubble. You can walk on it, push it with a car and keep breaking it up. The smallest chips disappear. The [physics notes](PHYSICS.md) explain how the game divides structures and which simplifications it uses.
 
 Graphics, weather, mouse and sound settings are saved locally if the browser allows it. In solo play, returning to the menu or reloading the page ends the game. In a voice session, returning to the menu leaves the shared city running.
 
@@ -241,13 +264,13 @@ The [manifest](public/stellarr.json) assigns four seats and names the host as th
 
 The [host](src/coop.js) sets the order of commands and the simulation step in which they take effect. Every computer replays the same history. Character positions and view directions are sent separately. Joining later means replaying all earlier events, so synchronisation can take a while in a long session. If the connection to the host is lost, the game waits for the transmission to resume or for Stellarr to choose a successor.
 
-About every 5 seconds, the host tries to save the [encoded log](src/codec.js) in the room state. In the `breakwater.v6` protocol, one event takes 18 bytes in binary form. The coordinates of a tool ray's origin have a step of 1/384 m.
+About every 5 seconds, the host tries to save the [encoded log](src/codec.js) in the room state. In the `breakwater.v7` protocol, one event takes 18 bytes in binary form, and the record names the map. The coordinates of a tool ray's origin have a step of 1/384 m.
 
 The log holds up to 10,500 events, as long as the save is smaller than 260,000 bytes and covers at most 256 different player IDs across its whole history. Beyond that limit, a running session still exchanges the full history in parts. If no current copy is left after a disconnection, the game may return to an earlier save. The city is not saved permanently between rooms.
 
 ### Engine and simulation
 
-[Zorza.js 0.7.1](https://github.com/Arkazzae/zorza.js) handles rendering, particles and the game clock. [Zorza Physics](src/rigid.js) calculates the motion of freely falling bodies and their collisions with each other in a fixed step of 1/180 s. Breakwater checks contact with the [current voxel grid](src/world.js), assesses the [load capacity of floors](src/structure.js) and determines the [path of cracks](src/fracture.js).
+[Zorza.js 0.8.2](https://github.com/Arkazzae/zorza.js) handles rendering, particles and the game clock. [Zorza Physics](src/rigid.js) calculates the motion of loose pieces and their collisions with each other and with the city in a fixed step of 1/45 s. Breakwater works out the [loads in every building](src/structure.js), decides [what breaks on impact](src/world.js) and where the [cracks run](src/lattice.js).
 
 The [rendering notes](RENDERING.md) explain how geometry changes affect the picture. [Juan Diego Montoya's renderer analysis](https://juandiegomontoya.github.io/teardown_breakdown.html) and the [official Teardown trailer](https://www.youtube.com/watch?v=ttwBelIlLv8) served as reference points for the effects. The street layout, buildings, models and sounds were made for Breakwater.
 
@@ -261,11 +284,12 @@ The [rendering notes](RENDERING.md) explain how geometry changes affect the pict
 | `pnpm run preview` | Preview of the production build on [port 4189](http://localhost:4189/) |
 | `pnpm run test:browser` | Test through the game interface in an installed Google Chrome, after building `dist/` |
 | `BACKEND=webgl2 pnpm run test:browser` | The same scenario with WebGL 2 forced |
+| `CHROME_ARGS=--use-angle=gl-egl BACKEND=webgl2 pnpm run test:browser` | WebGL 2 on the graphics card. Without it, headless Chrome on Linux may fall back to a software renderer that takes many seconds per frame. |
 | `node tests/fire-load.mjs` | Comparison of smoothness before a fire, while fire spreads and buildings collapse, and after a restart |
 | `pnpm run sdk:dev` | Builds the game and starts the local Stellarr simulator in voice mode |
 | `pnpm run test:coop` | Builds the game and runs a two-player scenario in the Stellarr simulator and Chrome |
 | `pnpm run sdk:validate` | Checks the manifest and the finished package in `dist/` with the Stellarr SDK tool |
 
-The load test in Chrome places the camera above the same street and ignites exposed surfaces across a 120 m wide strip of the map. It prints the average frames per second, the 95th percentile frame time in milliseconds, the number of burning cells and the length of the picture update queue. By default it uses WebGPU and the High preset. For comparison you can run `PRESET=low node tests/fire-load.mjs` or `BACKEND=webgl2 node tests/fire-load.mjs`. The screenshot from the test is saved in `.cache/fire-load/`.
+The load test in Chrome places the camera above the same street and ignites exposed surfaces across a 120 m wide strip of the map. It prints the average frames per second, the 95th percentile frame time in milliseconds, the number of burning half-metre bricks, the number of loose pieces and the length of the picture update queue. By default it uses WebGPU and the High preset. For comparison you can run `PRESET=low node tests/fire-load.mjs` or `BACKEND=webgl2 node tests/fire-load.mjs`. The screenshot from the test is saved in `.cache/fire-load/`.
 
-The browser test saves screenshots in `.cache/shots/`. Among other things, it checks the loading screen, the menu, settings after a refresh, map zoom, driving, getting out of a vehicle, pausing, the winter garden collapse and restarting. To run the full Stellarr package check, use `bash scripts/check-activity.sh breakwater` from the repository root after running `pnpm install --frozen-lockfile` there.
+The browser test saves screenshots in `.cache/shots/`. Among other things, it checks the loading screen, the menu, the choice of map, settings after a refresh, map zoom, driving, getting out of a vehicle, pausing, the winter garden collapse and restarting. To run the full Stellarr package check, use `bash scripts/check-activity.sh breakwater` from the repository root after running `pnpm install --frozen-lockfile` there.

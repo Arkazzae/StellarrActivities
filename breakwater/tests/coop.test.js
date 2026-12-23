@@ -4,6 +4,7 @@ import { Earth } from '../src/earth.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Coop } from '../src/coop.js'
+import { sites } from '../src/sites.js'
 import { checkpoint, encodeRay, restore, validRay } from '../src/codec.js'
 import { World, SCALE } from '../src/world.js'
 import { Fire } from '../src/fire.js'
@@ -23,7 +24,8 @@ class Room {
   people = new Map()
   queue = []
   writes = 0
-  join(id,callbacks={}) {
+  watchers = new Set()
+  join(id,callbacks={},site) {
     if (!this.seats.includes(id) && this.seats.length < 4) this.seats.push(id)
     const p = {id,connected:true,name:'Player '+id,pose:{...pose},log:[],tick:0,resets:0,replay:0}
     this.people.set(id,p)
@@ -36,7 +38,8 @@ class Room {
         assert.equal(id,this.leader)
         this.writes++
         Object.assign(this.state,structuredClone(patch))
-      }},
+        for (const watch of [...this.watchers]) watch(structuredClone(this.state))
+      },subscribe:watch=>{ this.watchers.add(watch); return ()=>this.watchers.delete(watch) }},
       on:(kind,cb)=>{ p.receive = cb; return ()=>{p.receive = null} },
       send:(kind,data,options)=>{
         assert.ok(options.latest)
@@ -61,7 +64,8 @@ class Room {
         p.resets++
         callbacks.reset?.()
       },
-    })
+      travel(map) { p.map = map },
+    },site)
     return p
   }
 
@@ -136,7 +140,7 @@ test('paused poses still participate in shared fire, rubble and voxel simulation
   room.run(6)
   assert.equal(b.coop.peers.get('a').paused,true)
   b.coop.submit(action(3,WEST+2))
-  room.run(30)
+  room.run(300)
   assert.ok(host.fire.cells.length > 1)
   b.coop.submit(action(0,WEST+4))
   room.run(132)
@@ -146,6 +150,7 @@ test('paused poses still participate in shared fire, rubble and voxel simulation
   assert.deepEqual(host.world.data,guest.world.data)
   assert.equal(host.world.seed,guest.world.seed)
   assert.deepEqual(host.fire.cells,guest.fire.cells)
+  assert.deepEqual(host.world.clusters.map(c=>[c.id,c.x,c.y,c.z,c.q]),guest.world.clusters.map(c=>[c.id,c.x,c.y,c.z,c.q]))
 })
 
 test('a guest at the last shipyard voxel can edit it and a late joiner replays the checkpoint',()=>{
@@ -316,6 +321,35 @@ test('host can restore confirmed history after a page reload',async()=>{
   assert.deepEqual(b.log,a.log)
 })
 
+test('the host takes the whole room to another map and a late guest finds it there',async()=>{
+  const room = new Room(), a = room.join('a'), b = room.join('b')
+  room.run(5)
+  b.coop.submit(action(3))
+  room.run(20)
+  assert.equal(await b.coop.travel('mole'),false,'only the host may choose')
+  assert.equal(await a.coop.travel('nowhere'),false)
+  assert.equal(await a.coop.travel('mill'),false)
+  assert.ok(await a.coop.travel('mole'))
+  assert.deepEqual([a.map,b.map],['mole','mole'])
+  assert.equal(room.state.bw.map,'mole')
+  assert.equal(room.watchers.size,0)
+
+  // Everyone loads a new page. One of them still has the old city open.
+  const [host,guest] = ['a','b'].map(id=>room.join(id,{},sites.mole)), late = room.join('c')
+  room.run(12)
+  assert.ok(host.coop.ready && guest.coop.ready)
+  assert.equal(late.coop.ready,false)
+  guest.coop.submit({tool:2,eye:[3,1.5,4],dir:[0,0,-1]})
+  host.pose = guest.pose = {...pose,x:3}
+  room.run(20)
+  assert.equal(host.log.length,1)
+  assert.deepEqual(guest.log,host.log)
+  assert.equal(late.log.length,0)
+  // The next save tells the straggler where the others are.
+  room.run(160)
+  assert.equal(late.map,'mole')
+})
+
 test('invalid inputs never enter the journal or select another SDK identity',()=>{
   const room = new Room(), a = room.join('a'), b = room.join('b')
   room.run(4)
@@ -406,7 +440,8 @@ test('checkpoint preserves all 17 bits of X independently of Y',()=>{
     tool:7,eye:[x,i*12,QUAY],dir:[0,-.6,-.8],
   })])
   const state = checkpoint(5,3,events)
-  assert.equal(state.format,6)
+  assert.equal(state.format,7)
+  assert.equal(state.map,'mill')
   assert.deepEqual(restore({...state,format:5}),restore(state))
   assert.equal(atob(state.log).length,3*18)
   assert.deepEqual(restore(state).events,events)

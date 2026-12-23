@@ -1,4 +1,4 @@
-import { M } from './materials.js'
+import { M, steel } from './materials.js'
 import { frame } from './harbour.js'
 import { lampCells } from './fixtures.js'
 
@@ -18,7 +18,8 @@ function desk({box},x,z){
   box(x+5,5,z+13,6,6,1,M.Teal)
 }
 
-export function lifebuoy({box,beam}) {
+export function lifebuoy(g) {
+  const {box,beam}=g.of()
   for(const s of [-1,1]) {
     box(-2,s*4,0,6,2,2,M.Orange)
     box(s*4,-2,0,2,6,2,M.Orange)
@@ -187,7 +188,8 @@ function stores({sub,box}) {
   box(97,0,48,22,1,8,M.Timber)
 }
 
-function signals({box,beam}) {
+function signals(g) {
+  const {box,beam}=g.of(steel)
   // The console faces the middle of the chart room.
   for(const x of [46,61]) box(x,0,25,2,8,7,M.Blue)
   box(45,8,24,19,1,9,M.Wood)

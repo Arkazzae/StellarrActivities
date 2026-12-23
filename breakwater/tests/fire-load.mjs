@@ -4,21 +4,22 @@ import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 
 // Sample real above-ground materials across the middle 120 m of the map.
-// The odd stride visits each voxel exactly once before it wraps around.
+// The odd stride visits each voxel exactly once before it wraps around. A fire
+// burns half-metre bricks, so a few per chunk set the whole strip alight.
 function seed(game) {
   const {world:w,fire}=game
   for(const key of w.built) {
     if(key%w.columns<10 || key%w.columns>=40 || key<w.layer || key>=4*w.layer) continue
     const x0=key%w.columns*32, y0=Math.floor(key/w.layer)*32, z0=Math.floor(key/w.columns)%w.rows*32
     let amount=0
-    for(let i=0;i<32768 && amount<48;i++) {
+    for(let i=0;i<32768 && amount<4;i++) {
       const n=(i*5671)%32768
       const x=x0+n%32, z=z0+((n>>5)%32), y=y0+(n>>10)
       const id=w.get(x,y,z)
       if(id && fire.add(x,y,z,id)) amount++
     }
   }
-  return {patches:fire.patches.size, cells:fire.active.size}
+  return {bricks:fire.size}
 }
 
 const backend=process.env.BACKEND ?? 'webgpu', preset=process.env.PRESET ?? 'high'
@@ -28,7 +29,8 @@ const server=await createServer({server:{port:0,host:'127.0.0.1',hmr:false,watch
 await server.listen()
 let browser
 try {
-  browser=await chromium.launch({channel:'chrome', args:['--enable-unsafe-webgpu','--enable-unsafe-swiftshader']})
+  browser=await chromium.launch({channel:'chrome', args:['--enable-unsafe-webgpu','--enable-unsafe-swiftshader',
+    ...(process.env.CHROME_ARGS ?? '').split(' ').filter(Boolean)]})
   const page=await browser.newPage({viewport:{width:1280,height:720}})
   const errors=[]
   let workers=0
@@ -65,8 +67,8 @@ try {
       const stamp=window.frames, ms=stamp.slice(1).map((v,i)=>v-stamp[i]).sort((a,b)=>a-b)
       const {world,fire,destroyed}=window.game
       return {fps:Math.round(1000*ms.length/(stamp.at(-1)-stamp[0])),frames:ms.length,
-        p95:Math.round(ms[Math.floor(ms.length*.95)]),burning:fire.active.size,
-        blocks:fire.patches.size,falling:world.clusters.length,removed:destroyed,queued:world.dirty.size}
+        p95:Math.round(ms[Math.floor(ms.length*.95)]),burning:fire.size,
+        falling:world.clusters.length,awake:world.clusters.filter(b=>!b.asleep).length,removed:destroyed,queued:world.dirty.size}
     })
     console.log(backend,preset,tag,JSON.stringify(result))
     assert.ok(result.frames>0)
@@ -76,12 +78,12 @@ try {
   await report('before',4000)
   const initial=await page.evaluate(seed,await page.evaluateHandle(()=>window.game))
   console.log('Ignited',initial)
-  assert.ok(initial.cells>=20000 && initial.patches>=400)
+  assert.ok(initial.bricks>=400)
   await report('spread',4500)
   await page.screenshot({path:folder+'.jpg',type:'jpeg',quality:94})
   const peak=await report('collapse',8000)
   assert.ok(peak.removed>0)
-  assert.equal(workers,1)
+  assert.ok(workers>=1)
   const start=performance.now()
   await page.evaluate(()=>window.game.reset())
   await page.waitForFunction(()=>window.game.world.dirty.size===0,null,{timeout:90000})

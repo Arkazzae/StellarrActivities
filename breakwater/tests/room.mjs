@@ -82,9 +82,9 @@ async function approach({page,wait}) {
 async function collapse(player) {
   await approach(player)
   await player.page.keyboard.press('KeyE')
-  // Four shoes retract in sequence, each 4 × 4 × 6 cells. Waiting for
-  // the first nonzero number could read a different stage on each screen.
-  await player.wait('#counter',/^384 voxels$/)
+  // The first shoe is 4 × 4 × 6 cells. The gallery comes down as soon as it
+  // is gone and takes the other three along.
+  await player.wait('#counter',/^96 voxels$/)
   await player.wait('#hint',/voxels displaced/)
 }
 

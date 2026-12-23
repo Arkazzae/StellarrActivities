@@ -252,8 +252,8 @@ export class Doors {
     let separate=false
     for(const [i] of next) {
       if(d.cells.has(i)) continue
-      if(w.data[i]) return false
       const [x,y,z]=coordinates(w,i)
+      if(w.solid(x,y,z)) return false
       if(w.reserved?.(x,y,z)) return false
       if(p && Math.abs(p.x*SCALE-x-.5)<clearance && Math.abs(p.z*SCALE-z-.5)<clearance &&
         p.y*SCALE<y+1 && (p.y+p.height)*SCALE>y) {
@@ -285,6 +285,7 @@ export class Doors {
       } else if(d.time>0 && d.time<1) continue
       this.moving.delete(d)
       d.returning=false
+      this.world.adopt(d.cells.keys())
       chime(game,d,true)
     }
   }

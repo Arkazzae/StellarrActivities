@@ -25,15 +25,15 @@ export const contactKinds = [
 ]
 
 export function createContact(scene, lightIndex) {
-  const fx = scene.particles
-  const emitters = contactKinds.map(kind => fx.addEmitter(kind.name))
-  const lamp = { kind: 'point', position: [0, 0, 0], range: 1.12, color: [1, .57, .235], intensity: 0 }
+  const emitters = contactKinds.map(kind => scene.addEmitter(kind.name))
+  const light = scene.lights[lightIndex]
+  const lamp = { position: [0, 0, 0], range: 1.12, color: [1, .57, .235], intensity: 0 }
   let time = 0, dots = 0, sparks = 0
 
   function off() {
     if (lamp.intensity === 0) return
     lamp.intensity = 0
-    scene.setLight(lightIndex, lamp)
+    light.set(lamp)
     time = dots = sparks = 0
   }
 
@@ -41,7 +41,7 @@ export function createContact(scene, lightIndex) {
     if (!point) return off()
     if (dt <= 0) return
     const [x, y, z] = point
-    for (const id of emitters) fx.setEmitterPosition(id, x, y, z)
+    for (const id of emitters) id.position.set(x, y, z)
     time += dt
     const pulse = Math.sin(time * 49) + .58 * Math.sin(time * 93)
     // An immediate flash on contact, then fractional emission budgets
@@ -50,24 +50,24 @@ export function createContact(scene, lightIndex) {
     dots += dt * 58
     sparks += dt * (52 + 19 * pulse)
     if (first || dots >= 1) {
-      fx.burst(emitters[0], first ? 1 : Math.min(3, Math.floor(dots)))
-      fx.burst(emitters[2], 1)
+      emitters[0].burst(first ? 1 : Math.min(3, Math.floor(dots)))
+      emitters[2].burst(1)
     }
-    if (first || sparks >= 1) fx.burst(emitters[1], first ? 4 : Math.min(7, Math.floor(sparks)))
+    if (first || sparks >= 1) emitters[1].burst(first ? 4 : Math.min(7, Math.floor(sparks)))
     dots %= 1
     sparks %= 1
     lamp.position[0] = x
     lamp.position[1] = y
     lamp.position[2] = z
     lamp.intensity = .42 + .083 * pulse + .26 * Math.exp(-time * 13)
-    scene.setLight(lightIndex, lamp)
+    light.set(lamp)
   }
 
   function reset() {
     off()
     for (let i = 0; i < emitters.length; i++) {
-      fx.removeEmitter(emitters[i], true)
-      emitters[i] = fx.addEmitter(contactKinds[i].name)
+      emitters[i].remove({ now: true })
+      emitters[i] = scene.addEmitter(contactKinds[i].name)
     }
   }
 

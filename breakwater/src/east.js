@@ -1,6 +1,6 @@
 import { plantTrees } from './trees.js'
 import { flowerBox, flowers, ivy, pot, shrub, tuft } from './garden.js'
-import { M } from './materials.js'
+import { M, masonry, steel } from './materials.js'
 import { crate, drum, pallet } from './harbour.js'
 
 // Local +Z points into the street. Storeys are 3.5 m high and all details,
@@ -22,7 +22,8 @@ function sign({ box }, x, y, z, word, size, color, height = size) {
   }
 }
 
-function railing({ box }, x, y, z, length, color = M.Yellow) {
+function railing(g, x, y, z, length, color = M.Yellow) {
+  const {box}=g.of(steel)
   for (const h of [3, 7]) box(x, y + h, z, length, 1, 1, color)
   for (let i = 0; i < length; i += 8) box(x + i, y, z, 1, 8, 1, M.Iron)
   box(x + length - 1, y, z, 1, 8, 1, M.Iron)
@@ -30,7 +31,7 @@ function railing({ box }, x, y, z, length, color = M.Yellow) {
 
 // Two flights sharing a landing, 26 wide and 33 deep. Both doorways face +Z.
 function stairs(g, treads, trim) {
-  const { box, beam } = g
+  const { box, beam } = g.of()
   box(0, 27, 0, 26, 1, 33, M.Air)
   box(0, 12, 0, 26, 2, 12, treads)
   for (const x of [0, 24]) box(x, 0, 1, 2, 12, 2, trim)
@@ -60,7 +61,8 @@ function disc({ box }, x, y, z, radius, depth, id) {
   }
 }
 
-function drumWall({ box }, radius, y, h, color, hollow = false) {
+function drumWall(g, radius, y, h, color, hollow = false) {
+  const {box}=g.of(steel)
   for (let z = -radius; z <= radius; z++) {
     const w = Math.round(Math.sqrt(radius ** 2 - z ** 2))
     if (hollow && Math.abs(z) < radius - 2) {
@@ -87,7 +89,8 @@ function flue(g) {
   for (const x of [-8, 8]) box(x, 158, 0, 1, 2, 1, M.Tail)
 }
 
-function plantWall({ box, door }, side) {
+function plantWall(g, side) {
+  const {box, door}=g.of(masonry)
   box(0, 0, -1, 132, 76, 2, M.Brick)
   box(0, 0, 0, 132, 5, 2, M.Stone)
   for (const h of [6, 66, 73]) box(0, h, 0, 132, 2, 2, h === 73 ? M.Timber : M.Cream)
@@ -146,7 +149,7 @@ function plantWall({ box, door }, side) {
 
 // Bearing housings, split casings, heat exchangers and intake headers.
 function generator(g, color) {
-  const { box, beam } = g
+  const { box, beam } = g.of(steel)
   box(-12, 0, 0, 25, 3, 40, M.Concrete)
   box(-11, 3, 0, 23, 2, 39, M.Iron)
   disc(g, 0, 13, 0, 3, 40, M.Tin)
@@ -188,7 +191,8 @@ function generator(g, color) {
   }
 }
 
-function panel({ box }, width) {
+function panel(g, width) {
+  const {box}=g.of(steel)
   box(0, 0, 0, width, 16, 3, M.TealDark)
   box(0, 0, 3, width, 8, 3, M.Teal)
   box(0, 8, 3, width, 1, 4, M.Tin)
@@ -206,7 +210,7 @@ function panel({ box }, width) {
 // Insulated return and supply pipes turn down over the masonry piers.
 // The street-facing wheels sit at chest height, below the overhead lines.
 function pipeBank(g, start, end, y) {
-  const { box, beam } = g
+  const { box, beam } = g.of(steel)
   for (const side of [0, 1]) {
     const x = side ? end : start, h = y + side * 5
     const color = side ? M.RedDark : M.Teal
@@ -329,7 +333,8 @@ function warning({ box }) {
   box(17, 5, 2, 1, 8, 1, M.Black)
 }
 
-function luggage({ box }, color) {
+function luggage(g, color) {
+  const {box}=g.of()
   box(0, 0, 0, 8, 5, 3, color)
   for (const x of [1, 6]) {
     box(x, 0, 0, 1, 5, 3, M.Timber)
@@ -340,7 +345,7 @@ function luggage({ box }, color) {
 }
 
 function powerPlant(g) {
-  const { box, sub, beam, lamp } = g
+  const { box, sub, beam, lamp } = g.of(steel)
   plantWall(sub(0, 0, 131), 0)
   plantWall(sub(131, 0, 131, 1), 1)
   plantWall(sub(131, 0, 0, 2), 2)
@@ -461,7 +466,7 @@ function film(g) {
 }
 
 function projection(g) {
-  const { box, sub } = g
+  const { box, sub } = g.of(steel)
   for (const x of [42, 77]) box(x, 28, 66, 1, 26, 28, M.TealDark)
   box(43, 28, 66, 34, 26, 1, M.Iron)
   box(49, 37, 66, 22, 7, 1, M.Air)
@@ -598,7 +603,7 @@ function poster(g, x, z, color) {
 }
 
 function marquee(g) {
-  const { box } = g
+  const { box } = g.of(masonry)
   box(0, 0, 126, 120, 54, 2, M.Cream)
   for (const x of [0, 101]) {
     for (let i = 0; i < 3; i++) {
@@ -763,7 +768,7 @@ function cinemaDetails(g) {
 }
 
 function cinema(g) {
-  const { box, sub, lamp } = g
+  const { box, sub, lamp } = g.of(masonry)
   box(0, 0, 0, 120, 54, 1, M.RedDark)
   for (const x of [0, 20, 58, 98, 118]) box(x, 0, 1, 2, 54, 2, M.RedDark)
   for (const x of [0, 118]) {
@@ -832,7 +837,8 @@ function cinema(g) {
 }
 
 // Market hall. Open arcades lead into a glazed central nave from three streets.
-function arcade({ box, beam }, count, rear = false) {
+function arcade(g, count, rear = false) {
+  const {box, beam}=g.of(steel)
   const width = count * 18
   for (let x = 0; x < width; x += 18) {
     box(x, 0, -1, 3, 49, 3, M.TealDark)
@@ -856,7 +862,7 @@ function arcade({ box, beam }, count, rear = false) {
 }
 
 function stall(g, canvas, produce) {
-  const { box, beam } = g
+  const { box, beam } = g.of()
   for (const x of [1, 25]) {
     for (const z of [1, 15]) box(x, 0, z, 1, 19, 1, M.Timber)
     box(x, 16, 1, 1, 4, 15, M.Timber)
@@ -908,7 +914,7 @@ function stall(g, canvas, produce) {
 }
 
 function bistro(g, color) {
-  const { box, sub } = g
+  const { box, sub } = g.of(steel)
   for (const x of [-4, 3]) for (const z of [-3, 2]) box(x, 0, z, 2, 6, 2, M.Timber)
   box(-5, 6, -4, 11, 1, 9, M.Plank)
   box(-1, 7, -4, 3, 1, 9, color)
@@ -998,7 +1004,7 @@ function marketDetails(g) {
 }
 
 function market(g) {
-  const { box, beam, lamp, sub } = g
+  const { box, beam, lamp, sub } = g.of(steel)
   arcade(sub(0, 0, 109), 7)
   arcade(sub(126, 0, 109, 1), 6)
   arcade(sub(126, 0, 1, 2), 7, true)
@@ -1096,7 +1102,7 @@ function market(g) {
 
 // A small public square with a copper sail fountain and a grove of lindens.
 function fountain(g) {
-  const { box, beam } = g
+  const { box, beam } = g.of(masonry)
   drumWall(g, 25, 0, 1, M.Stone)
   drumWall(g, 23, 1, 1, M.Concrete)
   drumWall(g, 21, 2, 4, M.Cream, true)
@@ -1215,7 +1221,8 @@ function square(g, random) {
 
 // Overhead mains terminate on porcelain insulators. Keep both carriageways
 // completely clear so the district can place its own signals and vehicles.
-function poles({ box }) {
+function poles(g) {
+  const {box}=g.of(steel)
   const cables = []
   let previous
   for (const z of [21, 111, 158, 249, 359]) {

@@ -5,6 +5,7 @@ import { frame } from '../src/harbour.js'
 import { M } from '../src/materials.js'
 import { Player } from '../src/player.js'
 import { DEPTH, SCALE, SIZE, World } from '../src/world.js'
+import { sever, ticks } from './support.js'
 
 const world = new World(SIZE, DEPTH), lights = []
 const { cables, landmarks } = east(frame(world, lights), world)
@@ -131,11 +132,10 @@ test('cutting the market weather vane releases its arrow but leaves the clock an
   const pole = [467, 83, 289]
   assert.equal(world.get(...pole), M.Iron)
   assert.equal(world.get(479, 91, 289), M.Yellow)
-  world.set(...pole, M.Air)
-  world.release([world.index(...pole)], [0, -1, 0])
-  for (let i = 0; i < 45; i++) world.fractureStep(1 / 90)
+  sever(world, [pole])
+  ticks(world, 12)
   assert.ok(world.clusters.some(body => body.y * SCALE > 83))
   assert.equal(world.get(479, 91, 289), M.Air)
-  assert.equal(world.get(467, 77, 289), M.TealDark)
+  assert.equal(world.get(467, 77, 289), M.TealDarkMetal)
   assert.equal(world.get(467, 73, 258), M.Red)
 })

@@ -1,4 +1,5 @@
 import { EXTENSION, WEST, EAST, WIDTH, DEPTH, QUAY, WATERFRONT, COAST_ROAD as R } from './geography.js'
+import { SLIP, SPAN } from './sites.js'
 import { M } from './materials.js'
 import { forkBounds } from './harbour.js'
 import { layout } from './mesh.js'
@@ -115,26 +116,43 @@ fn bounced(pos: vec3f, rd: vec3f, vehicle: vec4f, dusk: f32, quality: i32) -> ve
 }
 `
 }
-export const paint = world => ({
-  name:'weathered', castShadows:true, textures:['yardField'],params:{eyePos:'vec3f',lighting:'f32',hotSpot:'vec4f',vehicle:'vec4f'},
+// A standing wall takes its pattern from the place it has in the world. A
+// loose piece brings that place along in its vertices, so the bricks, the
+// boards and the dirt stay where they were while it turns over.
+const standing = `
+  let m = i32(round(s.uv.x));
+  let p = (s.world - s.normal*0.004)*8.0;
+  let skyward = s.normal.y>0.6;
+  let sky = s.uv.y;
+  let coat = s.base;`
+const carried = world => `
+  let m = i32(round(s.base.g*255.0));
+  let side = i32(round(s.alpha*255.0));
+  let deep = round(s.base.b*255.0)+select(0.97,0.03,side%2==1);
+  let p = s.user+select(select(vec3f(s.uv,deep),vec3f(s.uv.x,deep,s.uv.y),side/2==1),vec3f(deep,s.uv),side/2==0);
+  let skyward = side==2;
+  let sky = 0.86;
+  let coat = textureLoad(yardField,vec2i(m,${layout(world).paletteRow}),0).rgb*s.base.r;
+  o.alpha = 1.0;`
+export const paint = (world,loose=false) => ({
+  name:loose ? 'carried' : 'weathered', castShadows:true, surfaceFrame:true,
+  textures:['yardField'], params:{lighting:'f32',hotSpot:'vec4f',vehicle:'vec4f'},
   wgsl: noise + trace(world) + /* wgsl */ `
 fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
-  var o = s;
-  let m = i32(round(s.uv.x));
+  var o = s;${loose ? carried(world) : standing}
   let lighting = i32(s.params.lighting);
   let dusk = select(0.0,1.0,lighting%4==1);
   let rays = (lighting/4)%4;
   let ao = lighting>=16;
-  let p = (s.world - s.normal*0.004)*8.0;
   let q = floor(p);
   let tile = q.xz + vec2f(19.0,3.0)*q.y;
   let fleck = hashP(tile);
   let grain = hashP(floor(p.xz*4.0) + vec2f(2.0,7.0)*floor(p.y*4.0));
   let wear = valueP(p.xz*0.12 + vec2f(0.074,0.085)*p.y);
-  o.base = s.base * (0.694 + 0.225*fleck + 0.37*wear + 0.12*grain);
-  let patina = 1.0-smoothstep(0.05,0.65+wear*0.68,s.world.y);
+  o.base = coat * (0.694 + 0.225*fleck + 0.37*wear + 0.12*grain);
+  let patina = 1.0-smoothstep(0.05,0.65+wear*0.68,p.y*0.125);
   o.base = o.base * (1.0-patina*(0.15+0.29*wear));
-  o.occlusion = select(1.0,s.uv.y,ao);
+  o.occlusion = select(1.0,sky,ao);
   if (m == ${M.Brick}) {
     let course = floor(p.y*0.67);
     let bond = fract(vec2f((p.x+p.z)*0.27+0.5*course,p.y*0.67));
@@ -145,7 +163,6 @@ fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
   if (m >= ${M.Fir} && m <= ${M.Maple}) {
     // Thin sprays transmit a little sun on their shaded side. A shared
     // moving fleck of light passes over each clump without moving hitboxes.
-    let sky = clamp(s.uv.y,0.0,1.0);
     let sun = normalize(vec3f(-0.74,0.56,0.38));
     let behind = max(0.0,-dot(s.normal,sun));
     let ripple = sin(dot(q,vec3f(0.28,0.19,0.13))+1.8*s.time+wear*4.0);
@@ -154,32 +171,47 @@ fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
     o.emissive = o.base*vec3f(1.0,1.12,0.74)*(0.065+sky*(0.14+behind*0.23))*(1.0-0.78*dusk);
     o.roughness = 0.82;
   }
+  if (m == ${M.Ember} || m == ${M.Char}) {
+    // Burnt timber splits into small blocks. Heat shows in the cracks first
+    // and breathes slowly, each block at its own pace.
+    let block = p*vec3f(0.92,0.61,0.92)+vec3f(0.37*wear,0.0,0.21*wear);
+    let edge = abs(fract(block)-vec3f(0.5))*2.0;
+    let crack = smoothstep(0.62,0.98,max(max(min(edge.x,edge.y),min(edge.y,edge.z)),min(edge.x,edge.z))+0.16*grain);
+    o.base = coat*(0.55+0.7*fleck+0.35*grain)*(1.0-0.55*crack);
+    o.roughness = 0.94;
+    if (m == ${M.Ember}) {
+      let breath = 0.62+0.38*sin(s.time*(1.1+1.9*fleck)+6.283*hashP(tile+vec2f(3.1)));
+      let drift = valueP(p.xz*0.7+vec2f(p.y*0.83-0.55*s.time,0.31*s.time));
+      let hot = clamp(crack*(0.45+0.8*drift)+smoothstep(0.52,0.95,drift)*0.42*fleck,0.0,1.0)*breath;
+      o.emissive = mix(vec3f(1.15,0.075,0.004),vec3f(6.4,1.75,0.21),hot*hot)*hot*1.7;
+    }
+  }
   if (m == ${M.Turf}) {
     let turfMix = fractalP(p.xz*0.044);
     let tint = mix(vec3f(0.075,0.14,0.043),vec3f(0.35,0.344,0.081),turfMix);
     let bank = mix(vec3f(0.119,0.071,0.037),tint,smoothstep(0.26,0.7,fract(p.y)+0.2*grain));
-    o.base = select(bank,tint,s.normal.y>0.6)*(0.71+0.23*grain+0.24*fleck);
+    o.base = select(bank,tint,skyward)*(0.71+0.23*grain+0.24*fleck);
   }
   if (m == ${M.Birch} || m == ${M.Bark}) {
     let grainDir = select(vec2f(2.8,0.22),vec2f(0.45,3.8),m == ${M.Birch});
     let ridge = valueP(vec2f(p.x+p.z,p.y)*grainDir);
     o.base = o.base*(0.7+0.58*ridge);
   }
-  if (m >= ${M.Wood} && m <= ${M.RedLight}) {
+  if ((m >= ${M.Wood} && m <= ${M.RedLight}) || (m >= ${M.Teal} && m <= ${M.TealLight})) {
     let board = q.x + q.z;
     let streak = valueP(vec2f(board*1.83,p.y*0.092));
     let score = hashP(vec2f(floor((p.x+p.z)*2.0),floor(p.y*0.35)));
     o.base = o.base*(0.66+0.46*streak+0.16*score);
-    if (m >= ${M.Red} && wear+0.14*grain<0.30) {
+    if (m >= ${M.Red} && m <= ${M.RedLight} && wear+0.14*grain<0.30) {
       o.base = mix(o.base,vec3f(0.36,0.16,0.076),fleck*0.43);
     }
   }
-  if (m >= ${M.Teal} && m <= ${M.Tin} && m != ${M.Rubber}) {
+  if ((m >= ${M.Roof} && m <= ${M.Tin} && m != ${M.Rubber}) || m == ${M.Blue} || (m >= ${M.RedMetal} && m <= ${M.TealLightMetal})) {
     o.metallic = 0.46;
     o.roughness = 0.29+wear*0.38;
   }
   if (m == ${M.Glass} || m == ${M.Tin} || m == ${M.Steel}) {
-    let incident = normalize(s.world-s.params.eyePos);
+    let incident = normalize(s.world-s.eye);
     let glassy = m == ${M.Glass};
     let rim = pow(1.0-clamp(abs(dot(incident,s.normal)),0.0,1.0),4.0);
     let scatter = vec3f(grain-0.5,wear-0.5,fleck-0.5)*select(0.15,0.008,glassy);
@@ -196,7 +228,7 @@ fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
   if (m == ${M.Glow} || m == ${M.Lamp} || m == ${M.Tail}) {
     let backlight = 0.83+0.33*wear+0.14*fleck;
     o.emissive = o.base * select(1.42*backlight,8.5,m == ${M.Lamp});
-  } else {
+  } else if (m != ${M.Ember}) {
     if (ao) {
       let gather = nearbyLight(s.world,s.normal);
       o.occlusion = o.occlusion*(1.0-0.65*gather.w);
@@ -285,35 +317,10 @@ fn strand(z: f32) -> f32 {
     0.61*sin(v*0.63+2.0)+0.32*sin(v*1.15)+0.15*sin(v*2.7)))*0.125;
 }
 `
-export const quay = world => ({
-  name:'tidemark', textures:['yardField'], params:{eyePos:'vec3f',lighting:'f32',firePos:'vec4f',vehicle:'vec4f'},
-  wgsl: noise + trace(world) + coast + /* wgsl */ `
-fn ripple(p: vec2f,time: f32) -> vec2f {
-  let cell = floor(p);
-  let phase = fract(time+hashP(cell));
-  let center = vec2f(hashP(cell+vec2f(2.7)),hashP(cell-vec2f(5.1)));
-  let radial = fract(p)-vec2f(0.26)-center*0.48;
-  let r = length(radial);
-  let delta = r-0.27*phase;
-  let wave = cos(delta*154.0)*(1.0-smoothstep(0.002,0.061,abs(delta)));
-  return radial*wave*(1.0-phase)*smoothstep(0.0,0.09,phase);
-}
-fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
-  var o = s;
-  let lighting = i32(s.params.lighting);
-  let rain = lighting%4==2;
-  let dusk = select(0.0,1.0,lighting%4==1);
-  let rays = (lighting/4)%4;
-  let ao = lighting>=16;
-  let p = s.world.xz-vec2f(${WEST}.0,0.0);
-  let quant = floor(p*16.0)/16.0;
-  let grit = hashP(quant);
-  let n = fractalP(quant*0.44);
-  var slick = smoothstep(0.48,0.69,n+grit*0.055+select(0.0,0.09,rain));
-  let chip = hashP(floor(p*58.0));
-  let concrete = vec3f(0.171,0.157,0.141)*(0.55+grit*0.34+chip*0.17+valueP(quant*2.0)*0.43);
-  let slab = abs(fract((p+vec2f(0.01*grit))/4.0)-vec2f(0.5));
-  let joint = 1.0-0.64*smoothstep(0.494,0.499,max(slab.x,slab.y));
+// The paving of each map. A snippet reads the point on the plan `p`, the noise
+// and the dry concrete, and leaves the colour of the ground in `o`.
+const grounds = {
+  mill: /* wgsl */ `
   let yardX = s.world.x-${EAST}.0;
   let stripe = abs(yardX-16.04)<0.085 && p.y>16.0 && p.y<39.0 && fract(p.y*0.32)<0.57;
   let trim = abs(p.y-27.0)<0.07 && yardX>22.0 && yardX<34.0;
@@ -424,7 +431,96 @@ fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
     let ink = select(0.0,0.79,((hatching || hazard) && !route) || (markings && route))*smoothstep(0.16,0.45,grit);
     let pavement = select(walk,worn,route);
     o.base = mix(pavement,enamel,ink)*(1.0-0.59*slick);
+  }`,
+  mole: /* wgsl */ `
+  // Setts on the quays, asphalt in the three streets. Bridge Street runs
+  // north to south, a lane follows either side of the viaduct.
+  let yard = min(abs(p.y-32.5),abs(p.y-44.4));
+  let spine = abs(p.x-37.0);
+  let onLane = yard<2.9 && !(p.y>40.0 && p.x>62.6);
+  let onSpine = spine<3.65 && p.y<61.0;
+  let square = length(p-vec2f(37.0,65.2));
+  let turning = square<5.4 && p.y>56.0;
+  let road = onLane || onSpine || turning;
+  let gap = max(abs(fract(p.x*1.6+0.5*floor(p.y*3.2))-0.5),abs(fract(p.y*3.2)-0.5));
+  let setts = concrete*vec3f(1.24,1.10,0.96)*(0.86+0.30*hashP(floor(vec2f(p.x*1.6+0.5*floor(p.y*3.2),p.y*3.2))))*(1.0-0.50*smoothstep(0.445,0.49,gap));
+  let plate = abs(fract((p+vec2f(0.01*grit))/3.0)-vec2f(0.5));
+  let screed = concrete*vec3f(1.12,1.10,1.06)*(1.0-0.60*smoothstep(0.493,0.499,max(plate.x,plate.y)));
+  let bitumen = concrete*(0.38+0.15*chip);
+  o.base = setts;
+  o.roughness = mix(0.86,0.16,slick);
+  // The car park stands on a cast floor with numbered bays, the timber yard
+  // on trodden sawdust and the boiler house on cinders.
+  if (p.x>42.6 && p.x<69.4 && p.y>2.2 && p.y<27.6) {
+    let bay = abs(fract((p.x-44.3)/2.55)-0.5);
+    let ranks = (p.y>4.0 && p.y<8.4) || (p.y>13.0 && p.y<17.4) || (p.y>21.6 && p.y<26.0);
+    let paintBay = ranks && bay>0.478;
+    let arrow = abs(p.x-56.0)<0.12 && fract(p.y*0.31)<0.42 && !ranks;
+    o.base = mix(screed,vec3f(0.80,0.78,0.66),select(0.0,0.66*smoothstep(0.2,0.45,grit),paintBay || arrow));
+    let drip = smoothstep(0.62,0.82,valueP(p*0.9+vec2f(7.0)));
+    o.base = o.base*(1.0-0.45*drip);
+  } else if (p.x>42.4 && p.y>48.0 && p.x<64.0) {
+    let dust = smoothstep(0.30,0.72,n+0.16*(grit-0.5));
+    o.base = mix(concrete*vec3f(1.05,0.86,0.63),vec3f(0.52,0.37,0.20)*(0.62+0.34*grit+0.2*chip),dust);
+    o.roughness = 0.95-0.5*slick;
+  } else if (p.x<31.4 && p.y>48.0) {
+    let ash = vec3f(0.062,0.056,0.054)*(0.6+1.1*grit*grit+0.5*chip);
+    o.base = mix(ash,concrete*vec3f(0.92,0.72,0.55),smoothstep(0.44,0.66,n));
+    o.roughness = 0.96-0.6*slick;
   }
+  if (road) {
+    let along = select(p.y,p.x,onLane && !onSpine);
+    let dash = select(yard,spine,onSpine)<0.07 && fract(along*0.33)<0.52 && !(onLane && onSpine) && !turning;
+    let rim = select(abs(yard-2.62),abs(spine-3.36),onSpine)<0.07 && !(onLane && onSpine) && !(yard<3.4 && onSpine) && !(spine<4.2 && onLane) && !turning;
+    let ring = turning && abs(square-5.1)<0.075 && spine>3.6;
+    let zebra = onSpine && !onLane && (abs(yard-4.55)<0.95) && fract(p.x*1.1)<0.5;
+    let stop = onLane && !onSpine && abs(spine-4.6)<0.13;
+    let mark = dash || rim || ring || zebra || stop;
+    let track = 1.0-smoothstep(0.08,0.42,abs(abs(select(p.y-select(32.5,44.4,p.y>38.0),p.x-37.0,onSpine))-1.75)-0.1);
+    o.base = mix(bitumen*(1.0-0.13*track),vec3f(0.83,0.79,0.64),select(0.0,0.74*smoothstep(0.17,0.44,grit),mark));
+    o.roughness = mix(0.88,0.13,slick);
+  } else {
+    // A flat granite kerb, and a hazard line where the quay drops off.
+    let kerb = (onSpine==false && spine<3.92 && p.y<61.0) || (yard<3.15 && !(p.y>40.0 && p.x>62.6)) || (square<5.68 && p.y>56.0);
+    o.base = select(o.base,vec3f(0.36,0.33,0.29)*(0.75+0.4*grit),kerb);
+    let rimQuay = min(min(p.x,p.y),min(72.0-p.x,72.0-p.y));
+    let coping = rimQuay<0.62;
+    o.base = select(o.base,concrete*vec3f(1.55,1.48,1.36)*(1.0-0.5*smoothstep(0.47,0.5,abs(fract((p.x+p.y)*0.5)-0.5))),coping);
+    let hazard = rimQuay>0.72 && rimQuay<0.92;
+    o.base = mix(o.base,select(vec3f(0.05),vec3f(0.92,0.50,0.05),fract((p.x+p.y)*1.1)<0.5),select(0.0,0.62*smoothstep(0.2,0.5,grit),hazard));
+  }
+  o.base = o.base*(1.0-0.58*slick);`,
+}
+export const quay = world => ({
+  name:'tidemark', surfaceFrame:true, textures:['yardField'], params:{lighting:'f32',firePos:'vec4f',vehicle:'vec4f'},
+  wgsl: noise + trace(world) + (world.site?.id==='mole' ? '' : coast) + /* wgsl */ `
+fn ripple(p: vec2f,time: f32) -> vec2f {
+  let cell = floor(p);
+  let phase = fract(time+hashP(cell));
+  let center = vec2f(hashP(cell+vec2f(2.7)),hashP(cell-vec2f(5.1)));
+  let radial = fract(p)-vec2f(0.26)-center*0.48;
+  let r = length(radial);
+  let delta = r-0.27*phase;
+  let wave = cos(delta*154.0)*(1.0-smoothstep(0.002,0.061,abs(delta)));
+  return radial*wave*(1.0-phase)*smoothstep(0.0,0.09,phase);
+}
+fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
+  var o = s;
+  let lighting = i32(s.params.lighting);
+  let rain = lighting%4==2;
+  let dusk = select(0.0,1.0,lighting%4==1);
+  let rays = (lighting/4)%4;
+  let ao = lighting>=16;
+  let p = s.world.xz-vec2f(${world.site?.id==='mole' ? 0 : WEST}.0,0.0);
+  let quant = floor(p*16.0)/16.0;
+  let grit = hashP(quant);
+  let n = fractalP(quant*0.44);
+  var slick = smoothstep(0.48,0.69,n+grit*0.055+select(0.0,0.09,rain));
+  let chip = hashP(floor(p*58.0));
+  let concrete = vec3f(0.171,0.157,0.141)*(0.55+grit*0.34+chip*0.17+valueP(quant*2.0)*0.43);
+  let slab = abs(fract((p+vec2f(0.01*grit))/4.0)-vec2f(0.5));
+  let joint = 1.0-0.64*smoothstep(0.494,0.499,max(slab.x,slab.y));
+${grounds[world.site?.id ?? 'mill']}
   if (ao) {
     let gather = nearbyLight(s.world,vec3f(0.0,1.0,0.0));
     let relative = liftSpace(s.world.xz-s.params.vehicle.xy,s.params.vehicle);
@@ -437,7 +533,7 @@ fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
     if (occupied.w > 0.0) { o.occlusion = 0.18; }
   }
   if (slick > 0.02) {
-    let incoming = normalize(s.world-s.params.eyePos);
+    let incoming = normalize(s.world-s.eye);
     var wave = vec2f(valueP(p*7.0),valueP(p*12.0))-vec2f(0.5);
     if (rain) {
       wave = wave + 12.0*(ripple(p*1.6,s.time*1.54)+ripple(p*2.35+vec2f(1.43),s.time*1.95));
@@ -458,9 +554,26 @@ fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
   return o;
 }`,
 })
-export const sea = {
-  name:'current',params:{eyePos:'vec3f',dusk:'f32',overcast:'f32',detail:'f32'},
-  wgsl: noise + coast + /* wgsl */ `
+// Distance to the nearest shore, for the shallows and the surf.
+const shores = {
+  mill: coast + /* wgsl */ `
+fn offshore(p: vec2f) -> f32 {
+  let start = strand(clamp(p.y,-${EXTENSION}.0,${DEPTH+EXTENSION}.0))-1.0;
+  let boardwalk = max(vec2f(start-p.x,p.x-${WATERFRONT}.0),vec2f(0.0));
+  let main = length(vec2f(boardwalk.x+boardwalk.y,max(max(-${EXTENSION}.0-p.y,p.y-${DEPTH+EXTENSION}.0),0.0)));
+  let pier = length(max(max(vec2f(${EAST}.0,-${EXTENSION}.0)-p,p-vec2f(${WIDTH+EXTENSION}.0,${QUAY}.0)),vec2f(0.0)));
+  return min(main,pier);
+}`,
+  mole: /* wgsl */ `
+fn offshore(p: vec2f) -> f32 {
+  let island = length(max(max(-p,p-vec2f(${SPAN}.0)),vec2f(0.0)));
+  let slip = min(p.x-${SLIP.x}.0,min(p.y-${SLIP.z}.0,${SLIP.end}.0-p.y));
+  return select(island,max(0.0,slip),island<=0.0);
+}`,
+}
+export const sea = site => ({
+  name:'current',surfaceFrame:true,params:{dusk:'f32',overcast:'f32',detail:'f32'},
+  wgsl: noise + shores[site?.id ?? 'mill'] + /* wgsl */ `
 fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
   var o = s;
   let p = s.world.xz;
@@ -470,11 +583,7 @@ fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
   else { v = 0.7*(valueP(drift)-0.5); }
   let w = valueP(p*vec2f(0.86,3.2)-vec2f(0.47*s.time,0.13*s.time))-0.5;
   o.base = vec3f(0.046,0.168,0.205)*(1.0+v*0.8);
-  let start = strand(clamp(p.y,-${EXTENSION}.0,${DEPTH+EXTENSION}.0))-1.0;
-  let boardwalk = max(vec2f(start-p.x,p.x-${WATERFRONT}.0),vec2f(0.0));
-  let main = length(vec2f(boardwalk.x+boardwalk.y,max(max(-${EXTENSION}.0-p.y,p.y-${DEPTH+EXTENSION}.0),0.0)));
-  let pier = length(max(max(vec2f(${EAST}.0,-${EXTENSION}.0)-p,p-vec2f(${WIDTH+EXTENSION}.0,${QUAY}.0)),vec2f(0.0)));
-  let shore = min(main,pier);
+  let shore = offshore(p);
   o.base = mix(vec3f(0.073,0.273,0.235),o.base,smoothstep(0.0,4.0,shore));
   let crest = p*3.1+vec2f(0.41,-0.26)*s.time;
   var surge = 0.42;
@@ -484,7 +593,7 @@ fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
   let whitecaps = smoothstep(0.82,1.0,surge+v*0.6);
   o.base = mix(o.base,vec3f(0.83,0.86,0.79),max(edgeFoam,whitecaps));
   o.normal = normalize(vec3f(w*0.24,1.0,v*0.46));
-  let incoming = normalize(s.world-s.params.eyePos);
+  let incoming = normalize(s.world-s.eye);
   let reflected = incoming-2.0*dot(incoming,o.normal)*o.normal;
   let incidence = clamp(abs(dot(incoming,o.normal)),0.0,1.0);
   let sun = normalize(mix(vec3f(-0.74,0.56,0.38),vec3f(-0.2,0.168,-1.0),s.params.dusk));
@@ -499,4 +608,4 @@ fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
   o.roughness = 0.16;
   return o;
 }`,
-}
+})

@@ -1,11 +1,12 @@
 import { plantTrees } from './trees.js'
 import { flowerBox, flowers, ivy, specimen } from './garden.js'
-import { M } from './materials.js'
+import { M, masonry, steel } from './materials.js'
 import { bench, crate, pallet } from './harbour.js'
 
 // Height profile of a steep tiled roof. The gable closes each end, but
 // open trusses leave the full height of the roof visible from inside.
-function gable({box,beam},r,length,y,wall,tile) {
+function gable({box,beam},r,length,y,wall,paint) {
+  const tile=masonry[paint]
   for (let x=-r-2;x<=r+2;x++) {
     const h=Math.floor((r+2-Math.abs(x))*.66)
     // Glazing needs a second layer only where panes overlap at a step.
@@ -22,7 +23,8 @@ function gable({box,beam},r,length,y,wall,tile) {
 
 // The same face points to all four streets. The belfry is open under
 // the clock floor, exposing a cast bell and the timber yoke.
-function campanile({box,sub}) {
+function campanile(g) {
+  const {box,sub}=g.of(masonry)
   for (let i=0;i<4;i++) {
     const f=sub(0,0,0,i)
     f.box(-17,0,16,35,111,2,M.Brick)
@@ -60,7 +62,8 @@ function campanile({box,sub}) {
   box(-3,155,0,7,1,1,M.Yellow)
 }
 
-function organ({box}) {
+function organ(g) {
+  const {box}=g.of()
   box(-24,3,14,49,12,10,M.Timber)
   for (let i=-7;i<=7;i++) {
     const h=12+Math.round(8*(1+Math.cos(i*.95)))
@@ -80,9 +83,9 @@ function organ({box}) {
 }
 
 function chapel(g,world) {
-  const {box,beam,sub,lamp}=g
+  const {box,beam,sub,lamp}=g.of(masonry)
   box(64,0,688,93,1,145,M.Concrete)
-  box(103,0,688,15,1,126,M.RedDark)
+  g.box(103,0,688,15,1,126,M.RedDark)
   for (const z of [688,831]) box(64,0,z,93,57,2,M.Brick)
   for (const x of [64,155]) {
     box(x,0,688,2,57,145,M.Brick)
@@ -259,7 +262,7 @@ function mill(g,world) {
     box(-r,y,-r,2*r+1,1,2*r+1,M.Plank)
     for (let i=0;i<4;i++) {
       const wall=sub(0,0,0,i)
-      wall.box(-r,y,r,2*r+1,26,1,k?M.Wood:M.Cream)
+      wall.box(-r,y,r,2*r+1,26,1,k?M.Wood:M.CreamStone)
       wall.box(-r,y+24,r-1,2*r+1,2,3,M.Timber)
       for (const x of [-r,0,r-1]) wall.box(x,y,r,2,26,2,M.Timber)
       for (const x of [-15,15]) {
@@ -329,7 +332,7 @@ function mill(g,world) {
 }
 
 function glasshouse(g,world) {
-  const {box,beam,sub,lamp}=g
+  const {box,beam,sub,lamp}=g.of(steel)
   // Three adjoining glass naves, each on a brick plinth.
   for (const x of [-60,0,60]) {
     const wing=sub(x,0,0)
@@ -553,7 +556,8 @@ function flat({box,sub},kind,h) {
   }
 }
 
-function pottingBench({box,beam}) {
+function pottingBench(g) {
+  const {box,beam}=g.of()
   for (const x of [0,19]) for (const z of [0,6]) box(x,0,z,2,8,2,M.TealDark)
   box(-1,8,0,23,1,8,M.Plank)
   box(0,3,0,21,1,7,M.Wood)
@@ -573,13 +577,14 @@ function pottingBench({box,beam}) {
 
 // An open ringing chamber. The ropes loop over the yoke beside the bell
 // and descend through guides in the ceiling to wooden toggles.
-function churchyard({box,beam,sub,door}) {
+function churchyard(g) {
+  const {box,beam,sub,door}=g.of(masonry)
   box(28,0,712,13,20,4,M.Air)
   box(27,20,712,15,2,3,M.Timber)
   door(28,0,713,13,20,'wood',M.RedDark)
   for (const x of [25,43]) {
     box(x,10,697,1,63,1,M.Sand)
-    box(x-1,12,696,3,7,3,M.RedDark)
+    g.box(x-1,12,696,3,7,3,M.RedDark)
     box(x-2,9,697,5,1,1,M.Wood)
     box(x-1,0,682,3,44,2,M.Timber)
   }
@@ -797,7 +802,8 @@ function millWorks({box,beam,sub,door}) {
   }
 }
 
-function nursery({box,sub},wing) {
+function nursery(g,wing) {
+  const {box,sub}=g.of()
   // Rounded louvres high on the end walls. The colour identifies the nave.
   for (const z of [-1,133]) {
     const y=wing?39:54

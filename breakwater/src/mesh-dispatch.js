@@ -1,96 +1,158 @@
 import { CHUNK, HEIGHT } from './world.js'
-import { chunkCenter } from './mesh.js'
 
-// Copy just the samples seen by the face, bevel and sky rays. Preserve
-// the chunk's elevation and align X/Z to the original 32-cell grid.
-const pad=CHUNK+1, extent=CHUNK+2*pad, width=5*CHUNK, plane=width*width
-export function snapshot(world,key,reuse) {
-  const x=key%world.columns*CHUNK-pad
-  const y=Math.floor(key/world.layer)*CHUNK
-  const z=Math.floor(key/world.columns)%world.rows*CHUNK-pad
-  const bottom=Math.max(0,y-CHUNK), top=Math.min(HEIGHT,y+3*CHUNK+1)
-  const data=reuse ?? new Uint8Array(extent*extent*(4*CHUNK+1))
-  const a=Math.max(0,-x), b=Math.min(extent,world.width-x)
-  const front=Math.max(0,-z), back=Math.min(extent,world.depth-z)
-  if(a || b<extent || front || back<extent) data.fill(0)
-  for(let j=bottom;j<top;j++) {
-    let source=world.index(x+a,j,z+front)
-    let dest=((j-bottom)*extent+front)*extent+a
-    for(let k=front;k<back;k++,source+=world.width,dest+=extent) {
-      data.set(world.data.subarray(source,source+b-a),dest)
+// Geometry is built in a small pool of workers. Every worker keeps a window
+// of the city, 8×8 columns of tiles, and receives only the tiles that have
+// changed since it last saw them. Everything that broke in one frame comes
+// back as one batch, so a wall and the pieces it broke into swap together.
+export const SPAN = 8
+const LEVELS = HEIGHT/CHUNK, width = SPAN*CHUNK, plane = width*width
+const TILE = CHUNK**3
+
+// A burning street sends hundreds of tiles a second. Rows start on multiples
+// of 32 cells, so whole words can be copied without a view for every row.
+const WORDS = CHUNK/4
+const wordsOf = field => field.words?.buffer===field.data.buffer ? field.words : field.words=new Int32Array(field.data.buffer)
+
+export function readTile(world,key) {
+  const {columns,rows,layer}=world, from=wordsOf(world), to=new Int32Array(TILE/4)
+  const x=key%columns*CHUNK, z=Math.floor(key/columns)%rows*CHUNK, y=Math.floor(key/layer)*CHUNK
+  for(let j=0,n=0;j<CHUNK;j++) for(let k=0;k<CHUNK;k++) {
+    for(let i=world.index(x,y+j,z+k)>>2,end=i+WORDS;i<end;i++) to[n++]=from[i]
+  }
+  return new Uint8Array(to.buffer)
+}
+
+// The part of the city that a worker can see, in the shape of a World.
+export class Yard {
+  data=new Uint8Array(plane*HEIGHT)
+  width=width; depth=width; plane=plane
+  columns=SPAN; rows=SPAN; layer=SPAN*SPAN; chunkCount=SPAN*SPAN*LEVELS
+  index(x,y,z) { return x+z*width+y*plane }
+  write(slot,bytes) {
+    const x=slot%SPAN*CHUNK, z=Math.floor(slot/SPAN)%SPAN*CHUNK, y=Math.floor(slot/this.layer)*CHUNK
+    const from=new Int32Array(bytes.buffer,bytes.byteOffset,TILE/4), to=wordsOf(this)
+    for(let j=0,n=0;j<CHUNK;j++) for(let k=0;k<CHUNK;k++) {
+      for(let i=this.index(x,y+j,z+k)>>2,end=i+WORDS;i<end;i++) to[i]=from[n++]
     }
   }
-  return {key,y,bottom,top,data}
 }
 
-export function unpack({key,y,bottom,top,data},target) {
-  const field=target ?? new Uint8Array(plane*HEIGHT)
-  const lo=2*CHUNK-pad
-  let src=0
-  for(let j=bottom;j<top;j++) {
-    let i=j*plane+lo*(width+1)
-    for(let k=0;k<extent;k++,i+=width,src+=extent) field.set(data.subarray(src,src+extent),i)
-  }
-  const world={width,depth:width,plane,columns:5,rows:5,layer:25,chunkCount:25*HEIGHT/CHUNK,data:field,
-    index:(x,y,z)=>x+z*width+y*plane}
-  return {world,local:12+y/CHUNK*25,key}
-}
+const crewSize = () => Math.max(1,Math.min(3,(globalThis.navigator?.hardwareConcurrency ?? 4)-2))
 
-// Queue only distant edits. Player actions still have a synchronous path
-// when a browser or host policy disallows module workers. A second hit on
-// an in-flight chunk stays dirty for the next snapshot.
 export class MeshDispatch {
-  pending=new Set()
-  ready=[]
-  pool=[]
+  // Tiles under construction, with the last batch that contains them.
+  pending=new Map()
+  batches=[]
+  serial=0
+  published=0
   disabled=false
+  crew=[]
 
-  constructor(world) {
+  constructor(world,size=crewSize()) {
     this.world=world
+    this.size=size
   }
 
-  fill(eye) {
-    const {world}=this
-    if(this.disabled || world.dirty.size<16) return
+  start() {
+    if(this.disabled || this.crew.length) return
     try {
-      if(!this.worker) {
+      for(let i=0;i<this.size;i++) {
         const worker=new Worker(new URL('./mesh-worker.js',import.meta.url),{type:'module'})
-        this.worker=worker
-        worker.onmessage=({data})=>{
-          if(worker!==this.worker) return
-          this.ready.push(data)
-          this.pool.push(data.data)
-        }
+        const member={worker,x:null,z:null,tiles:new Map()}
+        this.crew.push(member)
+        worker.onmessage=({data})=>{ if(this.crew.includes(member)) this.receive(data) }
         worker.onerror=event=>{
           event.preventDefault()
-          if(worker!==this.worker) return
-          this.stop()
-          this.disabled=true
+          if(this.crew.includes(member)) this.fail()
         }
-        this.pool=Array(6).fill(null)
       }
-      const end=performance.now()+1.6
-      for(const key of world.dirty) {
-        if(!this.pool.length || performance.now()>=end) break
-        if(this.pending.has(key)) continue
-        const [x,y,z]=chunkCenter(world,key)
-        if((x-eye[0])**2+(y-eye[1])**2+(z-eye[2])**2<16*16) continue
-        const packet=snapshot(world,key,this.pool.pop())
-        this.worker.postMessage(packet,[packet.data.buffer])
-        world.dirty.delete(key)
-        this.pending.add(key)
-      }
-    } catch {
-      this.stop()
-      this.disabled=true
+    } catch { this.fail() }
+  }
+
+  // A browser or a host policy may disallow module workers. The view then
+  // builds everything on its own thread, a few milliseconds per frame.
+  fail() {
+    this.stop()
+    this.disabled=true
+    this.wake?.()
+  }
+
+  receive({serial,...result}) {
+    const batch=this.batches.find(b=>b.serial===serial)
+    if(!batch) return
+    batch.results.push(result)
+    if(!--batch.left) this.wake?.()
+  }
+
+  // Bring a worker's window up to date around one tile.
+  supply(member,key) {
+    const {world}=this, {columns,rows,layer}=world
+    const cx=key%columns, cz=Math.floor(key/columns)%rows, cy=Math.floor(key/layer)
+    const fresh=member.x===null || cx-1<member.x || cx+1>=member.x+SPAN || cz-1<member.z || cz+1>=member.z+SPAN
+    if(fresh) {
+      member.x=cx-SPAN/2
+      member.z=cz-SPAN/2
+      member.tiles.clear()
     }
+    const tiles=[]
+    // Light reaches a face from one tile below to three tiles above.
+    for(let y=Math.max(0,cy-1);y<=Math.min(LEVELS-1,cy+3);y++) for(let z=cz-1;z<=cz+1;z++) for(let x=cx-1;x<=cx+1;x++) {
+      if(x<0 || z<0 || x>=columns || z>=rows) continue
+      const k=x+z*columns+y*layer, version=world.version[k]
+      if((member.tiles.get(k) ?? 0)===version) continue
+      member.tiles.set(k,version)
+      tiles.push({slot:x-member.x+SPAN*(z-member.z+SPAN*y),bytes:readTile(world,k)})
+    }
+    return {fresh,tiles,slot:cx-member.x+SPAN*(cz-member.z+SPAN*cy)}
+  }
+
+  // Neighbouring tiles go to the same worker, so few of them are sent twice.
+  submit(keys,wrecks=[],soil=[]) {
+    this.start()
+    if(this.disabled) return false
+    const {world,crew}=this, serial=++this.serial
+    const batch={serial,keys,wrecks,soil,left:keys.length+wrecks.length+soil.length,results:[]}
+    this.batches.push(batch)
+    try {
+      wrecks.forEach((job,n)=>{
+        const {id,name,cells,ids,sizes,origin}=job
+        crew[n%crew.length].worker.postMessage({serial,wreck:{id,name,cells,ids,sizes,origin,width:world.width,plane:world.plane}})
+      })
+      // The far end of the list keeps the tiles of one place on one worker.
+      soil.forEach((ground,n)=>crew[(crew.length-1+n)%crew.length].worker.postMessage({serial,ground}))
+      const order=keys.map(k=>[k%world.columns*4096+Math.floor(k/world.columns)%world.rows,k]).sort((a,b)=>a[0]-b[0] || a[1]-b[1])
+      order.forEach(([,key],n)=>{
+        const member=crew[Math.floor(n*crew.length/order.length)]
+        const packet={serial,key,...this.supply(member,key)}
+        member.worker.postMessage(packet,packet.tiles.map(t=>t.bytes.buffer))
+        world.dirty.delete(key)
+        this.pending.set(key,serial)
+      })
+    } catch {
+      this.fail()
+      return false
+    }
+    return true
+  }
+
+  // Batches are published in the order in which the city changed.
+  take() {
+    if(!this.batches.length || this.batches[0].left) return null
+    const batch=this.batches.shift()
+    for(const key of batch.keys) if(this.pending.get(key)===batch.serial) this.pending.delete(key)
+    return batch
   }
 
   stop() {
-    this.worker?.terminate()
-    for(const k of this.pending) this.world.dirty.add(k)
+    for(const {worker} of this.crew) worker.terminate()
+    for(const key of this.pending.keys()) this.world.dirty.add(key)
+    const {earth}=this.world
+    for(const {soil} of this.batches) for(const {key} of soil) {
+      if(key===undefined) earth.surfaceChanged=true
+      else earth.dirty.add(key)
+    }
     this.pending.clear()
-    this.pool.length=this.ready.length=0
-    this.worker=null
+    this.crew.length=this.batches.length=0
+    this.published=this.serial
   }
 }

@@ -1,11 +1,12 @@
-import { buildMesh, createEngine, geometry, lookAt } from 'zorzajs'
+import { buildMesh, createAtmosphere, createEngine, geometry, lookAt } from 'zorzajs'
 import { quat, vec3 } from 'zorzajs/core'
-import { layout, boxes, chunkCenter, localChunkMesh, emptyChunk, clusterMesh, GLASS_MATERIAL, reflectionTile, writePalette, writeVehicle } from './mesh.js'
+import { layout, boxes, chunkCenter, localChunkMesh, emptyChunk, clusterMesh, wreckMesh, GLASS_MATERIAL, LOOSE_MATERIAL, LOOSE_GLASS,
+  reflectionTile, writePalette, writeVehicle } from './mesh.js'
 import { MeshDispatch } from './mesh-dispatch.js'
 import { Occlusion } from './occlusion.js'
-import { handFinish, paint as buildPaint, quay as buildQuay, sea, sky } from './shaders.js'
-import { SCALE } from './world.js'
-import { EXTENSION, WEST } from './geography.js'
+import { Wrecks } from './wrecks.js'
+import { handFinish, paint as buildPaint, quay as buildQuay, sea as buildSea, sky } from './shaders.js'
+import { SCALE, sheet as metals } from './world.js'
 import { configureLens, graphicsDefaults, graphicsSupport, fireDetail, lightingCode, particleDensity, waterDetail } from './graphics.js'
 import { buildExtension } from './extension.js'
 import { beach } from './coast.js'
@@ -14,41 +15,40 @@ import { colors, linear, M } from './materials.js'
 import { animateFitting, fittings, tools, pose, tips } from './tools.js'
 import { createFieldVisuals, fieldHook, fieldMeshes } from './field-visuals.js'
 import { createWeather, weatherKinds } from './weather.js'
-import { billowMesh, billowHook } from './billows.js'
 import { drawCables } from './cables.js'
 import { createContact, contactKinds } from './contact.js'
 import { crewMeshes, drawCrew } from './crew.js'
 import { createDust, debrisKinds } from './dust.js'
-import { createCombustion, smokeVolume, combustionKinds, billows, jetHook, jetMesh } from './combustion.js'
+import { createFlames, fireKinds, flameHook, flameMesh, hazeHook, smokeVolume, SMOKE, FLAME } from './flames.js'
+import { createTorch, torchKinds, jetHook, jetMesh } from './torch.js'
 
-const FALLING = 64
-const dust = {
-  name:'dust', maxEmitters:1, capacity:460, shape:{kind:'sphere',radius:0.23},
-  speed:[0.18,2.1], spread:2.6, gravity:[0.17,0.3,0], drag:2,
-  spin:[-1,1], life:[0.35,1.35], size:[0.19,0.75], sizeOverLife:[[0,0.3],[0.3,1],[1,1.65]],
-  color:[[0,0.62,0.48,0.33,0.35],[0.35,0.39,0.33,0.26,0.21],[1,0.24,0.23,0.2,0]],
-  blend:'premultiplied', sort:true,
-}
-const sparks = {
-  name:'sparks', maxEmitters:1, capacity:200, life:[0.1,0.42], align:'velocity', stretch:0.033,
-  speed:[1,6], spread:2.5, size:[0.012,0.034], gravity:[0,-10,0],
-  color:[[0,28,12,2,1],[0.5,12,3,0.1,0.7],[1,5,0.3,0,0]],
-}
+const impactKinds = [
+  {name:'dust',maxEmitters:3,capacity:90,texture:SMOKE,sheet:{columns:8,rows:8,fps:0},shape:{kind:'sphere',radius:.16},
+    speed:[.25,2.1],spread:2.6,gravity:[.17,.2,0],drag:2.1,rotation:[0,6.28],spin:[-.8,.8],life:[.45,1.35],size:[.24,.6],
+    sizeOverLife:[[0,.35],[.3,1.1],[1,2.1]],lit:true,soft:.12,blend:'premultiplied',
+    color:[[0,.56,.46,.36,0],[.08,.52,.44,.35,.55],[.4,.44,.39,.33,.3],[1,.38,.35,.32,0]]},
+  {name:'sparks',maxEmitters:3,capacity:120,life:[.1,.42],align:'velocity',stretch:.033,
+    speed:[1,6],spread:2.5,size:[.012,.034],gravity:[0,-10,0],
+    color:[[0,28,12,2,1],[.5,12,3,.1,.7],[1,5,.3,0,0]]},
+]
 const terrain = {
-  weathered:0, hardware:1, ground:2, water:3, sky:4, chips:5, field:6, billow:7, hand:9, jet:10, soil:11,
+  weathered:0, hardware:1, ground:2, water:3, sky:4, chips:5, field:6, flame:7, hand:9, jet:10, soil:11,
 }
-function surfaceMaterials(paint,quay) {
+const walls = [terrain.weathered,GLASS_MATERIAL,LOOSE_MATERIAL,LOOSE_GLASS]
+function surfaceMaterials(paint,loose,quay,sea) {
   const materials = [
-    {hook:paint.name,hookTextures:{yardField:0}}, {metallicFactor:0.29,roughnessFactor:0.48},
+    {hook:paint.name,hookTextures:{yardField:0}}, {metallic:0.29,roughness:0.48},
     {hook:quay.name,hookTextures:{yardField:0}},
     {hook:sea.name}, {hook:sky.name,unlit:true,doubleSided:true,fog:false},
-    {roughnessFactor:0.8}, {hook:fieldHook.name,alphaMode:'blend',unlit:true,doubleSided:true},
-    {hook:billowHook.name,alphaMode:'blend',roughnessFactor:1},
+    {roughness:0.8}, {hook:fieldHook.name,alphaMode:'blend',unlit:true,doubleSided:true},
+    {hook:flameHook.name,hookTextures:{flameSheet:FLAME},alphaMode:'blend',unlit:true,doubleSided:true,fog:false},
   ]
   materials[GLASS_MATERIAL] = {...materials[terrain.weathered],alphaMode:'blend'}
   materials[terrain.hand] = {hook:handFinish.name}
   materials[terrain.jet] = {hook:jetHook.name,alphaMode:'blend',unlit:true,doubleSided:true}
   materials[terrain.soil] = {hook:underground.name}
+  materials[LOOSE_MATERIAL] = {hook:loose.name,hookTextures:{yardField:0}}
+  materials[LOOSE_GLASS] = {...materials[LOOSE_MATERIAL],alphaMode:'blend'}
   return materials
 }
 function primitive(name, shape, material) {
@@ -64,6 +64,11 @@ function makeLights({lights}) {
       kind:'point', position:[x,y,z], color:linear(color), range, intensity:0.5*range*range,
     })),
   ]
+}
+
+// Pipelines for the pieces of a collapse have to exist before the first one.
+function skinnedSeed() {
+  return wreckMesh({name:'wreck0',cells:[0,1],ids:[M.Brick,M.Glass],sizes:[2],origin:[0,0,0],width:8,plane:64})
 }
 
 // Keep light fixtures tied to their luminous cells. Remove their influence
@@ -90,13 +95,66 @@ function priority(world,eye,queue,revision) {
   return new Set(keys.concat([...queue]))
 }
 
+// The packed file goes to the engine, which decodes it off the main thread.
+async function sheet(name) {
+  const response=await fetch(new URL('fx/'+name+'.webp',document.baseURI))
+  if(!response.ok) throw new Error('Could not load '+name+' ('+response.status+')')
+  return {name,usage:'color',mime:'image/webp',bytes:new Uint8Array(await response.arrayBuffer())}
+}
+
+const frame = () => new Promise(resolve=>requestAnimationFrame(resolve))
+
+// The first picture of the city. Workers mesh it in parallel. Where they are
+// not allowed, the same tiles are built here between progress updates.
+async function buildCity(world,jobs,atlas,pixels,progress) {
+  const meshes=new Array(world.chunkCount), {atlasWidth,tileXY}=atlas, keys=[]
+  const offset=k=>{ const {x,y}=tileXY(k); return 4*(x+y*atlasWidth) }
+  for(let k=0;k<world.chunkCount;k++) {
+    if(world.built && !world.built.has(k) && !world.edits.has(k)) meshes[k]=emptyChunk(k)
+    else keys.push(k)
+  }
+  const column=k=>k%world.columns+world.columns*(Math.floor(k/world.columns)%world.rows)
+  keys.sort((a,b)=>column(a)-column(b) || a-b)
+  const total=keys.length
+  let done=0, sent=0, shown=performance.now()
+  const show=async()=>{
+    if(performance.now()-shown<95) return
+    progress(15+Math.round(52*done/total))
+    await frame()
+    shown=performance.now()
+  }
+  while(done<total && !jobs.disabled) {
+    while(sent<total && jobs.batches.length<3 && jobs.submit(keys.slice(sent,sent+42))) sent+=42
+    if(jobs.disabled) break
+    const batch=jobs.take()
+    if(!batch) { await new Promise(resolve=>{jobs.wake=resolve}); continue }
+    for(const {key,mesh,pixels:tile} of batch.results) {
+      meshes[key]=mesh
+      const at=offset(key)
+      for(let y=0;y<32;y++) pixels.set(tile.subarray(128*y,128*y+128),at+4*atlasWidth*y)
+      done++
+    }
+    jobs.published=batch.serial
+    await show()
+  }
+  jobs.wake=null
+  for(const k of keys) if(!meshes[k]) {
+    meshes[k]=localChunkMesh(world,k)
+    reflectionTile(world,k,pixels,atlasWidth,offset(k))
+    done++
+    await show()
+  }
+  return meshes
+}
+
 export async function makeView(canvas, game, progress, preferences=graphicsDefaults) {
-  const {world, level} = game
+  const {world, level, site} = game
   const {chunkCount:CHUNKS} = world
   const width = world.width/SCALE, depth = world.depth/SCALE
   const atlas = layout(world), {atlasHeight,atlasWidth,tileXY} = atlas
-  const paint = buildPaint(world), quay = buildQuay(world)
-  const materials = surfaceMaterials(paint,quay)
+  const jobs = new MeshDispatch(world)
+  const paint = buildPaint(world), loose = buildPaint(world,true), quay = buildQuay(world), sea = buildSea(site)
+  const materials = surfaceMaterials(paint,loose,quay,sea)
   const options = new URLSearchParams(location.search)
   const backend = options.get('backend') || 'auto'
   const engine = await createEngine(canvas,{tier:'high',backend})
@@ -121,36 +179,22 @@ export async function makeView(canvas, game, progress, preferences=graphicsDefau
   const strip={x:0,y:atlas.liftRow,width:atlasWidth,height:atlasHeight-atlas.liftRow}
   const stripPixels=new Uint8Array(strip.width*strip.height*4)
   writeVehicle(reflected.voxels,pixels,atlas)
-  const meshes = []
-  let nextPaint=performance.now()+95
-  for (let k=0;k<CHUNKS;k++) {
-    if (world.built && !world.built.has(k) && !world.edits.has(k)) {
-      meshes.push(emptyChunk(k))
-      continue
-    }
-    meshes.push(localChunkMesh(world,k))
-    const {x,y} = tileXY(k)
-    reflectionTile(world,k,pixels,atlasWidth,4*(x+y*atlasWidth))
-    if (performance.now()>=nextPaint) {
-      progress(15+Math.round(52*(k+1)/CHUNKS))
-      await new Promise(resolve => requestAnimationFrame(resolve))
-      nextPaint=performance.now()+95
-    }
-  }
+  jobs.start()
+  const sheets = Promise.all([sheet('smoke'),sheet('flame')])
+  const meshes = await buildCity(world,jobs,atlas,pixels,progress)
   // Keep the original meshes for a restart after a large burn. Reuse
   // their immutable vertex buffers only while the whole map is pristine.
   // A late join can start with an already edited district.
   const pristine=world.edits.size ? null : meshes.slice()
   world.dirty.clear()
-  for (let i=0;i<FALLING;i++) meshes.push(clusterMesh([],i))
   const spawnUnderground=buildUnderground(world,meshes,terrain)
   meshes.push(
-    beach(terrain.ground,false,EXTENSION), apron(terrain.ground),
-    bay(terrain.water),
+    ...(site.apron ? [beach(terrain.ground,false,site.apron),apron(terrain.ground,site)] : []),
+    bay(terrain.water,site),
     primitive('sky',geometry.sphere(620,32,20),terrain.sky),
     primitive('chip',geometry.box(),terrain.chips),
     primitive('wire',geometry.box(.079,.079,1.04),terrain.chips),
-    billowMesh(terrain.billow), jetMesh(terrain.jet), ...fieldMeshes(terrain.field),
+    flameMesh(terrain.flame), jetMesh(terrain.jet), skinnedSeed(), ...fieldMeshes(terrain.field),
     ...tools.map((parts,i)=>boxes('tool'+i,parts,terrain.hand)),
     ...Object.entries(fittings).map(([i,f])=>boxes('fit'+i,f.parts,terrain.hardware)),
   )
@@ -162,8 +206,8 @@ export async function makeView(canvas, game, progress, preferences=graphicsDefau
   })
   const extension = await buildExtension(meshes,async value=>{
     progress(value)
-    await new Promise(resolve=>requestAnimationFrame(resolve))
-  })
+    await frame()
+  },level.surroundings)
   const lights = makeLights(level)
   const fixtures = level.lights.map(lamp=>fixtureCells(world,lamp))
   // The lens position and beam intensity both follow the surviving lamps.
@@ -175,125 +219,154 @@ export async function makeView(canvas, game, progress, preferences=graphicsDefau
   }
   const hotLight = lights.length
   lights.push({kind:'point',position:[0,-10,0],range:1.12,intensity:0})
+  const fireLight = lights.length
+  for(let i=0;i<5;i++) lights.push({kind:'point',position:[0,-25,0],color:[1,.34,.075],range:5,intensity:0})
   progress(76)
+  // Haze that hangs between the houses and thins out above the roofs.
+  const air = createAtmosphere({
+    position:[width/2,15,depth/2],halfSize:[width/2+4,17,depth/2+4],size:{width:Math.min(56,Math.ceil(width/2)),height:12,depth:Math.min(36,Math.ceil(depth/2))},
+    medium:{extinction:.021,scattering:[.96,.84,.69],anisotropy:.24},
+    cloudBase:9,cloudTop:32,fog:.62,coverage:.26,wind:[.55,.18],detailSize:21,budget:2016,
+    sun:{kind:'directional',direction:lights[0].direction,intensity:lights[0].intensity},localLightSteps:4,
+  })
+  const smoke = smokeVolume()
   const scene = await engine.createScene({
     meshes, materials, lights,
-    textures:[{usage:'orm',editable:true,image:{width:atlasWidth,height:atlasHeight,data:pixels},mipmaps:false},billows()],
+    textures:[{usage:'orm',editable:true,image:{width:atlasWidth,height:atlasHeight,data:pixels},mipmaps:false},...await sheets],
   },{
-    editable:true, stretch:['jet','linkBeam'], dynamicCapacity:CHUNKS+world.layer+1900, maxLights:Math.max(32,lights.length+4),
-    hooks:[paint,quay,sea,sky,billowHook,handFinish,jetHook,fieldHook,underground],
+    editable:true, dynamicCapacity:CHUNKS+world.layer+1900, maxLights:Math.max(32,lights.length+4),
+    hooks:[paint,loose,quay,sea,sky,flameHook,handFinish,jetHook,fieldHook,underground],
     fog:{density:0.012,color:[0.93,0.75,0.52]},
     ambient:{sky:[0.76,0.84,1],ground:[0.66,0.49,0.35],intensity:0.85},
-    particles:[dust,sparks,...weatherKinds,...combustionKinds,...contactKinds,...debrisKinds],
-    volumes:[{
-      position:[width/2,10,depth/2],halfSize:[width/2+4,12,depth/2+4],size:{width:4,height:4,depth:4},
-      medium:{extinction:.008,scattering:[.96,.83,.68],anisotropy:.21},
-      density:new Uint8Array(64).fill(255),receiveShadows:true,localLights:true,localLightSteps:4,
-    },smokeVolume],
+    particles:[...impactKinds,...weatherKinds,...fireKinds,...torchKinds,...contactKinds,...debrisKinds],
+    volumes:[{...air.volume,name:'air'},smoke],
+    screen:hazeHook,
   })
   progress(96)
   scene.envIntensity = 0.21
   scene.exposure = exposure
   const precipitation = createWeather(scene,world)
-  const fire = createCombustion(scene,game,lights.length)
+  const fire = createFlames(scene,game,fireLight,smoke)
+  const nozzle = createTorch(scene)
   const contact = createContact(scene,hotLight)
-  const clouds = createDust(scene,world)
+  const clouds = createDust(scene)
   const cables = drawCables(scene,game)
   const effects=createFieldVisuals(scene,game)
   const crew = game.coop && drawCrew(scene,game.coop,fleet,effects.beam)
-  scene.spawn('apron',{castShadows:false})
-  for(const {name,position} of extension) scene.spawn(name,{position})
-  const updateUnderground=spawnUnderground(scene)
-  const seaId = scene.spawn('sea',{position:[0,-.65,0],castShadows:false})
-  scene.spawn('beach',{castShadows:false})
-  scene.spawn('sky',{position:[width/2,0,depth/2],castShadows:false})
-  for(const car of cars) car.handle=scene.spawn('fall'+car.label)
+  if (site.apron) for (const name of ['apron','beach']) scene.add(name,{castShadows:false})
+  for(const {name,position} of extension) scene.add(name,{position})
+  const soil=spawnUnderground(scene)
+  const water = scene.add('sea',{position:[0,-.65,0],castShadows:false})
+  scene.add('sky',{position:[width/2,0,depth/2],castShadows:false})
+  for(const car of cars) car.object=scene.add('fall'+car.label)
   // Empty slots stay editable, but do not submit any geometry or shadows.
   const lots = new Map()
   const occlusion = options.get('occlusion')==='0' ? null : new Occlusion(world)
   // The dynamic culling sphere is centred at the instance position.
   // Vertices stay within ±2 m of that point, even on a remote roof.
   const occupiedChunk = mesh => mesh.aabbMax[1]>-10
-  const spawnChunk = k => lots.set(k,scene.spawn(k,{position:chunkCenter(world,k)}))
+  const spawnChunk = k => lots.set(k,scene.add(k,{position:chunkCenter(world,k)}))
   for (let i=0;i<CHUNKS;i++) if (occupiedChunk(meshes[i])) spawnChunk(i)
-  const held = tools.map((_,i)=>scene.spawn('tool'+i,{castShadows:false,visible:false}))
-  const moving = tools.map((_,i)=>fittings[i] && scene.spawn('fit'+i,{castShadows:false,visible:false}))
+  const held = tools.map((_,i)=>scene.add('tool'+i,{castShadows:false,visible:false}))
+  const moving = tools.map((_,i)=>fittings[i] && scene.add('fit'+i,{castShadows:false,visible:false}))
   const partRotation = quat.create(), arm = vec3.create()
   const spin = {speed:0,angle:0}
   function setTool(i,visible) {
     if (i<0) return
-    scene.setVisible(held[i],visible)
-    if (fittings[i]) scene.setVisible(moving[i],visible)
+    held[i].visible=visible
+    if (moving[i]) moving[i].visible=visible
   }
   function heldPart(i,t,position,q,scale,dt) {
-    scene.setTransform(held[i],...position,...q,scale)
-    scene.setHookParam(terrain.hand,'originScale',...position,1/scale)
-    scene.setHookParam(terrain.hand,'invRot',-q[0],-q[1],-q[2],q[3])
-    scene.setHookParam(terrain.hand,'kind',i)
+    move(held[i],position,q,scale)
+    const {params}=scene.materials[terrain.hand]
+    params.originScale=[...position,1/scale]
+    params.invRot=[-q[0],-q[1],-q[2],q[3]]
+    params.kind=i
     if (!fittings[i]) return
     animateFitting(i,t,dt,spin,arm,partRotation)
     quat.mul(partRotation,q,partRotation)
     vec3.transformQuat(arm,arm,q)
-    scene.setTransform(moving[i],position[0]+arm[0]*scale,position[1]+arm[1]*scale,
-      position[2]+arm[2]*scale,...partRotation,scale)
+    move(moving[i],position.map((v,k)=>v+arm[k]*scale),partRotation,scale)
   }
-  const powder = scene.particles.addEmitter('dust'), hot = scene.particles.addEmitter('sparks')
+  const powder = Array.from({length:3},()=>scene.addEmitter('dust')), hot = powder.map(()=>scene.addEmitter('sparks'))
+  let strikes = 0
   let density = particleDensity[graphics.particles]
   function fracture(point,id,count,landing) {
     clouds.burst(point,id,count,landing,density)
   }
+  function crack(point,id,faces) {
+    clouds.crack(point,id,faces,density)
+  }
   function impact(point, id, count, cut) {
     if(count>135) fracture(point,id,count,false)
-    scene.particles.setEmitterPosition(powder,...point)
-    scene.particles.burst(powder,Math.ceil(density*Math.min(66,Math.sqrt(count)*2.5)))
-    if (cut || [M.Iron,M.Steel,M.Tin,M.Roof].includes(id)) {
-      scene.particles.setEmitterPosition(hot,...point)
-      scene.particles.burst(hot,Math.ceil(density*(cut?22:9)))
+    const turn=strikes++%powder.length
+    powder[turn].position.set(...point)
+    powder[turn].burst(Math.ceil(density*Math.min(20,Math.sqrt(count)*1.1)))
+    if (cut || metals.has(id)) {
+      hot[turn].position.set(...point)
+      hot[turn].burst(Math.ceil(density*(cut?22:9)))
     }
   }
-  // Mesh replacements and reflection tiles publish in the same scene edit.
-  // Changes arriving while an upload is in flight stay in the dirty set.
+  // Everything that changed the city in one frame is published by one scene
+  // edit: rebuilt tiles, their reflections and the pieces that broke away.
   let busy = false, revision = 0
-  const jobs=new MeshDispatch(world)
-  const clusterSlots = new Map(), tile = new Uint8Array(32*32*4)
-  const free = Array.from({length:FALLING},(_,i)=>i)
+  const wrecks = new Wrecks(scene,world,jobs)
+  const tile = new Uint8Array(32*32*4)
   const chips = []
   const rotation = quat.create(), viewRotation = quat.create(), offset = vec3.create()
-  function place(id, obj, scale = 1) {
-    quat.fromEuler(rotation,obj.rx,obj.ry,obj.rz)
-    scene.setTransform(id,obj.x,obj.y,obj.z,...rotation,scale)
+  function move(object,p,q,scale) {
+    object.position.set(p[0],p[1],p[2])
+    object.quaternion.set(q[0],q[1],q[2],q[3])
+    object.scale=scale
   }
-  function updateField(eye) {
-    let retired
-    for (const [body, slot] of clusterSlots) {
-      if (slot.handle) place(slot.handle,body)
-      if (!busy && !world.clusters.includes(body)) {
-        // A fractured wall remains on screen while the child meshes or
-        // settled cells upload. The edit can reuse its slot, since the mesh
-        // replacement and the instance switch publish between frames.
-        retired ??= []
-        retired.push(slot.handle)
-        clusterSlots.delete(body)
-        free.push(slot.index)
-      }
-    }
+  function place(object, {x,y,z,rx,ry,rz}, scale = 1) {
+    quat.fromEuler(rotation,rx,ry,rz)
+    object.position.set(x,y,z)
+    object.quaternion.set(rotation[0],rotation[1],rotation[2],rotation[3])
+    object.scale=scale
+  }
+  function drawChips() {
     const parts = world.particles
     const count = Math.ceil(parts.length*density)
-    while (chips.length > count) scene.despawn(chips.pop())
-    while (chips.length < count) chips.push(scene.spawn('chip',{castShadows:false}))
-    for (let i=0;i<count;i++) {
-      const p = parts[i]
-      place(chips[i],p,p.size)
-      scene.setTint(chips[i],...colors[p.id],1)
+    while (chips.length < count) chips.push(scene.add('chip',{castShadows:false}))
+    for (let i=0;i<chips.length;i++) {
+      const p = i<count ? parts[i] : null, chip = chips[i]
+      if (chip.shown !== !!p) chip.visible = chip.shown = !!p
+      if (!p) continue
+      place(chip,p,p.size)
+      if (chip.coat !== p.id) chip.tint = [...colors[chip.coat = p.id],1]
     }
-    if(!busy && (game.fire.patches.size>32 || jobs.worker)) jobs.fill(eye)
+  }
+  // Hand the damage to the workers. A section that broke off travels with
+  // the tiles it was cut from, the rest follows from near to far.
+  function dispatch(eye) {
+    const fresh = wrecks.waiting.filter(job=>!job.sent)
+    const dug = world.earth.dirty.size>0 || world.earth.surfaceChanged
+    if (jobs.disabled || jobs.batches.length>=3 || (!fresh.length && !world.dirty.size && !dug)) return
+    if (pristine && !world.edits.size && world.dirty.size) return
+    const keys = new Set(), wanted = new Set()
+    for (const job of fresh) wrecks.tiles(job,wanted)
+    for (const k of wanted) if (world.dirty.has(k)) keys.add(k)
+    const room = 10*jobs.size
+    if (keys.size<room) for (const k of priority(world,eye,world.dirty,revision)) {
+      if (keys.size>=room) break
+      if (!jobs.pending.has(k)) keys.add(k)
+    }
+    if (!keys.size && !fresh.length && !dug) return
+    for (const job of fresh) job.sent = true
+    if (!jobs.submit([...keys],fresh,soil.jobs(8))) for (const job of wrecks.waiting) job.sent = false
+  }
+  function publish(eye) {
     if (busy) return
     const moving = game.driving ?? nearest(eye[0],eye[2])
     const changed = cars.filter(c=>c.body.revision!==c.version)
-    if (!retired && !jobs.ready.length && !world.dirty.size && !world.earth.dirty.size && clusterSlots.size === world.clusters.length &&
-        !changed.length && reflected===moving) return
+    const restore = pristine && !world.edits.size && world.dirty.size>0
+    const dug = world.earth.dirty.size>0 || world.earth.surfaceChanged
+    const alone = jobs.disabled && (world.dirty.size || wrecks.waiting.length || dug)
+    const batch = restore ? null : jobs.take()
+    if (!batch && !restore && !alone && !changed.length && reflected===moving && wrecks.released.length<12) return
     const edit = scene.edit()
-    const commitUnderground=updateUnderground(edit)
+    const commitUnderground=soil.apply(edit,restore || alone ? soil.build() : batch?.results.filter(r=>r.ground) ?? [])
     for (const car of changed) {
       edit.replaceMesh(car.index,clusterMesh(car.body.voxels,car.label))
       car.version=car.body.revision
@@ -303,73 +376,72 @@ export async function makeView(canvas, game, progress, preferences=graphicsDefau
       writeVehicle(moving.voxels,stripPixels,{...atlas,liftRow:0})
       edit.writeTextureRegion(0,strip,stripPixels)
     }
-    const lotsChanged=[]
+    const lotsChanged=[], arrived=[]
+    let serial = batch?.serial ?? 0
     function replace(k,mesh,pixels) {
       const occupied=occupiedChunk(mesh)
       if (occupied || lots.has(k)) edit.replaceMesh(k,mesh)
       if (occupied!==lots.has(k)) lotsChanged.push([k,occupied])
       edit.writeTextureRegion(0,tileXY(k),pixels)
     }
-    for(const {key,mesh,pixels} of jobs.ready) replace(key,mesh,pixels)
-    // Coalesce damage, including the secondary collapses, by chunk.
-    // In a mass fire visit the nearest streets first but regularly take
-    // the oldest pending chunk to guarantee progress across the map.
-    const queued=world.dirty, busyStreet=queued.size>12 || game.fire.patches.size>32
-    const restore=pristine && !world.edits.size
-    const deadline=busyStreet ? performance.now()+3 : Infinity
-    const order=busyStreet ? priority(world,eye,queued,revision) : queued
-    let built=0
-    for (const k of order) {
-      if(built && (performance.now()>=deadline || (restore && built>=48))) break
-      if(jobs.pending.has(k)) continue
-      queued.delete(k)
-      built++
-      reflectionTile(world,k,tile)
-      replace(k,restore ? pristine[k] : localChunkMesh(world,k),tile)
+    if (batch) for (const {key,wreck,ground,mesh,pixels} of batch.results) {
+      if (ground) continue
+      if (key!==undefined) { replace(key,mesh,pixels); continue }
+      const job = wrecks.waiting.find(j=>j.id===wreck)
+      if (job) { wrecks.stage(edit,job,mesh); arrived.push(job) }
     }
-    // A newer change to a completed chunk is still in the queue. Do
-    // not publish a second version of the same handle in a single edit.
-    for(const {key} of jobs.ready) jobs.pending.delete(key)
-    jobs.ready.length=0
-    const pending = []
-    for (const body of world.clusters) if (!clusterSlots.has(body) && free.length) {
-      if(busyStreet && pending.length && performance.now()>=deadline+2) break
-      const index = free.pop()
-      edit.replaceMesh(CHUNKS+index,clusterMesh(body.voxels,index))
-      const slot = {index,handle:0}
-      clusterSlots.set(body,slot)
-      pending.push([body,slot])
+    if (restore || alone) {
+      // No workers, or a new round that puts the first meshes back.
+      serial = ++jobs.serial
+      const deadline = performance.now()+(restore?6:4)
+      let built = 0
+      for (const job of wrecks.waiting) {
+        if (restore || (built++ && performance.now()>=deadline)) break
+        wrecks.stage(edit,job,wreckMesh({...job,width:world.width,plane:world.plane}))
+        arrived.push(job)
+      }
+      for (const k of restore ? world.dirty : priority(world,eye,world.dirty,revision)) {
+        if (built && performance.now()>=deadline) break
+        world.dirty.delete(k)
+        built++
+        reflectionTile(world,k,tile)
+        replace(k,restore ? pristine[k] : localChunkMesh(world,k),tile)
+      }
     }
+    if (wrecks.released.length) edit.release({meshes:wrecks.released.splice(0)})
     busy = true
     edit.commit().then(() => {
-      if (retired) for (const handle of retired) scene.despawn(handle)
+      if (serial) jobs.published = Math.max(jobs.published,serial)
+      for (const job of arrived) {
+        if (wrecks.waiting.includes(job)) wrecks.show(job)
+        else wrecks.released.push(job.mesh)
+      }
       commitUnderground()
       reflected=moving
       occlusion?.committed()
+      if (jobs.pending.size) occlusion?.invalidate(jobs.pending.keys())
       for(const [k,occupied] of lotsChanged) {
         if(occupied) spawnChunk(k)
         else {
           if (occlusion) occlusion.hidden[k]=0
-          scene.despawn(lots.get(k))
+          lots.get(k).remove()
           lots.delete(k)
         }
       }
-      for (const [body,slot] of pending) if (clusterSlots.get(body) === slot) {
-        slot.handle = scene.spawn(CHUNKS+slot.index)
-        place(slot.handle,body)
-      }
       revision++
       for (let i=0;i<fixtures.length;i++) {
-        const lamp = lights[2+i]
-        const disabled = game.fixtures.disabled(i)
-        const on = !disabled && (!fixtures[i].length || fixtures[i].some(p=>world.get(...p)===M.Lamp))
-        scene.setLight(2+i,on?lamp:{...lamp,intensity:0})
+        const on = !game.fixtures.disabled(i) && (!fixtures[i].length || fixtures[i].some(p=>world.get(...p)===M.Lamp))
+        if (lit[i]!==on) scene.lights[2+i].set({intensity:(lit[i]=on) ? lights[2+i].intensity : 0})
       }
       busy = false
     }).catch(game.error)
   }
+  const lit = []
+  function param(ids,name,value) {
+    for (const id of ids) scene.materials[id].params[name] = value
+  }
 
-  let flash = 0, previousTool = -1, climate, hotPoint = [0,0,0], heat = 0
+  let flash = 0, previousTool = -1, climate, hotPoint = [0,0,0], heat = 0, breeze = 0
   function applyGraphics(config) {
     if (!controls.some(id=>config[id]!=null && config[id]!==graphics[id])) return support
     for (const id of controls) graphics[id] = config[id] ?? graphics[id]
@@ -387,55 +459,46 @@ export async function makeView(canvas, game, progress, preferences=graphicsDefau
       climate = weather
       const clear = weather === 'clear'
       const dusk = weather === 'dusk'
-      const sun=clear?lights[0]:dusk?
-        {...lights[0],intensity:1.74,direction:[.2,-.168,1],color:[1,.34,.12]}:
-        {...lights[0],intensity:1.45,color:[.74,.83,1]}
-      scene.setLight(0,{...sun,castShadows:graphics.shadows!=='off'})
-      scene.fog.density = clear?.0094:dusk?.014:weather==='rain'?.023:.033
+      const {direction,intensity,color}=dusk ? {direction:[.2,-.168,1],intensity:1.74,color:[1,.34,.12]} :
+        {...lights[0],...(clear ? {} : {intensity:1.45,color:[.74,.83,1]})}
+      scene.lights[0].set({direction,intensity,color,castShadows:graphics.shadows!=='off'})
+      scene.volumes.air.medium={...air.volume.medium,extinction:site.haze*(clear?.021:dusk?.026:.05)}
+      scene.fog.density = (.4+.6*site.haze)*(clear?.0094:dusk?.014:weather==='rain'?.023:.033)
       scene.fog.color.set(clear?[.93,.75,.52]:dusk?[.245,.145,.17]:[.57,.65,.71])
       scene.ambient.intensity = dusk?.42:.85
       scene.ambient.sky.set(dusk?[.39,.53,.98]:[.76,.84,1])
       scene.ambient.ground.set(dusk?[.43,.22,.21]:[.66,.49,.35])
       scene.envIntensity = dusk?.095:.21
-      scene.setTint(seaId,...(dusk?[.73,.54,.81]:[1,1,1]),1)
-      scene.setHookParam(terrain.sky,'overcast',clear?0:1)
-      scene.setHookParam(terrain.sky,'dusk',dusk?1:0)
-      const lighting=lightingCode(weather,graphics)
-      for (const id of [terrain.ground,terrain.weathered,GLASS_MATERIAL])
-        scene.setHookParam(id,'lighting',lighting)
-      scene.setHookParam(terrain.water,'dusk',dusk?1:0)
-      scene.setHookParam(terrain.water,'overcast',clear||dusk?0:1)
-      scene.setHookParam(terrain.water,'detail',waterDetail[graphics.water])
+      water.tint=dusk?[.73,.54,.81,1]:[1,1,1,1]
+      param([terrain.sky],'overcast',clear?0:1)
+      param([terrain.sky,terrain.water],'dusk',dusk?1:0)
+      param([terrain.ground,...walls],'lighting',lightingCode(weather,graphics))
+      param([terrain.water],'overcast',clear||dusk?0:1)
+      param([terrain.water],'detail',waterDetail[graphics.water])
       engine.cut()
     }
-    precipitation(weather,eye,dt*scene.particles.timeScale,density)
-    const front=fire.update(eye,dt*scene.particles.timeScale,yaw,pitch,fireDetail[graphics.fire])
-    if (front) scene.setHookParam(terrain.ground,'firePos',front.x,front.y+.34,front.z,
-      Math.min(1.5,game.fire.active.size/19)*(.87+.13*Math.cos(state.time*28)))
-    else scene.setHookParam(terrain.ground,'firePos',0,0,0,0)
-    const hot = game.spraying && (tool===3 || tool===8) && game.target()
+    const live = dt*scene.particles.timeScale
+    precipitation(weather,eye,live,density)
+    air.update(breeze+=live,scene,0)
+    const front=fire.update(eye,live,yaw,pitch,fireDetail[graphics.fire],density)
+    param([terrain.ground],'firePos',front && front.d<40 ?
+      [front.x,front.y+.4,front.z,Math.min(1.5,.4*front.power)*(.87+.13*Math.cos(state.time*28))] : [0,0,0,0])
+    const spraying = game.spraying && (tool===3 || tool===4)
+    const aimed = game.spraying && (spraying || tool===8) ? game.target() : null
+    const hot = aimed && tool!==4 ? aimed : null
     const point = hot ? hot.point.map((v,i)=>v+.058*hot.normal[i]) : null
     if (hot) { hotPoint = hot.point; heat = 1 }
-    else heat = Math.max(0,heat-dt*.72*scene.particles.timeScale)
-    scene.setHookParam(terrain.weathered,'hotSpot',...hotPoint,heat)
-    contact.update(point,dt*scene.particles.timeScale)
-    clouds.exhaust(fleet.vehicles,dt*scene.particles.timeScale)
-    clouds.update(eye,dt*scene.particles.timeScale,yaw,pitch,game.fixtures.steam?[WEST+8.98,1.64,21.18]:null)
+    else heat = Math.max(0,heat-live*.72)
+    param(walls,'hotSpot',[...hotPoint,heat])
+    contact.update(point,live)
+    clouds.exhaust(fleet.vehicles,live)
+    clouds.update(live,game.fixtures.steam?level.steam:null)
     cables()
     crew?.(dt)
     lookAt(camera,...eye,eye[0]+dir[0],eye[1]+dir[1],eye[2]+dir[2])
     const roll = state.roll || 0
     vec3.transformQuat(camera.up,[0,1,0],quat.fromYawPitchRoll(viewRotation,-yaw,pitch,roll))
-    scene.setHookParam(terrain.ground,'eyePos',...eye)
-    scene.setHookParam(terrain.weathered,'eyePos',...eye)
-    scene.setHookParam(GLASS_MATERIAL,'eyePos',...eye)
-    scene.setHookParam(terrain.water,'eyePos',...eye)
-    {
-      const {x,z,yaw} = reflected
-      const sn = Math.sin(yaw), cs = Math.cos(yaw)
-      for (const id of [terrain.ground,terrain.weathered,GLASS_MATERIAL])
-        scene.setHookParam(id,'vehicle',x,z,sn,cs)
-    }
+    param([terrain.ground,...walls],'vehicle',[reflected.x,reflected.z,Math.sin(reflected.yaw),Math.cos(reflected.yaw)])
     if (engine.post.depthOfField) {
       // The centre and four nearby sightlines keep the lens from hunting
       // when the crosshair passes over a thin edge, a cable or a gap.
@@ -453,31 +516,27 @@ export async function makeView(canvas, game, progress, preferences=graphicsDefau
     const power = torch ? Math.min(24,.16+distance*distance*.83) : 0
     if (Math.abs(power-flash)>.12 || (!power && flash)) {
       flash = power
-      scene.setLight(1,{...lights[1],intensity:flash,castShadows:graphics.shadows==='high'})
+      scene.lights[1].set({intensity:flash,castShadows:graphics.shadows==='high'})
     }
     if (torch) {
       const advance=Math.min(.48,distance*.3)
-      scene.setLightPosition(1,eye[0]+advance*dir[0],eye[1]+advance*dir[1],eye[2]+advance*dir[2])
-      scene.setLightDirection(1,...dir)
+      scene.lights[1].position.set(eye[0]+advance*dir[0],eye[1]+advance*dir[1],eye[2]+advance*dir[2])
+      scene.lights[1].direction.set(...dir)
     }
     let lamp=0
-    for(const {handle,body} of cars) {
-      place(handle,body)
+    for(const {object,body} of cars) {
+      place(object,body)
       if(!body.driving || !body.power || !body.beam) continue
-      const slot=beams[lamp++], intensity=body.beam*38
-      if(intensity!==slot.power) {
-        scene.setLight(slot.index,{...lights[slot.index],intensity})
-        slot.power=intensity
-      }
+      const slot=beams[lamp++], intensity=body.beam*38, light=scene.lights[slot.index]
+      if(intensity!==slot.power) light.intensity=slot.power=intensity
       const [f,h,r]=body.lightOrigin, [x,z]=body.point(f+.26,r)
-      scene.setLightPosition(slot.index,x,h,z)
-      scene.setLightDirection(slot.index,Math.sin(body.yaw),-.108,-Math.cos(body.yaw))
+      light.position.set(x,h,z)
+      light.direction.set(Math.sin(body.yaw),-.108,-Math.cos(body.yaw))
     }
     for(;lamp<beams.length;lamp++) {
       const slot=beams[lamp]
       if(!slot.power) continue
-      scene.setLight(slot.index,lights[slot.index])
-      slot.power=0
+      scene.lights[slot.index].intensity=slot.power=0
     }
     const active = showTool ? tool : -1
     if (previousTool !== active) {
@@ -498,18 +557,23 @@ export async function makeView(canvas, game, progress, preferences=graphicsDefau
       // Scale the model and its distance equally to keep it clear of walls.
       const k = 0.23
       const position = eye.map((v,i)=>v+k*offset[i])
-      heldPart(tool,state.phase,position,rotation,k*.8,dt*scene.particles.timeScale)
-      if(tool===3 || tool===4) fire.jet(state,position,rotation,k*.8,dt*scene.particles.timeScale,point)
+      heldPart(tool,state.phase,position,rotation,k*.8,live)
+      if(spraying) nozzle.spray(state,position,rotation,k*.8,live,aimed)
       if((tool===7 || tool===8) && game.spraying) {
         vec3.transformQuat(offset,tips[tool],rotation)
         effects.beam(game.localId,position.map((v,i)=>v+k*.8*offset[i]))
       }
     }
-    effects.update(dt*scene.particles.timeScale,yaw,pitch)
+    if(!spraying || !showTool || tool!==3) nozzle.off()
+    effects.update(live,yaw,pitch)
     if (world.dirty.size) occlusion?.invalidate(world.dirty)
-    if(jobs.pending.size) occlusion?.invalidate(jobs.pending)
-    updateField(eye)
-    occlusion?.update(eye,lots,scene)
+    drawChips()
+    wrecks.collect()
+    dispatch(eye)
+    publish(eye)
+    // The solver runs on every other tick of the game clock.
+    wrecks.update(live,((world.beat?0:1)+game.clock.fraction)/2)
+    occlusion?.update(eye,lots)
   }
   function resize() {
     const {clientWidth:w,clientHeight:h} = canvas
@@ -519,13 +583,15 @@ export async function makeView(canvas, game, progress, preferences=graphicsDefau
   window.addEventListener('resize',resize)
   function reset() {
     jobs.stop()
+    wrecks.reset()
     effects.reset()
     fire.reset()
+    nozzle.reset()
     contact.reset()
     clouds.reset()
     heat = 0
     spin.angle = 0
   }
-  return {engine,scene,camera,impact,fracture,pulse:effects.pulse,draw,resize,reset,applyGraphics,
+  return {engine,scene,camera,impact,fracture,crack,pulse:effects.pulse,draw,resize,reset,applyGraphics,
     get revision(){return revision}, get culledChunks(){return occlusion?.culled ?? 0}}
 }

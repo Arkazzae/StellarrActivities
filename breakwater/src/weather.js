@@ -41,19 +41,17 @@ function roof(world, x, z, floor) {
 }
 
 export function createWeather(scene, world) {
-  const fx = scene.particles
   const drops = [], splashes = []
   let active = 'clear', amount = 0, impacts = 0
 
   function change(type) {
-    for (const id of drops) fx.removeEmitter(id, true)
-    for (const id of splashes) fx.removeEmitter(id, true)
+    for (const e of drops.concat(splashes)) e.remove({ now: true })
     drops.length = splashes.length = 0
     active = type
     amount = impacts = 0
     if (type === 'clear') return
-    for (let i = 0; i < patches; i++) drops.push(fx.addEmitter(type))
-    if (type === 'rain') for (let i = 0; i < 4; i++) splashes.push(fx.addEmitter('splash'))
+    for (let i = 0; i < patches; i++) drops.push(scene.addEmitter(type))
+    if (type === 'rain') for (let i = 0; i < 4; i++) splashes.push(scene.addEmitter('splash'))
   }
 
   return function weather(type, eye, dt, density=1) {
@@ -83,8 +81,8 @@ export function createWeather(scene, world) {
       const x = eye[0] + Math.sin(angle) * radius
       const z = eye[2] + Math.cos(angle) * radius
       if (roof(world, x, z, .6) || roof(world, x + .91, z + .91, .6) || roof(world, x - .91, z - .91, .6)) continue
-      fx.setEmitterPosition(drops[i], x, eye[1] + (rain ? 3.8 : 2), z)
-      fx.burst(drops[i], count)
+      drops[i].position.set(x, eye[1] + (rain ? 3.8 : 2), z)
+      drops[i].burst(count)
     }
     if (!rain) return
     impacts += step * 90
@@ -94,8 +92,8 @@ export function createWeather(scene, world) {
       const x = eye[0] + (Math.random() - .5) * 13
       const z = eye[2] + (Math.random() - .5) * 13
       if (x < 0 || z < 0 || x >= world.width / SCALE || z >= world.depth / SCALE || roof(world, x, z, 0)) continue
-      fx.setEmitterPosition(splashes[i], x, .025, z)
-      fx.burst(splashes[i], 3)
+      splashes[i].position.set(x, .025, z)
+      splashes[i].burst(3)
     }
   }
 }

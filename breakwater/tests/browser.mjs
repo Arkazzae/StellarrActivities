@@ -15,7 +15,8 @@ let browser
 try {
   browser = await chromium.launch({
     channel: 'chrome',
-    args: ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader'],
+    // CHROME_ARGS picks a real GPU for WebGL 2, e.g. --use-angle=gl-egl.
+    args: ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader', ...(process.env.CHROME_ARGS || '').split(' ').filter(Boolean)],
   })
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } })
   page.setDefaultTimeout(90000)
@@ -223,7 +224,8 @@ try {
   await expectText('#slot', '1')
   await snap('restart')
 
-  // Turn along the painted panels to ignite the timber trim.
+  // Turn along the enamelled panels of the stop. They are metal, so the
+  // torch cuts them and nothing catches fire.
   await press('Digit4')
   await expectText('#name', /^Blowtorch$/)
   await approachKiosk()
@@ -231,7 +233,7 @@ try {
   await ui('#aim.reach').waitFor()
   await page.mouse.down()
   await page.waitForTimeout(2600)
-  await snap('fire')
+  await snap('torch')
   await expectText('#counter', /^[1-9].* voxels?$/)
   await page.mouse.up()
   await press('Digit5')
@@ -319,6 +321,29 @@ try {
   await expectText('#counter', /^0 voxels$/)
   await expectText('#slot', '1')
   await approachPanel()
+
+  // The other map opens in a fresh page and stays chosen after a reload.
+  await pause(/Free demolition/)
+  await click('#pause [data-home]')
+  await ui('[data-map=mill][aria-pressed=true]').waitFor()
+  await click('[data-map=mole]')
+  await expectText('#place', /Copper Mole/)
+  await ready()
+  assert.equal(new URL(page.url()).searchParams.get('map'),'mole')
+  await snap('mole-menu')
+  await page.goto(server.resolvedUrls.local[0] + '?backend=' + backend)
+  await ready()
+  await expectText('#place', /Copper Mole/)
+  await click('#play')
+  await expectText('#task', /Copper Mole/)
+  await expectText('#counter', /^0 voxels$/)
+  await snap('mole')
+  await map('mole-map')
+  await pause(/Free demolition/)
+  await click('#pause [data-home]')
+  await click('[data-map=mill]')
+  await expectText('#place', /Mill District/)
+  await ready()
   assert.deepEqual([...errors], [])
   console.log(info, removed, '— menu, settings, weather, city map, controls, pause, sandbox, destruction, fire, extinguisher, district, collapse and restart passed.')
 } finally {

@@ -1,9 +1,9 @@
 import { buildCar } from './cars.js'
-import { WEST } from './geography.js'
 import { forkBounds } from './harbour.js'
 import { Lift } from './lift.js'
 import { M } from './materials.js'
 import { SCALE, trace } from './world.js'
+import { rotate } from './rigid.js'
 
 const specs = {
   lift:   { name:'Forklift',  power:1 },
@@ -184,24 +184,22 @@ export class Vehicle extends Lift {
 }
 
 export class Fleet {
-  constructor(world,harbour) {
+  // `parking` lists type, x, z and yaw. A forklift is picked up from the
+  // voxels at its origin instead. The first vehicle is always one of those.
+  constructor(world,parking) {
     this.world=world
-    const fork={x:WEST*SCALE+forkBounds.x,z:forkBounds.z}
-    this.vehicles=[new Vehicle(world,'lift',{fork})]
-    for(const [type,x,z,yaw] of [['hatch',17.75,37.25,0],['pickup',74.5,42,0],
-      ['van',60,23.5,Math.PI/2],['hatch',70.5,61,Math.PI],['pickup',86,27.5,-Math.PI/2],
-      ['van',115.75,16,Math.PI],['hatch',119.75,48,0],
-      ['pickup',74.5,91,0],['van',30,95,Math.PI],
-      ['hatch',52,110.25,Math.PI/2],['pickup',126,114.25,-Math.PI/2]]) {
+    this.vehicles=[]
+    for(const [type,x,z,yaw] of parking) {
       const variant=this.vehicles.filter(car=>car.type===type).length
-      this.vehicles.push(new Vehicle(world,type,{x:WEST+x,z,yaw,variant}))
+      this.vehicles.push(new Vehicle(world,type,type==='lift' ? {fork:{x,z}} : {x,z,yaw,variant}))
     }
-    this.vehicles.push(new Vehicle(world,'lift',{fork:harbour.fork}))
     for(const car of this.vehicles) {
       car.collide=(x,z,yaw)=>this.collide(car,x,z,yaw)
       car.blockedExit=(x,z)=>this.vehicles.some(b=>b!==car && b.includes(x,.62,z))
     }
-    world.onFall=(body,rotation)=>this.crush(body,rotation)
+    world.cars=this.vehicles
+    world.onFall=tree=>this.crush(tree)
+    world.onDent=(car,point,impulse,body)=>this.dent(car,point,impulse,body)
     world.reserved=(i,j,k)=>this.vehicles.some(v=>v.includes((i+.5)/SCALE,(j+.5)/SCALE,(k+.5)/SCALE))
   }
 
@@ -213,7 +211,7 @@ export class Fleet {
   ray(eye,dir,reach) {
     let hit=this.world.ray(eye,dir,reach)
     for(const car of this.vehicles) hit=car.ray(eye,dir,hit?.distance??reach) || hit
-    return hit
+    return this.world.debrisRay(eye,dir,hit?.distance??reach) || hit
   }
 
   action(id,tool,eye,player) {
@@ -270,31 +268,37 @@ export class Fleet {
     return false
   }
 
-  // A falling section can hit a roof well before it hits the ground.
-  // Test the same oriented contact samples used by the static solver.
-  // Each section transfers momentum to a given chassis only once.
-  crush(body,m) {
-    if(body.extent===undefined) {
-      let radius2=0
-      for(const [x,y,z] of body.contacts) radius2=Math.max(radius2,x*x+y*y+z*z)
-      body.extent=Math.sqrt(radius2)
+  // Zorza reports what a loose piece did to a chassis. The same impulse
+  // slows the car down when it is the one that pushes.
+  dent(car,point,impulse,body) {
+    car.speed*=1-Math.min(.4,impulse/9000)
+    if(impulse<90 || (body.dents??=new Map()).get(car)>body.age-.35) return
+    body.dents.set(car,body.age)
+    // The chassis collides as one box. Move the dent to the nearest panel.
+    const [f,r]=car.local(point[0],point[2]), s=Math.sin(car.yaw), c=Math.cos(car.yaw)
+    let near=Infinity, panel=null
+    for(const v of car.voxels) {
+      const d=(v[0]-f)**2+(v[1]-point[1])**2+(v[2]-r)**2
+      if(d<near) { near=d; panel=v }
     }
-    const reach=body.extent+4.2
+    if(!panel || near>1) return
+    point=[car.x+panel[0]*s+panel[2]*c,panel[1],car.z-panel[0]*c+panel[2]*s]
+    const normal=[0,-1,0]
+    const lost=car.damage(point,normal,Math.min(1.5,.07+Math.cbrt(impulse*9)*.018))
+    if(lost) car.onSmash?.({point,normal,id:M.Steel},lost)
+  }
+
+  // A felled tree is no solver body. Test the wood that leads its fall.
+  crush(tree) {
+    const {x,y,z,q,hinge:{outer}}=tree
     for(const car of this.vehicles) {
-      if(!car.voxels.length || body.impacts?.has(car) || body.y>car.top+body.extent ||
-        (body.x-car.x)**2+(body.z-car.z)**2>reach*reach) continue
-      for(const [a,b,c] of body.contacts) {
-        const y=body.y+m[3]*a+m[4]*b+m[5]*c
-        if(y>=car.top) continue
-        const x=body.x+m[0]*a+m[1]*b+m[2]*c, z=body.z+m[6]*a+m[7]*b+m[8]*c
-        if(!car.includes(x,y,z)) continue
-        body.impacts??=new Set()
-        body.impacts.add(car)
-        const point=[x,y,z],normal=[0,-1,0]
-        const radius=Math.min(1.7,.1+Math.cbrt(body.mass*body.vy**2)*.017)
-        const lost=car.damage(point,normal,radius)
+      if(!car.voxels.length || tree.crushed?.has(car) || Math.hypot(x-car.x,z-car.z)>16) continue
+      for(let k=0;k<outer.length;k+=2) {
+        const p=rotate(q,outer[k]), point=[x+p[0],y+p[1],z+p[2]]
+        if(point[1]>=car.top || !car.includes(...point)) continue
+        ;(tree.crushed??=new Set()).add(car)
+        const normal=[0,-1,0], lost=car.damage(point,normal,Math.min(1.7,.1+Math.cbrt(tree.mass*tree.vy**2)*.017))
         if(lost) car.onSmash?.({point,normal,id:M.Steel},lost)
-        body.vy*=1-Math.min(.55,lost/Math.max(1,body.mass))
         break
       }
     }

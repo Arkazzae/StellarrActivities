@@ -1,6 +1,6 @@
 import { flowers, shrub, treePit } from './garden.js'
 import { plantTrees } from './trees.js'
-import { M } from './materials.js'
+import { M, masonry, steel } from './materials.js'
 import { bench, crate, pallet } from './harbour.js'
 import { sign } from './lettering.js'
 
@@ -123,7 +123,7 @@ function arena(g,cables) {
   }
   box(756,0,771,3,1,3,M.White)
   for(const side of [1,-1]) {
-    const goal=sub(side===1?864:651,0,773,side===1?1:3)
+    const goal=g.of(steel).sub(side===1?864:651,0,773,side===1?1:3)
     for(const x of [-16,16]) {
       goal.box(x,0,0,2,20,2,M.White)
       goal.beam(x,18,1,x,0,11,M.Tin)
@@ -153,10 +153,10 @@ function arena(g,cables) {
     }
   }
   for(const x of [656,688,720,752,784,816,848,858]) {
-    box(x,0,666,2,52,2,M.TealDark)
+    box(x,0,666,2,52,2,M.TealDarkMetal)
     beam(x,22,667,x,1,704,M.Steel,2)
     beam(x,36,667,x,49,695,M.Steel,2)
-    box(x,50,665,2,2,44,M.TealDark)
+    box(x,50,665,2,2,44,M.TealDarkMetal)
     box(x,24,666,1,8,1,M.Tin)
   }
   box(653,52,661,210,1,51,M.Roof)
@@ -195,7 +195,7 @@ function arena(g,cables) {
     box(x-2,0,846,7,5,7,M.Concrete)
     box(x,5,848,3,24,3,M.Iron)
   }
-  box(724,28,847,69,26,5,M.TealDark)
+  box(724,28,847,69,26,5,M.TealDarkMetal)
   box(725,29,846,67,24,1,M.Black)
   sign(sub(758,33,845,2),'2:1',3,M.Glow)
   sign(sub(758,36,852),'ARENA 94',2,M.White)
@@ -217,7 +217,8 @@ function steps({box,beam},width=13) {
   for(let i=0;i<=12;i+=3) box(i*3,i*2+2,0,1,8,1,M.Iron)
   beam(0,9,0,39,35,0,M.Tin)
 }
-function windows({box},count,spacing=22) {
+function windows(g,count,spacing=22) {
+  const {box}=g.of(steel)
   for(let i=0;i<count;i++) {
     const x=i*spacing
     box(x,0,0,15,12,1,M.Glass)
@@ -226,7 +227,8 @@ function windows({box},count,spacing=22) {
     for(const k of [0,7,14]) box(x+k,0,1,1,12,1,M.White)
   }
 }
-function bunk({box},cover) {
+function bunk(g,cover) {
+  const {box}=g.of()
   for(const x of [0,8]) {
     for(const z of [0,16]) box(x,0,z,1,8,1,M.Steel)
     box(x,3,0,1,1,17,M.Steel)
@@ -237,7 +239,8 @@ function bunk({box},cover) {
   box(0,8,0,9,1,1,M.Tin)
 }
 
-function hoseRack({box}) {
+function hoseRack(g) {
+  const {box}=g.of()
   box(0,0,0,42,2,6,M.Iron)
   for(const x of [0,41]) box(x,2,0,1,17,6,M.Steel)
   box(1,2,0,40,17,1,M.RedDark)
@@ -258,7 +261,8 @@ function hoseRack({box}) {
   box(-1,19,0,44,1,8,M.Red)
 }
 
-function dispatch({box,beam}) {
+function dispatch(g) {
+  const {box,beam}=g.of()
   // A wall district plan, radio handset and stacked duty sheets.
   box(0,10,1,19,14,1,M.Timber)
   box(1,11,2,17,12,1,M.Cream)
@@ -278,7 +282,7 @@ function dispatch({box,beam}) {
 }
 
 function station(g,world) {
-  const {box,sub,beam,lamp}=g
+  const {box,sub,beam,lamp}=g.of(masonry)
   box(998,0,692,131,1,117,M.Stone)
   for(const x of [998,1128]) box(x,1,692,1,54,117,M.Brick)
   for(const z of [692,808]) {
@@ -473,7 +477,8 @@ function retailYard({box,sub,beam}) {
   }
 }
 
-function displayBoard({box,beam}) {
+function displayBoard(g) {
+  const {box,beam}=g.of()
   box(0,1,0,32,19,1,M.Plank)
   for(let x=1;x<31;x+=3) for(let y=2;y<19;y+=3) box(x,y,0,1,1,1,M.Timber)
   box(0,19,1,32,2,1,M.Orange)
@@ -497,7 +502,7 @@ function displayBoard({box,beam}) {
 // A DIY superstore. North-facing doors lead past two cash desks to the
 // lumber racks, paint shelves, tile samples and the rear loading court.
 function depot(g,world) {
-  const {box,beam,sub,lamp}=g
+  const {box,beam,sub,lamp}=g.of(steel)
   box(646,0,968,220,1,128,M.Concrete)
   for(const x of [646,865]) box(x,1,968,1,42,128,M.Tin)
   for(const z of [968,1095]) {
@@ -598,7 +603,8 @@ function depot(g,world) {
   world.building(644,0,954,224,50,145,[43])
 }
 
-function waitingSeats({box},shade) {
+function waitingSeats(g,shade) {
+  const {box}=g.of()
   for (const x of [2,20]) box(x,0,1,2,4,5,M.Iron)
   box(1,3,3,22,1,2,M.Steel)
   for(const x of [1,9,17]) {
@@ -634,7 +640,8 @@ function chair({box}) {
   }
 }
 
-function clinicEntrance({box,sub,door}) {
+function clinicEntrance(g) {
+  const {box,sub,door}=g.of(steel)
   // The garden door opens into the ground-floor waiting area.
   box(1081,1,1085,14,19,3,M.Air)
   door(1081,1,1085,14,19,'glass',M.Teal)
@@ -668,7 +675,7 @@ function clinicEntrance({box,sub,door}) {
 }
 
 function clinic(g,world) {
-  const {box,sub,lamp}=g
+  const {box,sub,lamp}=g.of(masonry)
   for(const y of [0,26,52,78]) box(999,y,976,126,1,110,y===78?M.Roof:M.White)
   for(const x of [999,1124]) box(x,1,976,1,77,110,M.Concrete)
   for(const z of [976,1085]) box(999,1,z,126,77,1,M.Cream)

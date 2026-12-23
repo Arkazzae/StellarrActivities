@@ -1,129 +1,137 @@
-import { quat } from 'zorzajs/core'
-import { M } from './materials.js'
+import { M, paintedMetal } from './materials.js'
+import { SMOKE } from './flames.js'
 
-// A fast spray of fine grit sits inside larger, slower clouds. Separate
-// emitters preserve simultaneous impacts when a whole facade hits at once.
-const texture = {texture:1,sheet:{columns:2,rows:2,randomStart:true,fps:3},rotation:[0,6.28],spin:[-.9,.9]}
+// Dust lives on the GPU. A collapse writes a few hundred spawn records and
+// costs nothing afterwards. Broken brick and timber are warm, concrete and
+// plaster are pale, so a kind exists in two colours.
+const puff = {texture:SMOKE,sheet:{columns:8,rows:8,fps:0},rotation:[0,6.28],blend:'premultiplied',lit:true}
+const tones = {
+  warm:[[.74,.55,.41],[.66,.54,.44],[.56,.50,.44]],
+  pale:[[.86,.82,.74],[.77,.74,.68],[.64,.62,.58]],
+}
+const fade = ([a,b,c],peak) => [[0,...a,0],[.06,...a,peak],[.42,...b,peak*.66],[1,...c,0]]
+const both = kind => Object.entries(tones).map(([tone,ramp])=>({...puff,...kind,name:kind.name+'-'+tone,color:fade(ramp,kind.peak),peak:undefined}))
 export const debrisKinds = [
-  {...texture, name:'fallout',capacity:68,maxEmitters:8,shape:{kind:'sphere',radius:.39},speed:[.7,3.8],
-    size:[.18,.59],spread:2.1,life:[1.1,2.7],sizeOverLife:[[0,.32],[.36,1.52],[1,3.6]],
-    gravity:[.22,-.54,-.05],drag:1.55,soft:.3,turbulence:{amplitude:.28,frequency:.6},
-    color:[[0,.42,.33,.23,.55],[.33,.35,.29,.26,.35],[1,.25,.24,.22,0]],sort:true,blend:'premultiplied'},
-  {...texture,name:'engineSmoke',capacity:120,maxEmitters:1,shape:{kind:'sphere',radius:.095},
-    speed:[.24,.52],size:[.16,.41],spread:.56,life:[1.6,2.85],sizeOverLife:[[0,.32],[.36,1.65],[1,3.8]],
-    gravity:[.24,.89,-.06],drag:.42,soft:.21,turbulence:{amplitude:.17,frequency:.65},
-    color:[[0,.16,.135,.12,.43],[.38,.096,.091,.088,.64],[1,.21,.205,.186,0]],sort:true,blend:'premultiplied'},
-  {...texture,name:'steam',capacity:70,maxEmitters:1,shape:{kind:'sphere',radius:.037},speed:[.41,.63],
-    size:[.048,.13],spread:.55,life:[.56,1.13],sizeOverLife:[[0,.5],[1,4.2]],
-    gravity:[.08,.64,0],soft:.1,color:[[0,.82,.87,.94,.13],[.23,1,.95,.89,.41],[1,.73,.8,.93,0]],
-    blend:'premultiplied'},
+  // A wall hits the street: a ring of dust runs outward and stays for long.
+  ...both({name:'surge',capacity:72,maxEmitters:7,shape:{kind:'sphere',radius:1.1},radial:true,peak:.8,
+    speed:[2.2,9.5],drag:1.75,size:[2.1,3.8],sizeOverLife:[[0,.6],[.2,1.15],[1,2.5]],life:[2.6,5.6],spin:[-.2,.2],
+    gravity:[.2,.1,-.05],turbulence:{amplitude:.5,frequency:.3},soft:.8}),
+  // A house coming down leaves a bank of dust that hides the street.
+  ...both({name:'pall',capacity:44,maxEmitters:6,shape:{kind:'sphere',radius:3.4},radial:true,peak:.92,
+    speed:[1.1,6.4],drag:.95,size:[3.8,6.2],sizeOverLife:[[0,.62],[.22,1.1],[1,2]],life:[6,12],spin:[-.07,.07],
+    gravity:[.16,.05,-.05],turbulence:{amplitude:.6,frequency:.13},soft:1.8}),
+  // What a break or a smaller landing throws up.
+  ...both({name:'fallout',capacity:46,maxEmitters:10,shape:{kind:'sphere',radius:.5},peak:.62,
+    speed:[.5,2.6],spread:2.4,drag:1.6,size:[1.1,2.1],sizeOverLife:[[0,.75],[.3,1.25],[1,2.3]],life:[1.2,2.9],spin:[-.5,.5],
+    gravity:[.2,-.54,-.05],turbulence:{amplitude:.28,frequency:.5},soft:.5}),
+  // A joint that starts to give way sheds a thin curtain first.
+  ...both({name:'trickle',capacity:26,maxEmitters:12,shape:{kind:'box',size:[1,.12,1]},peak:.42,
+    speed:[.05,.4],spread:2.8,drag:.9,size:[.12,.34],sizeOverLife:[[0,.4],[1,2.7]],life:[.8,1.7],spin:[-.6,.6],
+    gravity:[.08,-2.1,0],soft:.15}),
+  {name:'grit',capacity:150,maxEmitters:6,shape:{kind:'sphere',radius:.4},speed:[1.4,6.5],spread:2.5,life:[.5,1.3],
+    size:[.012,.042],align:'velocity',stretch:.012,gravity:[0,-9.8,0],ground:{height:.01,bounce:.24,friction:.5},
+    blend:'premultiplied',lit:true,color:[[0,.36,.31,.26,1],[.85,.33,.29,.25,1],[1,.3,.27,.24,0]]},
+  {...puff,name:'engineSmoke',capacity:120,maxEmitters:1,shape:{kind:'sphere',radius:.095},
+    speed:[.24,.52],size:[.2,.45],spread:.56,life:[1.6,2.85],sizeOverLife:[[0,.32],[.36,1.65],[1,3.8]],
+    gravity:[.24,.89,-.06],drag:.42,spin:[-.5,.5],soft:.21,turbulence:{amplitude:.17,frequency:.65},
+    color:[[0,.16,.135,.12,0],[.2,.096,.091,.088,.64],[1,.21,.205,.186,0]]},
+  {...puff,name:'steam',capacity:70,maxEmitters:1,shape:{kind:'sphere',radius:.037},speed:[.41,.63],
+    size:[.07,.16],spread:.55,life:[.56,1.13],sizeOverLife:[[0,.5],[1,4.2]],
+    gravity:[.08,.64,0],soft:.1,color:[[0,.82,.87,.94,.1],[.23,1,.95,.89,.5],[1,.73,.8,.93,0]]},
 ]
-// Reserve the denser layer for impacts even during a long fracture wave.
-const capacity = 208, splitLimit = 64
-const brick = [M.Brick,M.Red,M.RedDark,M.RedLight]
-const masonry = [M.Concrete,M.Stone,M.White,M.Cream,M.Slate,M.Gravel,M.Shale]
-const clean = [M.Glass,M.Glow,M.Lamp,M.Tail,M.Steel,M.Iron,M.Roof,M.Tin]
+for(const kind of debrisKinds) delete kind.peak
+// Keep puffs off the pavement, but leave those in the tunnels where they are.
+const above = (y,least) => y<-.6 ? y : Math.max(least,y)
+const clean = new Set([M.Glass,M.Glow,M.Lamp,M.Tail,M.Steel,M.Iron,M.Roof,M.Tin,...paintedMetal])
+const pale = new Set([M.Concrete,M.Stone,M.White,M.Cream,M.Slate,M.Gravel,M.Shale,M.WhiteStone,M.CreamStone,...clean])
 
-export function createDust(scene,world) {
-  const clouds=[], fx=scene.particles, q=quat.create()
-  let cursor=0, bursts=0, splitCount=0
-  const slots=Array.from({length:8},()=>fx.addEmitter('fallout'))
-  let smoke=fx.addEmitter('engineSmoke'), nextSmoke=0
+export function createDust(scene) {
+  const names=['surge','pall','fallout','trickle'].flatMap(n=>Object.keys(tones).map(t=>n+'-'+t)).concat('grit')
+  const limits=new Map(debrisKinds.map(k=>[k.name,k.maxEmitters]))
+  let pools, smoke, steam, nextSmoke=0
+  function open() {
+    pools=new Map(names.map(name=>[name,{next:0,used:0,list:Array.from({length:limits.get(name)},()=>scene.addEmitter(name))}]))
+    smoke=scene.addEmitter('engineSmoke')
+    steam=scene.addEmitter('steam')
+  }
+  open()
+  // An emitter has one position per frame. Take turns, and drop what is
+  // too much for one frame instead of moving an earlier burst.
+  function puffAt(name,point,count) {
+    const pool=pools.get(name)
+    if(pool.used>=pool.list.length || count<1) return
+    pool.used++
+    const e=pool.list[pool.next++%pool.list.length]
+    e.position.set(...point)
+    e.burst(Math.ceil(count))
+  }
+  // Dozens of blocks are crushed in one frame of a collapse. Together they
+  // drive one surge out of every four metres of the front.
+  const fronts=new Map()
+  let bank=0
+  function gather(x,y,z,tone,weight) {
+    const key=Math.floor(x/4)+4096*Math.floor(z/4)+(tone==='pale' ? .5 : 0)
+    let f=fronts.get(key)
+    if(!f) fronts.set(key,f={x:0,y:0,z:0,tone,weight:0})
+    f.x+=x*weight; f.y+=y*weight; f.z+=z*weight
+    f.weight+=weight
+  }
+  function flush(dt) {
+    for(const [key,f] of fronts) if(f.weight<120) fronts.delete(key)
+    if(!fronts.size) return
+    const list=[...fronts.values()].sort((a,b)=>b.weight-a.weight)
+    fronts.clear()
+    let total=0, x=0, y=0, z=0
+    for(const f of list) {
+      total+=f.weight
+      x+=f.x; y+=f.y; z+=f.z
+      const at=[f.x/f.weight,above(f.y/f.weight,.7),f.z/f.weight]
+      puffAt('surge-'+f.tone,at,quality*Math.min(22,1+Math.sqrt(f.weight)*.14))
+      puffAt('grit',at,quality*Math.min(60,Math.sqrt(f.weight)*.8))
+    }
+    bank=Math.min(26,bank+total*.0011)
+    if(bank<1) return
+    const n=Math.min(6,Math.floor(bank))
+    bank-=n
+    puffAt('pall-'+list[0].tone,[x/total,above(y/total,1.6),z/total],quality*n)
+  }
+  let quality=1
+  function burst([x,y,z],id,weight,landing,density=1) {
+    quality=density
+    if(weight<28) return
+    const tone=pale.has(id) ? 'pale' : 'warm', hard=clean.has(id) ? .4 : 1
+    const size=Math.min(1.9,Math.cbrt(weight/1000))
+    gather(x,y,z,tone,weight*hard*(landing ? 1 : .8))
+    puffAt('fallout-'+tone,[x,above(y,.35),z],hard*density*Math.min(14,2+7*size))
+    if(size>.35) puffAt('grit',[x,above(y,.2),z],density*Math.min(80,34*size))
+  }
+  function crack(point,id,faces,density=1) {
+    if(faces>5) puffAt('trickle-'+(pale.has(id) ? 'pale' : 'warm'),point,density*Math.min(9,2+faces*.12)*(clean.has(id) ? .3 : 1))
+  }
   function exhaust(vehicles,dt) {
     if(dt<=0 || (nextSmoke-=dt)>0) return
     nextSmoke=.115
     for(const car of vehicles) {
       if(car.engine>.74 || car.voxels.length<110) continue
       const [x,z]=car.point(car.type==='lift'?-1:car.type==='hatch'?1.48:1.75,0)
-      fx.setEmitterPosition(smoke,x,car.type==='lift'?1.91:.84,z)
-      fx.burst(smoke,car.power?1:2)
+      smoke.position.set(x,car.type==='lift'?1.91:.84,z)
+      smoke.burst(car.power?1:2)
     }
   }
-  let steam=fx.addEmitter('steam')
-  function burst(point,id,weight,landing,density=1) {
-    if (weight < 28) return
-    const [x,y,z]=point
-    const hard=clean.includes(id)
-    const scale=Math.min(1.7,Math.cbrt(weight/1000))*(hard?.44:1)*(landing?1:.72)
-    // Reserve the last two emitters for major landings, even when small
-    // fragments arrive first. Glass and metal shed grit, not brick dust.
-    if (bursts >= (landing ? scale>.8 ? 8 : 6 : 4)) return
-    const emitter=slots[cursor++%slots.length]
-    fx.setEmitterPosition(emitter,x,y,z)
-    fx.burst(emitter,Math.ceil(scale*23*density))
-    bursts++
-    if (scale<.32) return
-    const color=hard ? [.28,.302,.323] : brick.includes(id) ? [.40,.235,.159] :
-      masonry.includes(id) ? [.43,.415,.375] : [.37,.30,.21]
-    const room=Math.min(Math.ceil(capacity*density)-clouds.length,landing ? capacity : Math.ceil(splitLimit*density)-splitCount)
-    if (room<=0) return
-    const n=Math.min(room,Math.ceil(scale*density*(landing?10:4)))
-    if(!landing) splitCount+=n
-    // Stable positions and spin for the same impact in each player's view.
-    let seed=Math.imul(x*8,73856093)^Math.imul(z*8,19349663)^Math.imul(y*8,83492791)^id
-    const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
-    const low=y<0 ? y-.09 : .08
-    for(let i=0;i<n;i++) {
-      const angle=(i+random())*6.28/n, speed=(landing?5.8:2.1)*(.38+random())*scale
-      const dx=Math.cos(angle),dz=Math.sin(angle)
-      const puff=scene.spawn('billow',{castShadows:false,visible:false})
-      scene.setUser(puff,random()*100,random()*100,0)
-      const radius=scale*(.48+random()*1.23)
-      clouds.push({puff,x:x+dx*radius,y:Math.max(low+.11,y+(random()-.5)*.84),z:z+dz*radius,
-        vx:dx*speed,vy:landing ? .9+1.85*random() : (random()-.5)*2.2,vz:dz*speed,
-        size:(1.52+random()*1.44)*scale,age:-random()*.12,
-        life:1.47+random()*1.49+scale*(landing?1.18:.57),
-        angle,spin:(random()-.5)*1.22,color,landing,low})
-    }
+  function update(dt,vapour) {
+    flush(dt)
+    for(const pool of pools.values()) pool.used=0
+    if(!(dt>0) || !vapour) return
+    steam.position.set(...vapour)
+    steam.burst(Math.ceil(36*dt))
   }
-  function update(eye,dt,yaw,pitch,vapour) {
-    bursts=0
-    if(!dt) return
-    if(vapour){
-      fx.setEmitterPosition(steam,...vapour)
-      fx.burst(steam,Math.ceil(36*dt))
-    }
-    let live=0
-    for(const c of clouds){
-      c.age+=dt
-      if(c.age>=c.life) {
-        if(!c.landing) splitCount--
-        scene.despawn(c.puff)
-        continue
-      }
-      clouds[live++]=c
-      if(c.age<=0) continue
-      if(c.age<=dt) scene.setVisible(c.puff,true)
-      const t=c.age/c.life,drag=Math.exp(-1.38*dt)
-      c.vx=c.vx*drag+.36*dt
-      c.vz*=drag
-      c.vy=c.vy*drag+(c.landing?.18:-.58)*dt
-      const nx=c.x+c.vx*dt,nz=c.z+c.vz*dt
-      if(world.get(Math.floor(nx*8),Math.floor(c.y*8),Math.floor(nz*8))) {
-        c.vx*=-.23
-        c.vz*=-.23
-      } else { c.x=nx;c.z=nz }
-      c.y=Math.max(c.low,c.y+c.vy*dt)
-      const size=c.size*(.39+1.81*Math.sqrt(t))
-      const distance=Math.hypot(eye[0]-c.x,eye[1]-c.y,eye[2]-c.z)
-      const fade=Math.min(t*15,1,1.62*(1-t),Math.max(0,distance/size-.23))
-      quat.fromYawPitchRoll(q,-yaw,pitch,c.angle+c.spin*c.age)
-      scene.setTransform(c.puff,c.x,c.y,c.z,...q,size)
-      scene.setTint(c.puff,...c.color,fade*(c.landing?.72:.51))
-    }
-    clouds.length=live
+  function reset() {
+    for(const {list} of pools.values()) for(const e of list) e.remove({now:true})
+    fronts.clear()
+    bank=0
+    smoke.remove({now:true})
+    steam.remove({now:true})
+    open()
   }
-  function reset(){
-    for(const c of clouds) scene.despawn(c.puff)
-    clouds.length=splitCount=cursor=bursts=0
-    for(let i=0;i<slots.length;i++){
-      fx.removeEmitter(slots[i],true)
-      slots[i]=fx.addEmitter('fallout')
-    }
-    fx.removeEmitter(smoke,true)
-    smoke=fx.addEmitter('engineSmoke')
-    fx.removeEmitter(steam,true)
-    steam=fx.addEmitter('steam')
-  }
-  return {burst,update,reset,exhaust}
+  return {burst,crack,update,reset,exhaust}
 }

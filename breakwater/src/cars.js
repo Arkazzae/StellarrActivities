@@ -1,4 +1,4 @@
-import { M } from './materials.js'
+import { M, steel } from './materials.js'
 
 // Local +X is forward. Each axle position and each model cell is expressed
 // in eighths of a metre, with the bottom face of the tyres on the ground.
@@ -306,6 +306,6 @@ export function buildCar(type,variant=0) {
   outfit(box,type,variant)
   const cells=[]
   for (let y=0,i=0;y<21;y++) for (let z=-8;z<=8;z++) for (let x=-20;x<=20;x++,i++)
-    if (grid[i]) cells.push([x,y,z,grid[i]])
+    if (grid[i]) cells.push([x,y,z,steel[grid[i]]])
   return cells
 }

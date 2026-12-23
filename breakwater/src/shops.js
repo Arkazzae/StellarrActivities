@@ -1,5 +1,5 @@
 import { flowerBox, ivy } from './garden.js'
-import { M } from './materials.js'
+import { M, steel } from './materials.js'
 
 // Local x follows the pavement. The street is at z > 0, the rooms at z < 0.
 // The neighbouring lots share party walls but carry their own floors.
@@ -85,7 +85,8 @@ function chalkboard({box,beam},frame,prices) {
   }
 }
 
-function bicycle({box,beam},paint) {
+function bicycle(g,paint) {
+  const {box,beam}=g.of(steel)
   for(const x of [3,14]) {
     for(let i=-1;i<=1;i+=2) {
       box(x-2,3+i*3,0,5,1,1,M.Rubber)
@@ -328,7 +329,7 @@ function roof(g, shop) {
   }
   // The bakery has a broad low copper roof. The cafe has a much steeper
   // tiled gable, with a round attic window and a ridge over the corner.
-  const tile = shop.inside===cafe ? M.RedDark : M.Roof
+  const tile = shop.inside===cafe ? M.RedDarkStone : M.Roof
   for (let x=0;x<w;x++) {
     const rise = Math.min(x,w-1-x)
     const y = top+2+Math.floor(rise*(shop.inside===cafe ? .93 : .58))

@@ -3,124 +3,114 @@ import assert from 'node:assert/strict'
 import { Earth } from '../src/earth.js'
 import { M } from '../src/materials.js'
 import { World } from '../src/world.js'
+import { box, count, loose, sever, ticks } from './support.js'
 
-// Two spans on three walls. Keep all geometry identical across material
-// comparisons and add ballast over only the left-hand span.
-const x=72, z=16, depth=16, deck=12
-function hall({span=16,slab=M.Plank,walls=M.Concrete,load=0}={}) {
-  const w=new World(128,64)
-  for(const a of [x,x+span,x+2*span]) w.box(a,0,z,1,deck,depth,walls)
-  w.box(x,deck,z,2*span+1,1,depth,slab)
-  if(load) w.box(x,deck+1,z,span,load,depth,M.Concrete)
-  w.building(x,0,z,2*span+1,deck+5,depth,[deck])
+// Two spans on three walls. All geometry stays identical across the material
+// comparisons, and the ballast lies on the left-hand span only.
+const x=40, z=40, depth=24, deck=20, span=40
+function hall({slab=M.Concrete,walls=M.Concrete,load=0,ballast=M.Iron}={}) {
+  const w=new World(192,128)
+  for (const a of [x,x+span,x+2*span]) w.box(a,0,z,4,deck,depth,walls)
+  w.box(x,deck,z,2*span+4,2,depth,slab)
+  if (load) w.box(x+4,deck+2,z,span-18,load,depth,ballast)
+  w.track()
   return w
 }
+const deckLeft=(w,from,to)=>[...box(from,deck,z,to-from,2,depth)].filter(c=>w.get(...c)).length/((to-from)*2*depth)
+const wall=(a,y=8)=>box(a,y,z,4,2,depth)
 
-function sever(w,a=x,y=5) {
-  w.box(a,y,z,1,1,depth,M.Air)
-  return Array.from({length:depth},(_,k)=>w.index(a,y,z+k))
-}
-
-// Inspect the first fracture independently from secondary debris impacts.
-function fractures(w,cut) {
-  const s=w.structure
-  s.damage(cut)
-  s.evaluate()
-  const pieces=[]
-  while(s.panels.length) {
-    const cells=s.take(w)
-    if(cells.length) pieces.push(cells)
-  }
-  return pieces
-}
-
-test('removing the load before cutting its support saves the same plank deck',()=>{
-  const loaded=hall({load:3}), unloaded=hall({load:3})
-  unloaded.box(x,deck+1,z,16,3,depth,M.Air)
-  assert.equal(fractures(unloaded,sever(unloaded)).length,0)
-  const cells=fractures(loaded,sever(loaded)).flat()
-  assert.ok(cells.some(i=>Math.floor(i/loaded.plane)===deck))
-  assert.ok(cells.every(i=>i%loaded.width<x+16),'intact neighbouring span')
-  assert.equal(new Set(cells).size,cells.length,'cracks must not duplicate material')
-  const edge=new Array(depth).fill(0)
-  for(const i of cells) {
-    const k=Math.floor((i%loaded.plane)/loaded.width)-z
-    edge[k]=Math.max(edge[k],i%loaded.width)
-  }
-  assert.ok(new Set(edge).size>1,'the fracture edge varies across rows')
+test('a hall carries heavy ballast for as long as nobody touches it',()=>{
+  const w=hall({load:20})
+  w.structure.grow(w.index(x,4,z))
+  ticks(w,180)
+  assert.equal(w.busy,false)
+  assert.equal(w.clusters.length,0)
+  assert.ok(w.structure.nodes.filter(Boolean).length>20)
 })
 
-test('both the bearing walls and the deck material affect which bays fail',()=>{
-  const fails=w=>fractures(w,sever(w)).length>0
-  assert.ok(fails(hall({load:3,slab:M.Plank})))
-  assert.ok(!fails(hall({load:3,slab:M.Steel})))
-  assert.ok(fails(hall({span:18,walls:M.Wood})))
-  assert.ok(!fails(hall({span:18,walls:M.Steel})))
+test('cutting one bearing wall drops that span and leaves the neighbour standing',()=>{
+  const w=hall({load:12})
+  sever(w,wall(x))
+  ticks(w,240)
+  assert.ok(deckLeft(w,x,x+span-8)<.35,'left '+deckLeft(w,x,x+span-8))
+  assert.ok(deckLeft(w,x+span+6,x+2*span)>.95)
+  assert.equal(w.get(x+span+1,4,z+8),M.Concrete)
 })
 
-test('a concentrated breach matters more than the same number of scattered cuts',()=>{
-  const w=hall({load:3}), gaps=[]
-  for(let k=0;k<depth;k++) {
-    const a=x+(k%3)*16
-    w.set(a,5,z+k,M.Air)
-    gaps.push(w.index(a,5,z+k))
+test('taking the ballast away first saves the same deck',()=>{
+  const left=load=>{
+    const w=hall({load:6,slab:M.Plank})
+    if (!load) sever(w,box(x+4,deck+2,z,span-18,6,depth))
+    ticks(w,90)
+    // Right under the deck, so no stump of the wall hangs on it.
+    sever(w,wall(x,deck-2))
+    ticks(w,240)
+    return deckLeft(w,x+20,x+span)
   }
-  assert.equal(fractures(w,gaps).length,0)
-  assert.equal(w.structure.floors[0].lost,depth)
-  const broken=hall({load:3})
-  assert.ok(fractures(broken,sever(broken)).length)
+  const heavy=left(true), light=left(false)
+  assert.ok(light>heavy+.2,'unloaded '+light+', loaded '+heavy)
 })
 
-test('the more heavily loaded end breaks first regardless of cut order',()=>{
-  function run(reverse) {
-    const w=hall({span:20,load:3})
-    const cut=[...sever(w),...sever(w,x+40)]
-    const pieces=fractures(w,reverse?cut.reverse():cut)
-    assert.ok(pieces[0].every(i=>i%w.width<x+20))
-    assert.ok(pieces.some(part=>part.some(i=>i%w.width>x+20)))
-    return pieces
-  }
-  assert.deepEqual(run(true),run(false))
+test('scattered holes are harmless, the same number of cells in a row is not',()=>{
+  const cells=[...wall(x)]
+  const scattered=hall({load:12}), row=hall({load:12})
+  const holes=[...box(x,2,z,4,16,depth)].filter((c,i)=>i%8===0).slice(0,cells.length)
+  assert.equal(holes.length,cells.length)
+  sever(scattered,holes)
+  sever(row,cells)
+  ticks(scattered,240)
+  ticks(row,240)
+  assert.ok(deckLeft(scattered,x,x+span)>.95)
+  assert.ok(deckLeft(row,x,x+span)<deckLeft(scattered,x,x+span)-.4)
 })
 
-test('only excavating the last soil layer removes a bearing, once, and reset restores it',()=>{
-  const w=hall({load:3})
+test('ground dug away under a wall takes its footing, and a restart gives it back',()=>{
+  // West of here is the sea.
+  const w=new World(256,128), x=100
   w.earth=new Earth(w)
+  for (const a of [x,x+span]) w.box(a,0,z,4,deck,depth,M.Brick)
+  w.box(x,deck,z,span+4,2,depth,M.Brick)
   w.track()
-  const f=w.structure.floors[0]
-  w.structure.damage(sever(w,x,-2))
-  assert.equal(f.lost,0)
-  const bases=sever(w,x,-1)
-  w.release(bases,[0,-1,0])
-  assert.equal(f.lost,depth)
-  w.structure.damage([...bases,...bases.map(i=>i+w.plane)])
-  assert.equal(f.lost,depth)
-  w.fractureStep(1/90)
-  assert.equal(w.get(x,deck,z+8),M.Air)
-  assert.ok(w.get(x+16,deck,z+8))
+  const dig=y=>{ for (const c of box(x-2,y,z-2,8,1,depth+4)) w.set(...c,M.Air) }
+  dig(-3)
+  ticks(w,60)
+  assert.equal(w.clusters.length,0,'a tunnel below the top layer is harmless')
+  dig(-2)
+  dig(-1)
+  w.structure.undermine([...box(x,0,z,4,1,depth)].map(c=>w.index(...c)))
+  ticks(w,240)
+  assert.ok(deckLeft(w,x,x+span/2)<.5,'left '+deckLeft(w,x,x+span/2))
   w.restore()
   w.resetStructure()
-  assert.equal(f.lost,0)
-  assert.equal(w.structure.panels.length,0)
+  ticks(w,30)
+  assert.equal(w.busy,false)
+  assert.equal(deckLeft(w,x,x+span),1)
   assert.ok(w.get(x,-1,z+8))
-  assert.equal(w.get(x,deck,z+8),M.Plank)
 })
 
-test('a cut crossing footprint buckets damages every overlapping storey exactly once',()=>{
-  const w=new World(128,96)
-  w.box(20,0,20,76,15,54,M.Concrete)
-  for (const x of [20,32,64]) w.building(x,0,20,32,15,54,[6,13])
-  const cut=[]
-  for (const y of [-1,0,8]) for (let z=31;z<=64;z++) for (let x=31;x<=64;x++) cut.push(w.index(x,y,z))
-  const check=()=>{
-    w.structure.damage(cut)
-    assert.deepEqual(w.structure.floors.map(f=>f.lost),[714,714,1088,1088,34,34])
+test('a pile of rubble weighs on the floor below it until it is cleared',()=>{
+  const w=hall({slab:M.Plank})
+  w.structure.grow(w.index(x,4,z))
+  const node=w.structure.at(w.index(x+20,deck+1,z+12))
+  for (let k=0; k<300; k++) w.rubble.add(x+20+k%5,deck+12,z+10+k%4,M.Stone,90)
+  ticks(w,200)
+  const pile=count(w,id=>id===M.Stone)
+  assert.ok(pile>250)
+  const dead=w.structure.nodes.reduce((n,m)=>n+(m?.dead ?? 0),0)
+  assert.ok(dead>pile,'the floor feels '+dead)
+  assert.ok(node)
+  assert.equal(loose(w).length,0)
+})
+
+test('char is weaker than the timber it was',()=>{
+  const burn=share=>{
+    const w=hall({slab:M.Timber,walls:M.Timber,load:20}), cells=[]
+    for (const c of box(x,0,z,4,deck,depth)) if ((c[0]+3*c[1]+7*c[2])%10<share) cells.push(c)
+    w.structure.grow(w.index(x,4,z))
+    w.scorch(cells,M.Char)
+    ticks(w,300)
+    return deckLeft(w,x+4,x+span)
   }
-  check()
-  w.resetStructure()
-  check()
-  w.resetStructure(true)
-  w.building(64,0,20,32,15,54,[6,13])
-  w.structure.damage(cut)
-  assert.equal(w.structure.changed.size,2)
+  assert.ok(burn(1)>.9)
+  assert.ok(burn(10)<.6,'deck left '+burn(10))
 })

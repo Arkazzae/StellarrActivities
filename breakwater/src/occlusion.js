@@ -109,7 +109,7 @@ export class Occlusion {
     return blocked(this,1,0,2,eye,center)
   }
 
-  update(position,lots,scene) {
+  update(position,lots) {
     const {eye,hidden} = this
     const x=Math.floor(position[0]*SCALE)+.5
     const y=Math.floor(position[1]*SCALE)+.5
@@ -125,7 +125,7 @@ export class Occlusion {
       count+=hide
       if (hide===hidden[k]) continue
       hidden[k]=hide
-      scene.setCameraVisible(handle,!hide)
+      handle.cameraVisible=!hide
     }
     this.culled=count
   }

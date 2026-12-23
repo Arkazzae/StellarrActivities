@@ -1,13 +1,14 @@
 import { pot, ivy } from './garden.js'
 import { balconyGarden, guestRoom, housekeeping, marquee, telescope } from './hotel-details.js'
-import { M } from './materials.js'
+import { M, masonry, steel } from './materials.js'
 
 // The main block faces south. Each level has 27 clear cells and one
 // structural deck. The glazed winter garden has its own load path.
 const decks = [27, 55, 83, 111]
 const suites = [M.Teal, M.RedDark, M.Blue]
 
-function sash({ box }, x, y, w, h, light = false) {
+function sash(g, x, y, w, h, light = false) {
+  const {box}=g.of()
   box(x, y, 0, w, h, 1, M.Glass)
   const trim = M.Timber
   for (const a of [x, x + w - 1]) box(a, y, 0, 1, h, 2, M.Cream)
@@ -29,7 +30,7 @@ function balustrade({ box }, x, y, z, width) {
 }
 
 function balcony(g, x, y, width) {
-  const { box, sub } = g
+  const { box, sub } = g.of(masonry)
   box(x, y - 2, 1, width, 2, 10, M.Cream)
   for (const a of [x + 2, x + width - 4]) {
     box(a, y - 4, 1, 2, 2, 5, M.Stone)
@@ -46,7 +47,8 @@ function table({ box }, x, z, w, d, h = 6) {
   box(x, h, z, w, 1, d, M.Wood)
 }
 
-function seat({ box }, x, z, w, color) {
+function seat(g, x, z, w, color) {
+  const {box}=g.of()
   box(x + 1, 0, z + 1, w - 2, 2, 6, M.Timber)
   box(x, 2, z, w, 2, 9, color)
   box(x, 4, z, w, 5, 2, color)
@@ -320,7 +322,7 @@ function upperHall(g, floor) {
 // Doors line up across each short movement joint. No paving, window
 // trim or handrail bridges the joint into the independent winter garden.
 function shell(g) {
-  const { box, sub } = g
+  const { box, sub } = g.of(masonry)
   const front = sub(0, 0, 79)
   for (const [side, width] of [[front, 148], [sub(147, 0, 0, 2), 148],
     [sub(0, 0, 0, 3), 80], [sub(147, 0, 79, 1), 80]]) {
@@ -394,7 +396,7 @@ function shell(g) {
 }
 
 function roof(g) {
-  const { box, sub } = g
+  const { box, sub } = g.of(masonry)
   // Paired slate mansards with white dormers, chimneys and copper ridges.
   for (const x of [0, 102]) {
     const wing = sub(x, 112, 0)
@@ -433,7 +435,8 @@ function roof(g) {
   balustrade(g, 45, 112, 0, 58)
 }
 
-function hotelSign({ box }) {
+function hotelSign(g) {
+  const {box}=g.of(steel)
   // Backlit gold letters on a dark green enamel panel.
   const letters = [
     ['10001','10001','10001','11111','10001','10001','10001'],
@@ -453,7 +456,7 @@ function hotelSign({ box }) {
 }
 
 function conservatory(g) {
-  const { box, sub, lamp } = g
+  const { box, sub, lamp } = g.of(steel)
   for (const x of [4, 55]) for (const z of [3, 23]) {
     box(x, 0, z, 4, 27, 4, M.Brick)
     box(x - 1, 0, z - 1, 6, 4, 6, M.Stone)

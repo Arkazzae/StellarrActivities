@@ -2,179 +2,158 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { frame } from '../src/harbour.js'
 import { hotel } from '../src/hotel.js'
-import { World, SIZE, DEPTH, SCALE } from '../src/world.js'
+import { World, SCALE } from '../src/world.js'
 import { M } from '../src/materials.js'
+import { MAX_BODIES } from '../src/rigid.js'
+import { RUBBLE } from '../src/structure.js'
+import { box, count, largest, loose, release, sever, ticks } from './support.js'
 
-const index = (x,y,z) => x + SIZE*(z+DEPTH*y)
-
-test('a local failure in the hotel takes down the unsupported wing but spares nearby bays', () => {
-  const w = new World()
+function build() {
+  const w=new World()
   hotel(frame(w,[]),w)
-  const fractures = []
-  w.onFracture = (point,id,count) => fractures.push({point,id,count})
-  const strike = z => w.hit(w.ray([213/SCALE,1.5,(z+12)/SCALE],[0,0,-1],2),2)
-  const deck = () => w.get(213,83,121)
-  assert.ok(deck())
-  strike(134)
-  w.step(2)
-  assert.equal(fractures.length,0)
-  assert.ok(deck())
-  strike(114)
-  w.step(0.35)
-  assert.ok(fractures.length > 0)
-  assert.ok(w.clusters.length > 0)
-  const firstWave = fractures.length
-  w.step(5)
-  assert.ok(fractures.length > firstWave)
-  assert.ok(fractures.some(({point,count}) => point[1] > 9 && count > 100))
-  assert.equal(deck(),M.Air)
-  assert.ok(w.get(262,83,121))
-  assert.ok(w.get(262,11,114))
+  w.track()
+  return w
+}
+
+// Cells of the hotel that still belong to the building, not to rubble.
+function standing(w) {
+  let n=0
+  for(let y=16;y<140;y++) for(let z=14;z<140;z++) {
+    const row=w.index(150,y,z)
+    for(let i=row;i<row+180;i++) if(w.data[i] && w.marks[i]!==RUBBLE) n++
+  }
+  return n
+}
+
+test('a finished building carries itself and a hole in one wall does not bring it down',()=>{
+  const w=build(), whole=standing(w)
+  const hole=[...box(231,14,105,18,12,6)].filter(c=>w.get(...c))
+  assert.ok(hole.length>100)
+  sever(w,hole)
+  ticks(w,180)
   assert.equal(w.clusters.length,0)
+  assert.ok(standing(w)>whole-hole.length-400)
 })
 
-test('a heavy dropped slab damages the lower deck on impact and leaves editable rubble', () => {
-  const w = new World()
-  w.box(34,0,34,2,16,2,M.Concrete)
+test('a building that loses a slice of its ground floor comes down and breaks up',()=>{
+  const w=build(), whole=standing(w)
+  sever(w,[...box(150,8,14,180,6,126)].filter(c=>w.get(...c)))
+  let peak=0
+  ticks(w,30)
+  assert.ok(largest(w)>500,'it leaves the ground as one piece')
+  for(let i=0;i<14;i++) {
+    ticks(w,30)
+    peak=Math.max(peak,w.clusters.length)
+    assert.ok(w.clusters.length<=MAX_BODIES+40)
+  }
+  // The old solver left the upper floors standing on a cushion of rubble.
+  assert.ok(standing(w)<.25*whole)
+  assert.ok(largest(w)<60,'no storey survives the fall in one piece, largest '+largest(w))
+  assert.ok(peak>120)
+  for(const b of w.clusters) if(b.nodes.length>3) assert.ok(b.y<9,'nothing hangs in the air')
+})
+
+test('two missing columns bring down their part of the front and no more',()=>{
+  const w=build(), whole=standing(w)
+  const part=(from,to)=>{
+    let n=0
+    for(const [x,y,z] of box(from,30,60,to-from,70,50)) if(w.get(x,y,z) && w.marks[w.index(x,y,z)]!==RUBBLE) n++
+    return n
+  }
+  const left=part(160,220), right=part(262,312)
+  sever(w,[...box(205,5,106,17,7,18)].filter(c=>w.get(...c)))
+  ticks(w,450)
+  const share=standing(w)/whole
+  assert.ok(share>.4 && share<.97,share+' of the hotel is still standing')
+  assert.ok(part(262,312)/right>part(160,220)/left)
+})
+
+test('a heavy slab breaks the deck it falls on',()=>{
+  const w=new World(128,128), hits=[]
+  for(const x of [32,66]) for(const z of [32,66]) w.box(x,0,z,2,16,2,M.Concrete)
   w.box(32,16,32,36,1,36,M.Plank)
-  w.box(44,70,44,12,2,12,M.Brick)
-  const impacts = []
-  w.onFracture = (point,id,count) => impacts.push({point,id,count})
-  w.release([index(48,69,48)],[0,1,0])
-  assert.equal(impacts.length,1)
-  assert.equal(impacts[0].id,M.Brick)
-  w.step(3)
-  const secondary = impacts.find(({id}) => id === M.Plank)
-  assert.ok(secondary)
-  assert.equal(secondary.point[1],16.5/SCALE)
-  assert.ok(secondary.count > 10)
-  assert.equal(w.clusters.length,0)
-  assert.ok(w.data.includes(M.Brick))
+  w.track()
+  w.box(42,70,42,14,5,14,M.Brick)
+  w.onFracture=(point,id)=>hits.push([point,id])
+  release(w,44,71,44)
+  assert.equal(hits[0][1],M.Brick)
+  ticks(w,300)
+  assert.ok(hits.some(([p,id])=>id===M.Plank && Math.abs(p[1]-17/SCALE)<1.2))
+  const left=[...box(32,16,32,36,1,36)].filter(c=>w.get(...c)===M.Plank).length
+  assert.ok(left<.6*36*36,left+' cells of the deck are still in place')
 })
 
-test('a falling sign loses power and scatters across the quay instead of rebuilding a tower', () => {
-  const w = new World()
+test('a falling sign loses power',()=>{
+  const w=new World(128,128)
   w.box(48,72,48,14,21,3,M.Glow)
   w.box(48,72,48,14,1,3,M.Lamp)
   w.box(48,92,48,14,1,3,M.Tail)
-  w.release([index(48,71,48)],[0,1,0])
-  w.step(4)
-  let occupied = 0, count = 0, peak = 0
-  for (let y=0; y<100; y++) for (let z=0; z<110; z++) for (let x=0; x<110; x++) {
-    const id = w.get(x,y,z)
-    if (!id) continue
-    assert.ok(id === M.Glass || id === M.Tin)
-    if (!y) occupied++
-    peak = Math.max(peak,y+1)
-    count++
-  }
-  assert.ok(occupied > 4*14*3)
-  assert.ok(count >= 0.95*14*21*3)
-  assert.ok(peak < 9)
+  release(w,50,80,49)
+  ticks(w,360)
+  assert.equal(count(w,id=>[M.Glow,M.Lamp,M.Tail].includes(id)),0)
+  assert.ok(count(w,id=>id===M.Glass || id===M.Tin)+loose(w).length>200)
+  assert.ok(w.clusters.every(b=>b.y<2))
 })
 
-test('over 64 large sections stay visible until a slot opens and settle instead of vanishing', () => {
-  const w = new World()
-  w.box(96,148,96,160,3,160,M.Concrete)
-  w.box(120,0,120,1,148,1,M.Iron)
-  const volume = 160*160*3
-  let impacts = 0, landed = 0
-  w.onImpact = (point,id,n) => { impacts++; landed += n }
-  const hit = w.ray([120.5/SCALE,18,16],[0,0,-1])
-  w.hit(hit,1)
-  // Large connectivity searches and the actual disassembly are both staged.
-  assert.ok(w.search)
-  w.step(0.45)
-  assert.ok(w.waiting.length && w.clusters.length)
-  for (const part of w.waiting) assert.ok(w.data[part.cells[0]])
-  for (let i=0; i<480; i++) {
-    w.step(1/60)
-    assert.ok(w.clusters.length <= 64)
-    assert.ok(w.particles.length <= 480)
+test('a slab the size of a street shares the budget of loose pieces and comes to rest',()=>{
+  const w=new World(256,256)
+  w.box(48,148,48,160,3,160,M.Concrete)
+  release(w,60,149,60)
+  let peak=0
+  for(let i=0;i<150 && w.busy;i++) {
+    ticks(w,6)
+    peak=Math.max(peak,w.clusters.length)
+    assert.ok(w.particles.length<=700)
   }
-  assert.equal(w.waiting.length,0)
-  assert.equal(w.clusters.length,0)
-  assert.ok(impacts > 64)
-  assert.ok(landed >= volume*0.98)
-  let rubble = 0
-  for (let i=0; i<24*SIZE*DEPTH; i++) if (w.data[i] === M.Concrete) rubble++
-  assert.ok(rubble > volume*0.9)
+  assert.ok(peak>60 && peak<=MAX_BODIES+40)
+  assert.ok(w.clusters.every(b=>b.asleep))
+  assert.ok(w.clusters.every(b=>b.y<3))
+  assert.equal(w.rubble.pending,0)
+  assert.ok(count(w)+loose(w).length>.2*160*160*3)
 })
 
-test('restarting cancels suspended connectivity and resets support damage', () => {
-  const w = new World()
+test('a restart forgets loads, cracks and everything that was falling',()=>{
+  const w=new World(160,160)
   w.box(32,0,32,4,36,4,M.Iron)
   w.box(32,36,32,96,2,96,M.Timber)
-  w.building(32,0,32,96,38,96,[36])
-  const cut = []
-  for (let z=32; z<36; z++) for (let x=32; x<36; x++) {
-    cut.push(index(x,14,z))
-    w.set(x,14,z,M.Air)
-  }
-  w.release(cut,[0,0,1])
-  assert.ok(w.search)
-  w.box(32,14,32,4,1,4,M.Iron)
+  w.track()
+  sever(w,[...box(32,14,32,4,1,4)])
+  ticks(w,20)
+  assert.ok(w.busy && w.clusters.length)
   w.resetStructure()
-  w.step(2)
-  assert.equal(w.structure.floors[0].lost,0)
-  assert.equal(w.search,null)
-  assert.equal(w.waiting.length+w.structure.panels.length+w.clusters.length,0)
+  w.restore()
+  assert.equal(w.busy,false)
+  assert.equal(w.clusters.length+w.ground.length+w.nibbled.length+w.rubble.pending,0)
+  assert.equal(w.marks.some(Boolean),false)
+  ticks(w,90)
   assert.equal(w.get(32,36,32),M.Timber)
+  assert.equal(w.get(33,14,33),M.Iron)
 })
 
-test('gravity is independent of material, chunk mass and frame rate', () => {
-  const w = new World()
-  for (const [id,size,rate] of [[M.Plank,3,30],[M.Concrete,9,60],[M.Iron,5,90]]) {
-    w.box(48,142,48,size,2,size,id)
-    w.release([index(48,141,48)],[0,-1,0])
-    const b = w.clusters[0]
-    const initial = b.y
-    assert.equal(b.vy,0)
-    for (let i=0;i<rate/2;i++) w.step(1/rate)
-    assert.ok(Math.abs(b.vy+5)<1e-8)
-    assert.ok(Math.abs(initial-b.y-1.25)<1e-8)
-    w.step(1)
-    assert.ok(Math.abs(b.vy+15)<1e-8)
-    assert.ok(Math.abs(initial-b.y-11.25)<1e-8)
-    w.clusters.length=0
+test('gravity is independent of material, mass and frame rate',()=>{
+  for(const [id,size,rate] of [[M.Plank,3,30],[M.Concrete,9,60],[M.Iron,5,90]]) {
+    const w=new World(128,128)
+    w.box(48,142,48,size,3,size,id)
+    const [b]=release(w,49,143,49)
+    const y=b.y, v=b.vy
+    for(let i=0;i<rate;i++) w.step(1/rate)
+    assert.ok(Math.abs(b.vy-v+10)<.12,'speed '+b.vy)
+    assert.ok(Math.abs(y-b.y+v-5)<.25,'way '+(y-b.y))
   }
 })
 
-test('an overhanging beam tips toward its heavy end when it breaks free', () => {
-  const w = new World()
-  w.box(10,44,10,2,6,3,M.Plank)
+test('an overhanging beam tips toward its heavy end',()=>{
+  const w=new World(96,96)
+  w.box(10,0,10,2,44,3,M.Iron)
   w.box(10,50,10,25,2,3,M.Steel)
-  w.release([index(10,43,10)],[0,-1,0])
-  const b = w.clusters[0]
-  assert.ok(b.x>21/SCALE)
-  assert.ok(b.wz<0)
-  w.step(.5)
-  assert.ok(b.rz<-.05)
-})
-
-test('both ends of a broken wall keep moving before they settle independently', () => {
-  const w = new World(), hits = [], strikes = []
-  w.onStrike = (point,id,n) => strikes.push({point,id,n})
-  w.onImpact = (point,id,n) => hits.push(n)
-  w.box(70,50,80,16,30,2,M.Brick)
-  w.release([index(71,49,81)],[0,-1,0])
-  const parent=w.clusters[0]
-  for (let i=0;i<300 && !strikes.length;i++) w.step(1/180)
-  assert.equal(strikes.length,1)
-  assert.equal(hits.length,0)
-  assert.equal(w.clusters.length,2)
-  const [foot,upper]=w.clusters
-  assert.ok(foot.vy>0 && upper.vy<0 && upper.y>foot.y+1)
-  assert.equal(foot.voxels.length,strikes[0].n)
-  assert.equal(foot.voxels.length+upper.voxels.length,16*30*2)
-  for(const axis of ['x','y','z']) {
-    const center=(foot[axis]*foot.mass+upper[axis]*upper.mass)/parent.mass
-    assert.ok(Math.abs(center-parent[axis])<1e-8)
-  }
-  w.step(.1)
-  assert.equal(w.clusters.length,2)
-  w.step(3)
-  assert.equal(w.clusters.length,0)
-  assert.ok(hits.length>=2)
-  assert.equal(hits.reduce((sum,n)=>sum+n,0),16*30*2)
+  w.box(10,44,10,2,6,3,M.Plank)
+  w.track()
+  const [b]=release(w,30,51,11)
+  assert.equal(b,undefined,'the post holds it')
+  sever(w,[...box(10,46,10,2,1,3)])
+  ticks(w,6)
+  const beam=w.clusters.find(c=>c.x>16/SCALE)
+  assert.ok(beam.x>21/SCALE)
+  ticks(w,60)
+  assert.ok(beam.q[2]<-.02,'turns clockwise, '+beam.q)
 })

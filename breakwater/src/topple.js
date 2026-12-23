@@ -45,16 +45,11 @@ export function hinge(body,foot,normal,density,gravity) {
     acceleration:gravity*body.mass*offset[1]/inertia}
 }
 
-// Convert rotation about the horizontal axis (dz,0,-dx) to the same
-// XYZ Euler angles used by the renderer and the voxel contact solver.
+// Rotation about the horizontal axis (dz,0,-dx) as a unit quaternion.
 export function turnTree(tree,h) {
   const {dx,dz}=tree
   tree.speed+=tree.acceleration*Math.sin(tree.angle)*h
   tree.angle=Math.min(Math.PI*.5,tree.angle+tree.speed*h)
-  const c=Math.cos(tree.angle), s=Math.sin(tree.angle)
-  return {
-    rx:Math.atan2(s*dz,c+(1-c)*dx*dx),
-    ry:Math.asin(-(1-c)*dx*dz),
-    rz:Math.atan2(-s*dx,c+(1-c)*dz*dz),
-  }
+  const c=Math.cos(tree.angle/2), s=Math.sin(tree.angle/2)
+  return {q:[s*dz,0,-s*dx,c]}
 }

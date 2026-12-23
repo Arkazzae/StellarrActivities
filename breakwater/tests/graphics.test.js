@@ -4,6 +4,7 @@ import { configureLens, graphicsDefaults, graphicsSupport, fireDetail, lightingC
 import { createDust } from '../src/dust.js'
 import { M } from '../src/materials.js'
 import { createWeather } from '../src/weather.js'
+import { stage } from './support.js'
 
 function renderer(hdr=true) {
   const engine={
@@ -62,25 +63,24 @@ test('glass, metal and wet ground can change reflections independently of weathe
   }
 })
 
-test('fire and smoke have a separate emitter budget at each quality',()=>{
-  assert.equal(fireDetail[graphicsDefaults.fire],16)
+test('every quality level gives fire its own budget of flames',()=>{
+  assert.ok(fireDetail[graphicsDefaults.fire]>0)
   assert.ok(fireDetail.low>0 && fireDetail.low<fireDetail.medium && fireDetail.medium<fireDetail.high)
 })
 
 test('lower particle budgets thin out precipitation and collapse dust without removing them',()=>{
   function draw(density) {
-    const world={width:1024,depth:1024,get:()=>0}
-    const counts={clouds:0,fallout:0,snow:0}
-    const scene={
-      particles:{addEmitter:name=>name,setEmitterPosition(){},burst(name,n){counts[name]+=n}},
-      spawn(){counts.clouds++},setUser(){},
-    }
-    createDust(scene,world).burst([8,2,8],M.Brick,2000,true,density)
+    const {scene,bursts}=stage(), world={width:1024,depth:1024,get:()=>0}
+    const dust=createDust(scene,world)
+    dust.burst([8,2,8],M.Brick,2000,true,density)
+    dust.update(1/60)
     createWeather(scene,world)('snow',[30,3,30],1/15,density)
+    const counts={}
+    for (const {name,n} of bursts) counts[name]=(counts[name] ?? 0)+n
     return counts
   }
   const [low,medium,high]=['low','medium','high'].map(level=>draw(particleDensity[level]))
-  for (const id of Object.keys(high)) {
+  for (const id of ['snow','fallout-warm','grit']) {
     assert.ok(0<low[id] && low[id]<medium[id] && medium[id]<high[id],id)
   }
 })

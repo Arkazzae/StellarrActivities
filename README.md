@@ -143,17 +143,18 @@ Play **1v1, 2v2, 3v3 or 4v4** in a voice channel or against bots. The host choos
 
 ---
 
-## [Breakwater](breakwater/) · First-person demolition in the Mill District
+## [Breakwater](breakwater/) · First-person demolition on two maps
 
 [![Breakwater: a crane splits a cargo ship in half at the North Shipyard while the crew watches](breakwater/public/cover.webp)](breakwater/)
 
-[Play the single-player demo](https://breakwater-zorza-solo.vercel.app/). Choose **Free demolition** to start in Hotel Square. Use the yellow panel to retract the supports under the hotel's winter garden. Head west along the winding dirt road through the hills, or drive east past the Fish Market and through the PORT gate to reach the North Shipyard. The park, city and shipyard share one continuous map.
+[Play the single-player demo](https://breakwater-zorza-solo.vercel.app/). Choose **Free demolition** to start in Hotel Square. Use the yellow panel to retract the supports under the hotel's winter garden. Head west along the winding dirt road through the hills, or drive east past the Fish Market and through the PORT gate to reach the North Shipyard. The park, city and shipyard share one continuous map. The menu also offers **Copper Mole**, a small island with a viaduct, a car park, a chimney and a tower crane packed into 72 × 72 m.
 
-- Undermine a foundation or cut through a loaded floor. As the load shifts, cracks spread through the structure. Falling sections can knock into each other and break through the floor below.
+- Undermine a foundation or cut through a loaded floor. As the load shifts, cracks spread through the structure. Falling sections break up on impact, crush the floors below and leave a pile of chunks and rubble.
 - Open doors and gates with **E**. Damage stays visible as the panels move, even in a shared session.
 - Dig through the pavement with the jackhammer or enter the sewers at the bus stop. Follow the galleries to the mine, the crystal grotto or the waterfront. Press **Tab** for the underground map and **R** to resurface.
 - Play the organ in the old town, drop a container from the dockside crane or sound the horn in the Dock Office.
 - Switch between ten tools with the number keys. Bore a tunnel, lift debris with the gravity grip or trace a cut with the laser. Use **0** to place up to three pulse charges and **G** to trigger them in sequence.
+- Burn down a timber yard. Fire climbs boards and beams, chars them and makes floors give way. Steel, sheet metal and masonry do not burn.
 - Drive **13 vehicles**, including two forklifts, four hatchbacks, four pickups and three vans. Damage to tyres, chassis and engine affects handling.
 - Explore and demolish at your own pace, solo or with up to four players in a Stellarr voice channel. The host can rebuild the district for everyone.
 - Follow the tram tracks to the depot or look across the bay at the lighthouse. A 20 m strip of fixed scenery continues the streets, woodland and shipyard beyond the playable boundary.

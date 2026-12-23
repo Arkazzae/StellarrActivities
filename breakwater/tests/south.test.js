@@ -5,6 +5,7 @@ import { M } from '../src/materials.js'
 import { Player } from '../src/player.js'
 import { south } from '../src/south.js'
 import { SCALE, World } from '../src/world.js'
+import { sever, ticks } from './support.js'
 
 // Catch even writes that would ordinarily be clipped at the map edge.
 class SouthWorld extends World {
@@ -118,11 +119,10 @@ test('both switches are visible and severing the hoist releases the engine alone
   const cut=[]
   for (const x of [697,698]) for (const z of [462,463]) {
     assert.equal(world.get(x,32,z),M.Iron)
-    world.set(x,32,z,M.Air)
-    cut.push(world.index(x,32,z))
+    cut.push([x,32,z])
   }
-  world.release(cut,[0,-1,0])
-  for (let i=0;i<90;i++) world.fractureStep(1/90)
+  sever(world,cut)
+  ticks(world,20)
   assert.equal(world.clusters.length,1)
   assert.equal(world.get(698,15,463),M.Air)
   assert.equal(world.get(698,35,463),M.Yellow)

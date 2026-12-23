@@ -1,4 +1,4 @@
-import { M } from './materials.js'
+import { M, steel, masonry } from './materials.js'
 import { bench, crate, drum, pallet } from './harbour.js'
 
 // Local frames use eighths of a metre. Even the glazing bars, lettering
@@ -20,7 +20,8 @@ function lettering({box},word,x,y,z,size,color) {
   }
 }
 
-function rail({box},x,y,z,w,id=M.Yellow) {
+function rail(g,x,y,z,w,id=M.Yellow) {
+  const {box}=g.of(steel)
   for(const h of [3,7]) box(x,y+h,z,w,1,1,id)
   for(let a=0;a<w;a+=8) box(x+a,y,z,1,8,1,M.Iron)
   box(x+w-1,y,z,1,8,1,M.Iron)
@@ -44,7 +45,7 @@ function sash({box},x,y,z,w,h,trim) {
 }
 
 function shedSide(g,length,color,gate) {
-  const {box}=g
+  const {box}=g.of(steel)
   box(0,0,0,length,61,1,color)
   box(0,0,0,length,7,2,M.Brick)
   for(const h of [7,42,58]) box(0,h,0,length,2,2,h===42?M.Cream:M.Iron)
@@ -67,7 +68,8 @@ function shedSide(g,length,color,gate) {
 }
 
 // Painted cork rings with four white bindings and an iron mounting clip.
-function lifeRing({box}) {
+function lifeRing(g) {
+  const {box}=g.of()
   box(-1,4,0,3,2,2,M.Iron)
   for(let i=-5;i<=5;i++) for(let j=-5;j<=5;j++) {
     const r=i*i+j*j
@@ -85,7 +87,8 @@ function quaySign({box}) {
   for(const x of [0,6]) box(x,1,3,3,2,1,M.Yellow)
 }
 
-function benchKit({box,beam}) {
+function benchKit(g) {
+  const {box,beam}=g.of()
   // Clamp, jointed lamp, paint tins and rolled-up plans on the worktop.
   box(0,0,3,4,2,5,M.TealDark)
   for(const x of [0,3]) box(x,2,3,1,2,5,M.Steel)
@@ -103,7 +106,8 @@ function benchKit({box,beam}) {
   box(5,1,5,6,1,1,M.Cream)
 }
 
-function dockSeat({box},id) {
+function dockSeat(g,id) {
+  const {box}=g.of()
   for(const x of [1,13]) {
     box(x,0,0,2,9,1,M.Iron)
     box(x,0,4,2,4,1,M.Iron)
@@ -118,7 +122,8 @@ function dockSeat({box},id) {
   }
 }
 
-function trolley({box},id) {
+function trolley(g,id) {
+  const {box}=g.of(steel)
   for(const x of [2,13]) for(const z of [0,8]) {
     box(x-1,0,z,3,3,2,M.Rubber)
     box(x,1,z,1,1,2,M.Tin)
@@ -144,7 +149,8 @@ function trolley({box},id) {
 }
 
 // Ribs of a launch on the slip, with floor timbers and temporary braces.
-function ribs({box,beam}) {
+function ribs(g) {
+  const {box,beam}=g.of()
   box(-1,0,0,3,5,81,M.Timber)
   for(const x of [-14,12]) box(x,0,1,3,2,79,M.Iron)
   for(let z=1;z<=79;z+=6) {
@@ -163,7 +169,8 @@ function ribs({box,beam}) {
 }
 
 // Timber-ended reels on the slip and out in the service yard.
-function reel({box},r,color) {
+function reel(g,r,color) {
+  const {box}=g.of(steel)
   for(let y=-r;y<=r;y++) {
     const w=Math.round(Math.sqrt(r*r-y*y))
     for(const z of [0,8]) box(-w,r+y,z,2*w+1,1,1,M.Wood)
@@ -187,7 +194,8 @@ function extraction({box}) {
   box(-4,12,-4,9,1,9,M.Tin)
 }
 
-function assemblyDetails({box,sub,beam}) {
+function assemblyDetails(g) {
+  const {box,sub,beam}=g.of(steel)
   for(const z of [22,61,100]) extraction(sub(55,75,z))
   // Exhaust trunks over the side galleries, wall clips and return ducts.
   for(const side of [sub(0,0,0,3),sub(109,0,131,1)]) {
@@ -269,7 +277,7 @@ function assemblyDetails({box,sub,beam}) {
 }
 
 function assembly(g) {
-  const {box,beam,sub,lamp}=g
+  const {box,beam,sub,lamp}=g.of(steel)
   shedSide(sub(0,0,131),110,M.Teal,false)
   shedSide(sub(109,0,131,1),132,M.TealLight,true)
   shedSide(sub(109,0,0,2),110,M.Teal,false)
@@ -350,7 +358,8 @@ function assembly(g) {
   lamp(49,39,113,9,0xffba70)
 }
 
-function railingPosts({box}) {
+function railingPosts(g) {
+  const {box}=g.of(steel)
   for(const x of [4,31,58,78,100]) {
     box(x,0,28,3,27,3,M.Iron)
     box(x-1,0,27,5,4,5,M.Concrete)
@@ -358,7 +367,8 @@ function railingPosts({box}) {
   box(2,25,28,106,2,3,M.TealDark)
 }
 
-function fishCounter({box},color) {
+function fishCounter(g,color) {
+  const {box}=g.of(masonry)
   for(const x of [0,33]) for(const z of [0,8]) box(x,0,z,2,8,2,M.TealDark)
   box(0,5,0,35,3,10,M.White)
   for(const z of [0,9]) box(0,8,z,35,2,1,M.Tin)
@@ -400,7 +410,8 @@ function catchBoard({box,beam}) {
   box(3,5,6,8,1,1,M.Yellow)
 }
 
-function herring({box,beam},width) {
+function herring(g,width) {
+  const {box,beam}=g.of()
   const r=Math.floor(width/5)
   for(let i=0;i<width;i++) {
     const h=Math.round(Math.sin(Math.PI*i/width)*r)
@@ -489,7 +500,7 @@ function auctionDetails({box,sub,beam}) {
 }
 
 function auction(g) {
-  const {box,beam,sub,lamp}=g
+  const {box,beam,sub,lamp}=g.of(masonry)
   // Twin gables over the cold store and auction floor.
   box(0,0,0,138,46,1,M.Cream)
   box(0,0,125,138,46,1,M.White)
@@ -604,7 +615,7 @@ function wheelhouse({box,beam,sub}) {
 // Nine steps descend through the aft hatch. The raised sole follows the
 // taper of the hull and keeps the central passage clear between the bunks.
 function lowerDeck(g) {
-  const {box,sub}=g
+  const {box,sub}=g.of(steel)
   for(let z=1;z<=111;z++) {
     const w=Math.min(15,13+Math.floor(z/10))
     box(-w,15,z,w*2+1,1,1,M.Wood)
@@ -650,7 +661,8 @@ function lowerDeck(g) {
   sub(5,16,81,2).door(0,0,0,11,15,'steel',M.Blue)
 }
 
-function trawlGear({box,beam,sub}) {
+function trawlGear(g) {
+  const {box,beam,sub}=g.of(steel)
   // Two linked net drums and timber slats across the stern.
   for(const x of [-17,7]) {
     const drum=sub(x,34,x<0?7:25,1)
@@ -814,7 +826,8 @@ function trawler(g) {
 }
 
 // Ribbed shipping containers can be stacked or suspended from the spreader.
-function container({box,sub},color,stored=false) {
+function container(g,color,stored=false) {
+  const {box,sub}=g.of(steel)
   box(0,0,0,44,20,19,color)
   box(1,1,1,stored?43:42,18,17,M.Air)
   for(const z of [0,18]) {
@@ -876,7 +889,7 @@ function cargo(g,color) {
 // A loading gallery reaches each upper container without a jump. Its short
 // fingers end between the steel boxes, above the lower doors' clear height.
 function gallery(g) {
-  const {box,sub}=g
+  const {box,sub}=g.of(steel)
   flight(sub(1013,0,421,3),10)
   box(1014,19,421,138,1,13,M.Steel)
   rail(g,1014,20,433,138)
@@ -896,7 +909,8 @@ function gallery(g) {
   rail(sub(1151,20,403,3),0,0,0,30)
 }
 
-function craneDetails({box,beam,sub}) {
+function craneDetails(g) {
+  const {box,beam,sub}=g.of(steel)
   // A caged service ladder ends at a gap in the south handrail.
   box(13,56,23,9,8,1,M.Air)
   for(const x of [14,21]) box(x,0,24,1,61,1,M.Iron)
@@ -937,7 +951,7 @@ function craneDetails({box,beam,sub}) {
 }
 
 function crane(g) {
-  const {box,beam,sub,lamp}=g
+  const {box,beam,sub,lamp}=g.of(steel)
   for(const x of [-20,16]) for(const z of [-20,16]) {
     box(x-2,0,z-2,9,7,9,M.Concrete)
     box(x,7,z,5,48,5,M.Orange)
@@ -1102,7 +1116,7 @@ function dockOffice({box,sub,beam},trade,color) {
 }
 
 function cabin(g,color,trade) {
-  const {box,sub}=g
+  const {box,sub}=g.of(steel)
   box(0,0,0,54,24,39,color)
   box(1,0,1,52,24,37,M.Air)
   box(-2,24,-2,58,2,43,M.Roof)
@@ -1189,7 +1203,7 @@ export function shipyard(g,world) {
     let last
     for(const z of [40,151,248,363,436,553]) {
       box(x-1,0,z-1,4,4,4,M.Concrete)
-      box(x,4,z,2,40,2,M.TealDark)
+      box(x,4,z,2,40,2,M.TealDarkMetal)
       box(x-3,40,z,8,1,2,M.Steel)
       box(x-2,39,z,6,1,2,M.Lamp)
       const point=[x,43,z]

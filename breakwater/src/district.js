@@ -12,17 +12,20 @@ import { east } from './east.js'
 import { south } from './south.js'
 import { EAST, WEST } from './geography.js'
 import { hills } from './hills.js'
+import { sites } from './sites.js'
+import { surroundings } from './extension.js'
 import { SCALE } from './world.js'
 import { portDetails } from './port-details.js'
 import { buildHarbour, frame, forklift, forkBounds, pallet, drum, crate } from './harbour.js'
 import { hotel } from './hotel.js'
 import { shops } from './shops.js'
-import { M } from './materials.js'
+import { M, steel } from './materials.js'
 import { lampCells } from './fixtures.js'
 
 // Riveted tank at the disused mill. The upper cage, roof, sign and braces
 // bear only on four separate shoes. The ladder starts above the shoes.
-function tank({box,beam,lamp,sub}) {
+function tank(g) {
+  const {box,beam,lamp,sub}=g.of(steel)
   for(const x of [-18,15]) for(const z of [-18,15]) {
     box(x-2,0,z-2,8,7,8,M.Brick)
     box(x-1,7,z-1,6,2,6,M.Concrete)
@@ -111,7 +114,7 @@ function tank({box,beam,lamp,sub}) {
 }
 
 // Street furniture uses the same editable field as the masonry.
-function seat({box}) {
+export function seat({box}) {
   for(const x of [1,15]){
     box(x,0,0,2,10,1,M.Iron)
     box(x,0,4,2,4,1,M.Iron)
@@ -121,13 +124,14 @@ function seat({box}) {
   box(0,7,0,19,1,1,M.Wood)
   box(0,9,0,19,2,1,M.Wood)
 }
-function planter({box,sub},seed) {
+export function planter({box,sub},seed) {
   box(0,0,0,17,4,6,M.Concrete)
   box(1,4,1,15,1,4,M.Timber)
   for(const x of [3,13]) flowers(sub(x,5,3),seed+x)
   tuft(sub(8,5,3),seed)
 }
-function shelter({box,sub,lamp}) {
+function shelter(g) {
+  const {box,sub,lamp}=g.of(steel)
   for(let x=0;x<3;x++){
     box(1+x*15,1,0,14,20,1,M.Glass)
     box(x*15,0,0,1,23,2,M.TealDark)
@@ -167,7 +171,7 @@ function shelter({box,sub,lamp}) {
 }
 
 function avenue(g) {
-  const {box,lamp}=g, cables=[]
+  const {box,lamp}=g.of(steel), cables=[]
   let previous
   for(const z of [38,152,265,366]){
     for(const x of [119,198]){
@@ -187,7 +191,7 @@ function avenue(g) {
   return cables
 }
 
-function control({box},x,z) {
+export function control({box},x,z) {
   box(x-1,0,z-1,4,3,4,M.Steel)
   box(x,3,z,2,6,2,M.Iron)
   box(x-2,8,z-1,6,5,4,M.Yellow)
@@ -197,7 +201,7 @@ function control({box},x,z) {
   return [x,11,z+3]
 }
 export function buildDistrict(field) {
-  field.coastal = true
+  field.site ??= sites.mill
   const dx = WEST*SCALE
   const lights=[],g=frame(field,lights,dx)
   // The town builders share the hotel survey origin. Translate its
@@ -258,5 +262,67 @@ export function buildDistrict(field) {
   sewers(shore)
   landmarks.push({x:26*SCALE,z:48*SCALE,title:'Mine Entrance'},
     {x:612,z:300,title:'Sewer Steps'},{x:1537,z:692,title:'East Drain'})
-  return {eastStart,landmarks,spawn:{x:WEST+19.85,z:39.25,yaw:.4,pitch:.257},lights,cables,hotelLights,lamps,controls,harbour}
+  return {eastStart,landmarks,spawn:{x:WEST+19.85,z:39.25,yaw:.4,pitch:.257},lights,cables,hotelLights,lamps,controls,harbour,
+    surroundings,parking:parking(harbour),steam:[WEST+8.98,1.64,21.18],
+    ...switchboard(field,{eastStart,hotelLights,lamps,controls,harbour})}
+}
+
+function parking({fork}) {
+  return [['lift',WEST*SCALE+forkBounds.x,forkBounds.z],
+    ...[['hatch',17.75,37.25,0],['pickup',74.5,42,0],['van',60,23.5,Math.PI/2],['hatch',70.5,61,Math.PI],
+      ['pickup',86,27.5,-Math.PI/2],['van',115.75,16,Math.PI],['hatch',119.75,48,0],['pickup',74.5,91,0],
+      ['van',30,95,Math.PI],['hatch',52,110.25,Math.PI/2],['pickup',126,114.25,-Math.PI/2]]
+      .map(([type,x,z,yaw])=>[type,WEST+x,z,yaw]),
+    ['lift',fork.x,fork.z]]
+}
+
+// What each button of the town is wired to, in cells of the world.
+function switchboard(world,{eastStart:start,hotelLights,lamps,controls,harbour:{firstLight,offset,lamps:hall}}) {
+  const dx=WEST*SCALE, quay=offset-dx
+  const buttons=[
+    ['gallery',controls[0],'Retract winter garden supports'],
+    ['tower',controls[1],'Retract water tower supports'],
+    ['light',[254,11,109],'Turn off hotel lights','Turn on hotel lights'],
+    ['power',[450,11,116],'Turn off power station lights','Turn on power station lights'],
+    ['projector',[688,39,96],'Turn off projector','Turn on projector'],
+    ['bell',[159,16,427],'Ring the tram bell'],
+    ['hoist',[663,11,458],'Release the hoist'],
+    ['phone',[115,11,330],'Call Arena 94'],
+    ['phone',[627,11,777],'Call the clinic'],
+    ['phone',[986,11,1008],'Call Hotel Square'],
+    ['organ',[110,13,811],'Play the organ'],
+    ['piano',[180,9,84],'Play the piano'],
+    ['score',[803,11,854],'Drop the scoreboard'],
+    ['crane',[1044,11,287],'Drop the container'],
+    ['coffee',[70,14,165],'Brew coffee'],
+    ['vinyl',[74,11,57],'Start the record player','Stop the record player'],
+    ['hall',[quay+203,11,201],'Turn off Hall 07 lights','Turn on Hall 07 lights'],
+    ['horn',[quay+317,11,336],'Sound the harbor horn'],
+  ].map(([key,[x,y,z],...labels])=>[key,[x+dx,y,z],...labels])
+  const film=lampCells(world,dx+628,dx+750,15,161,92)
+  // Save the film colours once. Switching the projector on can only
+  // relight surviving pixels of the physical screen.
+  for(let x=dx+651;x<dx+727;x++) for(let y=10;y<48;y++) {
+    const id=world.get(x,y,21)
+    if(id && id!==M.Black) film.push([x,y,21,id])
+  }
+  return {
+    buttons,
+    circuits:{
+      light:{start:0,end:hotelLights,cells:lamps},
+      hall:{start:firstLight,end:firstLight+4,cells:hall},
+      power:{start,end:start+2,cells:lampCells(world,dx+393,dx+531,9,153,160)},
+      projector:{start:start+2,end:start+4,cells:film},
+    },
+    pins:{
+      hoist:[[dx+697,32,462,2,1,2]],
+      crane:[[dx+1016,80,314,2,1,2]],
+      score:[[dx+731,20,848,3,4,3],[dx+783,20,848,3,4,3]],
+    },
+    shoes:{
+      gallery:{title:'Hotel',y:5,at:[[211,114],[262,114],[211,134],[262,134]].map(([x,z])=>[x+dx,z])},
+      tower:{title:'Water tower',y:9,at:[[310,228],[343,228],[310,261],[343,261]].map(([x,z])=>[x+dx,z])},
+    },
+    keys:[dx+179,8,76],
+  }
 }

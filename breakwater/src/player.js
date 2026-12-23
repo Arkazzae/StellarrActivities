@@ -14,7 +14,7 @@ function blocked(world,x,y,z,height) {
   for (let j = floor(y); j <= y1; j++)
     for (let k = floor(z-RADIUS); k <= z1; k++)
       for (let i = floor(x-RADIUS); i <= x1; i++)
-        if (world.get(i,j,k)) return true
+        if (world.solid(i,j,k)) return true
   return false
 }
 

@@ -42,5 +42,5 @@ export function lightingCode(weather,{reflections,ao}) {
 }
 
 export const particleDensity = {low:.32,medium:.62,high:1}
-export const fireDetail = {low:6,medium:11,high:16}
+export const fireDetail = {low:20,medium:44,high:88}
 export const waterDetail = {low:0,medium:1,high:2}

@@ -1,10 +1,10 @@
 import { createAudio } from 'zorzajs/audio'
-import { M, foliage } from './materials.js'
+import { M, foliage, paintedMetal, paintedStone } from './materials.js'
 import { contactPhase, durations } from './tools.js'
 
 const glass = new Set([M.Glass, M.Glow, M.Lamp, M.Tail])
-const metal = new Set([M.Steel, M.Iron, M.Tin, M.Roof, M.Teal, M.TealLight, M.TealDark, M.Blue])
-const masonry = new Set([M.Concrete, M.Stone, M.Brick])
+const metal = new Set([M.Steel, M.Iron, M.Tin, M.Roof, M.Blue, ...paintedMetal])
+const masonry = new Set([M.Concrete, M.Stone, M.Brick, ...paintedStone])
 const soft = new Set([M.Leaf, M.Moss, M.Grass, M.Pine, M.Sand, M.Rubber, ...foliage])
 const vary = (base, spread = .12) => base * (1 + spread * (Math.random() * 2 - 1))
 
@@ -310,7 +310,7 @@ export class Sound {
     out.connect(envelope)
     if (pan) {
       const stereo = ctx.createStereoPanner()
-      stereo.pan.value = pan
+      stereo.pan.value = Math.max(-1,Math.min(1,pan))
       envelope.connect(stereo).connect(this.effects)
     } else envelope.connect(this.effects)
     if (noise) source.start(start, Math.random() * 3)
@@ -472,6 +472,22 @@ export class Sound {
     }
     for (let i=0; i<4; i++)
       play('noise', vary(2400,.55), 510, .11, .32*clarity, Math.random()*.37, .001, .3*(Math.random()-.5))
+  }
+
+  // Joints that give way inside a wall: a dry snap, and a long groan when a
+  // wide seam opens. It is the only warning before the wall comes down.
+  crack(faces,id,point,player) {
+    if (faces<4) return
+    const source=this.fallSource(2,faces*7,point,player)
+    if (!source) return
+    const {clarity,play}=source, ringing=metal.has(id), wooden=!ringing && !masonry.has(id) && !glass.has(id)
+    const snap=ringing ? 2900 : wooden ? 1500 : 2100
+    play('noise',vary(snap,.4),snap*.3,.05,.5*clarity,0,.001)
+    play('noise',vary(snap*.7,.4),snap*.2,.07,.3*clarity,vary(.05,.5),.001,.2)
+    if (faces<24) return
+    const groan=vary(ringing ? 168 : wooden ? 118 : 74,.3)
+    play('triangle',groan,groan*.72,.7,ringing ? .16 : .11,.02,.09)
+    play('noise',vary(260),90,.6,.4,.03,.08)
   }
 
   collapse(weight=100,id=M.Concrete,point,player,landing=false) {

@@ -1,7 +1,5 @@
-import { WEST } from './geography.js'
 import { M } from './materials.js'
 import { SCALE } from './world.js'
-const dx=WEST*SCALE
 const at = ([x,y,z])=>[(x+.5)/SCALE,(y+.5)/SCALE,(z+.5)/SCALE]
 const distance = (a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])
 
@@ -15,46 +13,9 @@ export class Fixtures {
 
   constructor(level,world) {
     this.world=world
-    const {firstLight}=level.harbour
-    const offset=level.harbour.offset-dx
-    const buttons=[
-      ['gallery',level.controls[0],'Retract winter garden supports'],
-      ['tower',level.controls[1],'Retract water tower supports'],
-      ['light',[254,11,109],'Turn off hotel lights','Turn on hotel lights'],
-      ['power',[450,11,116],'Turn off power station lights','Turn on power station lights'],
-      ['projector',[688,39,96],'Turn off projector','Turn on projector'],
-      ['bell',[159,16,427],'Ring the tram bell'],
-      ['hoist',[663,11,458],'Release the hoist'],
-      ['phone',[115,11,330],'Call Arena 94'],
-      ['phone',[627,11,777],'Call the clinic'],
-      ['phone',[986,11,1008],'Call Hotel Square'],
-      ['organ',[110,13,811],'Play the organ'],
-      ['piano',[180,9,84],'Play the piano'],
-      ['score',[803,11,854],'Drop the scoreboard'],
-      ['crane',[1044,11,287],'Drop the container'],
-      ['coffee',[70,14,165],'Brew coffee'],
-      ['vinyl',[74,11,57],'Start the record player','Stop the record player'],
-      ['hall',[offset+203,11,201],'Turn off Hall 07 lights','Turn on Hall 07 lights'],
-      ['horn',[offset+317,11,336],'Sound the harbor horn'],
-    ]
-    this.buttons=buttons.map(([key,[x,y,z],label,other])=>{
-      const cell=[x+dx,y,z]
-      return {key,cell,pos:at(cell),label,other,active:false}
-    })
-    const start=level.eastStart
-    this.circuits={
-      light:{start:0,end:level.hotelLights,cells:level.lamps},
-      hall:{start:firstLight,end:firstLight+4,cells:level.harbour.lamps},
-      power:{start,end:start+2,cells:lampCells(world,dx+393,dx+531,9,153,160)},
-    }
-    const cells=lampCells(world,dx+628,dx+750,15,161,92)
-    // Save the film colours once. Switching the projector on can only
-    // relight surviving pixels of the physical screen.
-    for(let x=dx+651;x<dx+727;x++) for(let y=10;y<48;y++) {
-      const id=world.get(x,y,21)
-      if(id && id!==M.Black) cells.push([x,y,21,id])
-    }
-    this.circuits.projector={start:start+2,end:start+4,cells}
+    this.level=level
+    this.buttons=level.buttons.map(([key,cell,label,other])=>({key,cell,pos:at(cell),label,other,active:false}))
+    this.circuits=level.circuits
   }
   disabled(i) {
     return this.buttons.some(b=>{
@@ -81,7 +42,8 @@ export class Fixtures {
     if (!game.replaying) game.sound.equip()
     const circuit=this.circuits[b.key]
     const on=circuit?!b.active:b.active
-    if (b.key==='gallery' || b.key==='tower') {
+    const {shoes,pins,keys}=this.level
+    if (shoes[b.key]) {
       const [x,y,z] = b.cell
       for (let i=x;i<=x+1;i++) for (let j=y-1;j<=y;j++) {
         if (this.world.get(i,j,z)===M.Tail) this.world.set(i,j,z,M.Leaf)
@@ -116,7 +78,7 @@ export class Fixtures {
       const gain=.12/(1+.075*distance(game.player.eye,b.pos)**2)
       // Check the ivory at each pitch. A broken key leaves a rest in the tune.
       for (const [i,note] of [0,7,10,14,12,10,7,3,0].entries()) {
-        if(this.world.get(dx+179,8,76+note)!==M.White) continue
+        if(this.world.get(keys[0],keys[1],keys[2]+note)!==M.White) continue
         const f=220*2**(note/12), t=i*.24
         game.sound.voice?.('triangle',f*1.003,f,.65,gain,t)
         game.sound.voice?.('sine',f*2.005,f*2,.24,gain*.46,t)
@@ -137,18 +99,14 @@ export class Fixtures {
           }
         }
       }
-    } else if(b.key==='hoist' || b.key==='crane' || b.key==='score') {
+    } else if(pins[b.key]) {
       const cut=[]
-      const pins=b.key==='hoist'?[[697,32,462,2,1,2]]:b.key==='crane'?[[1016,80,314,2,1,2]]:
-        [[731,20,848,3,4,3],[783,20,848,3,4,3]]
-      for(const [i,j,k,w,h,d] of pins) {
-        for(let x=dx+i;x<dx+i+w;x++) for(let y=j;y<j+h;y++) for(let z=k;z<k+d;z++) {
-          if(this.world.get(x,y,z)!==M.Iron) continue
-          this.world.set(x,y,z,M.Air)
-          cut.push(this.world.index(x,y,z))
+      for(const [i,j,k,w,h,d] of pins[b.key]) {
+        for(let x=i;x<i+w;x++) for(let y=j;y<j+h;y++) for(let z=k;z<k+d;z++) {
+          if(this.world.get(x,y,z)===M.Iron) cut.push(this.world.index(x,y,z))
         }
       }
-      this.world.release(cut,[0,-1,0])
+      this.world.cut(cut)
       game.destroyed+=cut.length
       b.done=true
     } else if(b.key==='coffee'){
@@ -162,29 +120,26 @@ export class Fixtures {
     } else {
       b.wait=.42
       b.index=0
-      if (!game.replaying) game.notify(b.key==='tower'?'Water tower · Retracting supports':'Hotel · Retracting supports')
+      if (!game.replaying) game.notify(shoes[b.key].title+' · Retracting supports')
     }
     return true
   }
   step(game,dt) {
     for(const button of this.buttons){
       if(!button.active || button.done) continue
-      if(button.key==='gallery' || button.key==='tower') {
+      const shoe=this.level.shoes[button.key]
+      if(shoe) {
         button.wait-=dt
         if(button.wait>0) continue
-        const tower=button.key==='tower'
-        const [localX,z]=(tower ? [[310,228],[343,228],[310,261],[343,261]]:
-          [[211,114],[262,114],[211,134],[262,134]])[button.index]
+        const {y,at:feet}=shoe, [x,z]=feet[button.index]
         // Retract each shoe in turn. Only remove the four-by-four section
         // inside the plinth. The support solver handles the entire load.
-        const cut=[],y=tower?9:5,x=localX+dx
+        const cut=[]
         for(let i=x;i<x+4;i++) for(let k=z;k<z+4;k++) for(let j=y;j<y+6;j++) {
-          if(!this.world.get(i,j,k)) continue
-          this.world.set(i,j,k,M.Air)
-          cut.push(this.world.index(i,j,k))
+          if(this.world.get(i,j,k)) cut.push(this.world.index(i,j,k))
         }
         if(cut.length) {
-          this.world.release(cut,[0,-1,0])
+          this.world.cut(cut)
           game.destroyed+=cut.length
           if (!game.replaying) {
             game.sound.collapse(cut.length)
@@ -192,7 +147,7 @@ export class Fixtures {
           }
         }
         button.wait=.42
-        if(++button.index===4) button.done=true
+        if(++button.index===feet.length) button.done=true
       }
       if(['bell','organ','phone','piano','horn'].includes(button.key) && (button.wait-=dt)<=0) {
         button.active=false

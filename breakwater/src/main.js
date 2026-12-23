@@ -7,13 +7,16 @@ import { YardMap } from './map.js'
 import { Coop } from './coop.js'
 import { jackets } from './crew.js'
 import { bindSettings } from './settings.js'
+import { siteOf, sites } from './sites.js'
 
 const el = id => document.getElementById(id)
 const write = (id,text) => { if (el(id).textContent !== text) el(id).textContent = text }
 const canvas = el('view'), sound = new Sound()
 const session = import.meta.env.MODE === 'demo' ? null : await connect()
 const voice = session?.context.launchMode === 'voice'
-const game = new Game(sound,notify,fail)
+const mapKey = 'breakwater.map', site = chosen()
+introduce()
+const game = new Game(sound,notify,fail,site)
 const map = new YardMap(el('map'),game.world)
 let view, screen = 'load', back = 'home', hadLock = false
 const {config,refresh} = bindSettings(applySettings)
@@ -24,6 +27,42 @@ const counts = new Intl.NumberFormat('en')
 const plurals = new Intl.PluralRules('en')
 const units = {one:'voxel',other:'voxels'}
 const voxels = n => counts.format(n)+' '+units[plurals.select(n)]
+
+// A room decides for everyone in it. Alone, a link comes before the last choice.
+function chosen() {
+  const room = voice && session.state.get()?.bw
+  if (room) return siteOf(room.map) ?? sites.mill
+  let last = null
+  try { last = localStorage.getItem(mapKey) } catch { /* Storage can be blocked in a frame. */ }
+  return siteOf(new URLSearchParams(location.search).get('map')) ?? siteOf(last) ?? sites.mill
+}
+function introduce() {
+  document.title = 'Breakwater · '+site.title
+  canvas.ariaLabel = site.title
+  write('status','Loading '+site.title)
+  for (const id of ['place','task','chartTitle']) write(id,site.title)
+  for (const id of ['sector','intro','route']) write(id,site[id])
+  for (const {id,title,size} of Object.values(sites)) {
+    const button = document.createElement('button'), extent = document.createElement('small')
+    button.dataset.map = id
+    button.ariaPressed = String(id===site.id)
+    extent.textContent = size
+    button.append(title,extent)
+    button.onclick = () => {
+      if (id===site.id) return
+      if (voice) game.coop.travel(id)
+      else travel(id)
+    }
+    el('maps').append(button)
+  }
+}
+// The next map gets a fresh page: its own workers, buffers and physics.
+function travel(id) {
+  try { localStorage.setItem(mapKey,id) } catch { /* The address still says it. */ }
+  const url = new URL(location.href)
+  url.searchParams.set('map',id)
+  location.replace(url)
+}
 
 function notify(text) {
   write('toast',text)
@@ -201,7 +240,7 @@ function hud(dt) {
   if (chart) {
     write('mapHelp',map.zoom===1?'Scroll to zoom':map.zoom+'×   ·   Arrow keys to pan')
     map.draw(p,game.level,view.revision,game.coop,game.fleet,game.fixtures)
-    write('chartTitle',map.underground?'Underground':'Mill District')
+    write('chartTitle',map.underground?'Underground':site.title)
     write('mapPanels',map.underground?'◆  Surface access':'◆  Control panel')
     write('mapCars',map.underground?'▣  Passage':'▣  Vehicles')
     el('mapLow').hidden=!map.underground
@@ -254,7 +293,8 @@ function joinRoom() {
       game.reset()
       notify('New round · City rebuilt')
     },
-  })
+    travel,
+  },site)
   window.addEventListener('pagehide',()=>game.coop.close(),{once:true})
 }
 
@@ -271,6 +311,8 @@ function remoteFrame(dt) {
     !net.ready ? 'Syncing the city…' : (net.host?'Host':'Crew')+' · '+net.count+'/4'
   write('room',status)
   el('play').disabled=!net.ready
+  el('maps').hidden=!net.host
+  for(const button of el('maps').children) button.disabled=!net.ready
   const restart=el('pause').querySelector('[data-restart]')
   restart.hidden=!net.host
   restart.disabled=!net.ready

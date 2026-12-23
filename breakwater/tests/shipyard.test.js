@@ -5,6 +5,7 @@ import { shipyard } from '../src/shipyard.js'
 import { M } from '../src/materials.js'
 import { Player } from '../src/player.js'
 import { HEIGHT, SCALE, World } from '../src/world.js'
+import { sever, ticks } from './support.js'
 
 // Only the northern half of the city is needed for these routes.
 const world = new World(1152,576)
@@ -124,12 +125,11 @@ test('the pendant faces north and releases only the suspended container',()=>{
   const cut=[]
   for(const x of [1016,1017]) for(const z of [314,315]) {
     assert.equal(world.get(x,80,z),M.Iron)
-    world.set(x,80,z,M.Air)
-    cut.push(world.index(x,80,z))
+    cut.push([x,80,z])
   }
-  world.release(cut,[0,-1,0])
-  for(let i=0;i<90;i++) world.fractureStep(1/90)
-  // The spreader and container cross several fracture cells. None of the
+  sever(world,cut)
+  ticks(world,45)
+  // The spreader and container are made of several blocks. None of the
   // resulting pieces may originate on the jib or in the adjacent stacks.
   assert.ok(world.clusters.length>0)
   for(const body of world.clusters) {

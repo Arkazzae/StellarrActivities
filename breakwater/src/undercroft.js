@@ -1,7 +1,6 @@
 import { buildMesh } from 'zorzajs'
-import { earthCenter, earthMesh } from './subsoil-mesh.js'
+import { earthCenter, earthField, earthMesh, earthSurface } from './subsoil-mesh.js'
 import { M } from './materials.js'
-import { EXTENSION, WEST, WATERFRONT, WIDTH, DEPTH, QUAY, shore } from './geography.js'
 import { SCALE } from './world.js'
 
 // The sea used to run under the whole level. Clip its actual geometry
@@ -20,26 +19,33 @@ function sheet(name,material) {
   }
 }
 
-export function bay(material) {
+export function bay(material,{width,depth,left,right}) {
   const water=sheet('sea',material)
-  water.rect(-450,-450,WIDTH+450,0)
-  water.rect(-450,DEPTH,WIDTH+450,DEPTH+450)
-  water.rect(WIDTH,0,WIDTH+450,QUAY)
-  water.rect(WATERFRONT,QUAY,WIDTH+450,DEPTH)
-  for(let z=0;z<DEPTH;z+=.25) water.rect(-450,z,shore(z),z+.25)
+  water.rect(-450,-450,width+450,0)
+  water.rect(-450,depth,width+450,depth+450)
+  for(let z=0,end;z<depth;z=end) {
+    end=z+.25
+    while(end<depth && left(end)===left(z) && right(end)===right(z)) end+=.25
+    water.rect(-450,z,left(z),end)
+    water.rect(right(z),z,width+450,end)
+  }
   return water.build()
 }
 
 // Outside the simulation the road never acquires holes. Share the same
 // ground hook and the exact shoreline rows used by the playable beach.
-export function apron(material) {
+export function apron(material,{apron:reach,width,depth,left,right}) {
   const edge=sheet('apron',material)
-  for(let z=0;z<EXTENSION;z+=.25) {
-    const n=z-EXTENSION, s=z+DEPTH
-    edge.rect(shore(n),n,WIDTH+EXTENSION,n+.25)
-    edge.rect(shore(s),s,WATERFRONT,s+.25)
+  for(let z=0;z<reach;z+=.25) {
+    const n=z-reach, s=z+depth
+    edge.rect(left(n),n,width+reach,n+.25)
+    edge.rect(left(s),s,right(s),s+.25)
   }
-  edge.rect(WIDTH,0,WIDTH+EXTENSION,QUAY)
+  for(let z=0,end;z<depth;z=end) {
+    end=z+.25
+    while(end<depth && right(end)===right(z)) end+=.25
+    if(right(z)===width) edge.rect(width,z,width+reach,end)
+  }
   return edge.build()
 }
 
@@ -75,11 +81,9 @@ export function paving(world,material) {
 
 // Retaining walls below the wharf. The west side has its own stepped
 // beach mesh. These faces never cross a street or a tunnel.
-export function seawalls(material) {
+export function seawalls(material,{walls}) {
   const positions=[],indices=[],normals=[]
-  const east=WIDTH+EXTENSION, north=-EXTENSION, south=DEPTH+EXTENSION
-  for(const [x,z,u,v] of [[WEST,north,east,north],[east,north,east,QUAY],
-      [east,QUAY,WATERFRONT,QUAY],[WATERFRONT,QUAY,WATERFRONT,south],[WATERFRONT,south,WEST,south]]) {
+  for(const [x,z,u,v] of walls) {
     const i=positions.length/3, n=[Math.sign(v-z),0,Math.sign(x-u)]
     positions.push(x,0,z,u,0,v,u,-1,v,x,-1,z)
     for(let j=0;j<4;j++) normals.push(...n)
@@ -115,6 +119,12 @@ fn surface(s: SurfaceHookIn) -> SurfaceHookIn {
 }`,
 }
 
+// One piece of work from `jobs`, in a worker or on the thread of the view.
+export function digSurface({key,field,open,left,right,width,depth,material}) {
+  if(open) return {mesh:paving({earth:{open,left,right},width,depth},material)}
+  return {soil:key,mesh:field && earthSurface(field,key,material)}
+}
+
 function vacant(key,material) {
   return buildMesh({name:'soil'+key,material,positions:[0,0,0,0,0,0,0,0,0],normals:[0,1,0,0,1,0,0,1,0],
     colors:[1,1,1,1,1,1,1,1,1,1,1,1],uvs:[0,0,0,0,0,0],indices:[0,1,2],wideIndices:true})
@@ -123,7 +133,7 @@ function vacant(key,material) {
 export function buildUnderground(world,meshes,materials) {
   const {earth}=world
   const deck=meshes.length
-  meshes.push(paving(world,materials.ground),seawalls(materials.ground))
+  meshes.push(paving(world,materials.ground),seawalls(materials.ground,world.site))
   const offset=meshes.length, instances=new Map()
   for(let k=0;k<world.layer;k++) {
     const tile=earth.dirty.has(k) && earthMesh(world,k,materials.soil)
@@ -133,18 +143,29 @@ export function buildUnderground(world,meshes,materials) {
   earth.dirty.clear()
   earth.surfaceChanged=false
   return scene=>{
-    scene.spawn('deck')
-    scene.spawn('revetment',{castShadows:false})
+    scene.add('deck')
+    scene.add('revetment',{castShadows:false})
     function add(k) {
-      instances.set(k,scene.spawn(offset+k,{position:earthCenter(world,k)}))
+      instances.set(k,scene.add(offset+k,{position:earthCenter(world,k)}))
     }
     for(const k of instances.keys()) add(k)
-    return edit=>{
-      if(earth.surfaceChanged) edit.replaceMesh(deck,paving(world,materials.ground))
+    // Everything a worker needs to rebuild the ground that was dug since.
+    // Columns that were dug come before the walls of their neighbours.
+    function jobs(limit=Infinity) {
+      const rank=k=>earth.tiles.has(k) ? 0 : 1
+      const keys=[...earth.dirty].sort((a,b)=>rank(a)-rank(b) || a-b).slice(0,limit)
+      const list=keys.map(key=>({key,field:earthField(world,key),material:materials.soil}))
+      if(earth.surfaceChanged) list.push({open:Int32Array.from(earth.open),left:earth.left,right:earth.right,
+        width:world.width,depth:world.depth,material:materials.ground})
+      for(const key of keys) earth.dirty.delete(key)
+      earth.surfaceChanged=false
+      return list
+    }
+    function apply(edit,results) {
       const addLater=[],remove=[]
-      for(const k of earth.dirty) {
-        const mesh=earthMesh(world,k,materials.soil)
-        if(mesh) {
+      for(const {soil:k,mesh} of results) {
+        if(k===undefined) edit.replaceMesh(deck,mesh)
+        else if(mesh) {
           edit.replaceMesh(offset+k,mesh)
           if(!instances.has(k)) addLater.push(k)
         } else if(instances.has(k)) {
@@ -152,15 +173,14 @@ export function buildUnderground(world,meshes,materials) {
           remove.push(k)
         }
       }
-      earth.dirty.clear()
-      earth.surfaceChanged=false
       return ()=>{
         for(const k of remove) {
-          scene.despawn(instances.get(k))
+          instances.get(k)?.remove()
           instances.delete(k)
         }
-        for(const k of addLater) add(k)
+        for(const k of addLater) if(!instances.has(k)) add(k)
       }
     }
+    return {jobs,apply,build:()=>jobs().map(digSurface)}
   }
 }

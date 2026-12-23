@@ -1,4 +1,4 @@
-import { M } from './materials.js'
+import { M, steel } from './materials.js'
 
 const {sin,cos,min,max,round,floor,abs}=Math
 const bed=-36
@@ -114,7 +114,8 @@ function portal({box,beam,lamp}) {
   }
 }
 
-function mine({box,beam,lamp}) {
+function mine(g) {
+  const {box,beam,lamp}=g.of(steel)
   // An ore tub on a short siding, the level haulage track and timber
   // pads sunk flush in the floor so they don't obstruct the exit.
   for(let x=298;x<344;x+=4) box(x,bed-1,366,2,1,15,M.Timber)
@@ -149,7 +150,8 @@ function mine({box,beam,lamp}) {
   lamp(317,-19,385,6,0xffb961)
 }
 
-function seam({box,beam,lamp}) {
+function seam(g) {
+  const {box,beam,lamp}=g.of(steel)
   // Thin bedding near the surface lets roots curl down through cracks.
   for(let z=420;z<610;z+=19) {
     const s=z%2?1:-1,x=fault(z)+s*8

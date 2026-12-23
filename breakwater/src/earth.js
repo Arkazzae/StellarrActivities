@@ -1,5 +1,5 @@
 import { M } from './materials.js'
-import { WEST, shore, WATERFRONT, QUAY } from './geography.js'
+import { sites } from './sites.js'
 
 // Only columns touched by a tunnel or an excavation allocate storage.
 // Two shoreline coordinates per row replace the 142 MB dense volume. Chunk XZ matches the city.
@@ -7,15 +7,18 @@ export const ROCK_DEPTH = 64
 const pitch=32, plane=pitch*pitch
 const slot=(x,y,z)=>(x&31)+(z&31)*pitch+(y+ROCK_DEPTH)*plane
 
-function strata(x,y) {
+// A material by depth. Fields and beaches are soft, a town stands on gravel.
+function layer(rural,y) {
   if(y===-ROCK_DEPTH) return M.Bedrock
-  if(y>=-2) return x<WEST*8 ? M.Turf : M.Concrete
-  if(y>=-9) return x<WEST*8 ? M.Loam : M.Gravel
+  if(y>=-2) return rural ? M.Turf : M.Concrete
+  if(y>=-9) return rural ? M.Loam : M.Gravel
   if(y>=-22) return M.Loam
   if(y>=-32) return M.Gravel
   if(y>=-46) return M.Stone
   return M.Shale
 }
+
+const strata=[false,true].map(rural=>Uint8Array.from({length:ROCK_DEPTH},(_,i)=>layer(rural,i-ROCK_DEPTH)))
 
 export class Earth {
   depth=ROCK_DEPTH
@@ -26,21 +29,29 @@ export class Earth {
   open=new Set()
   surfaceChanged=false
   constructor(world) {
+    const site=world.site ?? sites.mill
+    this.rural=Uint8Array.from({length:world.width},(_,x)=>Number(site.rural(x/8)))
     this.columns=world.columns
     this.rows=world.rows
     this.width=world.width
     this.left=new Int16Array(world.depth)
     this.right=new Int16Array(world.depth)
     for(let z=0;z<world.depth;z++) {
-      this.left[z]=shore(z/8)*8
-      this.right[z]=z<QUAY*8 ? world.width : WATERFRONT*8
+      this.left[z]=site.left(z/8)*8
+      this.right[z]=site.right(z/8)*8
     }
   }
   key(x,z) { return (x>>5)+(z>>5)*this.columns }
   get(x,y,z) {
     if(y< -ROCK_DEPTH || !(x>=this.left[z] && x<this.right[z])) return 0
     const tile=this.tiles.get(this.key(x,z))
-    return tile ? tile[slot(x,y,z)] : strata(x,y)
+    return tile ? tile[slot(x,y,z)] : strata[this.rural[x]][y+ROCK_DEPTH]
+  }
+  // Untouched ground can stand in for a solid block in the collision grid.
+  whole(x,z,size) {
+    if(this.tiles.get(this.key(x,z))) return false
+    for(let k=z;k<Math.min(z+size,this.left.length);k++) if(this.left[k]>x || this.right[k]<x+size) return false
+    return true
   }
   // One fixed skin at the water's edge prevents digging through the sea
   // wall and seeing an empty underside. The stepped western beach has
@@ -54,9 +65,9 @@ export class Earth {
     let a=this.tiles.get(key)
     if(this.undo && !this.undo.has(key)) this.undo.set(key,a?.slice())
     if(!a) {
-      const x=key%this.columns*pitch,z=Math.floor(key/this.columns)*pitch
+      const ground=strata[this.rural[key%this.columns*pitch]]
       a=new Uint8Array(ROCK_DEPTH*plane)
-      for(let y=-ROCK_DEPTH;y<0;y++) a.fill(strata(x,y),(ROCK_DEPTH+y)*plane,(ROCK_DEPTH+y+1)*plane)
+      for(let y=0;y<ROCK_DEPTH;y++) a.fill(ground[y],y*plane,(y+1)*plane)
       this.tiles.set(key,a)
     }
     return a

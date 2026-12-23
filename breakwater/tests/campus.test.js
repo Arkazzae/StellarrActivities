@@ -5,6 +5,7 @@ import { M } from '../src/materials.js'
 import { frame } from '../src/harbour.js'
 import { campus } from '../src/campus.js'
 import { Player } from '../src/player.js'
+import { sever, ticks } from './support.js'
 
 class CampusWorld extends World {
   box(x,y,z,w,h,d,id) {
@@ -73,7 +74,7 @@ test('both side streets and the shop yard expose destructible details to direct 
     [906,11,788,[-1,0,0],M.Blue],    // Ticket price board
     [1141,11,761,[-1,0,0],M.Yellow], // Ladder rail
     [890,10,1044,[-1,0,0],M.Teal],   // Lumber strap
-    [1046,9,962,[0,0,1],M.Teal],     // Clinic opening times
+    [1046,9,962,[0,0,1],M.TealMetal],     // Clinic opening times
   ]) {
     const hit=world.ray([(x+.5)/8,(y+.5)/8,(z+.5)/8],dir,2)
     assert.equal(hit?.id,material,'visible surface at '+[x,y,z])
@@ -86,11 +87,10 @@ test('scoreboard switch and independently retractable legs',()=>{
   const cut=[]
   for(const x0 of [731,783]) for(let x=x0;x<x0+3;x++) for(let y=20;y<=23;y++) for(let z=848;z<=850;z++) {
     assert.equal(world.get(x,y,z),M.Iron)
-    world.set(x,y,z,M.Air)
-    cut.push(world.index(x,y,z))
+    cut.push([x,y,z])
   }
-  world.release(cut,[0,-1,0])
-  for(let i=0;i<90;i++) world.fractureStep(1/90)
+  sever(world,cut)
+  ticks(world,90)
   assert.equal(world.get(758,44,849),M.Air)
   assert.ok(world.clusters.length)
 })
@@ -99,12 +99,11 @@ test('cutting the four casters frees only the selected trolley',()=>{
   const cut=[]
   for(const x of [664,670]) for(const z of [950,951,958,959]) {
     assert.equal(world.get(x,0,z),M.Rubber)
-    world.set(x,0,z,M.Air)
-    cut.push(world.index(x,0,z))
+    cut.push([x,0,z])
   }
   assert.equal(world.get(667,9,949),M.Blue)
-  world.release(cut,[0,-1,0])
-  for(let i=0;i<30;i++) world.fractureStep(1/90)
+  sever(world,cut)
+  ticks(world,30)
   assert.equal(world.get(667,9,949),M.Air)
   assert.equal(world.get(677,9,949),M.Blue)
   assert.equal(world.get(667,22,949),M.Glass)

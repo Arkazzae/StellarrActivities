@@ -44,6 +44,12 @@ export function crewMeshes() {
   return models
 }
 
+function place(object,p,q,scale) {
+  object.position.set(p[0],p[1],p[2])
+  object.quaternion.set(q[0],q[1],q[2],q[3])
+  object.scale=scale
+}
+
 // The locally controlled camera and remote bodies use the same yaw and
 // animated tool curves. Only visual interpolation happens on this side.
 export function drawCrew(scene,coop,fleet,onTip) {
@@ -51,7 +57,7 @@ export function drawCrew(scene,coop,fleet,onTip) {
   const arm=vec3.create(), partRotation=quat.create(), origin=vec3.create()
   let time=0
   function remove(handles) {
-    for(const id of Object.values(handles)) scene.despawn(id)
+    for(const part of Object.values(handles)) part.remove()
   }
   return dt=>{
     time+=dt
@@ -64,21 +70,19 @@ export function drawCrew(scene,coop,fleet,onTip) {
       let p=crew.get(id)
       if(!p || p.slot!==next.slot) {
         if(p) remove(p.handles)
-        const handles={body:scene.spawn('vest'+next.slot),head:scene.spawn('cap'),
-          left:scene.spawn('workBoot'),right:scene.spawn('workBoot'),
-          arm:scene.spawn('sleeve'),grip:scene.spawn('sleeve')}
+        const handles={body:scene.add('vest'+next.slot),head:scene.add('cap'),
+          left:scene.add('workBoot'),right:scene.add('workBoot'),
+          arm:scene.add('sleeve'),grip:scene.add('sleeve')}
         p={...next,handles,stride:0,walk:0,tool:-1,low:0}
         crew.set(id,p)
       }
       const h=p.handles
       if(p.tool!==next.tool) {
-        if(h.gear!=null) scene.despawn(h.gear)
-        if(h.attachment!=null) {
-          scene.despawn(h.attachment)
-          delete h.attachment
-        }
-        h.gear=scene.spawn('carry'+next.tool)
-        if (fittings[next.tool]) h.attachment=scene.spawn('attachment'+next.tool)
+        h.gear?.remove()
+        h.attachment?.remove()
+        delete h.attachment
+        h.gear=scene.add('carry'+next.tool)
+        if (fittings[next.tool]) h.attachment=scene.add('attachment'+next.tool)
         p.spin={angle:0,speed:0}
         p.tool=next.tool
       }
@@ -96,7 +100,7 @@ export function drawCrew(scene,coop,fleet,onTip) {
         origin[0]=p.x+cs*x-sn*z
         origin[1]=p.y+rise+y
         origin[2]=p.z+sn*x+cs*z
-        scene.setTransform(handle,...origin,...q,scale)
+        place(handle,origin,q,scale)
       }
       part(h.body,0,0,0,-.24*p.low)
       part(h.head,0,.638,-.14*p.low,Math.max(-.8,Math.min(.8,p.pitch)))
@@ -114,12 +118,12 @@ export function drawCrew(scene,coop,fleet,onTip) {
         vec3.transformQuat(arm,tips[p.tool],q)
         onTip(id,[origin[0]+arm[0]*scale,origin[1]+arm[1]*scale,origin[2]+arm[2]*scale])
       }
-      if (h.attachment!=null) {
+      if (h.attachment) {
         animateFitting(p.tool,next.phase,dt,p.spin,arm,partRotation)
         vec3.transformQuat(arm,arm,q)
         quat.mul(partRotation,q,partRotation)
         for (let i=0;i<3;i++) origin[i]+=arm[i]*scale
-        scene.setTransform(h.attachment,...origin,...partRotation,scale)
+        place(h.attachment,origin,partRotation,scale)
       }
     }
   }

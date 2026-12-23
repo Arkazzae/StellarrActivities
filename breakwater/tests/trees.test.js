@@ -5,6 +5,7 @@ import { M, foliage } from '../src/materials.js'
 import { Fire } from '../src/fire.js'
 import { frame } from '../src/harbour.js'
 import { plantTrees } from '../src/trees.js'
+import { sever, ticks } from './support.js'
 
 const species=['spruce','pine','birch','linden','cherry','maple']
 const site=[64,64,55]
@@ -12,11 +13,11 @@ const site=[64,64,55]
 function fell(w) {
   const cut=[]
   for(let x=63;x<=65;x++) for(let z=63;z<=65;z++) {
-    cut.push(w.index(x,7,z))
-    w.set(x,7,z,M.Air)
+    cut.push([x,7,z])
   }
-  w.release(cut,[0,0,1])
-  while(w.search) w.resolve()
+  w.felling=[0,0,1]
+  sever(w,cut)
+  ticks(w,2)
 }
 
 test('reordering the planting list preserves every cell, including the colour of the canopy',()=>{
@@ -61,7 +62,7 @@ test('a hammer cut above the lowest needles pivots at the ragged stump',()=>{
   const hit=w.ray([8.3125,2.025,44.3125],[0,Math.sin(-.39),-Math.cos(-.39)],2.4)
   assert.equal(hit.id,M.Bark)
   w.hit(hit,0)
-  while(w.search) w.resolve()
+  ticks(w,2)
   assert.equal(w.clusters.length,1)
   const {hinge}=w.clusters[0]
   assert.ok(Math.hypot(hinge.foot[0]-8.3125,hinge.foot[2]-42.4375)<.2)
@@ -76,8 +77,11 @@ test('living materials ignite and burn away',()=>{
     w.set(8,0,8,id)
     const target={point:[1.0625,.0625,1.0625],normal:[0,1,0]}
     assert.ok(fire.ignite(target))
-    fire.step(7)
-    assert.equal(w.get(8,0,8),M.Air)
+    fire.step(id===M.Birch ? 14 : 5)
+    // A trunk may leave a charred stump behind, leaves never do.
+    const left=w.get(8,0,8)
+    assert.ok(!left || id===M.Birch && left===M.Char)
+    assert.equal(fire.size,0)
     assert.equal(fire.ignite(target),false)
   }
 })

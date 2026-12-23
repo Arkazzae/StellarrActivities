@@ -55,7 +55,7 @@ export class Cable {
 }
 
 export function drawCables(scene,game) {
-  const handles = game.cables.map(c=>c.lengths.map(()=>scene.spawn('wire',{tint:[.023,.022,.021,1]})))
+  const handles = game.cables.map(c=>c.lengths.map(()=>scene.add('wire',{tint:[.023,.022,.021,1]})))
   const q = quat.create()
   return () => {
     for (let k=0;k<game.cables.length;k++) {
@@ -64,7 +64,10 @@ export function drawCables(scene,game) {
         const a = nodes[i], b = nodes[i+1]
         const x=b.x-a.x, y=b.y-a.y, z=b.z-a.z
         quat.fromYawPitchRoll(q,-Math.atan2(x,-z),Math.atan2(y,Math.hypot(x,z)),0)
-        scene.setTransform(handles[k][i],(a.x+b.x)*.5,(a.y+b.y)*.5,(a.z+b.z)*.5,...q,Math.max(.001,Math.hypot(x,y,z)))
+        const line=handles[k][i]
+        line.position.set((a.x+b.x)*.5,(a.y+b.y)*.5,(a.z+b.z)*.5)
+        line.quaternion.set(q[0],q[1],q[2],q[3])
+        line.scale=Math.max(.001,Math.hypot(x,y,z))
       }
     }
   }

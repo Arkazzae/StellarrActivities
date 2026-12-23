@@ -24,6 +24,10 @@ export function layout(world) {
 const occlusion = [1, 0.81, 0.63, 0.45]
 const levels = 48
 export const GLASS_MATERIAL = 8
+// Moving pieces keep the grain, the brick bond and the scratches they had on
+// the building. Their vertices carry the original cell instead of a colour.
+export const LOOSE_MATERIAL = 12, LOOSE_GLASS = 13, CELLS = 256
+const CELL_UNIT = 65535/CELLS
 
 // A small cone of oblique rays catches light slipping under a lintel or
 // through a breach. Take short steps near the face and wider ones outside.
@@ -103,6 +107,9 @@ function makeSides(steps,limits) {
   })
 }
 const mobileSides = makeSides([1,1024,1024*1024])
+// Loose blocks are meshed in a 64³ box, one block at a time.
+const BOX = 64, boxSides = makeSides([1,BOX*BOX,BOX],[BOX,BOX,BOX])
+const box = new Uint8Array(BOX**3)
 
 // Two bits of contact occlusion and an index into the 3×3 normal table.
 // A diagonal occluder can darken a corner but never rounds a concave seam.
@@ -112,18 +119,46 @@ function corner(left,right,diagonal,tiltU,tiltV) {
   return contact + 4*(4+tilt)
 }
 
+// The 54 normal and tangent pairs, encoded once by Zorza's own mesh builder.
+const bases = (() => {
+  const positions=[], normals=[], tangents=[], indices=[]
+  for (const {basis} of mobileSides) for (const {normal,tangent} of basis) {
+    const k=positions.length/3
+    positions.push(k,0,0)
+    normals.push(...normal)
+    tangents.push(...tangent,1)
+    indices.push(k,k,k)
+  }
+  const {vertices}=buildMesh({name:'bases',positions,normals,tangents,uvs:positions.flatMap((_,i)=>i%3?[0]:[]),indices})
+  return Array.from({length:54},(_,k)=>vertices.slice(24*k+8,24*k+16))
+})()
+const shades = colors.map(rgb => rgb && occlusion.map(ao =>
+  Uint8Array.of(...rgb.map(c => Math.min(255,Math.round(c*(0.2+0.8*ao)*255))),255)))
+const unorm = v => Math.round(Math.round(v*65535e9)/1e9)
+
+// Every voxel mesh shares one vertex format: a position on the grid, one of
+// 54 bases, a palette entry and a few levels of light. Write Zorza's packed
+// layout straight away. The general mesh builder measures the error of every
+// vertex it packs, which took most of the time of a chunk update.
 class Surface {
   constructor() {
-    this.positions = []
+    this.points = new Float64Array(3*2048)
+    this.codes = new Int32Array(2048)
+    this.count = 0
     this.indices = []
     this.glass = []
-    this.normals = []
-    this.tangents = []
-    this.colors = []
-    this.uvs = []
     this.p = [0,0,0]
     this.runs = []
-    this.corners = []
+    this.joints = null
+    this.base = null
+  }
+
+  grow() {
+    for (const key of ['points','codes']) {
+      const next = new this[key].constructor(this[key].length*2)
+      next.set(this[key])
+      this[key] = next
+    }
   }
 
   face(x, y, z, id, f, field, i, mobile = false) {
@@ -152,29 +187,22 @@ class Surface {
       b = corner(right,low,field[outer+r+bottom],px,ny)
       c = corner(right,high,field[outer+r+top],px,py)
       e = corner(left,high,field[outer+l+top],nx,py)
-      if (!mobile) {
-        sky = skyVisibility(field,outer,f,x*8+n[0],y*8+n[1],z*8+n[2])
-        if (this.extend(f,i,id,sky,a,b,c,e)) return
-      }
+      if (!mobile) sky = skyVisibility(field,outer,f,x*8+n[0],y*8+n[1],z*8+n[2])
+      if (limits && this.extend(f,i,id,sky,a,b,c,e)) return
     }
-    const rgb = colors[id]
-    const base = this.positions.length/3
+    if (this.count+4 > this.codes.length) this.grow()
+    const {points,codes} = this, k = this.count, base = (id<<16)|(sky<<10)|(f.side<<6)
     p[d] += sign > 0 ? 0.125 : 0
     for (let j = 0; j < 4; j++) {
       if (j === 1) p[u] += 0.125
       if (j === 2) p[v] += 0.125
       if (j === 3) p[u] -= 0.125
-      const code = j === 0 ? a : j === 1 ? b : j === 2 ? c : e
-      const {normal,tangent} = f.basis[code >> 2]
-      if(!mobile) this.corners.push((id<<16)|(sky<<10)|(f.side<<6)|code)
-      this.positions.push(p[0],p[1],p[2])
-      this.normals.push(normal[0],normal[1],normal[2])
-      this.tangents.push(tangent[0],tangent[1],tangent[2],1)
-      const ao = occlusion[code & 3], contact = 0.2+0.8*ao
-      this.colors.push(rgb[0]*contact, rgb[1]*contact, rgb[2]*contact, 1)
-      this.uvs.push(id, sky/levels*ao)
+      points[3*(k+j)] = p[0]
+      points[3*(k+j)+1] = p[1]
+      points[3*(k+j)+2] = p[2]
+      codes[k+j] = base | (j === 0 ? a : j === 1 ? b : j === 2 ? c : e)
     }
-    const k = base
+    this.count += 4
     const indices = id === M.Glass ? this.glass : this.indices
     if ((a&3)+(c&3) < (b&3)+(e&3)) indices.push(k,k+1,k+3, k+1,k+2,k+3)
     else indices.push(k,k+1,k+2, k,k+2,k+3)
@@ -185,60 +213,125 @@ class Surface {
   extend(f,i,id,sky,a,b,c,e) {
     const axis = f.d === 0 ? 2 : 0, alongU = f.u === axis
     if (alongU ? a !== b || e !== c : a !== e || b !== c) return false
-    const slot = axis === 2 ? 2*(i&31)+f.side : 64+f.side
+    const slot = axis === 2 ? 2*(i&BOX-1)+f.side : 2*BOX+f.side
     const run = this.runs[slot] ??= { next:-1, key:0, first:0 }
     const key = id | sky<<8 | a<<14 | c<<20
     const match = run.next === i && run.key === key
     run.next = i+f.stride[axis]
     if (match) {
-      this.positions[run.first] += 0.125
-      this.positions[run.first+3] += 0.125
+      this.points[run.first] += 0.125
+      this.points[run.first+3] += 0.125
     } else {
-      run.first = this.positions.length + (alongU ? 3 : 6) + axis
+      run.first = 3*this.count + (alongU ? 3 : 6) + axis
       run.key = key
     }
     return match
   }
 
   // Weld only corners with exactly the same material, face direction,
-  // tangent, normal, contact shade and sky visibility. A chunk spans at
-  // most 33 positions on each axis, so six bits per coordinate suffice.
+  // tangent, normal, contact shade and sky visibility, and the same block.
   weld() {
-    const ids=new Map(), compressed=new Uint32Array(this.corners.length)
-    const streams=[[this.positions,3],[this.normals,3],[this.tangents,4],[this.colors,4],[this.uvs,2]]
-    for(let i=0;i<compressed.length;i++) {
-      const p=this.positions
-      const cell=(p[i*3]*8&63)|((p[i*3+1]*8&63)<<6)|((p[i*3+2]*8&63)<<12)
-      const key=cell*0x1000000+this.corners[i]
-      const prev=ids.get(key)
-      if(prev!==undefined) { compressed[i]=prev; continue }
-      const to=ids.size
-      compressed[i]=to
-      ids.set(key,to)
-      if(i!==to) for(const [data,n] of streams) {
-        for(let j=0;j<n;j++) data[to*n+j]=data[i*n+j]
+    const {points,codes,joints,count} = this
+    let bits = 8
+    while (1<<bits < 2*count) bits++
+    const table = new Int32Array(1<<bits), to = new Uint32Array(count), mask = (1<<bits)-1
+    let kept = 0
+    for (let i=0; i<count; i++) {
+      const x=points[3*i], y=points[3*i+1], z=points[3*i+2], code=codes[i], joint=joints ? joints[i] : 0
+      let h = Math.imul((x*16|0)+Math.imul(y*16|0,8191)+Math.imul(z*16|0,524287)+joint*31,0x9e3779b1)^Math.imul(code,0x85ebca6b)
+      h = (h^h>>>15)&mask
+      for (;; h = h+1&mask) {
+        const k = table[h]-1
+        if (k < 0) break
+        if (codes[k]===code && points[3*k]===x && points[3*k+1]===y && points[3*k+2]===z && (!joints || joints[k]===joint)) {
+          to[i] = k
+          break
+        }
       }
+      if (table[h]) continue
+      table[h] = kept+1
+      to[i] = kept
+      points[3*kept] = x
+      points[3*kept+1] = y
+      points[3*kept+2] = z
+      codes[kept] = code
+      if (joints) joints[kept] = joint
+      kept++
     }
-    for(const [data,n] of streams) data.length=ids.size*n
-    for(const indices of [this.indices,this.glass]) {
-      for(let j=0;j<indices.length;j++) indices[j]=compressed[indices[j]]
+    this.count = kept
+    for (const indices of [this.indices,this.glass]) {
+      for (let j=0; j<indices.length; j++) indices[j] = to[indices[j]]
     }
   }
 
   build(name) {
     // Keep an empty slot replaceable with identical layout and submesh count.
-    if (!this.positions.length) this.face(0,-100,0,M.Black,mobileSides[2])
+    if (!this.count) this.face(0,-100,0,M.Black,mobileSides[2])
     // Keep the ranges even when a window is entirely gone. Replacing a
     // Zorza mesh may resize ranges but may not change their materials.
     // A degenerate triangle keeps empty draw ranges valid on both backends.
     if (!this.indices.length) this.indices.push(0,0,0)
     if (!this.glass.length) this.glass.push(0,0,0)
-    const solid = this.indices.length
-    for (const index of this.glass) this.indices.push(index)
-    return buildMesh({name, ...this, wideIndices:true, submeshes:[
-      {firstIndex:0,indexCount:solid,material:0},
-      {firstIndex:solid,indexCount:this.glass.length,material:GLASS_MATERIAL},
-    ]})
+    const {points,codes,count,joints} = this, solid = this.indices.length
+    const lo=[Infinity,Infinity,Infinity,Infinity], hi=[-Infinity,-Infinity,-Infinity,-Infinity]
+    const light = codes => (codes>>10&63)/levels*occlusion[codes&3]
+    let first=Infinity, last=-Infinity
+    for (let i=0; i<count; i++) {
+      for (let k=0; k<3; k++) {
+        const v = points[3*i+k]
+        if (v < lo[k]) lo[k] = v
+        if (v > hi[k]) hi[k] = v
+      }
+      const id = codes[i]>>16, l = Math.fround(light(codes[i]))
+      if (id < first) first = id
+      if (id > last) last = id
+      if (l < lo[3]) lo[3] = l
+      if (l > hi[3]) hi[3] = l
+    }
+    const stride = joints ? 32 : 24, vertices = new Uint8Array(count*stride), words = new Uint16Array(vertices.buffer)
+    const scale = lo.map((v,k) => hi[k] > v ? 1/(hi[k]-v) : 0), step = last > first ? 65535/(last-first) : 0
+    const base = this.base
+    for (let i=0; i<count; i++) {
+      const o = i*stride, w = o>>1, code = codes[i], id = code>>16
+      for (let k=0; k<3; k++) words[w+k] = scale[k] && unorm((points[3*i+k]-lo[k])/(hi[k]-lo[k]))
+      words[w+3] = 65535
+      const basis = bases[9*(code>>6&15)+(code>>2&15)]
+      for (let k=0; k<8; k++) vertices[o+8+k] = basis[k]
+      if (base) {
+        // The place of this corner on the untouched building, in cells. Two
+        // axes go to the texture coordinates, the third one to a byte.
+        const side = code>>6&15, d = side>>1, u = d ? 0 : 1, v = d === 2 ? 1 : 2
+        words[w+8] = Math.round((points[3*i+u]*SCALE-base[u])*CELL_UNIT)
+        words[w+9] = Math.round((points[3*i+v]*SCALE-base[v])*CELL_UNIT)
+        vertices[o+20] = Math.round(255*(0.2+0.8*occlusion[code&3]))
+        vertices[o+21] = id
+        vertices[o+22] = Math.round(points[3*i+d]*SCALE-base[d])-(side&1 ? 0 : 1)
+        vertices[o+23] = side
+      } else {
+        words[w+8] = Math.round((id-first)*step)
+        words[w+9] = scale[3] && Math.round((Math.fround(light(code))-lo[3])/(hi[3]-lo[3])*65535)
+        const shade = shades[id][code&3]
+        for (let k=0; k<4; k++) vertices[o+20+k] = shade[k]
+      }
+      if (joints) {
+        vertices[o+24] = joints[i]
+        vertices[o+28] = 255
+      }
+    }
+    const total = solid+this.glass.length, wide = count > 65535
+    const indices = new (wide ? Uint32Array : Uint16Array)(total)
+    indices.set(this.indices)
+    indices.set(this.glass,solid)
+    return {
+      name, layout:joints ? 'skinned' : 'static', vertexCount:count, vertices,
+      indices:new Uint8Array(indices.buffer), indexFormat:wide ? 'uint32' : 'uint16',
+      aabbMin:lo.slice(0,3), aabbMax:hi.slice(0,3), vertexColors:true,
+      uvMin:base ? [0,0] : [first,lo[3]], uvMax:base ? [CELLS,CELLS] : [last,hi[3]],
+      submeshes:[
+        {firstIndex:0,indexCount:solid,material:base ? LOOSE_MATERIAL : 0},
+        {firstIndex:solid,indexCount:this.glass.length,material:base ? LOOSE_GLASS : GLASS_MATERIAL},
+      ], indicesChecked:true,
+    }
   }
 }
 
@@ -287,12 +380,12 @@ function buildChunk(world, key, weld, local) {
       }
     }
   }
-  if(weld && mesh.corners.length) mesh.weld()
+  if(weld && mesh.count) mesh.weld()
   // Sample neighbours and lighting in world space. Recenter before Zorza
   // calculates bounds and before build() inserts the empty-slot marker.
   if (local) {
-    const p = mesh.positions
-    for (let i = 0; i < p.length; i += 3) {
+    const p = mesh.points
+    for (let i = 0; i < 3*mesh.count; i += 3) {
       p[i] -= cx
       p[i+1] -= cy
       p[i+2] -= cz
@@ -301,8 +394,10 @@ function buildChunk(world, key, weld, local) {
   return mesh.build('dock'+key)
 }
 
+// A vehicle: cells are metres from its own origin.
 export function clusterMesh(cells, slot) {
   const mesh = new Surface()
+  mesh.base = cells.length ? [0,1,2].map(k => cells.reduce((low,c) => Math.min(low,c[k]*SCALE-.5),1e9)) : [0,0,0]
   const keyOf = (x,y,z) => Math.round(8*x) + 1024*(Math.round(8*y) + 1024*Math.round(8*z))
   const occupied = Object.create(null)
   for (const [x,y,z,id] of cells) occupied[keyOf(x,y,z)] = id
@@ -314,6 +409,67 @@ export function clusterMesh(cells, slot) {
     }
   }
   return mesh.build('fall'+slot)
+}
+
+// A falling section is one skinned mesh with a joint for every block. When
+// it breaks up, the blocks follow other bodies and no geometry changes. The
+// faces between two blocks are part of the mesh, so a crack is never hollow.
+// `sizes` splits `cells` and `ids` into blocks. Cells are world addresses.
+export const REACH = 26
+export function wreckMesh({name,cells,ids,sizes,origin,width,plane}) {
+  const mesh = new Surface()
+  mesh.joints = []
+  mesh.base = [1e9,1e9,1e9]
+  for (const i of cells) {
+    const x=i%width, y=Math.floor(i/plane), z=(i%plane-x)/width
+    if (x<mesh.base[0]) mesh.base[0]=x
+    if (y<mesh.base[1]) mesh.base[1]=y
+    if (z<mesh.base[2]) mesh.base[2]=z
+  }
+  const corner = mesh.base.slice()
+  for (let k=0; k<3; k++) mesh.base[k] -= origin[k]*SCALE
+  for (let n=0,first=0; n<sizes.length; first+=sizes[n++]) {
+    const last = first+sizes[n]
+    let x0=1e9, y0=1e9, z0=1e9, x1=0, y1=0, z1=0
+    for (let k=first; k<last; k++) {
+      const i=cells[k], x=i%width, y=Math.floor(i/plane), z=(i%plane-x)/width
+      x0=Math.min(x0,x); y0=Math.min(y0,y); z0=Math.min(z0,z)
+      x1=Math.max(x1,x); y1=Math.max(y1,y); z1=Math.max(z1,z)
+    }
+    // A block larger than the box is cut into slabs along its long side.
+    const span = BOX-2
+    for (let oz=z0; oz<=z1; oz+=span) for (let oy=y0; oy<=y1; oy+=span) for (let ox=x0; ox<=x1; ox+=span) {
+      const w=Math.min(span,x1-ox+1), h=Math.min(span,y1-oy+1), d=Math.min(span,z1-oz+1)
+      for (let k=first; k<last; k++) {
+        const i=cells[k], x=i%width-ox, y=Math.floor(i/plane)-oy, z=Math.floor(i%plane/width)-oz
+        if (x>=-1 && y>=-1 && z>=-1 && x<=span && y<=span && z<=span) box[x+1+BOX*(z+1+BOX*(y+1))]=ids[k]
+      }
+      mesh.runs.length = 0
+      for (let y=1; y<=h; y++) for (let z=1; z<=d; z++) {
+        let i=1+BOX*(z+BOX*y)
+        for (let x=1; x<=w; x++,i++) {
+          const id=box[i]
+          if (!id) continue
+          for (const f of boxSides) {
+            const next=box[i+f.offset]
+            if (next && (next!==M.Glass || id===M.Glass)) continue
+            mesh.face((ox+x-1)/SCALE-origin[0],(oy+y-1)/SCALE-origin[1],(oz+z-1)/SCALE-origin[2],id,f,box,i,true)
+          }
+        }
+      }
+      for (let y=0; y<=h+1; y++) for (let z=0; z<=d+1; z++) {
+        const i=BOX*(z+BOX*y)
+        box.fill(0,i,i+w+2)
+      }
+    }
+    while (mesh.joints.length < mesh.count) mesh.joints.push(n)
+  }
+  if (mesh.count) mesh.weld()
+  else mesh.joints.push(0,0,0,0)
+  const built = mesh.build(name)
+  // Pieces travel. Keep the whole section in view until they are far away.
+  return {...built, corner,
+    boundsMin:built.aabbMin.map(v=>v-REACH), boundsMax:built.aabbMax.map(v=>v+REACH)}
 }
 
 // Each reflection texel holds the material indices of four successive

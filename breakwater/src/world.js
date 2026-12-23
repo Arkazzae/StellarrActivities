@@ -1,39 +1,30 @@
 import { hinge, isTree, turnTree } from './topple.js'
-import { M, foliage, density } from './materials.js'
-import { settle } from './rubble.js'
-import { crack, fragments } from './impact.js'
-import { partition } from './fracture.js'
-import { Structure } from './structure.js'
-import { DebrisSpace, STEP } from './rigid.js'
-import { WIDTH, DEPTH as LENGTH, QUAY, inCity } from './geography.js'
+import { M, foliage, density, paintedMetal } from './materials.js'
+import { Rubble } from './rubble.js'
+import { Structure, RUBBLE, solver, everyBond, unlink, strength, hash } from './structure.js'
+import { DebrisSpace, STEP, BLEND, MAX_BODIES, rotate, unrotate } from './rigid.js'
+import { WIDTH, DEPTH as LENGTH, QUAY } from './geography.js'
 
 export const HEIGHT = 160, SCALE = 8, CHUNK = 32
 export const SIZE = WIDTH*SCALE, DEPTH = LENGTH*SCALE, PORT = QUAY*SCALE
 export const GRAVITY = 10
-const HALF = 0.5 / SCALE, MAX_CHIPS = 480, MAX_BODIES = 64
+const HALF = 0.5 / SCALE, MAX_CHIPS = 640
+const CONTACT = STEP/BLEND, TICK = 1/90
 // Voxel radii and chip budgets. A pulse can remove thousands of cells
 // without allocating a render particle or separate support test per cell.
 const radii = {0:3.9, 1:2.15, 2:10.3, 3:1.15, 5:15, 6:8.75, 8:.98, 9:18}
 const chips = {0:50, 1:12, 2:100, 3:2, 5:128, 6:48, 8:3, 9:144}
-export const sheet = new Set([M.Tin,M.Iron,M.Steel,M.Roof])
-const unpowered=id=>id===M.Glow ? M.Glass : id===M.Lamp || id===M.Tail ? M.Tin : id
-const downhill = [[1,0],[0,1],[-1,0],[0,-1]]
+export const sheet = new Set([M.Tin,M.Iron,M.Steel,M.Roof,M.Blue,...paintedMetal])
+export const unpowered=id=>id===M.Glow ? M.Glass : id===M.Lamp || id===M.Tail ? M.Tin : id===M.Ember ? M.Char : id
 const flexible = new Set(foliage)
-
-// Keep the lowest cell of every column, plus a bounded sample of the
-// sides and roof. Use the same budget after a secondary fracture.
-function samples(voxels,width) {
-  if(voxels.length<=512) return voxels
-  const bottom=new Map()
-  for(const v of voxels) {
-    const col=Math.round((v[0]-voxels[0][0])*SCALE)+width*Math.round((v[2]-voxels[0][2])*SCALE)
-    const low=bottom.get(col)
-    if(!low || v[1]<low[1]) bottom.set(col,v)
-  }
-  const out=Array.from(bottom.values())
-  for(let i=0;i<voxels.length;i+=Math.ceil(voxels.length/160)) out.push(voxels[i])
-  return out
-}
+// Share of its strength that a block keeps under a blow, cells ground up in
+// one step, and room left for pieces that break off later.
+const CRUSH = 1.4, GRIND = 9000, SPARE = 120
+// How much more a joint takes in a blow than at rest, and the usual number of
+// blocks in a lump that breaks out of a wall.
+const TOUGH = 2.2, LUMP = 18
+// Quality of one joint, from bad mortar to a sound weld.
+const grade=({a,b})=>.5+(hash(a.id*769+b.id)%1000)/1000
 
 // The field uses integer cell addresses. Picking, player motion and the
 // transient bodies all use metres. The immutable quay sits below row zero.
@@ -47,9 +38,13 @@ export class World {
     this.layer = this.columns * this.rows
     this.chunkCount = this.layer * HEIGHT / CHUNK
     this.data = new Uint8Array(this.plane * HEIGHT)
+    // The block label of every analysed cell. 255 marks loose rubble.
     this.marks = new Uint8Array(this.data.length)
     this.dirty = new Set(Array.from({ length:this.chunkCount }, (_,i) => i))
-    this.structure = new Structure(width,depth)
+    // Counts the edits of a tile, so mesh workers only receive what changed.
+    this.version = new Uint32Array(this.chunkCount)
+    this.structure = new Structure(this)
+    this.rubble = new Rubble(this)
     this.edits = new Set()
   }
 
@@ -59,32 +54,52 @@ export class World {
   // Keep the grid rectangular so rays can cross the inlet. Only the two
   // actual quays support players, vehicles and settled rubble.
   onLand(x,z,margin=0) {
-    if (this.coastal) return inCity(x,z,margin)
+    if (this.site) return this.site.contains(x,z,margin)
     return x>=margin && z>=margin && x<=this.width/SCALE-margin && z<=this.depth/SCALE-margin
   }
   index(x,y,z) { return x + z*this.width + y*this.plane }
   chunk(x,y,z) { return (x >> 5) + (z >> 5)*this.columns + (y >> 5)*this.layer }
 
   particles = []
-  clusters = []
+  trees = []
+  nibbled = []
+  ground = []
+  sites = []
   seed = 7463
-  releases = []
-  waiting = []
-  dropDelay = 0
-  crushDelay = 0
   remainder = 0
+  beat = 0
+  space = null
 
-  building(...dimensions) {
-    this.structure.building(this,...dimensions)
+  // Everything that has come loose, in the order in which it broke off.
+  get clusters() { return this.space ? this.space.bodies : [] }
+  get busy() {
+    return !!(this.structure.dirty.size || this.structure.singed.size || this.ground.length || this.rubble.pending || this.clusters.some(b=>!b.asleep))
   }
 
-  resetStructure(clear = false) {
-    if (this.search || this.waiting.length) this.marks = new Uint8Array(this.data.length)
-    this.search = null
-    this.releases.length = this.waiting.length = 0
-    this.remainder = this.dropDelay = this.crushDelay = 0
+  // Footprints of the finished buildings, for the chart and the checks.
+  building(x,y,z,w,h,d) { this.sites.push({x,y,z,w,h,d}) }
+
+  resetStructure() {
+    this.marks.fill(0)
+    this.remainder = this.beat = 0
     this.space = null
-    this.structure.reset(clear)
+    this.nibbled.length = this.ground.length = this.trees.length = this.particles.length = 0
+    this.felling = null
+    this.structure.reset()
+    this.rubble = new Rubble(this)
+  }
+
+  // Take in the frame of every building while it is whole. Left for the first
+  // blow, a large one would hold up that frame for a tenth of a second.
+  survey() {
+    const {data,marks,width,depth,plane,structure}=this, height=data.length/plane
+    for (const s of this.sites) {
+      const y1=Math.min(height,s.y+s.h), z1=Math.min(depth,s.z+s.d), x1=Math.min(width,s.x+s.w)
+      for (let y=s.y+4; y<y1; y+=8) for (let z=Math.max(0,s.z); z<z1; z+=6) for (let x=Math.max(0,s.x); x<x1; x+=6) {
+        const i=this.index(x,y,z)
+        if (data[i] && !marks[i]) structure.grow(i)
+      }
+    }
   }
 
   random() {
@@ -97,19 +112,40 @@ export class World {
     return this.inside(x,y,z) ? this.data[this.index(x,y,z)] : 0
   }
 
-  invalidate(key) {
-    this.dirty.add(key)
-    this.fireChanges?.add(key)
+  // What stops a player or a car: the city itself and pieces at rest.
+  solid(x,y,z) {
+    return this.get(x,y,z) || (this.space?.ghosts.size && y>=0 && this.inside(x,y,z) &&
+      this.space.ghosts.has(this.index(x,y,z)) ? 1 : 0)
   }
 
+  invalidate(key) { this.dirty.add(key) }
+
   set(x,y,z,id) {
-    if(y<0) return this.earth?.set(x,y,z,id)
+    if(y<0) {
+      // Weigh what stands here while it still has all of its footing.
+      if(y===-1 && !id && this.original && this.inside(x,0,z)) this.structure.prepare([this.index(x,0,z)])
+      this.earth?.set(x,y,z,id)
+      this.space?.touch(x,y,z,id)
+      return
+    }
     if (!this.inside(x,y,z)) return
     const i = this.index(x,y,z)
     if (this.data[i] === id) return
+    // A door or a fire changed a cell that is part of an analysed block.
+    if (this.marks[i]===RUBBLE) this.marks[i]=0
+    else if (this.marks[i] && !id) {
+      const node=this.structure.at(i)
+      if (node) this.structure.stale.add(node)
+    }
+    this.put(i,x,y,z,id)
+  }
+
+  put(i,x,y,z,id) {
     const chunk=this.chunk(x,y,z)
     if(this.original && !this.edits.has(chunk)) this.remember(chunk)
     this.data[i] = id
+    this.version[chunk]++
+    this.space?.touch(x,y,z,id)
     if(y===0 && this.earth?.open.has(i)) this.earth.dirty.add(chunk)
     this.edits.add(chunk)
     this.invalidate(chunk)
@@ -170,6 +206,7 @@ export class World {
           const key=i+k*this.columns+j*this.layer
           if(this.original && !this.edits.has(key)) this.remember(key)
           this.edits.add(key)
+          this.version[key]++
           this.invalidate(key)
         }
     for (let j = y; j < endY; j++) for (let k = z; k < endZ; k++) {
@@ -200,7 +237,7 @@ export class World {
     const extent = Math.ceil(radius * (tool<5 ? 1.45 : 1))
     const lo = [ax,ay,az].map((v,i)=>Math.floor(centre[i]+Math.min(0,v*depth))-extent)
     const hi = [ax,ay,az].map((v,i)=>Math.ceil(centre[i]+Math.max(0,v*depth))+extent)
-    const cut = [], samples = [], bases=[]
+    const cut = [], samples = [], bases=[], reach2=tool>=5 ? radius*radius : 0
     let removed=0
     const limit = chips[tool]
     for (let y = Math.max(this.earth ? 1-this.earth.depth : 0,lo[1]); y <= Math.min(HEIGHT-1,hi[1]); y++)
@@ -209,50 +246,93 @@ export class World {
           const dx=x-cx, dy=y-cy, dz=z-cz, t=dx*ax+dy*ay+dz*az
           if (depth && (t<-.5 || t>=depth-.5)) continue
           const r2 = dx*dx+dy*dy+dz*dz-t*t
-          if (tool>=5 && r2>radius*radius) continue
+          if (reach2 && r2>reach2) continue
           const i = this.index(x,y,z), id = this.get(x,y,z)
           if (y<0 && (this.earth.locked(x,y,z) || (tool===1 && [M.Stone,M.Shale,M.Concrete,M.Gravel].includes(id)))) continue
           if (!id || (tool===3 && !sheet.has(id))) continue
           // Glass shatters past the cut, timber splits more readily than steel.
           const glass = tool<5 && (id === M.Glass || id === M.Glow)
-          const hard = id === M.Steel || id === M.Iron || id === M.Concrete || id === M.Stone || id === M.Shale
+          const hard = id === M.Steel || id === M.Iron || paintedMetal.includes(id) || id === M.Concrete || id === M.Stone || id === M.Shale
           const reach = radius * (glass ? 1.45 : hard && tool === 0 ? 0.62 : 1)
           if (r2 > reach*reach || (!depth && r2 > .62*reach*reach && r2 > reach*reach*(.62+this.random()*.38))) continue
-          this.set(x,y,z,0)
           removed++
           if(y>=0) cut.push(i)
-          else if(y===-1 && this.data[i+this.plane]) bases.push(i)
+          else {
+            this.set(x,y,z,0)
+            if(y===-1 && this.data[i+this.plane]) bases.push(i+this.plane)
+          }
           // Reservoir sampling keeps fragments from just the bottom row
           // from consuming the entire particle budget of a large cut.
           const slot = samples.length < limit ? samples.length : Math.floor(this.random()*removed)
           if (slot < limit) samples[slot] = [x,y,z,id]
         }
     for (const cell of samples) this.chip(...cell,hit.normal,tool===5 || tool===9 ? 6 : tool===2 ? 5 : 3)
-    this.release(cut,hit.normal)
-    if(bases.length) this.release(bases,hit.normal)
+    this.felling = hit.normal
+    this.cut(cut)
+    if (bases.length) this.structure.undermine(bases)
+    if (tool===9) this.shove(hit.point,radius/SCALE+1.6,7)
     return removed
   }
 
-  // Only free debris along the visible portion of the ray can be caught.
-  // Test actual rotated cells so a hole through a frame stays pickable.
+  // Remove cells from the standing city. The blocks they belong to are
+  // labelled first, so every joint knows what it carried before the cut.
+  // A `calm` cut is one of many small ones and can wait for the next wave.
+  cut(cells,calm=false) {
+    if (!cells.length) return
+    const {structure,marks,data,width,plane}=this, touched=new Set()
+    structure.prepare(cells)
+    for (const i of cells) {
+      if (!data[i]) continue
+      const x=i%width, node=structure.at(i)
+      if (node) touched.add(node)
+      marks[i]=0
+      this.put(i,x,Math.floor(i/plane),(i%plane-x)/width,0)
+    }
+    for (const i of cells) this.rubble.disturb(i,1/TICK)
+    structure.rebuild(touched,calm)
+  }
+
+  // Recolour burning cells in place. Char holds a fraction of its old load.
+  scorch(cells,id) {
+    const {structure,marks}=this, touched=new Set()
+    for (const [x,y,z] of cells) {
+      if (y<0) { this.set(x,y,z,id); continue }
+      const i=this.index(x,y,z)
+      if (!this.data[i]) continue
+      this.put(i,x,y,z,id)
+      const node=marks[i] && structure.at(i)
+      if (node) touched.add(node)
+    }
+    structure.weaken(touched)
+  }
+
+  // Every tool reaches loose pieces before the wall behind them.
   debrisRay(eye,dir,range) {
-    let hit=null
-    for (const body of this.clusters) {
-      if (body.grip || body.hinge || body.voxels.length>1350) continue
-      const r=rotation(body)
-      for (const v of body.voxels) {
-        const x=body.x+dot(r,0,v)-eye[0], y=body.y+dot(r,3,v)-eye[1], z=body.z+dot(r,6,v)-eye[2]
-        const t=x*dir[0]+y*dir[1]+z*dir[2]
-        if (t<=0 || t>=range || x*x+y*y+z*z-t*t>.012) continue
-        range=t
-        hit={body,id:v[3],distance:t,point:eye.map((a,i)=>a+t*dir[i])}
+    const hit=this.space?.ray(eye,dir,range)
+    return hit && !hit.body.grip ? hit : null
+  }
+
+  // The settled piece that occupies a cell.
+  loose(x,y,z) {
+    const ghosts=this.space?.ghosts
+    return ghosts?.size && this.inside(x,y,z) ? ghosts.get(this.index(x,y,z)) ?? null : null
+  }
+
+  // A door leaf that stopped in a new place hangs on the wall around it.
+  adopt(cells) {
+    const {marks,data,plane,width}=this
+    for (const i of cells) {
+      if (!data[i] || marks[i]) continue
+      for (const j of [i-1,i+1,i-width,i+width,i-plane,i+plane]) {
+        if (!data[j] || !marks[j] || marks[j]===RUBBLE) continue
+        this.structure.grow(i)
+        break
       }
     }
-    return hit
   }
 
   // Lift a connected piece of a wall or a settled pile. Never fuse nearby
-  // disconnected objects, or duplicate voxels pending structural collapse.
+  // disconnected objects.
   detach(hit) {
     if (this.clusters.length>=MAX_BODIES) return
     const [cx,cy,cz]=hit.point.map((v,i)=>Math.floor(v*SCALE-hit.normal[i]*.01))
@@ -260,7 +340,7 @@ export class World {
     const visit=(x,y,z)=>{
       if (!this.inside(x,y,z) || (x-cx)**2+(y-cy)**2+(z-cz)**2>25) return
       const i=this.index(x,y,z)
-      if (!this.data[i] || this.marks[i] || seen.has(i)) return
+      if (!this.data[i] || seen.has(i)) return
       seen.add(i)
       cut.push(i)
     }
@@ -272,10 +352,9 @@ export class World {
       visit(x,y,z-1); visit(x,y,z+1)
     }
     if (cut.length<5) return
-    this.drop(cut,hit.normal)
-    const body=this.clusters.at(-1)
-    this.release(cut,hit.normal)
-    return body
+    const ids=cut.map(i=>this.data[i])
+    this.cut(cut)
+    return this.free([this.block(cut,ids)])
   }
 
   chip(x,y,z,id,normal,force) {
@@ -290,191 +369,636 @@ export class World {
     })
   }
 
-  release(cut,normal,structural = true) {
-    if (!cut.length) return
-    if (structural) this.structure.damage(cut)
-    this.releases.push({cut,normal})
-    if (!this.search) this.resolve()
+  // ---- pieces ---------------------------------------------------------------
+
+  block(cells,ids) {
+    const node=this.structure.add(-1)
+    node.cells=cells
+    node.ids=Uint8Array.from(ids)
+    this.structure.weigh(node)
+    return node
   }
 
-  resolve() {
-    if (!this.search) {
-      const {cut,normal} = this.releases.shift()
-      this.search = this.connected(cut,normal)
-    }
-    if (this.search.next().done) this.search = null
+  free(nodes,parent=null) {
+    this.space??=new DebrisSpace(this)
+    const body=this.space.spawn(nodes,parent)
+    this.space.embody(body)
+    return body
   }
 
-  // Partial support loss can break an overloaded bay before the whole
-  // component detaches. Work on one panel at a time, keeping a hard limit
-  // on both the number of active bodies and the rate of mesh replacement.
-  fractureStep(h) {
-    this.crushDelay = Math.max(0,this.crushDelay-h)
-    this.dropDelay = Math.max(0,this.dropDelay-h)
-    if (this.search || this.releases.length) this.resolve()
-    if (this.search || this.releases.length || this.dropDelay || this.clusters.length >= MAX_BODIES) return
-    if (this.structure.changed.size) this.structure.evaluate()
-    if (!this.waiting.length && !this.structure.panels.length) return
-    const delay = this.waiting.length+this.structure.panels.length > 50 ? 0.021 : 0.03
-    // Visit overlapping load failures while the disconnected cells are
-    // still marked. Otherwise their settled rubble could be picked up twice.
-    for (let tries = 0; this.structure.panels.length && tries < 6; tries++) {
-      const cells = this.structure.take(this)
-      if (!cells.length) continue
-      this.drop(cells,[0,1,0])
-      this.release(cells,[0,1,0],false)
-      this.dropDelay = delay
-      return
+  // The structure solver found blocks with no path to the ground.
+  fall(nodes) {
+    const {structure,data,marks,plane,width}=this
+    let count=0, top=0
+    for (const n of nodes) count+=n.cells.length
+    const all=[]
+    if (count<=10000) for (const n of nodes) for (const i of n.cells) all.push(i)
+    const tree=isTree(all,data)
+    const tops=[]
+    if (!tree) this.fire?.carry(nodes)
+    for (const n of nodes) {
+      n.ids=new Uint8Array(n.cells.length)
+      structure.lift(n)
+      n.cells.forEach((i,k)=>{
+        // Most of the glow dies when the timber breaks.
+        n.ids[k]=data[i]===M.Ember && hash(i)%10<7 ? M.Char : data[i]
+        marks[i]=0
+        const x=i%width, y=Math.floor(i/plane)
+        this.put(i,x,y,(i%plane-x)/width,0)
+        if (marks[i+plane]===RUBBLE) tops.push(i)
+        top=Math.max(top,y)
+      })
     }
-    if (this.structure.panels.length || !this.waiting.length) return
-    const {cells,normal,tree} = this.waiting.pop()
-    this.drop(cells,normal,tree && isTree(cells,this.data))
-    this.dropDelay = delay
+    for (const i of tops) this.rubble.disturb(i,1/TICK)
+    if (count<5) return this.crumble(nodes)
+    if (tree) return this.fell(nodes,all)
+    const body=this.free(nodes)
+    this.onFracture?.([body.x,body.y,body.z],nodes[0].ids[0],Math.min(count,6000),false)
   }
 
-  // Only an exposed face needs a new path to ground. A successful search
-  // certifies its whole frontier. Suspend very large searches between ticks.
-  // Marks: 1 visiting, 2 supported, 3 detached but waiting for a body slot.
-  *connected(cut,normal) {
-    const marks = this.marks, cells = this.data
-    const supported = [], region = [], stack = [], seeds = []
-    let anchored = false, budget = 8192, instant = 0
-    const supportedBase=i=>i<this.plane && !this.earth?.open.has(i)
-    const visit = i => {
-      if (!cells[i]) return
-      if (supportedBase(i) || marks[i] >= 2) anchored = true
-      else if (!marks[i]) {
-        marks[i] = 1
-        stack.push(i)
-        region.push(i)
-      }
-    }
-    const adjacent = (i,callback) => {
-      const x = i % this.width, z = (i % this.plane - x)/this.width
-      if (i+this.plane < cells.length) callback(i+this.plane)
-      if (x > 0) callback(i-1)
-      if (x+1 < this.width) callback(i+1)
-      if (z > 0) callback(i-this.width)
-      if (z+1 < this.depth) callback(i+this.width)
-      if (i >= this.plane) callback(i-this.plane) // depth-first, down first
-    }
-    const collect = i => {
-      if (cells[i] && !marks[i] && !supportedBase(i)) seeds.push(i)
-    }
-    for (const i of cut) {
-      if(i<0) collect(i+this.plane) // support was excavated directly below this cell
-      else adjacent(i,collect)
-    }
-    for (const start of seeds) {
-      if (!cells[start] || marks[start]) continue
-      anchored = false
-      visit(start)
-      while (stack.length && !anchored) {
-        const i = stack.pop()
-        if (cells[i]) adjacent(i,visit)
-        if (--budget === 0) {
-          yield
-          budget = 8192
-        }
-      }
-      if (anchored) {
-        for (const i of region) {
-          marks[i] = 2
-          supported.push(i)
-        }
-      } else if (isTree(region,cells)) {
-        // Keep a canopy together even when the trunk crosses mesh seams.
-        if (this.clusters.length < MAX_BODIES) this.drop(region,normal,true)
-        else {
-          for (const i of region) marks[i]=3
-          this.waiting.push({cells:region.slice(),normal,tree:true})
-        }
-      } else if (region.length < 5 ||
-                 (region.length <= 1350 && instant++ < 6 && this.clusters.length < MAX_BODIES)) {
-        this.drop(region,normal)
-      } else {
-        // Release larger connected panels. The first collision, rather
-        // than the initial cut, determines their smaller fracture lines.
-        const pieces=yield* partition(this,region,normal,2.4)
-        this.waiting.push(...pieces)
-      }
-      stack.length = region.length = 0
-    }
-    for (const i of supported) marks[i] = 0
-  }
-
-  drop(cells,normal,tree=false) {
-    const voxels = []
-    for (const i of cells) {
-      this.marks[i] = 0
-      const id = this.data[i]
-      if (!id) continue
-      const a = i % this.width, b = Math.floor(i/this.plane), c = (i%this.plane-a)/this.width
-      this.set(a,b,c,0)
-      voxels.push([a,b,c,id])
-    }
-    this.launch(voxels,normal,tree)
-  }
-
-  launch(voxels,normal,tree,parent) {
-    let x = 0, y = 0, z = 0, mass = 0
-    let lowY = HEIGHT, footX = 0, footZ = 0, feet = 0
-    for(const [a,b,c,id] of voxels) {
-      const m = density[id]
-      x += a*m
-      y += b*m
-      z += c*m
-      mass += m
-      // A hanging branch can reach below the cut. Only woody cells
-      // can locate the pivot, even when the lowest needle is metres away.
-      if (tree && flexible.has(id)) continue
-      if (b < lowY) {
-        lowY = b
-        footX = footZ = feet = 0
-      }
-      if (b === lowY) {
-        footX += a
-        footZ += c
-        feet++
-      }
-    }
-    const count = voxels.length
-    if (count < 5) {
-      for (const v of voxels) this.chip(...v,normal,2)
-      return
-    }
-    x = (x/mass+0.5)/SCALE
-    y = (y/mass+0.5)/SCALE
-    z = (z/mass+0.5)/SCALE
-    // Approximate the angular impulse as the last contact gives way.
-    // The top tips towards the overhang, then keeps its angular velocity.
-    const dx = x-(footX/feet+.5)/SCALE, dz = z-(footZ/feet+.5)/SCALE
-    const lever = .52 / Math.max(1, y-lowY/SCALE, Math.hypot(dx,dz))
-    for (const v of voxels) {
-      v[0] = (v[0]+0.5)/SCALE-x
-      v[1] = (v[1]+0.5)/SCALE-y
-      v[2] = (v[2]+0.5)/SCALE-z
-    }
-    const contacts=samples(voxels,this.width)
-    const speed = 2.45/Math.cbrt(mass)
-    const spin = Math.min(3,speed*1.6)
-    this.clusters.push({ x,y,z,mass,voxels,contacts, rx:0,ry:0,rz:0,
-      vx: (-normal[0]+(this.random()-0.5)*.58)*speed, vy: 0,
-      vz: (-normal[2]+(this.random()-0.5)*.58)*speed,
-      wx: dz*lever+(this.random()-0.5)*spin, wy: (this.random()-0.5)*spin*.55,
-      wz: -dx*lever+(this.random()-0.5)*spin,
+  crumble(nodes) {
+    for (const n of nodes) n.cells.forEach((i,k)=>{
+      const x=i%this.width
+      this.chip(x,Math.floor(i/this.plane),(i%this.plane-x)/this.width,n.ids[k],[0,-.4,0],2)
     })
-    if(tree) {
-      const body=this.clusters.at(-1)
-      const foot=[x-dx,(lowY+.5)/SCALE,z-dz]
-      body.hinge=hinge(body,foot,normal,density,GRAVITY)
+    this.structure.retire(nodes)
+  }
+
+  // Shave the two faces of a broken joint, so cracks are visible on a
+  // building that still stands and no two pieces fit back together.
+  cracked(bond) {
+    const {width,plane,marks}=this, {a,b}=bond
+    const [from,to]=a.cells.length<b.cells.length ? [a,b] : [b,a]
+    if (from.body || to.body) return
+    let sample=-1, n=0
+    for (const i of from.cells) for (const j of [i-1,i+1,i-width,i+width,i-plane,i+plane]) {
+      if (!marks[j] || !this.data[j] || this.structure.at(j)!==to) continue
+      if (hash(i)%100<46) this.nibbled.push(i)
+      if (hash(j)%100<26) this.nibbled.push(j)
+      sample=i
+      n++
+      break
     }
-    if(parent) {
-      const b=this.clusters.at(-1)
-      b.generation=(parent.generation??0)+1
-      b.vy=Math.min(0,parent.vy)*.5
-      b.vx+=parent.vx*.5; b.vz+=parent.vz*.5
-    } else if (count >= 24) this.onFracture?.([x,y,z],voxels[0][3],count,tree)
+    if (sample>=0) this.onCrack?.([(sample%width+.5)/SCALE,(Math.floor(sample/plane)+.5)/SCALE,
+      (Math.floor(sample%plane/width)+.5)/SCALE],this.data[sample],n)
+  }
+
+  erode() {
+    const cells=[...new Set(this.nibbled)]
+    this.nibbled.length=0
+    for (let k=0; k<cells.length; k++) {
+      const i=cells[k], id=this.data[i], x=i%this.width
+      if (id && k%5===0) this.chip(x,Math.floor(i/this.plane),(i%this.plane-x)/this.width,id,[0,.2,0],2.4)
+    }
+    this.cut(cells)
+  }
+
+  // Load at which a block is ground up instead of being pushed away.
+  hardness(node) {
+    if (node.solid===node.revision) return node.hard
+    let sum=0
+    const ids=node.ids
+    for (let k=0; k<node.cells.length; k++) sum+=strength[ids ? ids[k] : this.data[node.cells[k]]]
+    node.solid=node.revision
+    return node.hard=210*sum/node.cells.length*Math.cbrt(node.cells.length)**2
+  }
+
+  // Impulse that a block takes up while it is crushed flat.
+  resistance(b,n) {
+    return this.hardness(n)*CRUSH*GRAVITY*Math.cbrt(n.cells.length)/SCALE/Math.max(1.5,Math.hypot(b.pvx,b.pvy,b.pvz))
+  }
+
+  landed({ids,body},speed,x,y,z) {
+    if ((body.sounded??-1)>=body.age-.3) return
+    body.sounded=body.age
+    // The first point of a wide contact reports only a part of the blow.
+    this.onImpact?.([x,y,z],ids[0],Math.min(9000,body.count),false,Math.max(speed,Math.abs(body.pvy ?? 0)))
+  }
+
+  // The solid cell at a contact point, or -1 below the city.
+  under(x,y,z) {
+    const a=Math.floor(x*SCALE), b=Math.floor(y*SCALE), c=Math.floor(z*SCALE)
+    if (b<0 || !this.inside(a,b,c)) return -1
+    const i=this.index(a,b,c)
+    if (this.data[i]) return i
+    for (const [dx,dy,dz] of [[0,-1,0],[0,1,0],[1,0,0],[-1,0,0],[0,0,1],[0,0,-1]])
+      if (b+dy>=0 && this.get(a+dx,b+dy,c+dz)) return this.index(a+dx,b+dy,c+dz)
+    return -1
+  }
+
+  // A falling piece met the standing city. Rest weight is passed on to the
+  // stress solver. A blow also cracks the joints around the point it hit.
+  struck({J,node:piece,speed,x,y,z}) {
+    const force=J/(CONTACT*GRAVITY), body=piece.body
+    if (speed>1.3) this.landed(piece,speed,x,y,z)
+    const i=this.under(x,y,z)
+    if (i<0 || this.marks[i]===RUBBLE) return
+    const a=i%this.width, b=Math.floor(i/this.plane), c=(i%this.plane-a)/this.width
+    if (!this.marks[i] && force>500) this.structure.grow(i)
+    const node=this.structure.at(i)
+    if (!node) return
+    this.structure.bear(node,J)
+    if (force<420 || speed<=0) return
+    const ratio=force/this.hardness(node)
+    let holding=true, wave=[node], load=force
+    for (let ring=0; ring<4 && wave.length; ring++) {
+      const next=[]
+      for (const n of wave) for (const bond of n.bonds.slice()) {
+        if (load/wave.length/Math.max(1,n.bonds.length*.6)<bond.capacity(false)) continue
+        this.cracked(bond)
+        this.structure.break(bond)
+        next.push(bond.other(n))
+        holding=false
+      }
+      wave=next
+      load*=.5
+    }
+    if (ratio>.7) {
+      const r=Math.min(6,1.2+2*Math.cbrt(ratio)), dent=[]
+      for (let v=b-Math.ceil(r); v<=b+1; v++) for (let w=c-Math.ceil(r); w<=c+r; w++) for (let u=a-Math.ceil(r); u<=a+r; u++) {
+        if (v<0 || !this.get(u,v,w)) continue
+        const j=this.index(u,v,w)
+        if ((u-a)**2+(v-b)**2+(w-c)**2>r*r*(.7+(hash(j)%30)/100)) continue
+        dent.push(j)
+        if (dent.length%14===1) this.chip(u,v,w,this.data[j],[0,1,0],3)
+      }
+      this.onFracture?.([x,y,z],this.data[i],dent.length,false)
+      this.cut(dent)
+      holding=false
+    }
+    if (!holding) {
+      this.structure.wait=0
+      body.pierce=Math.max(body.pierce??0,.55)
+    }
+  }
+
+  // ---- stress inside moving pieces ------------------------------------------
+
+  shatter() {
+    const {space}=this
+    let work=0
+    for (const b of space.bodies.slice()) {
+      if (b.gone || !b.phys || b.asleep) continue
+      if (b.pierce) {
+        const k=b.pierce
+        b.pierce=0
+        this.keepMoving(b,k)
+      }
+      if (!b.pressed.size) continue
+      const crushed=[]
+      let peak=0, struck=null, blow=0, taken=0
+      for (const n of b.pressed) {
+        const f=Math.sqrt(n.fx*n.fx+n.fy*n.fy+n.fz*n.fz)
+        if (f>peak) { peak=f; struck=n }
+        if (f>1e-6 && !b.grip) {
+          const ratio=f/(this.hardness(n)*CRUSH*GRAVITY*CONTACT), held=ratio>1 ? Math.min(f,this.resistance(b,n)) : f
+          if (ratio>1) crushed.push({n,ratio,x:n.fx/f*held,y:n.fy/f*held,z:n.fz/f*held})
+          blow+=f
+          taken+=held
+        }
+      }
+      if (crushed.length) {
+        crushed.sort((p,q)=>q.ratio-p.ratio || p.n.id-q.n.id)
+        if (this.crush(b,crushed,blow,taken)) continue
+      }
+      let X=0,Y=0,Z=0
+      for (const n of b.pressed) {
+        n.gx+=(n.fx/STEP-n.gx)*BLEND; n.gy+=(n.fy/STEP-n.gy)*BLEND; n.gz+=(n.fz/STEP-n.gz)*BLEND
+        n.fx=n.fy=n.fz=0
+        if (Math.abs(n.gx)+Math.abs(n.gy)+Math.abs(n.gz)<n.mass*.2) {
+          n.gx=n.gy=n.gz=0
+          b.pressed.delete(n)
+        }
+        X+=n.gx; Y+=n.gy; Z+=n.gz
+      }
+      if (b.grip || !struck || b.nodes.length<2) continue
+      const force=Math.sqrt(X*X+Y*Y+Z*Z)
+      if (force<1.35*b.mass*GRAVITY && (b.calm-=1)>0) continue
+      if (work>4500) continue
+      work+=b.nodes.length
+      b.calm=14
+      if (this.strain(b,X,Y,Z,force)) this.split(b,struck,.8)
+    }
+    this.pulverize()
+  }
+
+  // Blocks that took more than they can bear give way at once. They hand up
+  // only the load they could carry, so the rest of the building comes down on
+  // the next row with most of its speed. True when nothing is left of `b`.
+  crush(b,crushed,blow,taken) {
+    const {space}=this
+    if (b.nodes.length===1) {
+      this.burst(b,b.nodes[0],crushed[0].ratio)
+      return true
+    }
+    // The solver stopped the piece at the first few points that touched. Move
+    // it on by hand, together with every block that now meets the ground.
+    let keep=1-taken/blow
+    const fall=[b.pvx,b.pvy-GRAVITY*STEP,b.pvz], known=new Set(crushed.map(c=>c.n))
+    const total=crushed.reduce((s,c)=>[s[0]+c.x,s[1]+c.y,s[2]+c.z],[0,0,0]), size=Math.hypot(...total) || 1
+    for (const n of space.meets(b,fall.map(v=>v*keep*STEP))) {
+      if (known.has(n)) continue
+      const held=this.resistance(b,n)
+      if (taken+held>blow) break
+      taken+=held
+      crushed.push({n,ratio:2+hash(n.id)%300/100,x:total[0]/size*held,y:total[1]/size*held,z:total[2]/size*held})
+    }
+    keep=1-taken/blow
+    this.keepMoving(b,keep)
+    b.x=b.sx+b.vx*STEP; b.y=b.sy+b.vy*STEP; b.z=b.sz+b.vz*STEP
+    const pose={x:b.x,y:b.y,z:b.z,q:b.q.slice(),ox:b.ox,oy:b.oy,oz:b.oz,pvy:b.pvy,age:b.age,
+      vx:b.vx,vy:b.vy,vz:b.vz,wx:b.wx,wy:b.wy,wz:b.wz}
+    const lost=new Set(crushed.map(c=>c.n))
+    for (const {n,ratio,x,y,z} of crushed) {
+      const held=n.bonds.filter(bond=>!lost.has(bond.other(n)))
+      for (const bond of held) {
+        const next=bond.other(n), share=1/held.length
+        next.fx+=x*share; next.fy+=y*share; next.fz+=z*share
+        b.pressed.add(next)
+      }
+      this.ground.push({node:n,ratio,pose})
+    }
+    for (const n of lost) {
+      for (const bond of n.bonds.slice()) unlink(bond)
+      b.pressed.delete(n)
+      n.body=null
+      this.structure.nodes[n.id]=undefined
+    }
+    b.nodes=b.nodes.filter(n=>!lost.has(n))
+    if (!b.nodes.length) { space.remove(b); return true }
+    this.split(b,null,0,lost)
+    return false
+  }
+
+  // Crushed blocks turn into rubble over the next few steps. Fifty of them in
+  // one step would cost more time than the whole collapse has.
+  pulverize() {
+    let cells=0, k=0
+    for (; k<this.ground.length && cells<GRIND; k++) {
+      const {node,ratio,pose}=this.ground[k]
+      cells+=node.cells.length
+      this.powder(pose,node,ratio)
+    }
+    this.ground.splice(0,k)
+  }
+
+  // The impact decelerates the whole piece. Each block needs its share of
+  // the contact force, and the joints on the way have to carry it.
+  strain(b,X,Y,Z,force) {
+    if (force<1e-3) return false
+    const ux=X/force, uy=Y/force, uz=Z/force, pull=force/b.mass/GRAVITY
+    const upright=Math.abs(unrotate(b.q,[ux,uy,uz])[1])
+    for (const n of b.nodes) n.phi=0
+    solver.run(b.nodes,everyBond,n=>n.mass*pull-(n.gx*ux+n.gy*uy+n.gz*uz)/GRAVITY,70,true)
+    const over=[]
+    let worst=0
+    for (const n of b.nodes) for (const bond of n.bonds) {
+      if (bond.a!==n) continue
+      const flow=Math.abs(bond.b.phi-n.phi)*bond.stiffness, area=bond.up+bond.side
+      const hold=Math.max(bond.su*(27+90*upright)+bond.ss*(27+55*(1-upright)),bond.proven*area*(.4+.6*upright))
+      const ratio=bond.ratio=flow/hold/grade(bond)/TOUGH
+      if (ratio>1) { over.push({ratio,bond}); worst=Math.max(worst,ratio) }
+    }
+    if (!over.length) return false
+    if (pull>2.2 && b.nodes.length>5 && over.length>b.nodes.length*.08) return this.cleave(b,pull)
+    over.sort((p,q)=>q.ratio-p.ratio || p.bond.a.id-q.bond.a.id || p.bond.b.id-q.bond.b.id)
+    const limit=Math.max(3,Math.ceil(b.nodes.length*.07))
+    for (let k=0; k<over.length && k<limit && over[k].ratio>=worst*.5; k++) unlink(over[k].bond)
+    return true
+  }
+
+  // A hard landing overloads most joints at the same time, but a wall does not
+  // turn into single bricks. Cracks relieve what lies between them. Lumps grow
+  // from scattered blocks across sound joints first, and they part where the
+  // weak ones are left over.
+  cleave(b,pull) {
+    const {nodes}=b, stamp=++this.structure.stamp
+    const room=Math.max(0,MAX_BODIES+20-this.space.bodies.length)
+    const count=Math.min(Math.ceil(nodes.length/Math.max(LUMP,80/pull)),2+(room>>1))
+    if (count<2) return false
+    // Most lumps start near the blow. Farther up the wall holds together better.
+    const heap=[], reach=[...b.pressed]
+    for (const n of nodes) n.depth=-1
+    for (const n of reach) n.depth=0
+    for (let k=0; k<reach.length; k++) for (const bond of reach[k].bonds) {
+      const next=bond.other(reach[k])
+      if (next.depth<0) { next.depth=reach[k].depth+1; reach.push(next) }
+    }
+    for (const n of nodes) n.draw=(1+hash(n.id*31+stamp)%1000)*(1+.6*n.depth)
+    const seeds=nodes.slice().sort((p,q)=>p.draw-q.draw || p.id-q.id).slice(0,count)
+    const before=(p,q)=>p.cost<q.cost || p.cost===q.cost && p.n.id<q.n.id
+    const push=item=>{
+      let k=heap.push(item)-1
+      for (; k && before(item,heap[k-1>>1]); k=k-1>>1) heap[k]=heap[k-1>>1]
+      heap[k]=item
+    }
+    const pop=()=>{
+      const top=heap[0], last=heap.pop()
+      if (!heap.length) return top
+      let k=0
+      for (;;) {
+        let c=2*k+1
+        if (c>=heap.length) break
+        if (c+1<heap.length && before(heap[c+1],heap[c])) c++
+        if (!before(heap[c],last)) break
+        heap[k]=heap[c]
+        k=c
+      }
+      heap[k]=last
+      return top
+    }
+    seeds.forEach((n,lump)=>push({n,lump,cost:0}))
+    while (heap.length) {
+      const {n,lump,cost}=pop()
+      if (n.visit===stamp) continue
+      n.visit=stamp
+      n.lump=lump
+      for (const bond of n.bonds) {
+        const next=bond.other(n)
+        if (next.visit!==stamp) push({n:next,lump,cost:cost+.2+Math.min(6,bond.ratio)})
+      }
+    }
+    let cut=false
+    for (const n of nodes) for (const bond of n.bonds.slice()) {
+      if (bond.a!==n || bond.a.lump===bond.b.lump || bond.ratio<.3) continue
+      unlink(bond)
+      cut=true
+    }
+    return cut
+  }
+
+  // Pieces that were not hit themselves keep the speed they had. Crushing
+  // the front of a falling wall takes only part of its momentum.
+  keepMoving(b,k) {
+    b.vx+=(b.pvx-b.vx)*k; b.vy+=(b.pvy-GRAVITY*STEP-b.vy)*k; b.vz+=(b.pvz-b.vz)*k
+    b.phys.velocity.set(b.vx,b.vy,b.vz)
+  }
+
+  split(b,struck,keep,crushed=null) {
+    const stamp=++this.structure.stamp, groups=[]
+    for (const seed of b.nodes) {
+      if (seed.visit===stamp) continue
+      seed.visit=stamp
+      const group=[seed]
+      for (let k=0; k<group.length; k++) for (const bond of group[k].bonds) {
+        const n=bond.other(group[k])
+        if (n.visit===stamp) continue
+        n.visit=stamp
+        group.push(n)
+      }
+      groups.push(group)
+    }
+    if (groups.length<2 && !crushed) return
+    let main=0
+    groups.forEach((g,k)=>{ if (g.length>groups[main].length) main=k })
+    const {space}=this, B=space.physics.bodies, C=space.physics.colliders
+    const lost=new Set()
+    if (crushed) for (const n of crushed) lost.add(n.id+1)
+    groups.forEach((g,k)=>{ if (k!==main) for (const n of g) lost.add(n.id+1) })
+    b.revision++
+    b.nodes=groups[main]
+    for (const n of b.pressed) if (lost.has(n.id+1)) b.pressed.delete(n)
+    const fresh=[]
+    groups.forEach((g,k)=>{
+      if (k===main) return
+      const child=space.spawn(g,b)
+      child.pvx=b.pvx; child.pvy=b.pvy; child.pvz=b.pvz
+      child.age=b.age
+      fresh.push(child)
+    })
+    if (lost.size>b.nodes.length*.4) {
+      const v=[b.vx,b.vy,b.vz,b.wx,b.wy,b.wz]
+      b.phys.remove()
+      let mass=0
+      for (const n of b.nodes) mass+=n.mass
+      b.mass=mass
+      ;[b.vx,b.vy,b.vz,b.wx,b.wy,b.wz]=v
+      space.embody(b)
+    } else {
+      const gone=[]
+      for (let c=B.colliderHead[b.phys.slot]; c>=0; c=C.next[c]) if (lost.has(C.userData[c])) gone.push(C.handle[c])
+      b.phys.removeColliders(gone,[b.x,b.y,b.z])
+      b.mass=b.phys.mass
+    }
+    for (const child of fresh) space.embody(child)
+    for (const piece of [b,...fresh]) if (keep && !piece.nodes.includes(struck)) this.keepMoving(piece,keep)
+    const at=fresh[0]
+    if (at) this.onCrack?.([at.x,at.y,at.z],at.nodes[0].ids[0],lost.size*30)
+    this.thin()
+  }
+
+  burst(b,node,ratio) {
+    this.powder(b,node,ratio)
+    this.discard(b)
+  }
+
+  // Grind a block: bigger parts fly on as shards, the rest pours down. `b` is
+  // the piece it belonged to, or the pose that piece had at that moment.
+  powder(b,node,ratio) {
+    const {space,width,plane}=this, n=node.cells.length, id=node.ids[0]
+    let x=0, y=0, z=0, count=0
+    this.space.cells(b,(u,v,w,id,_,k)=>{ if (k%16===0) { x+=u; y+=v; z+=w; count++ } },[node])
+    this.onFracture?.([x/count,y/count,z/count],id,n,false)
+    if (ratio<3.4 && n>=110 && space.bodies.length<MAX_BODIES-SPARE) {
+      const groups=new Map(), where=new Map(node.cells.map((i,k)=>[i,k]))
+      const keyOf=i=>{ const x=i%width; return space.fine.key(x,Math.floor(i/plane),(i%plane-x)/width) }
+      const shards=[], loose=[]
+      for (const [start] of where) {
+        if (groups.has(start)) continue
+        const key=keyOf(start), cells=[start]
+        groups.set(start,key)
+        for (let k=0; k<cells.length; k++) for (const d of [1,-1,width,-width,plane,-plane]) {
+          const j=cells[k]+d
+          if (!where.has(j) || groups.has(j) || keyOf(j)!==key) continue
+          groups.set(j,key)
+          cells.push(j)
+        }
+        if (cells.length>=26) shards.push(cells)
+        else loose.push(...cells)
+      }
+      if (shards.length>1) {
+        for (const cells of shards) {
+          const piece=this.block(cells,cells.map(i=>node.ids[where.get(i)]))
+          const child=space.spawn([piece],b), kick=.7+.12*Math.min(9,Math.abs(b.pvy??0))
+          child.vx+=(this.random()-.5)*2*kick
+          child.vy=Math.max(child.vy,(b.pvy??0)*.25)+this.random()*kick*.7
+          child.vz+=(this.random()-.5)*2*kick
+          child.wx+=(this.random()-.5)*4*kick
+          child.wz+=(this.random()-.5)*4*kick
+          space.raise(child)
+          space.embody(child)
+        }
+        node.ids=Uint8Array.from(loose,i=>node.ids[where.get(i)])
+        node.cells=loose
+      }
+    }
+    this.grind(b,node)
+  }
+
+  grind(b,node) {
+    if (!node.cells.length) return
+    const spread=Math.min(7,1+Math.cbrt(node.cells.length)*.7)
+    this.space.cells(b,(x,y,z,id)=>{
+      const r=this.random()
+      if (r>.36) {
+        if (r>.955) this.chip(x*SCALE-.5,y*SCALE-.5,z*SCALE-.5,id,[0,.3,0],3.2)
+        return
+      }
+      this.rubble.add(Math.floor(x*SCALE+(this.random()-.5)*2*spread),Math.floor(y*SCALE),
+        Math.floor(z*SCALE+(this.random()-.5)*2*spread),unpowered(id),1/TICK)
+    },[node])
+  }
+
+  discard(b) {
+    this.space.remove(b)
+    this.structure.retire(b.nodes)
+  }
+
+  // Too many loose pieces: the smallest ones at rest join the rubble in
+  // place, and only then the smallest ones in motion are ground up.
+  thin() {
+    const {space}=this
+    let extra=space.bodies.length-MAX_BODIES
+    if (extra<=0) return
+    const byMass=(a,b)=>a.mass-b.mass || a.id-b.id
+    for (const b of space.bodies.filter(b=>b.asleep).sort(byMass).slice(0,extra)) {
+      if (!b.gone && b.asleep) this.bake(b)
+      extra--
+    }
+    if (extra<=0) return
+    const small=space.bodies.filter(b=>b.nodes.length===1 && !b.grip && !b.hinge).sort(byMass)
+    for (const b of small.slice(0,extra)) {
+      this.grind(b,b.nodes[0])
+      this.discard(b)
+    }
+  }
+
+  bake(b) {
+    const {space,marks}=this
+    space.cells(b,(x,y,z,id)=>{
+      const a=Math.floor(x*SCALE), c=Math.floor(y*SCALE), d=Math.floor(z*SCALE)
+      if (!this.inside(a,c,d) || !this.onLand(x,z)) return
+      const i=this.index(a,c,d)
+      if (this.data[i] || this.reserved?.(a,c,d)) return
+      this.put(i,a,c,d,unpowered(id))
+      marks[i]=RUBBLE
+    })
+    this.discard(b)
+  }
+
+  // ---- tools on loose pieces ------------------------------------------------
+
+  shove([x,y,z],radius,speed) {
+    for (const b of this.clusters) {
+      if (!b.phys || b.grip) continue
+      const dx=b.x-x, dy=b.y-y, dz=b.z-z, d=Math.sqrt(dx*dx+dy*dy+dz*dz)
+      if (d>radius) continue
+      const push=speed*b.mass*(1-d/radius)*Math.min(1,900/b.mass)/Math.max(.3,d)
+      b.phys.applyImpulse(dx*push,(dy+.5)*push,dz*push)
+    }
+  }
+
+  strike(hit,tool,dir) {
+    const b=hit.body, radius=radii[tool]
+    if (!b || !radius || b.gone) return 0
+    const {width,plane}=this, depth=tool===6 ? 32 : tool===8 ? 2 : 0
+    const local=unrotate(b.q,[hit.point[0]-b.x,hit.point[1]-b.y,hit.point[2]-b.z])
+    const cx=local[0]*SCALE+b.ox-.5, cy=local[1]*SCALE+b.oy-.5, cz=local[2]*SCALE+b.oz-.5
+    const axis=depth && dir ? unrotate(b.q,dir) : [0,0,0]
+    const away=dir ?? hit.normal.map(v=>-v)
+    let removed=0, sample=0
+    const nodes=[]
+    for (const node of b.nodes) {
+      const cells=[], ids=[]
+      node.cells.forEach((i,k)=>{
+        const x=i%width-cx, y=Math.floor(i/plane)-cy, z=Math.floor(i%plane/width)-cz
+        const t=Math.max(0,Math.min(depth,x*axis[0]+y*axis[1]+z*axis[2]))
+        const d=(x-t*axis[0])**2+(y-t*axis[1])**2+(z-t*axis[2])**2, id=node.ids[k]
+        if (d>radius*radius*(.75+(hash(i)%25)/100) || (tool===3 && !sheet.has(id))) {
+          cells.push(i)
+          ids.push(id)
+          return
+        }
+        removed++
+        if (sample++%Math.ceil(9/Math.sqrt(chips[tool]))===0 && sample<4*chips[tool]) {
+          const p=rotate(b.q,[(i%width+.5-b.ox)/SCALE,(Math.floor(i/plane)+.5-b.oy)/SCALE,(Math.floor(i%plane/width)+.5-b.oz)/SCALE])
+          this.chip((b.x+p[0])*SCALE-.5,(b.y+p[1])*SCALE-.5,(b.z+p[2])*SCALE-.5,id,hit.normal,3)
+        }
+      })
+      if (cells.length===node.cells.length) nodes.push(node)
+      else nodes.push(...this.pare(node,cells,ids))
+    }
+    if (!removed) return 0
+    b.nodes=nodes
+    b.revision++
+    if (!nodes.length) { this.space.remove(b); return removed }
+    this.space.thaw(b)
+    for (const n of nodes) n.body=b
+    b.mass=nodes.reduce((sum,n)=>sum+n.mass,0)
+    b.phys.remove()
+    this.space.embody(b)
+    this.split(b,null,0)
+    const push=Math.min(3.4,60*radius/Math.sqrt(b.mass+200))*Math.min(b.mass,1500)
+    b.phys?.applyImpulse(away[0]*push,away[1]*push*.5+push*.12,away[2]*push,hit.point)
+    return removed
+  }
+
+  // What is left of a block may be several islands. Each one keeps the
+  // joints it still touches.
+  pare(node,cells,ids) {
+    const {width,plane}=this, at=new Map(cells.map((i,k)=>[i,k])), owner=new Map(), parts=[]
+    const steps=[1,-1,width,-width,plane,-plane]
+    const near=node.bonds.map(bond=>[bond,bond.other(node)])
+    for (const bond of node.bonds.slice()) unlink(bond)
+    for (const [start] of at) {
+      if (owner.has(start)) continue
+      const group=[start]
+      owner.set(start,null)
+      for (let k=0; k<group.length; k++) for (const d of steps) {
+        const j=group[k]+d
+        if (at.has(j) && !owner.has(j)) { owner.set(j,null); group.push(j) }
+      }
+      if (group.length<8) continue
+      const part=this.block(group,group.map(i=>ids[at.get(i)]))
+      part.gx=part.gy=part.gz=part.fx=part.fy=part.fz=0
+      for (const i of group) owner.set(i,part)
+      parts.push(part)
+    }
+    for (const [bond,other] of near) {
+      const area=bond.up+bond.side, joints=new Map()
+      for (const j of other.cells) for (const d of steps) {
+        const part=owner.get(j+d)
+        if (part) { joints.set(part,(joints.get(part)??0)+1); break }
+      }
+      for (const [part,n] of joints) this.structure.join(part,other,bond,Math.min(1,n/area))
+    }
+    this.structure.retire([node])
+    return parts
+  }
+
+  // ---- trees -------------------------------------------------------------------
+
+  // A felled tree turns about its stump until the crown meets something.
+  fell(nodes,cells) {
+    this.space??=new DebrisSpace(this)
+    const {width,plane}=this, body=this.space.spawn(nodes)
+    const voxels=[]
+    let lowY=HEIGHT, footX=0, footZ=0, feet=0
+    for (const n of nodes) n.cells.forEach((i,k)=>{
+      const x=i%width, y=Math.floor(i/plane), z=(i%plane-x)/width, id=n.ids[k]
+      voxels.push([(x+.5-body.ox)/SCALE,(y+.5-body.oy)/SCALE,(z+.5-body.oz)/SCALE,id])
+      // A hanging branch can reach below the cut. Only woody cells locate
+      // the pivot, even when the lowest needle is metres away.
+      if (flexible.has(id)) return
+      if (y<lowY) { lowY=y; footX=footZ=feet=0 }
+      if (y===lowY) { footX+=x; footZ+=z; feet++ }
+    })
+    const foot=[(footX/feet+.5)/SCALE,(lowY+.5)/SCALE,(footZ/feet+.5)/SCALE]
+    body.voxels=voxels
+    body.hinge=hinge(body,foot,this.felling ?? [0,0,1],density,GRAVITY)
+    this.onFracture?.([body.x,body.y,body.z],nodes[0].ids[0],voxels.length,true)
+    if (!body.hinge) this.space.embody(body)
+    else this.trees.push(body)
   }
 
   topple(body,h) {
@@ -485,423 +1009,100 @@ export class World {
       foot[1]=base
       tree.fall-=GRAVITY*h
     } else tree.fall=0
-    const next=turnTree(tree,h), r=rotation(next)
-    next.x=foot[0]+dot(r,0,offset)
-    next.y=foot[1]+dot(r,3,offset)
-    next.z=foot[2]+dot(r,6,offset)
-    if(this.contact(tree.outer,next,r,flexible)!==-1) return false
+    const next=turnTree(tree,h), arm=rotate(next.q,offset)
+    next.x=foot[0]+arm[0]
+    next.y=foot[1]+arm[1]
+    next.z=foot[2]+arm[2]
+    if(this.obstructed(tree.outer,next)) return false
     body.vy=(next.y-body.y)/h
     Object.assign(body,next)
-    if(body.vy < -1) this.onFall?.(body,r)
+    if(body.vy < -1) this.onFall?.(body)
     return tree.angle<Math.PI*.5
   }
+
+  obstructed(voxels,{x,y,z,q}) {
+    for (const v of voxels) {
+      const p=rotate(q,v), b=y+p[1]
+      if (b<HALF && (!this.earth || b<(1-this.earth.depth)/SCALE)) return true
+      const id=this.get(Math.floor((x+p[0])*SCALE),Math.floor(b*SCALE),Math.floor((z+p[2])*SCALE))
+      if (id && !flexible.has(id)) return true
+    }
+    return false
+  }
+
+  // The trunk stays where it fell. Compressed boughs fold onto the ground.
+  layDown(body) {
+    const cells=[]
+    for (const n of body.nodes) this.space.cells(body,(x,y,z,id)=>cells.push([Math.floor(x*SCALE),
+      Math.max(0,Math.floor(y*SCALE)),Math.floor(z*SCALE),id]),[n])
+    cells.sort((a,b)=>a[1]-b[1])
+    for (let [x,y,z,id] of cells) {
+      if (!this.inside(x,y,z) || !this.onLand((x+.5)/SCALE,(z+.5)/SCALE)) continue
+      const top=Math.min(HEIGHT-1,y+3)
+      while (y>0 && !this.get(x,y-1,z)) y--
+      while (y<top && this.get(x,y,z)) y++
+      const i=this.index(x,y,z)
+      if (this.data[i] || this.reserved?.(x,y,z)) continue
+      this.put(i,x,y,z,id)
+      this.marks[i]=RUBBLE
+    }
+    this.onImpact?.([body.x,Math.max(.15,cells[0][1]/SCALE),body.z],cells[0][3],cells.length,true,Math.abs(body.vy))
+    this.discard(body)
+  }
+
+  // ---- the clock ----------------------------------------------------------------
 
   step(dt,player) {
     // Both the voxel field and the rigid solver advance on the same clock.
     // Carry fractional steps rather than changing the solver timestep.
     this.remainder+=dt
-    const h=STEP
-    while (this.remainder+1e-10 >= h) {
-      this.remainder-=h
-      this.fractureStep(h)
-      if(this.clusters.length) {
-        this.space??=new DebrisSpace(SCALE,GRAVITY,MAX_BODIES)
-        this.space.advance(this.clusters)
+    while (this.remainder+1e-10 >= TICK) {
+      this.remainder-=TICK
+      if (this.beat^=1) {
+        this.structure.step()
+        if (this.nibbled.length) this.erode()
+        this.space?.step()
       }
-      for (let i = this.clusters.length-1; i >= 0; i--) {
-        const b = this.clusters[i]
-        if(b.hinge) {
-          if(!this.topple(b,h)) {
-            this.land(b,player)
-            this.clusters.splice(i,1)
-          }
-          continue
-        }
-        b.age=(b.age??0)+h
-        const next=b.next
-        const rotationNext=rotation(next)
-        if (this.contact(b.contacts,next,rotationNext) === -1) {
-          Object.assign(b,next)
-          if (b.vy < -1 && b.voxels.length >= 24) this.onFall?.(b,rotationNext)
-          continue
-        }
-        const down = {...b,y:next.y}
-        const contact = this.contact(b.contacts,down)
-        if (contact === -1) {
-          // Keep the tangential component of a glancing blow. A beam
-          // catching on a wall can still slide along it and tumble.
-          const r=rotation(b)
-          down.x=next.x
-          if(this.contact(b.contacts,down,r)!==-1) {
-            down.x=b.x
-            b.vx*=-.12
-          }
-          down.z=next.z
-          if(this.contact(b.contacts,down,r)!==-1) {
-            down.z=b.z
-            b.vz*=-.12
-          }
-          b.x=down.x; b.y=down.y; b.z=down.z
-          if(this.contact(b.contacts,b,rotationNext)===-1) {
-            b.rx=next.rx; b.ry=next.ry; b.rz=next.rz
-          } else {
-            b.wx*=.6; b.wy*=.6; b.wz*=.6
-          }
-          this.space.rewind(b)
-        } else if (b.grip) {
-          // A held slab touching the floor stays dynamic. Slide along it
-          // without settling into the grid until its owner lets go.
-          b.vy=0
-          const slide={...b,x:next.x,z:next.z}
-          if (this.contact(b.contacts,slide)===-1) {
-            b.x=slide.x; b.z=slide.z
-          }
-          this.space.rewind(b)
-        } else if (contact>=0 && this.marks[contact]>=3 && this.freeSupport(contact,b)) {
-          // The support is part of the same collapse. Wake it before
-          // solving the contact, so both pieces can move together.
-          this.space.rewind(b)
-        } else if (b.vy > 0) {
-          b.vy=0
-          this.space.rewind(b)
-        } else if (!this.crushDelay && b.vy < -6.5 &&
-          b.voxels.length >= 96 && contact > 6*this.plane && this.crush(contact,b)) {
-          this.crushDelay = 0.045
-          this.space.rewind(b)
-        } else {
-          const support=this.support(b,down)
-          const parts=this.breakOnImpact(b,support)
-          if(parts) {
-            this.space.remove(b)
-            this.clusters[i]=parts[0]
-            this.clusters.push(parts[1])
-          } else if (!this.rock(b,support,h)) {
-            this.space.remove(b)
-            this.land(b,player)
-            this.clusters.splice(i,1)
-          }
-        }
+      for (let k=this.trees.length-1; k>=0; k--) {
+        const tree=this.trees[k]
+        if (this.topple(tree,TICK)) continue
+        this.layDown(tree)
+        this.trees.splice(k,1)
       }
-      let live = 0
-      for (const p of this.particles) {
-        p.life -= h
-        if (p.life <= 0) continue
-        this.particles[live++] = p
-        if (p.life < 0.32) p.size *= p.life/(p.life+h)
-        if (p.rest) continue
-        const y = p.y+(p.vy-.5*GRAVITY*h)*h
-        p.vy -= GRAVITY*h
-        p.rx += p.spin*h
-        p.ry += p.spin*h*0.6
-        p.rz += p.spin*h*0.4
-        const x = p.x+p.vx*h, z = p.z+p.vz*h
-        if ((!this.earth && y < p.size/2) || this.get(Math.floor(x*SCALE),Math.floor(y*SCALE),Math.floor(z*SCALE))) {
-          p.rest = Math.abs(p.vy) < 0.8
-          p.vy *= -0.29
-          p.vx *= 0.55
-          p.vz *= 0.55
-          p.spin *= 0.6
-        } else {
-          p.x = x
-          p.y = y
-          p.z = z
-        }
-      }
-      this.particles.length = live
+      this.rubble.step(player)
+      this.fragments(TICK)
     }
   }
 
-  // Return the impacted cell, -1 for free space or -2 for the fixed quay.
-  contact(voxels,pose,r=rotation(pose),yielding) {
-    for (const v of voxels) {
-      const y = pose.y + dot(r,3,v)
-      if (y < HALF && (!this.earth || y < (1-this.earth.depth)/SCALE)) return -2
-      const x = pose.x + dot(r,0,v), z = pose.z + dot(r,6,v)
-      const a = Math.floor(x*SCALE), b = Math.floor(y*SCALE), c = Math.floor(z*SCALE)
-      const id=this.get(a,b,c)
-      if (id && !yielding?.has(id)) return b<0 ? -2 : this.index(a,b,c)
-    }
-    return -1
-  }
-
-  freeSupport(contact,body) {
-    if(this.clusters.length<MAX_BODIES) {
-      const k=this.waiting.findIndex(part=>part.cells.includes(contact))
-      if(k>=0) {
-        const [part]=this.waiting.splice(k,1)
-        this.drop(part.cells,part.normal,part.tree && isTree(part.cells,this.data))
-        return true
+  fragments(h) {
+    let live = 0
+    for (const p of this.particles) {
+      p.life -= h
+      if (p.life <= 0) continue
+      this.particles[live++] = p
+      if (p.life < 0.32) p.size *= p.life/(p.life+h)
+      if (p.rest) continue
+      const y = p.y+(p.vy-.5*GRAVITY*h)*h
+      p.vy -= GRAVITY*h
+      p.rx += p.spin*h
+      p.ry += p.spin*h*0.6
+      p.rz += p.spin*h*0.4
+      const x = p.x+p.vx*h, z = p.z+p.vz*h
+      if ((!this.earth && y < p.size/2) || this.get(Math.floor(x*SCALE),Math.floor(y*SCALE),Math.floor(z*SCALE))) {
+        p.rest = Math.abs(p.vy) < 0.8
+        p.vy *= -0.29
+        p.vx *= 0.55
+        p.vz *= 0.55
+        p.spin *= 0.6
+      } else {
+        p.x = x
+        p.y = y
+        p.z = z
       }
     }
-    // A partition may still be under construction. Do not deadlock if
-    // all rigid slots are in use and the debris queue is saturated.
-    return !!this.search && body.age<.25
-  }
-
-  // Distinguish a flat landing from an edge strike. Use the actual contact
-  // patch, including basement floors, projecting trim and isolated beams.
-  support(body,down) {
-    const r=rotation(body)
-    const floor=this.earth ? (1-this.earth.depth)/SCALE : HALF
-    let x=0,y=0,z=0,count=0,foot
-    let left=Infinity,right=-Infinity,front=Infinity,back=-Infinity
-    for(const v of body.contacts) {
-      const b=down.y+dot(r,3,v)
-      const a=down.x+dot(r,0,v), c=down.z+dot(r,6,v)
-      if(b>=floor && !this.get(Math.floor(a*SCALE),Math.floor(b*SCALE),Math.floor(c*SCALE))) continue
-      x+=a; y+=b; z+=c
-      count++
-      foot??=v
-      left=Math.min(left,a); right=Math.max(right,a)
-      front=Math.min(front,c); back=Math.max(back,c)
-    }
-    const point=[x/count,y/count-HALF,z/count]
-    const dx=Math.max(left-body.x,Math.min(right-body.x,0))
-    const dz=Math.max(front-body.z,Math.min(back-body.z,0))
-    return {r,point,foot,dx,dz,arm:Math.hypot(dx,dz)}
-  }
-
-  // Inelastic contact does not imply the piece can be retired. A slab on
-  // one corner can pivot even when its centre has almost stopped falling.
-  rock(b,hit,h) {
-    const {point,arm,dx,dz}=hit
-    const speed=-b.vy, n=b.voxels.length
-    b.impactSpeed=Math.max(b.impactSpeed??0,speed)
-    const restitution=sheet.has(hit.foot[3])?.26:.14
-    if((b.bounces??0)<3 && speed>=.65 && (arm>.12 || speed*restitution>=.5)) {
-      this.space.rebound(b,point,restitution)
-      b.bounces=(b.bounces??0)+1
-      return true
-    }
-    if(n<36) return false
-    const rolling=arm>HALF*1.25
-    b.contactTime=(b.contactTime??0)+h
-    const t=b.contactTime
-    if(t>.48 || (t>.08 && !rolling && Math.hypot(b.wx,b.wz)<.55)) return false
-    const {next}=b
-    // Integrate the gravity torque about the edge of the support patch.
-    // The correction at the pivot lets the far end swing downward.
-    const vertical=b.y-point[1]
-    const torque=rolling ? GRAVITY*h/(.14+vertical*vertical+arm*arm) : 0
-    const drag=rolling?.99:.86
-    b.wx=(b.wx-dz*torque)*drag
-    b.wz=(b.wz+dx*torque)*drag
-    b.wy*=.91
-    b.vx*=.88; b.vz*=.88
-    const r=rotation(next)
-    const lift=dot(hit.r,3,hit.foot)-dot(r,3,hit.foot)
-    next.x=b.x+b.vx*h; next.z=b.z+b.vz*h
-    next.y=b.y+Math.max(-.035,Math.min(.035,lift))
-    let clear=this.contact(b.contacts,next,r)===-1
-    if(!clear) {
-      // Another corner may be lower than the original pivot. Never
-      // climb a wall to force a rotation through an obstacle.
-      next.x=b.x; next.z=b.z
-      next.y=b.y+Math.max(0,lift)+.002
-      clear=this.contact(b.contacts,next,r)===-1
-    }
-    if(clear && Math.abs(next.y-b.y)<.045) {
-      b.vy=Math.min(0,(next.y-b.y)/h)
-      Object.assign(b,next)
-    } else {
-      b.vy=0
-      b.wx*=.6; b.wz*=.6
-    }
-    this.space.rewind(b)
-    return true
-  }
-
-  // A shelf, window frame or chair knocked down a short distance keeps
-  // its joints. Snap only near an axis-aligned orientation and require a
-  // stable footprint. Never stamp over the player, walls or a parked car.
-  restWhole(body,r,bottom,player) {
-    if(body.hinge || body.impactSpeed>4.65) return false
-    const alignment=body.voxels.length>240 ? .994 : .88
-    const axes=r.map(v=>Math.abs(v)>alignment?Math.sign(v):0)
-    if(axes.reduce((sum,v)=>sum+Math.abs(v),0)!==3) return false
-    const cells=[]
-    let descent=HEIGHT, minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity
-    const first=body.voxels[0]
-    // Round one origin, not every world position. Two neighbouring cells
-    // must never round to the same address near a grid boundary.
-    const origin=[body.x,body.y,body.z].map((p,i)=>{
-      const start=dot(axes,3*i,first)*SCALE
-      return Math.floor(p*SCALE+start)-start
-    })
-    for(const v of body.voxels) {
-      const x=Math.round(origin[0]+dot(axes,0,v)*SCALE), z=Math.round(origin[2]+dot(axes,6,v)*SCALE)
-      const y=Math.round(origin[1]+dot(axes,3,v)*SCALE)+1
-      if(y<bottom || !this.inside(x,Math.max(0,y),z) ||
-        !this.onLand((x+.5)/SCALE,(z+.5)/SCALE) || this.get(x,y,z)) return false
-      let a=y
-      while(a>bottom && !this.get(x,a-1,z) && y-a<=descent) a--
-      if(y-a<descent) {
-        minX=minZ=Infinity
-        maxX=maxZ=-Infinity
-        descent=y-a
-      }
-      if(y-a===descent) {
-        minX=Math.min(minX,x); maxX=Math.max(maxX,x+1)
-        minZ=Math.min(minZ,z); maxZ=Math.max(maxZ,z+1)
-      }
-      cells.push([x,y,z,v[3]])
-    }
-    if(descent>5 || body.x*SCALE<minX || body.x*SCALE>maxX ||
-      body.z*SCALE<minZ || body.z*SCALE>maxZ) return false
-    for(const [x,y,z] of cells) {
-      if(this.reserved?.(x,y-descent,z) ||
-        (player && Math.abs((x+.5)/SCALE-player.x)<.4 && Math.abs((z+.5)/SCALE-player.z)<.4 &&
-        (y-descent)/SCALE<player.y+player.height && (y-descent+1)/SCALE>player.y)) return false
-    }
-    for(const [x,y,z,id] of cells) this.set(x,y-descent,z,unpowered(id))
-    return true
-  }
-
-  // A descending slab spends energy breaking individual cells. A light
-  // floor may leave enough speed to breach the next storey as well.
-  crush(i,body) {
-    const x = i%this.width, z = (i/this.width|0)%this.depth, y = i/this.plane|0
-    const id = this.data[i]
-    const hard = sheet.has(id) || id === M.Concrete || id === M.Stone || id === M.Shale
-    const size = Math.cbrt(body.mass)*-body.vy*(hard ? 0.043 : 0.066)
-    if (size < 2) return false
-    const r = Math.min(7,Math.round(size)), cut = []
-    let work=0
-    for (let b=y-r; b<=y+1; b++) for (let c=z-r; c<=z+r; c++) for (let a=x-r; a<=x+r; a++) {
-      if (!this.get(a,b,c) || this.marks[this.index(a,b,c)] >= 3) continue
-      if ((x-a)**2+(z-c)**2+1.5*(y-b)**2 > r*r*(0.78+this.random()*0.22)) continue
-      const material = this.get(a,b,c)
-      work+=density[material]*(sheet.has(material)?65:material===M.Concrete?47:22)
-      this.set(a,b,c,0)
-      cut.push(this.index(a,b,c))
-      if (cut.length <= 6 || cut.length%12 === 0) this.chip(a,b,c,material,[0,1,0],3)
-    }
-    if (!cut.length) return false
-    const energy=.5*body.mass*body.vy*body.vy
-    body.vy=-Math.sqrt(2*Math.max(0,energy*.76-work)/body.mass)
-    this.release(cut,[0,1,0])
-    this.onFracture?.([(x+0.5)/SCALE,(y+0.5)/SCALE,(z+0.5)/SCALE],id,cut.length)
-    return true
-  }
-
-  breakOnImpact(b,hit) {
-    if(this.clusters.length>=MAX_BODIES || b.voxels.length<216 ||
-        (b.generation && b.age<.14)) return
-    const {r,point,arm}=hit
-    // A long unsupported lever eventually bends apart under its own
-    // weight, even after a slow landing on a ledge.
-    const bending=(b.contactTime??0)>.16 && arm>.65
-    if(!bending && b.vy> -3.6) return
-    const speed=bending ? Math.max(-b.vy,Math.sqrt(2*GRAVITY*arm)) : -b.vy
-    const parts=crack(b,r,point,speed,SCALE)
-    if(!parts) return
-    const children=fragments(b,r,parts,point,speed)
-    for(const child of children) child.contacts=samples(child.voxels,this.width)
-    this.onStrike?.(point,hit.foot[3],parts[0].length,false,speed)
-    return children
-  }
-
-  land(body,player) {
-    // Keep sound joints and bridged spans. Only debris that has actually
-    // broken loose goes through the individual chip and scree pass.
-    const bottom=this.earth ? 1-this.earth.depth : 0
-    const r = rotation(body)
-    const speed=Math.max(body.impactSpeed??0,Math.abs(body.vy))
-    if(this.restWhole(body,r,bottom,player)) {
-      let foot=body.voxels[0]
-      for(const v of body.voxels) if(dot(r,3,v)<dot(r,3,foot)) foot=v
-      const point=[body.x,Math.max(bottom/SCALE+.15,body.y+dot(r,3,foot)),body.z]
-      this.onImpact?.(point,foot[3],body.voxels.length,false,speed)
-      return
-    }
-    const cells = body.voxels.map(v => [
-      Math.floor((body.x + dot(r,0,v))*SCALE),
-      Math.floor((body.y + dot(r,3,v))*SCALE),
-      Math.floor((body.z + dot(r,6,v))*SCALE), v[3],
-    ])
-    cells.sort((a,b) => a[1]-b[1])
-    const energy = Math.min(1,speed/11)
-    const spread = Math.min(19,Math.round((0.6+energy)*Math.cbrt(cells.length)))
-    const chipChance = Math.min(.09,22/cells.length)
-    const point = [body.x,Math.max(bottom/SCALE+.15,(cells[0][1]+1)/SCALE),body.z]
-    let landed=cells.length
-    const detach=group=>{
-      if(this.clusters.length>=MAX_BODIES || body.generation>=3) return false
-      this.launch(group,[0,1,0],false,body)
-      landed-=group.length
-      return true
-    }
-    const loose = body.hinge ? cells : settle(this,cells,bottom,speed,player,SCALE,unpowered,detach)
-    for (let [x,y,z,id] of loose) {
-      // Fold the compressed boughs onto the surface as the trunk settles.
-      if (body.hinge && y<0) y=0
-      if (y<bottom || !this.inside(x,Math.max(0,y),z) || !this.onLand((x+.5)/SCALE,(z+.5)/SCALE)) continue
-      // Power is severed on impact. Landed pieces of signs and fixtures
-      // keep their glass/metal response without lighting the pile.
-      id=unpowered(id)
-      const startX = x, startZ = z, height = Math.min(HEIGHT-1,y+3)
-      while (y > bottom && !this.get(x,y-1,z)) y--
-      while (y <= height && this.get(x,y,z)) y++
-      // Try two ballistic landings per cell. Prefer lower landing sites,
-      // but never spill through the far side of a wall. Short falls retain
-      // more of their silhouette than sections dropped from the roof.
-      for (let toss=0; toss<2 && spread>1 && !body.hinge; toss++) {
-        const dx = Math.round((2*this.random()-1)*spread)
-        const dz = Math.round((2*this.random()-1)*spread)
-        const a = startX+dx, c = startZ+dz
-        if (!this.inside(a,height,c) || !this.onLand((a+.5)/SCALE,(c+.5)/SCALE) || this.get(a,height,c)) continue
-        const steps = Math.max(Math.abs(dx),Math.abs(dz))
-        let t = 1
-        for (; t<steps; t++) {
-          if (this.get(startX+Math.round(dx*t/steps),height,startZ+Math.round(dz*t/steps))) break
-        }
-        if (t<steps) continue
-        let landing = height
-        while (landing>bottom && !this.get(a,landing-1,c)) landing--
-        if (landing < y || (landing === y && this.random()<0.5)) {
-          x = a
-          y = landing
-          z = c
-        }
-      }
-      // Filling the rotated surface can bury a loose voxel. Keep it on
-      // top if the very next cell is free, without tunnelling through
-      // an existing wall or stamping on a neighbour.
-      if (y > height && (y>=HEIGHT || this.get(x,y,z))) continue
-      for (let roll = 0; roll < 3 && y >= 2; roll++) {
-        const start = Math.floor(this.random()*4)
-        const before = y
-        for (let k = 0; k < 4; k++) {
-          const [dx,dz] = downhill[(k+start)%4]
-          const i = x+dx, j = z+dz
-          if (!this.inside(i,y,j) || !this.onLand((i+.5)/SCALE,(j+.5)/SCALE) ||
-              this.get(i,y,j) || this.get(i,y-1,j) || this.get(i,y-2,j)) continue
-          x = i
-          z = j
-          while (y > bottom && !this.get(x,y-1,z)) y--
-          break
-        }
-        if (before === y) break
-      }
-      if (this.reserved?.(x,y,z)) continue
-      if (player && Math.abs((x+0.5)/SCALE-player.x) < 0.4 &&
-        Math.abs((z+0.5)/SCALE-player.z) < 0.4 && y/SCALE < player.y+player.height &&
-        (y+1)/SCALE > player.y) continue
-      this.set(x,y,z,id)
-      if (this.random() < chipChance) this.chip(x,y+1,z,id,[0,.28,0],1.85+3.45*energy)
-    }
-    if(landed) this.onImpact?.(point,cells[0][3],landed,!!body.hinge,speed)
+    this.particles.length = live
   }
 }
-
-// Row-major Rx Ry Rz, matching the engine's default XYZ Euler order.
-function rotation({rx,ry,rz}) {
-  const a = Math.cos(rx), b = Math.sin(rx), c = Math.cos(ry), d = Math.sin(ry)
-  const e = Math.cos(rz), f = Math.sin(rz)
-  return [c*e,-c*f,d, a*f+b*d*e,a*e-b*d*f,-b*c, b*f-a*d*e,b*e+a*d*f,a*c]
-}
-
-const dot = (r,i,v) => r[i]*v[0] + r[i+1]*v[1] + r[i+2]*v[2]
 
 // The moving grids and the city use identical edge and corner rules.
 export function trace(field,origin,dir,maxMetres,height) {
