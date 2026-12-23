@@ -13,14 +13,8 @@ export function titleLockupSvg(): string {
   <polygon points="14,18 28,10 38,10 24,18" fill="#f59e0b"/>
   <polygon points="34,18 48,10 58,10 44,18" fill="#f59e0b"/>
   <polygon points="54,18 68,10 78,10 64,18" fill="#d97706"/>
-  <g transform="translate(8, 42)">
-    <rect x="2" y="8" width="52" height="44" rx="3" fill="#141820" stroke="#f59e0b" stroke-width="2.5"/>
-    <rect x="8" y="16" width="8" height="28" fill="#475569"/>
-    <rect x="40" y="16" width="8" height="28" fill="#475569"/>
-    <rect x="15" y="20" width="26" height="22" fill="#d97706"/>
-    <rect x="19" y="23" width="18" height="14" fill="#fbbf24"/>
-    <rect x="25" y="2" width="6" height="22" fill="#fde047" stroke="#0b0e13" stroke-width="1.5"/>
-  </g>
+  <image href="./icon.png" x="8" y="48" width="56" height="56" style="image-rendering: pixelated"/>
+  <rect x="8" y="48" width="56" height="56" rx="3" fill="none" stroke="#f59e0b" stroke-width="2.5"/>
   <text x="76" y="78" fill="#f8fafc" stroke="#0b0e13" stroke-width="6" paint-order="stroke fill"
     font-family="'Barlow Condensed', sans-serif" font-weight="800" font-size="64" letter-spacing="3">IRON BASTION</text>
   <path d="M76 92 L434 92 L424 100 L76 100 Z" fill="#f59e0b" stroke="#0b0e13" stroke-width="2"/>

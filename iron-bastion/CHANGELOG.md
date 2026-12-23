@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.8.0
 
+- A new icon, also used in the title lockup, a new cover and a new menu
+  background with all four factions. Stellarr now shows the cover on the
+  activity tile.
 - Multiplayer on the Stellarr room: voice launch enabled; lobby and match
   record in room state, changed only through host-decided commands; the
   lobby shows participants' names and any ready player can start.
